@@ -1355,8 +1355,12 @@ def excel_weekly_generate():
     project_key = data.get('project_key')
     excel_path = data.get('excel_path')
     week_label = data.get('week_label') or get_week_label()
+    cf_eta = data.get('cf_eta')
+    next_milestone = data.get('next_milestone')
 
-    result = generate_weekly_report(project_key=project_key, excel_path=excel_path, week_label=week_label)
+    result = generate_weekly_report(project_key=project_key, excel_path=excel_path,
+                                     week_label=week_label, cf_eta=cf_eta,
+                                     next_milestone=next_milestone)
     return jsonify(result)
 
 
@@ -1366,8 +1370,11 @@ def excel_weekly_preview():
     from services.excel_weekly_report import generate_weekly_report, get_week_label
     project_key = request.args.get('project_key', 'EKSANTOS')
     week_label = request.args.get('week_label') or get_week_label()
+    cf_eta = request.args.get('cf_eta')
+    next_milestone = request.args.get('next_milestone')
 
-    result = generate_weekly_report(project_key=project_key, week_label=week_label)
+    result = generate_weekly_report(project_key=project_key, week_label=week_label,
+                                     cf_eta=cf_eta, next_milestone=next_milestone)
     return jsonify(result)
 
 

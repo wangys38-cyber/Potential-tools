@@ -128,7 +128,11 @@ def create_pages_blueprint(cached_render):
 
     @bp.route('/ai-agent')
     def ai_agent():
-        return cached_render('ai_agent.html', nav_title='AI Agent')
+        return cached_render('agent_chat.html', nav_title='AI Agent')
+
+    @bp.route('/workflow-editor')
+    def workflow_editor():
+        return cached_render('workflow_editor.html', nav_title='工作流编辑器')
 
     @bp.route('/plugins')
     def plugins():

@@ -1,0 +1,1806 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Agent - 智能助手</title>
+    <script src="/static/vendor/tailwindcss.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', sans-serif;
+            background: #0A0E1A;
+            color: #E2E8F0;
+            height: 100vh;
+            overflow: hidden;
+        }
+        .app-container {
+            display: flex;
+            height: 100vh;
+        }
+        /* 侧边栏 */
+        .sidebar {
+            width: 280px;
+            background: rgba(15, 23, 42, 0.6);
+            border-right: 1px solid rgba(255,255,255,0.06);
+            display: flex;
+            flex-direction: column;
+            backdrop-filter: blur(10px);
+        }
+        .sidebar-header {
+            padding: 20px;
+            border-bottom: 1px solid rgba(255,255,255,0.06);
+        }
+        .sidebar-title {
+            font-size: 18px;
+            font-weight: 700;
+            background: linear-gradient(135deg, #818CF8, #C084FC);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .sidebar-subtitle {
+            font-size: 12px;
+            color: #64748B;
+            margin-top: 4px;
+        }
+        .new-chat-btn {
+            margin: 16px;
+            padding: 10px 16px;
+            background: linear-gradient(135deg, #6366F1, #8B5CF6);
+            border: none;
+            border-radius: 10px;
+            color: white;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .new-chat-btn:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
+        }
+        .history-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 0 12px;
+        }
+        .history-item {
+            padding: 10px 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            margin-bottom: 4px;
+            transition: all 0.15s;
+            font-size: 13px;
+            color: #94A3B8;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .history-item:hover {
+            background: rgba(255,255,255,0.05);
+            color: #E2E8F0;
+        }
+        .history-item.active {
+            background: rgba(99, 102, 241, 0.15);
+            color: #A5B4FC;
+        }
+        /* 主内容区 */
+        .main-content {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+        .chat-header {
+            padding: 16px 24px;
+            border-bottom: 1px solid rgba(255,255,255,0.06);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: rgba(15, 23, 42, 0.4);
+            backdrop-filter: blur(10px);
+        }
+        .chat-header-left {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .back-home-btn {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 12px;
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 6px;
+            font-size: 13px;
+            color: #94A3B8;
+            cursor: pointer;
+            text-decoration: none;
+            transition: all 0.2s;
+        }
+        .back-home-btn:hover {
+            background: rgba(255,255,255,0.1);
+            color: #E2E8F0;
+            border-color: rgba(255,255,255,0.2);
+        }
+        .agent-role-selector {
+            position: relative;
+        }
+        .agent-role-btn {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 12px;
+            background: rgba(99, 102, 241, 0.1);
+            border: 1px solid rgba(99, 102, 241, 0.3);
+            border-radius: 6px;
+            font-size: 13px;
+            color: #A5B4FC;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .agent-role-btn:hover {
+            background: rgba(99, 102, 241, 0.2);
+        }
+        .agent-role-dropdown {
+            position: absolute;
+            top: 100%;
+            left: 0;
+            margin-top: 4px;
+            background: #1E293B;
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 8px;
+            padding: 4px;
+            min-width: 200px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+            z-index: 1000;
+            display: none;
+        }
+        .agent-role-dropdown.show {
+            display: block;
+        }
+        .role-option {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 10px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .role-option:hover {
+            background: rgba(255,255,255,0.05);
+        }
+        .role-option.selected {
+            background: rgba(99, 102, 241, 0.15);
+        }
+        .role-option .role-icon {
+            font-size: 16px;
+        }
+        .role-option .role-info {
+            flex: 1;
+        }
+        .role-option .role-name {
+            font-size: 13px;
+            font-weight: 500;
+            color: #E2E8F0;
+        }
+        .role-option .role-desc {
+            font-size: 11px;
+            color: #64748B;
+        }
+        .chat-title {
+            font-size: 16px;
+            font-weight: 600;
+        }
+        .agent-status {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            color: #64748B;
+        }
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #22C55E;
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        /* 对话区域 */
+        .chat-messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 24px;
+        }
+        .message {
+            max-width: 85%;
+            margin-bottom: 20px;
+            animation: fadeIn 0.3s ease;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .message.user {
+            margin-left: auto;
+        }
+        .message.user .message-bubble {
+            background: linear-gradient(135deg, #6366F1, #8B5CF6);
+            color: white;
+            border-radius: 18px 18px 4px 18px;
+        }
+        .message.agent .message-bubble {
+            background: rgba(30, 41, 59, 0.8);
+            border: 1px solid rgba(255,255,255,0.06);
+            border-radius: 18px 18px 18px 4px;
+        }
+        .message-bubble {
+            padding: 14px 18px;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+        .message-meta {
+            font-size: 11px;
+            color: #475569;
+            margin-top: 6px;
+            padding: 0 4px;
+        }
+        .message.user .message-meta {
+            text-align: right;
+        }
+        /* 思考过程 */
+        .thinking-block {
+            background: rgba(99, 102, 241, 0.08);
+            border: 1px solid rgba(99, 102, 241, 0.2);
+            border-radius: 12px;
+            padding: 12px 16px;
+            margin-bottom: 12px;
+        }
+        .thinking-header {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+            color: #A5B4FC;
+            font-weight: 600;
+            margin-bottom: 8px;
+        }
+        .thinking-content {
+            font-size: 13px;
+            color: #94A3B8;
+            line-height: 1.5;
+        }
+        /* 执行步骤 */
+        .steps-block {
+            margin-top: 12px;
+        }
+        .step-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            padding: 10px 12px;
+            background: rgba(15, 23, 42, 0.6);
+            border-radius: 8px;
+            margin-bottom: 6px;
+            border-left: 3px solid #334155;
+        }
+        .step-item.running {
+            border-left-color: #6366F1;
+            background: rgba(99, 102, 241, 0.08);
+        }
+        .step-item.completed {
+            border-left-color: #22C55E;
+        }
+        .step-item.failed {
+            border-left-color: #EF4444;
+        }
+        .step-icon {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            flex-shrink: 0;
+            margin-top: 1px;
+        }
+        .step-item.pending .step-icon {
+            background: #334155;
+            color: #64748B;
+        }
+        .step-item.running .step-icon {
+            background: #6366F1;
+            color: white;
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .step-item.completed .step-icon {
+            background: #22C55E;
+            color: white;
+        }
+        .step-item.failed .step-icon {
+            background: #EF4444;
+            color: white;
+        }
+        .step-info {
+            flex: 1;
+            min-width: 0;
+        }
+        .step-tool {
+            font-size: 13px;
+            font-weight: 600;
+            color: #E2E8F0;
+        }
+        .step-reasoning {
+            font-size: 12px;
+            color: #64748B;
+            margin-top: 2px;
+        }
+        .step-result {
+            font-size: 12px;
+            color: #94A3B8;
+            margin-top: 8px;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+        /* 结果卡片样式 */
+        .result-card {
+            background: rgba(15, 23, 42, 0.6);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 8px;
+            padding: 12px;
+            margin-top: 4px;
+        }
+        .result-card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid rgba(255,255,255,0.06);
+        }
+        .result-card-title {
+            font-size: 13px;
+            font-weight: 600;
+            color: #E2E8F0;
+        }
+        .risk-badge, .trend-badge {
+            font-size: 11px;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-weight: 500;
+        }
+        .result-stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(70px, 1fr));
+            gap: 8px;
+        }
+        .stat-item {
+            text-align: center;
+            padding: 6px;
+            background: rgba(255,255,255,0.03);
+            border-radius: 6px;
+        }
+        .stat-value {
+            font-size: 18px;
+            font-weight: 700;
+            color: #E2E8F0;
+            line-height: 1.2;
+        }
+        .stat-label {
+            font-size: 10px;
+            color: #64748B;
+            margin-top: 2px;
+        }
+        /* BC列表 */
+        .bc-list {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .bc-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 8px;
+            background: rgba(255,255,255,0.03);
+            border-radius: 6px;
+            font-size: 11px;
+        }
+        .bc-id {
+            font-family: monospace;
+            color: #A5B4FC;
+            font-weight: 600;
+            white-space: nowrap;
+        }
+        .bc-title {
+            flex: 1;
+            color: #CBD5E1;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .bc-sev {
+            padding: 1px 6px;
+            border-radius: 4px;
+            font-size: 10px;
+            font-weight: 600;
+        }
+        .bc-more {
+            font-size: 11px;
+            color: #64748B;
+            text-align: center;
+            padding: 4px;
+        }
+        /* 风险因素 */
+        .risk-factors {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+        .risk-level {
+            font-size: 14px;
+            font-weight: 700;
+            margin-bottom: 4px;
+        }
+        .risk-factor {
+            font-size: 11px;
+            color: #CBD5E1;
+            padding-left: 4px;
+        }
+        .risk-recommendation {
+            margin-top: 8px;
+            padding: 8px;
+            background: rgba(99, 102, 241, 0.1);
+            border-radius: 6px;
+            font-size: 11px;
+            color: #C7D2FE;
+            line-height: 1.5;
+        }
+        /* 知识库/项目列表 */
+        .kb-list, .project-list {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+        .kb-item, .project-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 8px;
+            background: rgba(255,255,255,0.03);
+            border-radius: 6px;
+            font-size: 11px;
+        }
+        .kb-rank {
+            width: 18px;
+            height: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(99, 102, 241, 0.2);
+            color: #A5B4FC;
+            border-radius: 50%;
+            font-weight: 700;
+            font-size: 10px;
+        }
+        .kb-title, .project-name {
+            flex: 1;
+            color: #CBD5E1;
+        }
+        .kb-score, .project-status {
+            color: #34D399;
+            font-weight: 600;
+        }
+        /* 文本/错误/警告/成功结果 */
+        .formatted-result-text {
+            padding: 8px 10px;
+            background: rgba(255,255,255,0.03);
+            border-radius: 6px;
+            font-size: 12px;
+            color: #CBD5E1;
+            line-height: 1.5;
+            white-space: pre-wrap;
+        }
+        .formatted-result-error {
+            padding: 8px 10px;
+            background: rgba(248, 113, 113, 0.1);
+            border: 1px solid rgba(248, 113, 113, 0.2);
+            border-radius: 6px;
+            font-size: 12px;
+            color: #FCA5A5;
+        }
+        .formatted-result-warning {
+            padding: 8px 10px;
+            background: rgba(251, 191, 36, 0.1);
+            border: 1px solid rgba(251, 191, 36, 0.2);
+            border-radius: 6px;
+            font-size: 12px;
+            color: #FCD34D;
+        }
+        .formatted-result-success {
+            padding: 8px 10px;
+            background: rgba(52, 211, 153, 0.1);
+            border: 1px solid rgba(52, 211, 153, 0.2);
+            border-radius: 6px;
+            font-size: 12px;
+            color: #6EE7B7;
+        }
+        .formatted-result-report {
+            padding: 8px 10px;
+            background: rgba(167, 139, 250, 0.1);
+            border: 1px solid rgba(167, 139, 250, 0.2);
+            border-radius: 6px;
+            font-size: 12px;
+            color: #C4B5FD;
+        }
+        /* 输入区域 */
+        .input-area {
+            padding: 20px 24px;
+            border-top: 1px solid rgba(255,255,255,0.06);
+            background: rgba(15, 23, 42, 0.4);
+        }
+        .input-wrapper {
+            display: flex;
+            gap: 12px;
+            align-items: flex-end;
+        }
+        .input-box {
+            flex: 1;
+            background: rgba(30, 41, 59, 0.8);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 12px;
+            padding: 12px 16px;
+            color: #E2E8F0;
+            font-size: 14px;
+            resize: none;
+            outline: none;
+            transition: all 0.2s;
+            font-family: inherit;
+        }
+        .input-box:focus {
+            border-color: #6366F1;
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
+        }
+        .input-box::placeholder {
+            color: #475569;
+        }
+        .send-btn {
+            width: 44px;
+            height: 44px;
+            background: linear-gradient(135deg, #6366F1, #8B5CF6);
+            border: none;
+            border-radius: 12px;
+            color: white;
+            font-size: 18px;
+            cursor: pointer;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .send-btn:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
+        }
+        .send-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+            transform: none;
+        }
+        /* 快捷指令 */
+        .quick-commands {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 12px;
+            flex-wrap: wrap;
+        }
+        /* @提及下拉菜单 */
+        .mention-dropdown {
+            position: absolute;
+            bottom: 100%;
+            left: 0;
+            margin-bottom: 4px;
+            background: #1E293B;
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 8px;
+            padding: 4px;
+            min-width: 180px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+            z-index: 100;
+            display: none;
+        }
+        .mention-dropdown.show {
+            display: block;
+        }
+        .mention-option {
+            padding: 8px 10px;
+            border-radius: 6px;
+            font-size: 13px;
+            color: #E2E8F0;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .mention-option:hover {
+            background: rgba(99, 102, 241, 0.15);
+        }
+        .quick-cmd {
+            padding: 6px 12px;
+            background: rgba(99, 102, 241, 0.1);
+            border: 1px solid rgba(99, 102, 241, 0.2);
+            border-radius: 16px;
+            font-size: 12px;
+            color: #A5B4FC;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .quick-cmd:hover {
+            background: rgba(99, 102, 241, 0.2);
+        }
+        /* 多Agent协作状态 */
+        .multi-agent-panel {
+            padding: 16px;
+            border-top: 1px solid rgba(255,255,255,0.06);
+        }
+        .agent-status-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 8px 10px;
+            border-radius: 8px;
+            margin-bottom: 6px;
+            background: rgba(255,255,255,0.02);
+        }
+        .agent-status-item.active {
+            background: rgba(99, 102, 241, 0.1);
+            border: 1px solid rgba(99, 102, 241, 0.2);
+        }
+        .agent-avatar {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            background: rgba(99, 102, 241, 0.15);
+        }
+        .agent-info { flex: 1; min-width: 0; }
+        .agent-name { font-size: 12px; font-weight: 500; color: #E2E8F0; }
+        .agent-status-text { font-size: 11px; color: #64748B; }
+        .agent-status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #475569;
+        }
+        .agent-status-dot.active { background: #10B981; animation: pulse 1.5s infinite; }
+        .agent-status-dot.thinking { background: #F59E0B; animation: pulse 1s infinite; }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+        /* 消息操作按钮 */
+        .message-actions {
+            display: flex;
+            gap: 8px;
+            margin-top: 8px;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+        .message-bubble:hover .message-actions { opacity: 1; }
+        .msg-action-btn {
+            padding: 4px 8px;
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 4px;
+            font-size: 11px;
+            color: #94A3B8;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+        .msg-action-btn:hover { background: rgba(255,255,255,0.1); color: #E2E8F0; }
+        /* 工具列表 */
+        .tools-panel {
+            padding: 16px;
+            border-top: 1px solid rgba(255,255,255,0.06);
+        }
+        .tools-title {
+            font-size: 12px;
+            color: #64748B;
+            font-weight: 600;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .tool-tag {
+            display: inline-block;
+            padding: 4px 8px;
+            background: rgba(255,255,255,0.04);
+            border-radius: 6px;
+            font-size: 11px;
+            color: #94A3B8;
+            margin: 2px;
+        }
+        /* 确认弹窗 */
+        .confirm-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.6);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 1000;
+            backdrop-filter: blur(4px);
+        }
+        .confirm-modal {
+            background: #1E293B;
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 16px;
+            padding: 24px;
+            max-width: 480px;
+            width: 90%;
+        }
+        .confirm-title {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 12px;
+        }
+        .confirm-content {
+            font-size: 14px;
+            color: #94A3B8;
+            line-height: 1.6;
+            margin-bottom: 20px;
+        }
+        .confirm-buttons {
+            display: flex;
+            gap: 12px;
+            justify-content: flex-end;
+        }
+        .confirm-btn {
+            padding: 10px 20px;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            border: none;
+            transition: all 0.15s;
+        }
+        .confirm-btn.cancel {
+            background: rgba(255,255,255,0.1);
+            color: #94A3B8;
+        }
+        .confirm-btn.cancel:hover {
+            background: rgba(255,255,255,0.15);
+        }
+        .confirm-btn.confirm {
+            background: linear-gradient(135deg, #6366F1, #8B5CF6);
+            color: white;
+        }
+        .confirm-btn.confirm:hover {
+            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
+        }
+        /* 滚动条 */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255,255,255,0.1);
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255,255,255,0.2);
+        }
+    </style>
+</head>
+<body>
+    <div class="app-container">
+        <!-- 侧边栏 -->
+        <div class="sidebar">
+            <div class="sidebar-header">
+                <div class="sidebar-title">⚡ AI Agent</div>
+                <div class="sidebar-subtitle">智能任务执行助手</div>
+            </div>
+            <button class="new-chat-btn" onclick="newChat()">+ 新建对话</button>
+            <div class="history-list" id="historyList">
+                <!-- 历史记录动态生成 -->
+            </div>
+            <div class="multi-agent-panel">
+                <div class="tools-title">🤖 多Agent协作</div>
+                <div id="multiAgentList">
+                    <div class="agent-status-item">
+                        <div class="agent-avatar">🎯</div>
+                        <div class="agent-info">
+                            <div class="agent-name">协调者</div>
+                            <div class="agent-status-text">等待任务</div>
+                        </div>
+                        <div class="agent-status-dot" id="agent-coordinator"></div>
+                    </div>
+                    <div class="agent-status-item">
+                        <div class="agent-avatar">📊</div>
+                        <div class="agent-info">
+                            <div class="agent-name">项目管理专家</div>
+                            <div class="agent-status-text">空闲</div>
+                        </div>
+                        <div class="agent-status-dot" id="agent-pm"></div>
+                    </div>
+                    <div class="agent-status-item">
+                        <div class="agent-avatar">🔍</div>
+                        <div class="agent-info">
+                            <div class="agent-name">CR分析专家</div>
+                            <div class="agent-status-text">空闲</div>
+                        </div>
+                        <div class="agent-status-dot" id="agent-cr"></div>
+                    </div>
+                    <div class="agent-status-item">
+                        <div class="agent-avatar">⚙️</div>
+                        <div class="agent-info">
+                            <div class="agent-name">数据工程师</div>
+                            <div class="agent-status-text">空闲</div>
+                        </div>
+                        <div class="agent-status-dot" id="agent-data"></div>
+                    </div>
+                    <div class="agent-status-item">
+                        <div class="agent-avatar">📝</div>
+                        <div class="agent-info">
+                            <div class="agent-name">报告专家</div>
+                            <div class="agent-status-text">空闲</div>
+                        </div>
+                        <div class="agent-status-dot" id="agent-reporter"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="tools-panel">
+                <div class="tools-title">可用工具</div>
+                <div id="toolsList">
+                    <!-- 工具列表动态生成 -->
+                </div>
+            </div>
+        </div>
+
+        <!-- 主内容区 -->
+        <div class="main-content">
+            <div class="chat-header">
+                <div class="chat-header-left">
+                    <a href="/" class="back-home-btn">
+                        <span>←</span>
+                        <span>返回主页</span>
+                    </a>
+                    <div class="agent-role-selector">
+                        <div class="agent-role-btn" onclick="toggleRoleDropdown()">
+                            <span id="currentRoleIcon">🤖</span>
+                            <span id="currentRoleName">智能调度</span>
+                            <span style="font-size: 10px;">▼</span>
+                        </div>
+                        <div class="agent-role-dropdown" id="roleDropdown">
+                            <div class="role-option selected" data-role="auto" onclick="selectAgentRole('auto')">
+                                <span class="role-icon">🎯</span>
+                                <div class="role-info">
+                                    <div class="role-name">智能调度</div>
+                                    <div class="role-desc">自动判断任务复杂度，选择最优Agent</div>
+                                </div>
+                            </div>
+                            <div class="role-option" data-role="multi" onclick="selectAgentRole('multi')">
+                                <span class="role-icon">👥</span>
+                                <div class="role-info">
+                                    <div class="role-name">多Agent协作</div>
+                                    <div class="role-desc">协调多个专业Agent共同完成复杂任务</div>
+                                </div>
+                            </div>
+                            <div class="role-option" data-role="project_manager" onclick="selectAgentRole('project_manager')">
+                                <span class="role-icon">📊</span>
+                                <div class="role-info">
+                                    <div class="role-name">项目管理专家</div>
+                                    <div class="role-desc">状态分析、风险识别、进度跟踪</div>
+                                </div>
+                            </div>
+                            <div class="role-option" data-role="cr_analyst" onclick="selectAgentRole('cr_analyst')">
+                                <span class="role-icon">🔍</span>
+                                <div class="role-info">
+                                    <div class="role-name">CR分析专家</div>
+                                    <div class="role-desc">数据分析、根因分析、趋势预测</div>
+                                </div>
+                            </div>
+                            <div class="role-option" data-role="data_engineer" onclick="selectAgentRole('data_engineer')">
+                                <span class="role-icon">⚙️</span>
+                                <div class="role-info">
+                                    <div class="role-name">数据工程师</div>
+                                    <div class="role-desc">数据清洗、管道构建、报表生成</div>
+                                </div>
+                            </div>
+                            <div class="role-option" data-role="reporter" onclick="selectAgentRole('reporter')">
+                                <span class="role-icon">📝</span>
+                                <div class="role-info">
+                                    <div class="role-name">报告专家</div>
+                                    <div class="role-desc">撰写报告、高管摘要、周报日报</div>
+                                </div>
+                            </div>
+                            <div class="role-option" data-role="general" onclick="selectAgentRole('general')">
+                                <span class="role-icon">🤖</span>
+                                <div class="role-info">
+                                    <div class="role-name">通用助手</div>
+                                    <div class="role-desc">通用任务处理，适合简单任务</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="chat-title" id="chatTitle">新对话</div>
+                </div>
+                <div class="agent-status">
+                    <div class="status-dot" id="statusDot"></div>
+                    <span id="statusText">就绪</span>
+                </div>
+            </div>
+
+            <div class="chat-messages" id="chatMessages">
+                <!-- 欢迎消息 -->
+                <div class="message agent">
+                    <div class="message-bubble">
+                        <div style="font-size: 16px; font-weight: 600; margin-bottom: 8px;">👋 你好！我是AI Agent助手</div>
+                        <div style="color: #94A3B8; margin-bottom: 12px;">我可以帮你自动执行各种任务，包括：</div>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                            <div style="font-size: 13px;">📊 查询项目状态</div>
+                            <div style="font-size: 13px;">📝 生成状态报告</div>
+                            <div style="font-size: 13px;">🔍 分析CR趋势</div>
+                            <div style="font-size: 13px;">⚠️ 评估项目风险</div>
+                            <div style="font-size: 13px;">📧 发送邮件通知</div>
+                            <div style="font-size: 13px;">📚 知识库检索</div>
+                        </div>
+                        <div style="color: #64748B; margin-top: 12px; font-size: 12px;">试试下面的快捷指令，或者直接输入你的需求：</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="input-area">
+                <div class="quick-commands">
+                    <div class="quick-cmd" onclick="useQuickCmd('检查Santos项目状态并生成报告')">📊 检查Santos项目状态</div>
+                    <div class="quick-cmd" onclick="useQuickCmd('分析当前项目的CR趋势')">📈 分析CR趋势</div>
+                    <div class="quick-cmd" onclick="useQuickCmd('评估项目风险等级')">⚠️ 风险评估</div>
+                    <div class="quick-cmd" onclick="useQuickCmd('列出所有已同步的项目')">📋 列出所有项目</div>
+                </div>
+                <div class="input-wrapper">
+                    <div style="position: relative;">
+                        <textarea class="input-box" id="messageInput" placeholder="输入任务需求，或用 @ 提及Agent（如：@CR分析专家 分析趋势）..." rows="1" onkeydown="handleKeyDown(event)" oninput="handleMentionInput(event)"></textarea>
+                        <div class="mention-dropdown" id="mentionDropdown">
+                            <div class="mention-option" onclick="insertMention('项目管理专家')">📊 项目管理专家</div>
+                            <div class="mention-option" onclick="insertMention('CR分析专家')">🔍 CR分析专家</div>
+                            <div class="mention-option" onclick="insertMention('数据工程师')">⚙️ 数据工程师</div>
+                            <div class="mention-option" onclick="insertMention('报告专家')">📝 报告专家</div>
+                            <div class="mention-option" onclick="insertMention('多Agent')">👥 多Agent协作</div>
+                            <div class="mention-option" onclick="insertMention('通用助手')">🤖 通用助手</div>
+                        </div>
+                    </div>
+                    <button class="send-btn" id="sendBtn" onclick="sendMessage()">➤</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 确认弹窗 -->
+    <div class="confirm-overlay" id="confirmOverlay" style="display: none;">
+        <div class="confirm-modal">
+            <div class="confirm-title" id="confirmTitle">需要确认</div>
+            <div class="confirm-content" id="confirmContent"></div>
+            <div class="confirm-buttons">
+                <button class="confirm-btn cancel" onclick="handleConfirm(false)">取消</button>
+                <button class="confirm-btn confirm" onclick="handleConfirm(true)">确认执行</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 全局状态
+        let currentSessionId = null;
+        let currentExecutionId = null;
+        let isExecuting = false;
+        let pendingConfirmation = null;
+        let eventSource = null;
+        let currentAgentRole = 'auto';  // auto, general, project_manager, cr_analyst, data_engineer, reporter, multi
+
+        // Agent角色配置
+        const agentRoleConfig = {
+            'auto': { name: '智能调度', icon: '🎯' },
+            'multi': { name: '多Agent协作', icon: '👥' },
+            'general': { name: '通用助手', icon: '🤖' },
+            'project_manager': { name: '项目管理专家', icon: '📊' },
+            'cr_analyst': { name: 'CR分析专家', icon: '🔍' },
+            'data_engineer': { name: '数据工程师', icon: '⚙️' },
+            'reporter': { name: '报告专家', icon: '📝' }
+        };
+
+        // 初始化
+        document.addEventListener('DOMContentLoaded', function() {
+            loadHistory();
+            loadTools();
+            autoResizeTextarea();
+            // 点击外部关闭角色下拉菜单
+            document.addEventListener('click', function(e) {
+                const dropdown = document.getElementById('roleDropdown');
+                const selector = document.querySelector('.agent-role-selector');
+                if (dropdown && !selector.contains(e.target)) {
+                    dropdown.classList.remove('show');
+                }
+            });
+        });
+
+        // 切换角色下拉菜单
+        function toggleRoleDropdown() {
+            const dropdown = document.getElementById('roleDropdown');
+            dropdown.classList.toggle('show');
+        }
+
+        // 选择Agent角色
+        function selectAgentRole(role) {
+            currentAgentRole = role;
+            const config = agentRoleConfig[role];
+            document.getElementById('currentRoleIcon').textContent = config.icon;
+            document.getElementById('currentRoleName').textContent = config.name;
+
+            // 更新选中状态
+            document.querySelectorAll('.role-option').forEach(el => {
+                el.classList.toggle('selected', el.dataset.role === role);
+            });
+
+            // 关闭下拉菜单
+            document.getElementById('roleDropdown').classList.remove('show');
+
+            // 显示提示
+            showToast(`已切换到：${config.icon} ${config.name}`);
+        }
+
+        // 处理@提及输入
+        function handleMentionInput(event) {
+            const textarea = event.target;
+            const value = textarea.value;
+            const cursorPos = textarea.selectionStart;
+            const dropdown = document.getElementById('mentionDropdown');
+
+            // 检测光标前是否有@符号
+            const textBeforeCursor = value.substring(0, cursorPos);
+            const atMatch = textBeforeCursor.match(/@([^\s@]*)$/);
+
+            if (atMatch) {
+                dropdown.classList.add('show');
+            } else {
+                dropdown.classList.remove('show');
+            }
+        }
+
+        // 插入@提及
+        function insertMention(roleName) {
+            const textarea = document.getElementById('messageInput');
+            const value = textarea.value;
+            const cursorPos = textarea.selectionStart;
+
+            // 找到光标前的@符号位置
+            const textBeforeCursor = value.substring(0, cursorPos);
+            const atIndex = textBeforeCursor.lastIndexOf('@');
+
+            if (atIndex >= 0) {
+                // 替换@后面的内容
+                const newValue = value.substring(0, atIndex) + '@' + roleName + ' ' + value.substring(cursorPos);
+                textarea.value = newValue;
+                textarea.focus();
+                const newCursorPos = atIndex + roleName.length + 2;
+                textarea.setSelectionRange(newCursorPos, newCursorPos);
+            }
+
+            // 关闭下拉菜单
+            document.getElementById('mentionDropdown').classList.remove('show');
+        }
+
+        // 显示提示消息
+        function showToast(message) {
+            const toast = document.createElement('div');
+            toast.style.cssText = 'position:fixed;top:20px;right:20px;padding:12px 20px;background:#1E293B;border:1px solid rgba(99,102,241,0.3);border-radius:8px;font-size:14px;color:#E2E8F0;z-index:9999;box-shadow:0 10px 40px rgba(0,0,0,0.5);animation:slideIn 0.3s ease;';
+            toast.textContent = message;
+            document.body.appendChild(toast);
+            setTimeout(() => toast.remove(), 2000);
+        }
+
+        // 智能格式化工具结果
+        function formatToolResult(toolName, result) {
+            if (!result) return '';
+            if (typeof result === 'string') {
+                return `<div class="formatted-result-text">${escapeHtml(result)}</div>`;
+            }
+            if (result.error) {
+                return `<div class="formatted-result-error">⚠️ ${escapeHtml(result.error)}</div>`;
+            }
+
+            switch (toolName) {
+                case 'query_project_status':
+                    return formatProjectStatus(result);
+                case 'query_unresolved_bc':
+                    return formatUnresolvedBC(result);
+                case 'analyze_cr_trend':
+                    return formatCRTrend(result);
+                case 'assess_project_risk':
+                    return formatRiskAssessment(result);
+                case 'generate_report':
+                case 'generate_weekly_report':
+                    return `<div class="formatted-result-report">📄 ${escapeHtml(result.message || '报告已生成')}</div>`;
+                case 'send_email':
+                    return `<div class="formatted-result-success">📧 ${escapeHtml(result.message || '邮件已发送')}</div>`;
+                case 'create_note':
+                    return `<div class="formatted-result-success">📝 ${escapeHtml(result.message || '笔记已创建')}</div>`;
+                case 'knowledge_search':
+                    return formatKnowledgeSearch(result);
+                case 'list_projects':
+                    return formatProjectList(result);
+                default:
+                    // 默认格式化：显示关键字段
+                    return formatGenericResult(result);
+            }
+        }
+
+        // 格式化项目状态
+        function formatProjectStatus(data) {
+            const riskColor = data.risk_level === 'High-risk' ? '#F87171' :
+                              data.risk_level === 'Mid-risk' ? '#FBBF24' : '#34D399';
+            return `
+                <div class="result-card">
+                    <div class="result-card-header">
+                        <span class="result-card-title">📊 ${escapeHtml(data.project || '项目')} 状态概览</span>
+                        <span class="risk-badge" style="background:${riskColor}20;color:${riskColor}">${escapeHtml(data.risk_level || '未知')}</span>
+                    </div>
+                    <div class="result-stats">
+                        <div class="stat-item">
+                            <div class="stat-value">${data.total_cr || 0}</div>
+                            <div class="stat-label">总CR数</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-value" style="color:#FBBF24">${data.unresolved || 0}</div>
+                            <div class="stat-label">未解决</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-value" style="color:#F87171">${data.unresolved_bc || 0}</div>
+                            <div class="stat-label">BC级未解决</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-value" style="color:#F87171">${data.fail_modules || 0}</div>
+                            <div class="stat-label">FAIL模块</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-value" style="color:#34D399">${data.pass_modules || 0}</div>
+                            <div class="stat-label">PASS模块</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // 格式化未解决BC列表
+        function formatUnresolvedBC(data) {
+            const items = data.items || [];
+            const displayItems = items.slice(0, 3);
+            return `
+                <div class="result-card">
+                    <div class="result-card-header">
+                        <span class="result-card-title">🔴 未解决BC级CR单 (${data.total || items.length})</span>
+                    </div>
+                    <div class="bc-list">
+                        ${displayItems.map(item => `
+                            <div class="bc-item">
+                                <span class="bc-id">${escapeHtml(item.id || '')}</span>
+                                <span class="bc-title">${escapeHtml(item.title || '').substring(0, 50)}</span>
+                                <span class="bc-sev" style="background:#F8717120;color:#F87171">${escapeHtml(item.sev || '')}</span>
+                            </div>
+                        `).join('')}
+                        ${items.length > 3 ? `<div class="bc-more">...还有 ${items.length - 3} 个BC级问题</div>` : ''}
+                    </div>
+                </div>
+            `;
+        }
+
+        // 格式化CR趋势
+        function formatCRTrend(data) {
+            if (data.error) {
+                return `<div class="formatted-result-warning">📈 ${escapeHtml(data.error)}</div>`;
+            }
+            return `
+                <div class="result-card">
+                    <div class="result-card-header">
+                        <span class="result-card-title">📈 CR趋势分析</span>
+                        <span class="trend-badge" style="color:${data.trend === 'up' ? '#F87171' : '#34D399'}">
+                            ${data.trend === 'up' ? '↑ 上升' : data.trend === 'down' ? '↓ 下降' : '→ 平稳'}
+                        </span>
+                    </div>
+                    <div class="result-stats">
+                        <div class="stat-item">
+                            <div class="stat-value">${data.current || 0}</div>
+                            <div class="stat-label">当前数量</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-value">${data.change_percent || 0}%</div>
+                            <div class="stat-label">变化百分比</div>
+                        </div>
+                        <div class="stat-item">
+                            <div class="stat-value">${data.avg_7d || 0}</div>
+                            <div class="stat-label">7天均值</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // 格式化风险评估
+        function formatRiskAssessment(data) {
+            const riskColor = data.risk_level === 'High-risk' || data.risk_level === '高风险' ? '#F87171' :
+                              data.risk_level === 'Mid-risk' || data.risk_level === '中风险' ? '#FBBF24' : '#34D399';
+            return `
+                <div class="result-card">
+                    <div class="result-card-header">
+                        <span class="result-card-title">⚠️ 项目风险评估</span>
+                        <span class="risk-badge" style="background:${riskColor}20;color:${riskColor}">风险评分: ${data.risk_score || 0}/100</span>
+                    </div>
+                    <div class="risk-factors">
+                        <div class="risk-level" style="color:${riskColor}">风险等级: ${escapeHtml(data.risk_level || '未知')}</div>
+                        ${(data.risk_factors || []).map(f => `
+                            <div class="risk-factor">• ${escapeHtml(f)}</div>
+                        `).join('')}
+                        ${data.recommendation ? `
+                            <div class="risk-recommendation">
+                                <strong>💡 建议:</strong> ${escapeHtml(data.recommendation)}
+                            </div>
+                        ` : ''}
+                    </div>
+                </div>
+            `;
+        }
+
+        // 格式化知识库搜索
+        function formatKnowledgeSearch(data) {
+            const results = data.results || data.documents || [];
+            return `
+                <div class="result-card">
+                    <div class="result-card-header">
+                        <span class="result-card-title">📚 知识库搜索结果 (${results.length})</span>
+                    </div>
+                    <div class="kb-list">
+                        ${results.slice(0, 3).map((doc, i) => `
+                            <div class="kb-item">
+                                <span class="kb-rank">${i + 1}</span>
+                                <span class="kb-title">${escapeHtml(doc.title || doc.name || '文档')}</span>
+                                ${doc.score ? `<span class="kb-score">${(doc.score * 100).toFixed(0)}%</span>` : ''}
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        // 格式化项目列表
+        function formatProjectList(data) {
+            const projects = data.projects || data.items || [];
+            return `
+                <div class="result-card">
+                    <div class="result-card-header">
+                        <span class="result-card-title">📋 已同步项目 (${projects.length})</span>
+                    </div>
+                    <div class="project-list">
+                        ${projects.map(p => `
+                            <div class="project-item">
+                                <span class="project-name">${escapeHtml(p.name || p.project_name || p.key || '')}</span>
+                                ${p.status ? `<span class="project-status">${escapeHtml(p.status)}</span>` : ''}
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        // 通用结果格式化
+        function formatGenericResult(data) {
+            const keys = Object.keys(data).filter(k => !k.startsWith('_') && typeof data[k] !== 'object');
+            if (keys.length === 0) {
+                return `<div class="formatted-result-text">${escapeHtml(JSON.stringify(data, null, 2))}</div>`;
+            }
+            return `
+                <div class="result-card">
+                    <div class="result-stats">
+                        ${keys.slice(0, 6).map(k => `
+                            <div class="stat-item">
+                                <div class="stat-value">${escapeHtml(String(data[k]).substring(0, 20))}</div>
+                                <div class="stat-label">${escapeHtml(k)}</div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        // HTML转义
+        function escapeHtml(text) {
+            if (!text) return '';
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        // 自动调整输入框高度
+        function autoResizeTextarea() {
+            const textarea = document.getElementById('messageInput');
+            textarea.addEventListener('input', function() {
+                this.style.height = 'auto';
+                this.style.height = Math.min(this.scrollHeight, 120) + 'px';
+            });
+        }
+
+        // 处理键盘事件
+        function handleKeyDown(event) {
+            if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                sendMessage();
+            }
+        }
+
+        // 使用快捷指令
+        function useQuickCmd(cmd) {
+            document.getElementById('messageInput').value = cmd;
+            sendMessage();
+        }
+
+        // 新建对话
+        function newChat() {
+            if (isExecuting) {
+                if (!confirm('当前任务正在执行中，确定要新建对话吗？')) {
+                    return;
+                }
+            }
+            currentSessionId = null;
+            currentExecutionId = null;
+            isExecuting = false;
+            if (eventSource) {
+                eventSource.close();
+                eventSource = null;
+            }
+            document.getElementById('chatTitle').textContent = '新对话';
+            document.getElementById('chatMessages').innerHTML = `
+                <div class="message agent">
+                    <div class="message-bubble">
+                        <div style="font-size: 16px; font-weight: 600; margin-bottom: 8px;">👋 你好！我是AI Agent助手</div>
+                        <div style="color: #94A3B8; margin-bottom: 12px;">我可以帮你自动执行各种任务，包括：</div>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+                            <div style="font-size: 13px;">📊 查询项目状态</div>
+                            <div style="font-size: 13px;">📝 生成状态报告</div>
+                            <div style="font-size: 13px;">🔍 分析CR趋势</div>
+                            <div style="font-size: 13px;">⚠️ 评估项目风险</div>
+                            <div style="font-size: 13px;">📧 发送邮件通知</div>
+                            <div style="font-size: 13px;">📚 知识库检索</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            updateStatus('就绪', 'idle');
+            loadHistory();
+        }
+
+        // 发送消息
+        async function sendMessage() {
+            const input = document.getElementById('messageInput');
+            const message = input.value.trim();
+            if (!message || isExecuting) return;
+
+            // 显示用户消息
+            addMessage('user', message);
+            input.value = '';
+            input.style.height = 'auto';
+
+            // 开始执行
+            isExecuting = true;
+            document.getElementById('sendBtn').disabled = true;
+            updateStatus('思考中...', 'thinking');
+
+            try {
+                // 创建Agent消息元素
+                const agentMsgEl = addMessage('agent', '');
+                const bubbleEl = agentMsgEl.querySelector('.message-bubble');
+
+                // 使用SSE流式执行
+                await executeAgentTask(message, bubbleEl);
+            } catch (error) {
+                addMessage('agent', `❌ 执行出错：${error.message}`);
+                updateStatus('出错', 'error');
+            } finally {
+                isExecuting = false;
+                document.getElementById('sendBtn').disabled = false;
+                loadHistory();
+            }
+        }
+
+        // 执行Agent任务（SSE流式）
+        async function executeAgentTask(task, bubbleEl) {
+            return new Promise((resolve, reject) => {
+                const formData = new FormData();
+                formData.append('task', task);
+                formData.append('agent_role', currentAgentRole);
+                if (currentSessionId) {
+                    formData.append('session_id', currentSessionId);
+                }
+
+                fetch('/api/ai/agent/execute', {
+                    method: 'POST',
+                    body: formData
+                })
+                .then(response => {
+                    if (!response.ok) {
+                        throw new Error(`HTTP ${response.status}`);
+                    }
+                    const reader = response.body.getReader();
+                    const decoder = new TextDecoder();
+                    let buffer = '';
+                    let stepsContainer = null;
+                    let thinkingBlock = null;
+
+                    function processEvent(data) {
+                        try {
+                            const event = JSON.parse(data);
+                            handleAgentEvent(event, bubbleEl, (steps) => {
+                                stepsContainer = steps;
+                            }, (thinking) => {
+                                thinkingBlock = thinking;
+                            });
+                        } catch (e) {
+                            console.error('解析事件失败:', e, data);
+                        }
+                    }
+
+                    function read() {
+                        reader.read().then(({ done, value }) => {
+                            if (done) {
+                                resolve();
+                                return;
+                            }
+                            buffer += decoder.decode(value, { stream: true });
+                            const lines = buffer.split('\n');
+                            buffer = lines.pop();
+                            for (const line of lines) {
+                                if (line.startsWith('data: ')) {
+                                    processEvent(line.slice(6));
+                                }
+                            }
+                            read();
+                        }).catch(reject);
+                    }
+                    read();
+                })
+                .catch(reject);
+            });
+        }
+
+        // 处理Agent事件
+        function handleAgentEvent(event, bubbleEl, setStepsContainer, setThinkingBlock) {
+            switch (event.type) {
+                case 'execution_started':
+                    currentExecutionId = event.execution_id;
+                    if (!currentSessionId) {
+                        currentSessionId = event.session_id;
+                    }
+                    updateStatus('规划中...', 'planning');
+                    break;
+
+                case 'thinking':
+                    if (!bubbleEl.querySelector('.thinking-block')) {
+                        const thinking = document.createElement('div');
+                        thinking.className = 'thinking-block';
+                        thinking.innerHTML = `
+                            <div class="thinking-header">💭 思考过程</div>
+                            <div class="thinking-content"></div>
+                        `;
+                        bubbleEl.appendChild(thinking);
+                        setThinkingBlock(thinking);
+                    }
+                    const contentEl = bubbleEl.querySelector('.thinking-content');
+                    if (contentEl) {
+                        contentEl.textContent = event.content;
+                    }
+                    break;
+
+                case 'plan_created':
+                    updateStatus('执行中...', 'executing');
+                    // 创建步骤容器
+                    if (!bubbleEl.querySelector('.steps-block')) {
+                        const steps = document.createElement('div');
+                        steps.className = 'steps-block';
+                        bubbleEl.appendChild(steps);
+                        setStepsContainer(steps);
+                    }
+                    const stepsContainer = bubbleEl.querySelector('.steps-block');
+                    if (stepsContainer) {
+                        stepsContainer.innerHTML = '';
+                        event.steps.forEach((step, index) => {
+                            const stepEl = createStepElement(index + 1, step.tool_name, step.reasoning, 'pending');
+                            stepsContainer.appendChild(stepEl);
+                        });
+                    }
+                    break;
+
+                case 'step_started':
+                    updateStatus(`执行步骤 ${event.step_index + 1}...`, 'executing');
+                    const allSteps = bubbleEl.querySelectorAll('.step-item');
+                    if (allSteps[event.step_index]) {
+                        allSteps[event.step_index].className = 'step-item running';
+                        allSteps[event.step_index].querySelector('.step-icon').textContent = '⟳';
+                    }
+                    break;
+
+                case 'step_completed':
+                    const completedSteps = bubbleEl.querySelectorAll('.step-item');
+                    if (completedSteps[event.step_index]) {
+                        completedSteps[event.step_index].className = 'step-item completed';
+                        completedSteps[event.step_index].querySelector('.step-icon').textContent = '✓';
+                        // 添加格式化后的结果
+                        if (event.result) {
+                            const resultEl = document.createElement('div');
+                            resultEl.className = 'step-result';
+                            resultEl.innerHTML = formatToolResult(event.tool_name, event.result);
+                            completedSteps[event.step_index].querySelector('.step-info').appendChild(resultEl);
+                        }
+                    }
+                    break;
+
+                case 'step_failed':
+                    const failedSteps = bubbleEl.querySelectorAll('.step-item');
+                    if (failedSteps[event.step_index]) {
+                        failedSteps[event.step_index].className = 'step-item failed';
+                        failedSteps[event.step_index].querySelector('.step-icon').textContent = '✗';
+                        if (event.error) {
+                            const errorEl = document.createElement('div');
+                            errorEl.className = 'step-result';
+                            errorEl.style.color = '#FCA5A5';
+                            errorEl.textContent = event.error;
+                            failedSteps[event.step_index].querySelector('.step-info').appendChild(errorEl);
+                        }
+                    }
+                    break;
+
+                case 'needs_confirmation':
+                    pendingConfirmation = event;
+                    showConfirmModal(event.tool_name, event.details);
+                    updateStatus('等待确认...', 'waiting');
+                    break;
+
+                case 'final_result':
+                    // 添加最终结果
+                    const resultDiv = document.createElement('div');
+                    resultDiv.style.marginTop = '16px';
+                    resultDiv.style.paddingTop = '16px';
+                    resultDiv.style.borderTop = '1px solid rgba(255,255,255,0.1)';
+                    if (event.result && event.result.format === 'markdown') {
+                        resultDiv.innerHTML = `<div style="font-size: 13px; color: #64748B; margin-bottom: 8px;">📄 生成报告（${event.result.length}字）</div>`;
+                    } else {
+                        resultDiv.innerHTML = `<div style="font-size: 14px; line-height: 1.6;">${formatResult(event.result)}</div>`;
+                    }
+                    bubbleEl.appendChild(resultDiv);
+                    // 添加消息操作按钮
+                    const actionsDiv = document.createElement('div');
+                    actionsDiv.className = 'message-actions';
+                    actionsDiv.innerHTML = `
+                        <button class="msg-action-btn" onclick="copyMessage(this)">📋 复制</button>
+                        <button class="msg-action-btn" onclick="exportMessage(this)">📥 导出MD</button>
+                        <button class="msg-action-btn" onclick="regenerateMessage(this)">🔄 重新生成</button>
+                    `;
+                    bubbleEl.appendChild(actionsDiv);
+                    break;
+
+                case 'execution_completed':
+                    updateStatus('完成', 'completed');
+                    break;
+
+                case 'execution_failed':
+                    updateStatus('失败', 'error');
+                    const errorDiv = document.createElement('div');
+                    errorDiv.style.color = '#FCA5A5';
+                    errorDiv.style.marginTop = '12px';
+                    errorDiv.textContent = `❌ ${event.error || '执行失败'}`;
+                    bubbleEl.appendChild(errorDiv);
+                    break;
+            }
+        }
+
+        // 创建步骤元素
+        function createStepElement(index, toolName, reasoning, status) {
+            const div = document.createElement('div');
+            div.className = `step-item ${status}`;
+            div.innerHTML = `
+                <div class="step-icon">${index}</div>
+                <div class="step-info">
+                    <div class="step-tool">${toolName}</div>
+                    <div class="step-reasoning">${reasoning || ''}</div>
+                </div>
+            `;
+            return div;
+        }
+
+        // 格式化结果
+        function formatResult(result) {
+            if (!result) return '';
+            if (typeof result === 'string') return result;
+            if (result.error) return `❌ ${result.error}`;
+            return JSON.stringify(result, null, 2);
+        }
+
+        // 复制消息内容
+        function copyMessage(btn) {
+            const bubble = btn.closest('.message-bubble');
+            const text = bubble.innerText.replace(/📋 复制|📥 导出MD|🔄 重新生成/g, '').trim();
+            navigator.clipboard.writeText(text).then(() => {
+                const original = btn.textContent;
+                btn.textContent = '✅ 已复制';
+                setTimeout(() => btn.textContent = original, 1500);
+            }).catch(() => alert('复制失败'));
+        }
+
+        // 导出消息为Markdown
+        function exportMessage(btn) {
+            const bubble = btn.closest('.message-bubble');
+            const text = bubble.innerText.replace(/📋 复制|📥 导出MD|🔄 重新生成/g, '').trim();
+            const md = `# Agent 执行结果\n\n${text}\n\n---\n*导出时间: ${new Date().toLocaleString()}*`;
+            const blob = new Blob([md], { type: 'text/markdown' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `agent_result_${Date.now()}.md`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        // 重新生成消息
+        function regenerateMessage(btn) {
+            const messageEl = btn.closest('.message');
+            const prevMessage = messageEl.previousElementSibling;
+            if (prevMessage && prevMessage.classList.contains('user')) {
+                const userText = prevMessage.querySelector('.message-bubble').textContent;
+                // 移除当前Agent消息
+                messageEl.remove();
+                // 重新发送
+                sendMessage(userText);
+            } else {
+                alert('无法重新生成：未找到对应的用户消息');
+            }
+        }
+
+        // 更新多Agent状态
+        function updateAgentStatus(agentId, status, statusText) {
+            const dot = document.getElementById('agent-' + agentId);
+            if (dot) {
+                dot.className = 'agent-status-dot ' + status;
+            }
+            const item = dot ? dot.closest('.agent-status-item') : null;
+            if (item && statusText) {
+                const textEl = item.querySelector('.agent-status-text');
+                if (textEl) textEl.textContent = statusText;
+                item.classList.toggle('active', status === 'active' || status === 'thinking');
+            }
+        }
+
+        // 显示确认弹窗
+        function showConfirmModal(toolName, details) {
+            document.getElementById('confirmTitle').textContent = `确认执行：${toolName}`;
+            document.getElementById('confirmContent').textContent = details || '此操作需要您的确认才能继续执行。';
+            document.getElementById('confirmOverlay').style.display = 'flex';
+        }
+
+        // 处理确认
+        async function handleConfirm(confirmed) {
+            document.getElementById('confirmOverlay').style.display = 'none';
+            if (pendingConfirmation && currentExecutionId) {
+                try {
+                    await fetch('/api/ai/agent/confirm', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            execution_id: currentExecutionId,
+                            step_index: pendingConfirmation.step_index,
+                            confirmed: confirmed
+                        })
+                    });
+                } catch (e) {
+                    console.error('确认失败:', e);
+                }
+            }
+            pendingConfirmation = null;
+        }
+
+        // 添加消息
+        function addMessage(role, content) {
+            const container = document.getElementById('chatMessages');
+            const msgDiv = document.createElement('div');
+            msgDiv.className = `message ${role}`;
+            const time = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+            msgDiv.innerHTML = `
+                <div class="message-bubble">${content}</div>
+                <div class="message-meta">${time}</div>
+            `;
+            container.appendChild(msgDiv);
+            container.scrollTop = container.scrollHeight;
+            return msgDiv;
+        }
+
+        // 更新状态
+        function updateStatus(text, type) {
+            document.getElementById('statusText').textContent = text;
+            const dot = document.getElementById('statusDot');
+            switch (type) {
+                case 'idle':
+                case 'completed':
+                    dot.style.background = '#22C55E';
+                    break;
+                case 'thinking':
+                case 'planning':
+                case 'executing':
+                    dot.style.background = '#6366F1';
+                    break;
+                case 'waiting':
+                    dot.style.background = '#F59E0B';
+                    break;
+                case 'error':
+                    dot.style.background = '#EF4444';
+                    break;
+            }
+        }
+
+        // 加载历史记录
+        async function loadHistory() {
+            try {
+                const response = await fetch('/api/ai/agent/history?limit=20');
+                const data = await response.json();
+                const list = document.getElementById('historyList');
+                list.innerHTML = '';
+                (data.executions || []).forEach(exec => {
+                    const item = document.createElement('div');
+                    item.className = 'history-item';
+                    item.textContent = exec.task.substring(0, 30);
+                    item.title = exec.task;
+                    item.onclick = () => loadExecution(exec.id);
+                    list.appendChild(item);
+                });
+            } catch (e) {
+                console.error('加载历史失败:', e);
+            }
+        }
+
+        // 加载执行记录
+        async function loadExecution(executionId) {
+            // 简化版：新建对话并显示历史
+            newChat();
+            // TODO: 加载完整执行历史
+        }
+
+        // 加载工具列表
+        async function loadTools() {
+            try {
+                const response = await fetch('/api/ai/agent/tools');
+                const data = await response.json();
+                const list = document.getElementById('toolsList');
+                list.innerHTML = '';
+                (data.tools || []).forEach(tool => {
+                    const tag = document.createElement('span');
+                    tag.className = 'tool-tag';
+                    tag.textContent = tool.name;
+                    tag.title = tool.description;
+                    list.appendChild(tag);
+                });
+            } catch (e) {
+                console.error('加载工具列表失败:', e);
+            }
+        }
+    </script>
+</body>
+</html>

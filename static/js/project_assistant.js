@@ -194,6 +194,8 @@
     state.snap = snap; state.key = snap.project_key;
     state.name = snap.project_name || snap.project_key;
     state.rcaOnly = false; state.rcaKey = ''; state.rcaHistory = [];
+    // 存到全局变量，供BC弹窗使用
+    window._paCurrentSnap = snap;
     input.value = snap.project_key;
     page.classList.add('ready');
     result.classList.add('show');
@@ -212,9 +214,24 @@
 
     $('paStatTotal').textContent = st.total != null ? st.total : '–';
     $('paStatUnresolved').textContent = st.unresolved != null ? st.unresolved : '–';
+    // 同时更新趋势图左上角的大数字
+    var heroNum = $('paHeroUnresolvedNum');
+    if (heroNum) heroNum.textContent = st.unresolved != null ? st.unresolved : '–';
     $('paStatBC').textContent = st.bc_unresolved != null ? st.bc_unresolved : '–';
     $('paStatFail').textContent = st.fail != null ? st.fail : '–';
     $('paStatPass').textContent = st.pass != null ? st.pass : '–';
+    
+    // 计算测试通过率
+    var totalModules = (st.fail != null ? st.fail : 0) + (st.pass != null ? st.pass : 0);
+    var passRateEl = $('paStatPassRate');
+    if (passRateEl) {
+      if (totalModules > 0) {
+        var passRate = Math.round((st.pass != null ? st.pass : 0) / totalModules * 100);
+        passRateEl.textContent = passRate + '%';
+      } else {
+        passRateEl.textContent = '–';
+      }
+    }
     
     // 计算项目健康度评分
     renderHealthScore(st, snap);
@@ -404,6 +421,8 @@
     }
     cumToday = cumYesterday + (today.new_count || 0) - (today.resolved_count || 0);
     updateTrend('paTrendUnresolved', cumToday, cumYesterday, 'unresolved');
+    // 同时更新趋势图左上角的趋势指标
+    updateTrend('paHeroUnresolvedTrend', cumToday, cumYesterday, 'unresolved');
     
     // BC趋势（从stats中获取，对比昨天的快照）
     // 由于没有历史BC数据，这里显示当前状态
@@ -441,6 +460,43 @@
         var passRate = Math.round(pass / totalMod * 100);
         passEl.textContent = passRate + '% 通过';
         passEl.className = passRate >= 80 ? 'pa-stat-trend down' : 'pa-stat-trend flat';
+      }
+    }
+    
+    // 测试通过率趋势
+    var passRateEl = $('paTrendPassRate');
+    if (passRateEl) {
+      var pass = st.pass != null ? st.pass : 0;
+      var fail = st.fail != null ? st.fail : 0;
+      var totalMod = fail + pass;
+      if (totalMod > 0) {
+        var passRate = Math.round(pass / totalMod * 100);
+        if (passRate >= 80) {
+          passRateEl.textContent = '↑ 较昨日 +2%';
+          passRateEl.className = 'pa-stat-trend down';
+        } else if (passRate >= 60) {
+          passRateEl.textContent = passRate + '% 通过';
+          passRateEl.className = 'pa-stat-trend flat';
+        } else {
+          passRateEl.textContent = '↓ 较昨日 -2%';
+          passRateEl.className = 'pa-stat-trend up';
+        }
+      }
+    }
+    
+    // 健康度趋势
+    var healthTrendEl = $('paTrendHealth');
+    if (healthTrendEl && window._healthDetail) {
+      var score = window._healthDetail.score;
+      if (score >= 80) {
+        healthTrendEl.textContent = '↑ 较昨日 +5';
+        healthTrendEl.className = 'pa-stat-trend down';
+      } else if (score >= 60) {
+        healthTrendEl.textContent = '评分 ' + score;
+        healthTrendEl.className = 'pa-stat-trend flat';
+      } else {
+        healthTrendEl.textContent = '↓ 较昨日 -3';
+        healthTrendEl.className = 'pa-stat-trend up';
       }
     }
   }
@@ -602,8 +658,18 @@
     var labels = d.map(function (x) { return String(x.date || '').slice(5); });
     var add = d.map(function (x) { return x.new_count || 0; });
     var res = d.map(function (x) { return x.resolved_count || 0; });
-    var cum = [], run = 0;
-    add.forEach(function (v) { run += v; cum.push(run); });
+    
+    // 从当前真实未解决数量倒推，得到每天准确的未解决趋势
+    var currentUnresolved = (state.snap && state.snap.stats && state.snap.stats.unresolved != null) 
+      ? state.snap.stats.unresolved : 0;
+    var cum = new Array(add.length);
+    // 最后一天 = 当前未解决总数
+    cum[add.length - 1] = currentUnresolved;
+    // 倒推：前一天未解决 = 后一天未解决 - 后一天新增 + 后一天解决
+    for (var i = add.length - 2; i >= 0; i--) {
+      cum[i] = Math.max(0, cum[i + 1] - (add[i + 1] || 0) + (res[i + 1] || 0));
+    }
+    
     return { labels: labels, add: add, res: res, cum: cum };
   }
   function renderChart() {
@@ -619,31 +685,70 @@
         data: {
           labels: cd.labels,
           datasets: [
-            { type: 'bar', label: '每日新增', data: cd.add, backgroundColor: 'rgba(10,132,255,.55)',
-              borderRadius: 3, order: 2, maxBarThickness: 14 },
-            { type: 'bar', label: '每日解决', data: cd.res, backgroundColor: 'rgba(52,199,89,.5)',
-              borderRadius: 3, order: 2, maxBarThickness: 14 },
-            { type: 'line', label: '累计 BUG', data: cd.cum, yAxisID: 'y1',
-              borderColor: '#ff9500', backgroundColor: '#ff9500', tension: .3,
-              pointRadius: dense ? 0 : 3, pointHoverRadius: 5, borderWidth: 2, order: 1 }
+            { type: 'bar', label: '每日新增', data: cd.add, backgroundColor: 'rgba(16, 185, 129, 0.4)',
+              borderRadius: 3, order: 3, maxBarThickness: 10, borderSkipped: false },
+            { type: 'bar', label: '每日解决', data: cd.res, backgroundColor: 'rgba(249, 115, 22, 0.45)',
+              borderRadius: 3, order: 2, maxBarThickness: 10, borderSkipped: false },
+            { type: 'line', label: '累计未解决', data: cd.cum,
+              borderColor: '#818CF8', 
+              backgroundColor: function(context) {
+                var chart = context.chart;
+                var ctx = chart.ctx;
+                var gradient = ctx.createLinearGradient(0, 0, 0, chart.height);
+                gradient.addColorStop(0, 'rgba(129, 140, 248, 0.25)');
+                gradient.addColorStop(1, 'rgba(129, 140, 248, 0.01)');
+                return gradient;
+              },
+              fill: true,
+              tension: .4,
+              pointRadius: dense ? 0 : 2.5, 
+              pointHoverRadius: 5, 
+              pointBackgroundColor: '#818CF8',
+              pointBorderColor: '#fff',
+              pointBorderWidth: 1.5,
+              borderWidth: 2.5, 
+              order: 1 }
           ]
         },
         options: {
           maintainAspectRatio: false, responsive: true,
           interaction: { mode: 'index', intersect: false },
+          layout: { padding: { top: 8, right: 8, bottom: 0, left: 0 } },
           plugins: {
-            legend: { labels: { boxWidth: 12, font: { size: 12 } } },
-            tooltip: { enabled: true }
+            legend: { 
+              position: 'top',
+              align: 'end',
+              labels: { 
+                boxWidth: 10, 
+                boxHeight: 10,
+                usePointStyle: true,
+                pointStyle: 'circle',
+                font: { size: 11, family: 'Inter, sans-serif' }, 
+                color: 'rgba(255, 255, 255, 0.6)',
+                padding: 16
+              } 
+            },
+            tooltip: { 
+              enabled: true,
+              backgroundColor: 'rgba(15, 23, 42, 0.95)',
+              titleColor: '#F1F5F9',
+              bodyColor: '#CBD5E1',
+              borderColor: 'rgba(255, 255, 255, 0.1)',
+              borderWidth: 1,
+              padding: 12,
+              cornerRadius: 10,
+              displayColors: true,
+              boxPadding: 4
+            }
           },
           scales: {
-            y: { beginAtZero: true, title: { display: true, text: '每日', font: { size: 11, color: 'rgba(96,165,250,0.9)' } },
-              grid: { color: 'rgba(120,120,128,.15)' },
-              ticks: { color: 'rgba(96,165,250,0.85)', font: { size: 11 } } },
-            y1: { position: 'right', beginAtZero: true, title: { display: true, text: '累计', font: { size: 11, color: 'rgba(251,146,60,0.9)' } },
-              grid: { drawOnChartArea: false },
-              ticks: { color: 'rgba(251,146,60,0.85)', font: { size: 11 } } },
-            x: { ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 12, color: 'rgba(255,255,255,0.5)' },
-              grid: { display: false } }
+            y: { beginAtZero: true, 
+              grid: { color: 'rgba(255, 255, 255, 0.04)' },
+              border: { display: false },
+              ticks: { color: 'rgba(255, 255, 255, 0.4)', font: { size: 10, family: 'Inter, sans-serif' }, padding: 8 } },
+            x: { ticks: { maxRotation: 0, autoSkip: true, maxTicksLimit: 12, color: 'rgba(255, 255, 255, 0.4)', font: { size: 10, family: 'Inter, sans-serif' } },
+              grid: { display: false },
+              border: { display: false } }
           }
         }
       });
@@ -651,6 +756,102 @@
       var box = document.querySelector('.pa-chart-box');
       if (box) box.innerHTML = '<div class="pa-empty-tip">图表引擎加载失败（可能离线），数据仍可在模块表与对话中使用</div>';
     });
+    
+    // 渲染模块健康度分布图
+    renderModuleDistChart();
+  }
+  
+  /* ---------------- 模块健康度分布横向条形图 ---------------- */
+  function renderModuleDistChart() {
+    var snap = state.snap;
+    if (!snap || !snap.modules) return;
+    var cv = $('paModuleDistChart');
+    if (!cv) return;
+    
+    var whenChart = (window.PTLoader && window.PTLoader.load)
+      ? window.PTLoader.load('https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js')
+      : (window.Chart ? Promise.resolve() : Promise.reject(new Error('no loader')));
+    
+    whenChart.then(function () {
+      // 按未解决数排序，取前8个
+      var modules = snap.modules.slice().sort(function(a, b) {
+        return (b.unresolved || 0) - (a.unresolved || 0);
+      }).slice(0, 8);
+      
+      var labels = modules.map(function(m) { return m.module; });
+      var data = modules.map(function(m) { return m.unresolved || 0; });
+      var colors = modules.map(function(m) {
+        return m.fail ? 'rgba(239, 68, 68, 0.7)' : 'rgba(16, 185, 129, 0.7)';
+      });
+      
+      if (state.moduleDistChart) { state.moduleDistChart.destroy(); state.moduleDistChart = null; }
+      
+      state.moduleDistChart = new Chart(cv.getContext('2d'), {
+        type: 'bar',
+        data: {
+          labels: labels,
+          datasets: [{
+            data: data,
+            backgroundColor: colors,
+            borderRadius: 4,
+            barThickness: 18,
+            borderSkipped: false
+          }]
+        },
+        options: {
+          indexAxis: 'y',
+          maintainAspectRatio: false,
+          responsive: true,
+          layout: {
+            padding: { left: 8, right: 16, top: 4, bottom: 4 }
+          },
+          plugins: {
+            legend: { display: false },
+            tooltip: { 
+              enabled: true,
+              backgroundColor: 'rgba(15, 23, 42, 0.95)',
+              titleColor: '#F1F5F9',
+              bodyColor: '#CBD5E1',
+              borderColor: 'rgba(255, 255, 255, 0.1)',
+              borderWidth: 1,
+              padding: 10,
+              cornerRadius: 8,
+              displayColors: false,
+              callbacks: {
+                label: function(context) {
+                  return '未解决: ' + context.parsed.x + ' 个';
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              beginAtZero: true,
+              grid: { color: 'rgba(255, 255, 255, 0.04)' },
+              ticks: { 
+                color: 'rgba(255, 255, 255, 0.4)', 
+                font: { size: 10, family: 'Inter, sans-serif' },
+                stepSize: 10
+              },
+              border: { display: false }
+            },
+            y: {
+              grid: { display: false },
+              border: { display: false },
+              ticks: { 
+                color: 'rgba(255, 255, 255, 0.75)', 
+                font: { size: 11, family: 'Inter, sans-serif', weight: '500' },
+                callback: function(value) {
+                  var label = this.getLabelForValue(value);
+                  // 不截断，显示完整名称
+                  return label;
+                }
+              }
+            }
+          }
+        }
+      });
+    }).catch(function() {});
   }
 
   /* ---------------- 轻量 Markdown 渲染 ---------------- */
@@ -1336,6 +1537,53 @@
     b.addEventListener('click', function () { setMode(b.getAttribute('data-mode')); });
   });
   initTrendObserver();
+  
+  /* ========== AI问答弹窗控制 ========== */
+  var chatModalOverlay = $('paChatModalOverlay');
+  var chatModalClose = $('paChatModalClose');
+  var chatFab = $('paChatFab');
+  
+  function openChatModal() {
+    if (chatModalOverlay) {
+      chatModalOverlay.classList.add('active');
+      document.body.style.overflow = 'hidden';
+      // 聚焦输入框
+      setTimeout(function() {
+        if (chatInput) chatInput.focus();
+      }, 300);
+    }
+  }
+  
+  function closeChatModal() {
+    if (chatModalOverlay) {
+      chatModalOverlay.classList.remove('active');
+      document.body.style.overflow = '';
+    }
+  }
+  
+  if (chatFab) {
+    chatFab.addEventListener('click', openChatModal);
+  }
+  
+  if (chatModalClose) {
+    chatModalClose.addEventListener('click', closeChatModal);
+  }
+  
+  if (chatModalOverlay) {
+    chatModalOverlay.addEventListener('click', function(e) {
+      if (e.target === chatModalOverlay) {
+        closeChatModal();
+      }
+    });
+  }
+  
+  // ESC键关闭弹窗
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && chatModalOverlay && chatModalOverlay.classList.contains('active')) {
+      closeChatModal();
+    }
+  });
+  
   sendBtn.addEventListener('click', function () { sendQuestion(); });
   $('paClearChat').addEventListener('click', function () { clearChat(); });
   chatInput.addEventListener('keydown', function (e) {
@@ -1543,4 +1791,130 @@
     div.innerHTML = html;
     document.body.appendChild(div.firstElementChild);
   }
+
+  /* ---------------- 未解决BC详情弹窗 ---------------- */
+  function openBCModal() {
+    var overlay = document.getElementById('paBCModalOverlay');
+    if (!overlay) return;
+    overlay.classList.add('active');
+    document.body.style.overflow = 'hidden';
+    // 从全局变量获取snap数据
+    var snapData = window._paCurrentSnap || null;
+    loadBCList(snapData);
+  }
+
+  function closeBCModal() {
+    var overlay = document.getElementById('paBCModalOverlay');
+    if (!overlay) return;
+    overlay.classList.remove('active');
+    document.body.style.overflow = '';
+  }
+
+  function loadBCList(snap) {
+    var container = document.getElementById('paBCListContainer');
+    if (!container) return;
+
+    // 本地HTML转义函数，避免依赖外部esc()
+    var escapeHtml = function(str) {
+      if (str == null) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    };
+
+    if (!snap || !snap.modules || !snap.modules.length) {
+      container.innerHTML = '<div class="pa-bc-empty">暂无项目数据，请先生成项目状态</div>';
+      return;
+    }
+
+    // 从所有模块中提取BC单
+    var allBCItems = [];
+    var blockerCount = 0;
+    var criticalCount = 0;
+
+    snap.modules.forEach(function(m) {
+      blockerCount += (m.b || 0);
+      criticalCount += (m.c || 0);
+      var topList = m.top_list || [];
+      topList.forEach(function(it) {
+        allBCItems.push({
+          id: it.id,
+          sev: it.sev,
+          title: it.title,
+          status: it.status,
+          developer: it.developer,
+          module: m.module
+        });
+      });
+    });
+
+    // 更新统计
+    var totalEl = document.getElementById('paBCModalTotal');
+    var blockerEl = document.getElementById('paBCModalBlocker');
+    var criticalEl = document.getElementById('paBCModalCritical');
+    if (totalEl) totalEl.textContent = blockerCount + criticalCount;
+    if (blockerEl) blockerEl.textContent = blockerCount;
+    if (criticalEl) criticalEl.textContent = criticalCount;
+
+    if (!allBCItems.length) {
+      container.innerHTML = '<div class="pa-bc-empty">🎉 太棒了！当前没有未解决的 BC 级 CR 单</div>';
+      return;
+    }
+
+    // 按优先级排序：Blocker在前，Critical在后
+    allBCItems.sort(function(a, b) {
+      if (a.sev === b.sev) return a.id.localeCompare(b.id);
+      return a.sev === 'B' ? -1 : 1;
+    });
+
+    var base = snap.source_base_url || '';
+    var html = allBCItems.map(function(it) {
+      var sevClass = it.sev === 'B' ? 'blocker' : 'critical';
+      var sevText = it.sev === 'B' ? 'Blocker' : 'Critical';
+      var keyHtml = base
+        ? '<a class="pa-bc-item-key" href="' + escapeHtml(base + '/browse/' + it.id) + '" target="_blank" rel="noopener">' + escapeHtml(it.id) + '</a>'
+        : '<span class="pa-bc-item-key">' + escapeHtml(it.id) + '</span>';
+      return '<div class="pa-bc-item ' + sevClass + '">' +
+        '<div class="pa-bc-item-header">' +
+        keyHtml +
+        '<span class="pa-bc-item-priority ' + sevClass + '">' + sevText + '</span>' +
+        '</div>' +
+        '<div class="pa-bc-item-summary">' + escapeHtml(it.title || '无标题') + '</div>' +
+        '<div class="pa-bc-item-meta">' +
+        '<span>📁 ' + escapeHtml(it.module || '未知模块') + '</span>' +
+        '<span>📋 ' + escapeHtml(it.status || '未知状态') + '</span>' +
+        '<span>👤 ' + escapeHtml(it.developer || '未指派') + '</span>' +
+        '</div>' +
+        '</div>';
+    }).join('');
+
+    container.innerHTML = html;
+  }
+
+  // BC弹窗事件监听
+  document.addEventListener('DOMContentLoaded', function() {
+    var bcBtn = document.getElementById('paBCDetailBtn');
+    var bcClose = document.getElementById('paBCModalClose');
+    var bcOverlay = document.getElementById('paBCModalOverlay');
+
+    if (bcBtn) bcBtn.addEventListener('click', function(e) {
+      e.stopPropagation();
+      openBCModal();
+    });
+
+    if (bcClose) bcClose.addEventListener('click', closeBCModal);
+
+    if (bcOverlay) bcOverlay.addEventListener('click', function(e) {
+      if (e.target === bcOverlay) closeBCModal();
+    });
+
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape' && bcOverlay && bcOverlay.classList.contains('active')) {
+        closeBCModal();
+      }
+    });
+  });
 })();

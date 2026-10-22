@@ -479,6 +479,341 @@ def register_builtin_tools():
         category='knowledge'
     ))
 
+    # ===== 列出所有项目工具 =====
+    def _list_projects(params, ctx):
+        """列出所有已同步的项目"""
+        try:
+            from services.project_assistant import list_snapshots
+            projects = list_snapshots()
+            ctx.data['available_projects'] = projects
+            return {'count': len(projects), 'projects': projects[:20]}
+        except Exception as e:
+            return {'error': str(e)}
+
+    tool_registry.register(Tool(
+        name='list_projects',
+        description='列出所有已同步的项目及其状态概览',
+        parameters={
+            'type': 'object',
+            'properties': {}
+        },
+        handler=_list_projects,
+        category='project'
+    ))
+
+    # ===== 查询模块健康度详情工具 =====
+    def _query_module_status(params, ctx):
+        """查询项目的模块健康度详情"""
+        snap = ctx.data.get('project_snapshot')
+        if not snap:
+            return {'error': '请先查询项目状态'}
+        modules = snap.get('modules', [])
+        if not modules:
+            return {'error': '没有模块数据'}
+        # 按状态筛选
+        status_filter = params.get('status', 'all')
+        if status_filter == 'fail':
+            filtered = [m for m in modules if m.get('status') == 'FAIL']
+        elif status_filter == 'pass':
+            filtered = [m for m in modules if m.get('status') == 'PASS']
+        else:
+            filtered = modules
+        # 按未解决BC数量排序
+        filtered.sort(key=lambda x: x.get('b', 0) + x.get('c', 0), reverse=True)
+        return {
+            'total_modules': len(modules),
+            'fail_count': len([m for m in modules if m.get('status') == 'FAIL']),
+            'pass_count': len([m for m in modules if m.get('status') == 'PASS']),
+            'modules': filtered[:15]
+        }
+
+    tool_registry.register(Tool(
+        name='query_module_status',
+        description='查询项目的模块健康度详情，支持按状态筛选',
+        parameters={
+            'type': 'object',
+            'properties': {
+                'status': {'type': 'string', 'enum': ['all', 'fail', 'pass'], 'default': 'all', 'description': '筛选模块状态'}
+            }
+        },
+        handler=_query_module_status,
+        category='project'
+    ))
+
+    # ===== 查询未解决BC列表工具 =====
+    def _query_unresolved_bc(params, ctx):
+        """查询项目的未解决BC级CR单列表"""
+        snap = ctx.data.get('project_snapshot')
+        if not snap:
+            return {'error': '请先查询项目状态'}
+        unresolved_bc = snap.get('unresolved_bc', [])
+        if not unresolved_bc:
+            # 尝试从modules中提取
+            modules = snap.get('modules', [])
+            for m in modules:
+                top_list = m.get('top_list', [])
+                unresolved_bc.extend(top_list)
+        # 按优先级排序
+        severity = params.get('severity', 'all')
+        if severity == 'blocker':
+            filtered = [b for b in unresolved_bc if b.get('sev') == 'B']
+        elif severity == 'critical':
+            filtered = [b for b in unresolved_bc if b.get('sev') == 'C']
+        else:
+            filtered = unresolved_bc
+        return {
+            'total': len(unresolved_bc),
+            'blocker_count': len([b for b in unresolved_bc if b.get('sev') == 'B']),
+            'critical_count': len([b for b in unresolved_bc if b.get('sev') == 'C']),
+            'items': filtered[:20]
+        }
+
+    tool_registry.register(Tool(
+        name='query_unresolved_bc',
+        description='查询项目的未解决BC级（Blocker/Critical）CR单列表',
+        parameters={
+            'type': 'object',
+            'properties': {
+                'severity': {'type': 'string', 'enum': ['all', 'blocker', 'critical'], 'default': 'all', 'description': '优先级筛选'}
+            }
+        },
+        handler=_query_unresolved_bc,
+        category='project'
+    ))
+
+    # ===== CR趋势分析工具 =====
+    def _analyze_cr_trend(params, ctx):
+        """分析CR趋势数据"""
+        snap = ctx.data.get('project_snapshot')
+        if not snap:
+            return {'error': '请先查询项目状态'}
+        trend = snap.get('trend', [])
+        stats = snap.get('stats', {})
+        if not trend:
+            return {'error': '没有趋势数据'}
+        # 计算趋势指标
+        recent = trend[-7:] if len(trend) >= 7 else trend
+        older = trend[-14:-7] if len(trend) >= 14 else trend[:7]
+        recent_avg = sum(t.get('unresolved', 0) for t in recent) / len(recent) if recent else 0
+        older_avg = sum(t.get('unresolved', 0) for t in older) / len(older) if older else 0
+        trend_direction = '上升' if recent_avg > older_avg else '下降' if recent_avg < older_avg else '持平'
+        return {
+            'current_unresolved': stats.get('unresolved', 0),
+            '7day_avg': round(recent_avg, 1),
+            'trend_direction': trend_direction,
+            'change_pct': round((recent_avg - older_avg) / older_avg * 100, 1) if older_avg > 0 else 0,
+            'data_points': len(trend),
+            'recent_data': recent[-7:]
+        }
+
+    tool_registry.register(Tool(
+        name='analyze_cr_trend',
+        description='分析CR数量的趋势变化，包括7天均值、趋势方向、变化百分比',
+        parameters={
+            'type': 'object',
+            'properties': {}
+        },
+        handler=_analyze_cr_trend,
+        category='analysis'
+    ))
+
+    # ===== 生成周报工具 =====
+    def _generate_weekly_report(params, ctx):
+        """生成项目周报"""
+        snap = ctx.data.get('project_snapshot')
+        if not snap:
+            return {'error': '请先查询项目状态'}
+        try:
+            from services.project_assistant import generate_weekly_report_markdown
+            report = generate_weekly_report_markdown(snap)
+            ctx.data['last_report'] = report
+            return {'format': 'markdown', 'length': len(report), 'report': report, 'preview': report[:500]}
+        except Exception as e:
+            return {'error': f'生成周报失败: {e}'}
+
+    tool_registry.register(Tool(
+        name='generate_weekly_report',
+        description='基于项目状态数据生成周报（包含本周回顾、风险项、下周计划）',
+        parameters={
+            'type': 'object',
+            'properties': {}
+        },
+        handler=_generate_weekly_report,
+        category='report'
+    ))
+
+    # ===== 发送飞书通知工具（需要确认） =====
+    def _send_feishu_notification(params, ctx):
+        """发送飞书通知（需要配置飞书机器人）"""
+        webhook_url = params.get('webhook_url', '')
+        title = params.get('title', '项目状态通知')
+        content = params.get('content', '') or ctx.data.get('last_report', '')
+        if not webhook_url:
+            return {'error': '未指定飞书机器人Webhook地址'}
+        try:
+            import requests
+            payload = {
+                'msg_type': 'interactive',
+                'card': {
+                    'header': {
+                        'title': {'tag': 'plain_text', 'content': title},
+                        'template': 'blue'
+                    },
+                    'elements': [
+                        {'tag': 'markdown', 'content': content[:2000]}
+                    ]
+                }
+            }
+            resp = requests.post(webhook_url, json=payload, timeout=10)
+            result = resp.json()
+            return {'sent': result.get('code', -1) == 0, 'response': result}
+        except Exception as e:
+            return {'sent': False, 'error': str(e)}
+
+    tool_registry.register(Tool(
+        name='send_feishu_notification',
+        description='发送飞书机器人通知（需要Webhook地址），高风险操作需确认',
+        parameters={
+            'type': 'object',
+            'properties': {
+                'webhook_url': {'type': 'string', 'description': '飞书机器人Webhook地址'},
+                'title': {'type': 'string', 'description': '通知标题'},
+                'content': {'type': 'string', 'description': '通知内容，默认为上次生成的报告'}
+            },
+            'required': ['webhook_url']
+        },
+        handler=_send_feishu_notification,
+        requires_confirmation=True,
+        category='notification'
+    ))
+
+    # ===== 搜索笔记工具 =====
+    def _search_notes(params, ctx):
+        """搜索牛马笔记"""
+        query = params.get('query', '')
+        if not query:
+            return {'error': '未指定搜索关键词'}
+        try:
+            from services.notes_service import search_notes as _search
+            results = _search(query, limit=10)
+            return {'query': query, 'count': len(results), 'results': results[:5]}
+        except Exception as e:
+            return {'error': str(e)}
+
+    tool_registry.register(Tool(
+        name='search_notes',
+        description='在牛马笔记中搜索相关内容',
+        parameters={
+            'type': 'object',
+            'properties': {
+                'query': {'type': 'string', 'description': '搜索关键词'}
+            },
+            'required': ['query']
+        },
+        handler=_search_notes,
+        category='notes'
+    ))
+
+    # ===== 获取系统状态工具 =====
+    def _get_system_status(params, ctx):
+        """获取系统运行状态"""
+        try:
+            import time
+            import os
+            status = {
+                'timestamp': time.time(),
+                'time_str': time.strftime('%Y-%m-%d %H:%M:%S'),
+                'platform': os.name,
+                'python_version': __import__('sys').version,
+                'working_directory': os.getcwd()
+            }
+            # 尝试获取项目数量
+            try:
+                from services.project_assistant import list_snapshots
+                projects = list_snapshots()
+                status['synced_projects'] = len(projects)
+            except:
+                pass
+            return status
+        except Exception as e:
+            return {'error': str(e)}
+
+    tool_registry.register(Tool(
+        name='get_system_status',
+        description='获取系统运行状态、时间、已同步项目数量等信息',
+        parameters={
+            'type': 'object',
+            'properties': {}
+        },
+        handler=_get_system_status,
+        category='system'
+    ))
+
+    # ===== 风险评估工具 =====
+    def _assess_project_risk(params, ctx):
+        """评估项目风险等级"""
+        snap = ctx.data.get('project_snapshot')
+        if not snap:
+            return {'error': '请先查询项目状态'}
+        stats = snap.get('stats', {})
+        modules = snap.get('modules', [])
+        bc_count = stats.get('bc_unresolved', 0)
+        fail_count = stats.get('fail', 0)
+        total_modules = len(modules)
+        fail_rate = fail_count / total_modules * 100 if total_modules > 0 else 0
+        # 风险评分
+        risk_score = 0
+        risk_factors = []
+        if bc_count >= 15:
+            risk_score += 40
+            risk_factors.append(f'未解决BC数量过多（{bc_count}个）')
+        elif bc_count >= 5:
+            risk_score += 20
+            risk_factors.append(f'未解决BC数量较多（{bc_count}个）')
+        if fail_rate >= 30:
+            risk_score += 30
+            risk_factors.append(f'FAIL模块比例过高（{fail_rate:.1f}%）')
+        elif fail_rate >= 15:
+            risk_score += 15
+            risk_factors.append(f'FAIL模块比例较高（{fail_rate:.1f}%）')
+        if stats.get('unresolved', 0) > 100:
+            risk_score += 20
+            risk_factors.append(f'未解决CR总数过多（{stats.get("unresolved", 0)}个）')
+        elif stats.get('unresolved', 0) > 50:
+            risk_score += 10
+            risk_factors.append(f'未解决CR总数较多（{stats.get("unresolved", 0)}个）')
+        # 风险等级
+        if risk_score >= 60:
+            risk_level = '高风险'
+            recommendation = '建议立即召开风险评审会议，优先解决Blocker级问题'
+        elif risk_score >= 30:
+            risk_level = '中风险'
+            recommendation = '建议关注高风险模块，制定问题解决计划'
+        else:
+            risk_level = '低风险'
+            recommendation = '项目状态良好，继续保持常规监控'
+        return {
+            'risk_score': risk_score,
+            'risk_level': risk_level,
+            'risk_factors': risk_factors,
+            'recommendation': recommendation,
+            'bc_count': bc_count,
+            'fail_count': fail_count,
+            'fail_rate': round(fail_rate, 1),
+            'unresolved_total': stats.get('unresolved', 0)
+        }
+
+    tool_registry.register(Tool(
+        name='assess_project_risk',
+        description='综合评估项目风险等级，包括风险评分、风险因素、改进建议',
+        parameters={
+            'type': 'object',
+            'properties': {}
+        },
+        handler=_assess_project_risk,
+        category='analysis'
+    ))
+
     logger.info(f"Agent内置工具注册完成，共 {len(tool_registry.list_tools())} 个工具")
 
 

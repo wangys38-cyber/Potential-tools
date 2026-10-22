@@ -517,13 +517,22 @@ def generate_weekly_content(cr_data: Dict, config: Dict) -> List[Tuple[str, str]
     key_issues = ai_result.get('key_issues', '')
     device_remarks = ai_result.get('device_remarks', '')
 
-    # ===== Key Issues - 按行拆分，分别写入到 A6, A7, A8... =====
-    # 模板中 A6 开始是 Key Issues 区域，每行一个单元格
+    # ===== Key Issues - 所有issue都放在A6一个单元格内 =====
+    # 模板中 A6 是 Key Issues 区域，所有issue放在一个单元格，用空行分隔
     if key_issues:
-        key_issue_lines = key_issues.split('\n')
-        for idx, line in enumerate(key_issue_lines):
-            cell_ref = f'A{6 + idx}'
-            rows.append((cell_ref, line))
+        # 清理多余空行，保持每个issue之间用一个空行分隔
+        lines = [line.strip() for line in key_issues.strip().split('\n')]
+        cleaned_lines = []
+        prev_empty = False
+        for line in lines:
+            if line:
+                cleaned_lines.append(line)
+                prev_empty = False
+            elif not prev_empty:
+                cleaned_lines.append('')
+                prev_empty = True
+        clean_key_issues = '\n'.join(cleaned_lines)
+        rows.append(('A6', clean_key_issues))
 
     # ===== D15: Device - Function 的问题描述（Remarks） =====
     if device_remarks:
@@ -639,7 +648,8 @@ def create_weekly_sheet_local(excel_path: str, week_label: str, rows: List[Tuple
 
 
 # ============================ 主入口 ============================
-def generate_weekly_report(project_key: str = None, excel_path: str = None, week_label: str = None) -> Dict:
+def generate_weekly_report(project_key: str = None, excel_path: str = None, week_label: str = None,
+                           cf_eta: str = None, next_milestone: str = None) -> Dict:
     """
     生成周报主入口
 
@@ -647,11 +657,19 @@ def generate_weekly_report(project_key: str = None, excel_path: str = None, week
         project_key: 项目 key
         excel_path: Excel 文件路径（本地）
         week_label: 周标签，如 "2026W41"
+        cf_eta: CF ETA 日期（覆盖配置）
+        next_milestone: Next milestone 日期（覆盖配置）
 
     Returns:
         结果字典
     """
     config = load_config()
+
+    # 用传入参数覆盖配置
+    if cf_eta:
+        config['cf_eta'] = cf_eta
+    if next_milestone:
+        config['next_milestone'] = next_milestone
 
     if project_key is None:
         project_key = config.get('project_key', 'EKSANTOS')

@@ -336,18 +336,43 @@
 
     /* ========== 9. 进度条优化 ========== */
     .pa-progress {
-      background: rgba(26, 29, 36, 0.7) !important;
-      border: 1px solid rgba(139, 92, 246, 0.2) !important;
+      background: rgba(26, 29, 36, 0.85) !important;
+      border: 1px solid rgba(139, 92, 246, 0.25) !important;
+      border-radius: 12px !important;
+      padding: 14px 18px !important;
+      margin: 12px 0 !important;
+      backdrop-filter: blur(12px) !important;
+      -webkit-backdrop-filter: blur(12px) !important;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3) !important;
+      display: none !important;
     }
-    .pa-progress-msg { color: rgba(255,255,255,0.7) !important; font-size: 13px !important; }
+    .pa-progress.show {
+      display: block !important;
+      animation: paProgressFadeIn 0.3s ease !important;
+    }
+    @keyframes paProgressFadeIn {
+      from { opacity: 0; transform: translateY(-8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .pa-progress-msg { 
+      color: rgba(255,255,255,0.85) !important; 
+      font-size: 13px !important; 
+      font-weight: 500 !important;
+      margin-bottom: 10px !important;
+    }
     .pa-bar {
       background: rgba(255,255,255,0.1) !important;
       border-radius: 980px !important;
       overflow: hidden !important;
+      height: 6px !important;
     }
     .pa-bar i {
       background: linear-gradient(90deg, #8b5cf6, #6366f1) !important;
       box-shadow: 0 0 10px rgba(139,92,246,0.5) !important;
+      display: block !important;
+      height: 100% !important;
+      border-radius: 980px !important;
+      transition: width 0.3s ease !important;
     }
 
     /* ========== 10. Hero 区域优化 ========== */
@@ -1071,37 +1096,111 @@
 {% include '_navbar.html' %}
 
 <div class="pa-page" id="paPage">
-  <div class="pa-wrap">
+  <!-- 全新左右布局：左侧导航 + 右侧内容 -->
+  <div class="pa-new-layout">
+    <!-- ========== 左侧导航栏 ========== -->
+    <aside class="pa-left-nav">
+      <div class="pa-nav-brand" title="Potential Tools">
+        <div class="pa-nav-logo">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 3v18h18"/>
+            <path d="M7 14l4-4 4 4 5-5"/>
+          </svg>
+        </div>
+        <span class="pa-nav-title">Potential Tools</span>
+      </div>
+      
+      <div class="pa-nav-section">
+        <div class="pa-nav-label">项目管理</div>
+        <a href="/project-assistant" class="pa-nav-item active" title="项目状态助手">
+          <span class="pa-nav-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 3v18h18"/>
+              <path d="M7 14l3-3 3 3 5-6"/>
+              <circle cx="7" cy="14" r="1.5" fill="currentColor" stroke="none"/>
+              <circle cx="13" cy="14" r="1.5" fill="currentColor" stroke="none"/>
+              <circle cx="18" cy="8" r="1.5" fill="currentColor" stroke="none"/>
+            </svg>
+          </span>
+          <span class="pa-nav-text">项目状态助手</span>
+        </a>
+        <a href="#" class="pa-nav-item" title="CR 分析">
+          <span class="pa-nav-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="7"/>
+              <path d="M21 21l-4.35-4.35"/>
+            </svg>
+          </span>
+          <span class="pa-nav-text">CR 分析</span>
+        </a>
+        <a href="#" class="pa-nav-item" title="多项目监控">
+          <span class="pa-nav-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="12" width="4" height="9" rx="1"/>
+              <rect x="10" y="6" width="4" height="15" rx="1"/>
+              <rect x="17" y="9" width="4" height="12" rx="1"/>
+            </svg>
+          </span>
+          <span class="pa-nav-text">多项目监控</span>
+        </a>
+      </div>
+      
+      <div class="pa-nav-section">
+        <div class="pa-nav-label">知识与文档</div>
+        <a href="/knowledge-base" class="pa-nav-item" title="智能知识库">
+          <span class="pa-nav-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 18h6"/>
+              <path d="M10 22h4"/>
+              <path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.1v.2h6v-.2c0-.8.4-1.6 1-2.1A7 7 0 0 0 12 2z"/>
+            </svg>
+          </span>
+          <span class="pa-nav-text">智能知识库</span>
+        </a>
+        <a href="/md2pdf" class="pa-nav-item" title="PDF 快转">
+          <span class="pa-nav-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <line x1="8" y1="13" x2="16" y2="13"/>
+              <line x1="8" y1="17" x2="13" y2="17"/>
+            </svg>
+          </span>
+          <span class="pa-nav-text">PDF 快转</span>
+        </a>
+      </div>
+    </aside>
 
-    <!-- 顶部：输入（首次居中） -->
-    <section class="pa-hero" style="min-height: auto !important; max-height: 100px !important; padding: 8px 12px !important; display: block !important; overflow: hidden !important;">
-      <div class="pa-logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 4 5-5"/></svg></div>
-      <h1 class="pa-title">CR 分析</h1>
-      <p class="pa-sub">输入项目 Key 查看模块状态与趋势，或输入 CR 单号查看根因。</p>
-
-      <div class="pa-mode" id="paMode">
-        <button type="button" class="on" data-mode="project">项目状态</button>
-        <button type="button" data-mode="rca">根因分析</button>
+    <!-- ========== 右侧主内容区 ========== -->
+    <div class="pa-right-content">
+      <!-- 顶部工具栏 -->
+      <div class="pa-top-toolbar">
+        <div class="pa-mode" id="paMode">
+          <button type="button" class="on" data-mode="project">项目状态</button>
+          <button type="button" data-mode="rca">根因分析</button>
+        </div>
+        <div class="pa-spacer"></div>
+        <div class="pa-search pa-glass">
+          <input id="paProjectInput" list="paProjectList" autocomplete="off"
+                 placeholder="项目 Key，如 EKSANTOS" />
+          <datalist id="paProjectList"></datalist>
+          <button class="pa-btn" id="paLoadBtn">查询</button>
+          <button class="pa-btn ghost" id="paRefreshBtn" title="强制重新拉取最新数据" style="display:none;">刷新</button>
+        </div>
+        <button class="pa-btn" id="paDailyReportBtn" title="生成项目日报" style="display:none;">📋 日报</button>
+        <button class="pa-btn" id="paWeeklyReportBtn" title="生成项目周报" style="display:none;">📊 周报</button>
+        <button class="pa-btn" id="paAgingBtn" title="问题老化预警" style="display:none;">⏰ 预警</button>
       </div>
 
-      <div class="pa-search pa-glass">
-        <input id="paProjectInput" list="paProjectList" autocomplete="off"
-               placeholder="项目 Key，如 EKSANTOS" />
-        <datalist id="paProjectList"></datalist>
-        <button class="pa-btn" id="paLoadBtn">查询</button>
-        <button class="pa-btn ghost" id="paRefreshBtn" title="强制重新拉取最新数据" style="display:none;">刷新</button>
-        <button class="pa-btn" id="paDailyReportBtn" title="生成项目日报并保存到牛马笔记" style="display:none;background:linear-gradient(135deg,#8b5cf6,#6366f1);border:none;">📋 生成日报</button>
-        <button class="pa-btn" id="paWeeklyReportBtn" title="生成项目周报并保存到牛马笔记" style="display:none;background:linear-gradient(135deg,#06b6d4,#3b82f6);border:none;">📊 生成周报</button>
-        <button class="pa-btn" id="paAgingBtn" title="问题老化预警分析" style="display:none;background:linear-gradient(135deg,#f59e0b,#ef4444);border:none;">⏰ 老化预警</button>
-      </div>
+      <!-- 进度条 -->
       <div class="pa-progress pa-glass" id="paProgress">
         <div class="pa-progress-msg" id="paProgressMsg">正在准备…</div>
         <div class="pa-bar"><i id="paBar"></i></div>
       </div>
       <div class="pa-error" id="paError"></div>
-        </div>
-      </div>
-    </section>
+
+      <!-- 内容包裹区 -->
+      <div class="pa-wrap">
 
     <!-- 结果区 -->
     <section class="pa-result" id="paResult" style="margin-top: 0 !important; padding-top: 0 !important;">
@@ -1120,8 +1219,8 @@
       <!-- 主布局：左侧内容 + 右侧边栏 -->
       <div class="pa-main-layout">
         <div class="pa-content">
-      <!-- 概览卡片（含健康度评分） -->
-      <div class="pa-stat-grid pa-overview pa-overview-with-health">
+      <!-- KPI卡片：3个横向排列 -->
+      <div class="pa-kpi-3col-layout">
         <!-- 健康度评分卡片（圆形，带悬停详情） -->
         <div class="pa-stat pa-glass pa-health-circle-stat">
           <div class="pa-health-circle-wrap">
@@ -1193,30 +1292,70 @@
             </div>
           </div>
           <div class="pa-health-circle-label" id="paHealthStatus">–</div>
+          <div class="pa-stat-trend" id="paTrendHealth"></div>
         </div>
-        <div class="pa-stat pa-glass accent">
-          <div class="pa-stat-trend" id="paTrendTotal"></div>
-          <div class="v" id="paStatTotal">–</div><div class="k">CR 总数</div>
+
+        <!-- 待解决BC -->
+        <div class="pa-stat pa-glass red">
+          <div class="pa-stat-trend" id="paTrendBC"></div>
+          <div class="v" id="paStatBC">–</div>
+          <div class="k">待解决 BC</div>
+          <div class="pa-stat-sub">Blocker + Critical</div>
+          <button class="pa-bc-detail-btn" id="paBCDetailBtn" title="查看未解决CR单列表">查看详情</button>
         </div>
-        <div class="pa-stat pa-glass orange"><div class="pa-stat-trend" id="paTrendUnresolved"></div><div class="v" id="paStatUnresolved">–</div><div class="k">未解决</div></div>
-        <div class="pa-stat pa-glass red"><div class="pa-stat-trend" id="paTrendBC"></div><div class="v" id="paStatBC">–</div><div class="k">未解决 BC（Blocker+Critical）</div></div>
-        <div class="pa-stat pa-glass red"><div class="pa-stat-trend" id="paTrendFail"></div><div class="v" id="paStatFail">–</div><div class="k">FAIL 模块</div></div>
-        <div class="pa-stat pa-glass green"><div class="pa-stat-trend" id="paTrendPass"></div><div class="v" id="paStatPass">–</div><div class="k">PASS 模块</div></div>
+
+        <!-- 测试通过率 -->
+        <div class="pa-stat pa-glass green">
+          <div class="pa-stat-trend" id="paTrendPassRate"></div>
+          <div class="v" id="paStatPassRate">–</div>
+          <div class="k">测试通过率</div>
+        </div>
+
+        <!-- 隐藏的元素（保留ID供JS使用） -->
+        <div style="display:none;">
+          <span id="paStatTotal">–</span>
+          <span id="paStatFail">–</span>
+          <span id="paStatPass">–</span>
+          <span id="paStatUnresolved">–</span>
+          <span id="paTrendTotal"></span>
+          <span id="paTrendFail"></span>
+          <span id="paTrendPass"></span>
+          <span id="paTrendUnresolved"></span>
+        </div>
       </div>
 
-      <!-- 上排：趋势 + 模块表 -->
-      <div class="pa-row-top">
-        <div class="pa-card pa-glass pa-trend-card">
-          <h3>每日趋势与累计 BUG 曲线
-            <span class="pa-card-act pa-range-toggle" id="paRangeToggle">
+      <!-- 上排：趋势图（视觉重点，占2/3） + 模块健康度分布（占1/3） -->
+      <div class="pa-row-top pa-charts-row pa-charts-hero">
+        <!-- 左侧：BUG趋势图（视觉重点） -->
+        <div class="pa-card pa-glass pa-trend-card pa-trend-hero">
+          <!-- 左上角：未解决BUG大数字 -->
+          <div class="pa-trend-hero-stat">
+            <div class="pa-trend-hero-label">未解决 BUG</div>
+            <div class="pa-trend-hero-value">
+              <span id="paHeroUnresolvedNum">–</span>
+              <div class="pa-stat-trend" id="paHeroUnresolvedTrend"></div>
+            </div>
+          </div>
+          <!-- 右上角：时间范围切换 -->
+          <div class="pa-trend-hero-controls">
+            <div class="pa-range-toggle" id="paRangeToggle">
               <button data-days="14">近14天</button>
               <button data-days="30" class="on">近30天</button>
               <button data-days="0">全部</button>
-            </span>
-          </h3>
+            </div>
+          </div>
           <div class="pa-chart-box"><canvas id="paTrendChart"></canvas></div>
         </div>
 
+        <!-- 右侧：模块健康度分布 -->
+        <div class="pa-card pa-glass pa-mod-dist-card">
+          <h3>模块健康度分布</h3>
+          <div class="pa-mod-dist-box"><canvas id="paModuleDistChart"></canvas></div>
+        </div>
+      </div>
+
+      <!-- 中排：模块状态列表（表格形式，通栏） -->
+      <div class="pa-row-modules">
         <div class="pa-card pa-glass pa-mod-card">
           <h3>模块状态（FAIL 优先，点击展开 Top BC 单）
             <span class="pa-sort-btns">
@@ -1236,59 +1375,523 @@
           <div class="pa-mod-table" id="paModTable"></div>
         </div>
       </div>
-        </div>
-        <!-- 右侧边栏：AI对话 -->
-        <div class="pa-sidebar">
-      <!-- 下排：对话 / 根因分析（通栏，表格与报告可完整铺开） -->
-      <div class="pa-row-chat">
-        <div class="pa-card pa-glass pa-chat">
-          <h3>追问</h3>
-          <div class="pa-chat-tools">
-            <div class="pa-chips" id="paChips">
-            <button class="pa-chip" data-q="生成一份可直接发送的项目放行状态报告（Markdown，含模块 PASS/FAIL 表和 Top 问题 CR 单号）">生成放行报告</button>
-            <button class="pa-chip" data-q="列出当前所有未解决的 Blocker 问题单，按模块分组">未解决 Blocker</button>
-            <button class="pa-chip" data-q="当前风险最高的 5 个模块是什么？各自的 Top 问题和单号？">风险最高模块</button>
-            <button class="pa-chip" data-q="把项目状态总结成适合同步到牛马笔记的 Markdown，只保留 FAIL 模块及其 BC 单">生成牛马笔记</button>
-            <button class="pa-chip" data-q="近 14 天的新增 / 解决趋势如何？本周质量是在变好还是变差？">近期趋势判断</button>
-            <button class="pa-chip" data-q="列出所有 Critical 级别的未解决问题，按严重度排序">Critical问题</button>
-            <button class="pa-chip" data-q="哪些问题是用户无法忍受影响使用的功能性问题？列出Top10">无法忍受问题</button>
-            <button class="pa-chip" data-q="列出所有带有blocker标签的问题，这些是影响过点的关键问题">影响过点问题</button>
-            <button class="pa-chip" data-q="按经办人统计未解决问题数量，谁的问题最多？">经办人统计</button>
-          </div>
-          <button class="pa-clear-btn" id="paClearChat" title="清空对话记录">清空</button>
-        </div>
-          <div class="pa-msgs" id="paMsgs">
-            <div class="pa-empty-tip">输入问题开始对话，或点击模块 Top BC 的根因按钮。</div>
-          </div>
-          <!-- 快捷问题按钮 -->
-          <div class="pa-quick-questions">
-            <span class="pa-quick-label">快捷提问：</span>
-            <button class="pa-quick-btn" data-q="整体状态怎么样？">📊 整体状态</button>
-            <button class="pa-quick-btn" data-q="有多少个未解决的Blocker？">🔴 Blocker问题</button>
-            <button class="pa-quick-btn" data-q="健康度评分多少？">💯 健康度</button>
-            <button class="pa-quick-btn" data-q="哪些模块FAIL了？">⚠️ FAIL模块</button>
-            <button class="pa-quick-btn" data-q="哪个模块问题最多？">🏆 问题最多模块</button>
-            <button class="pa-quick-btn" data-q="最近趋势怎么样？">📈 趋势分析</button>
-            <button class="pa-quick-btn" data-q="谁负责的问题最多？">👤 负责人统计</button>
-          </div>
-          <div class="pa-input-row">
-            <textarea id="paInput" rows="1" placeholder="输入问题，或 CR 单号 + 根因"></textarea>
-            <button class="pa-btn" id="paSend">发送</button>
-          </div>
-        </div>
-      </div>
-        </div>
-      </div>
-    </section>
 
+        </div><!-- pa-content -->
+      </div><!-- pa-main-layout -->
+
+      </div><!-- pa-wrap -->
+    </div><!-- pa-right-content -->
+  </div><!-- pa-new-layout -->
+
+  <!-- AI问答弹窗 -->
+  <div class="pa-modal-overlay" id="paChatModalOverlay">
+    <div class="pa-chat-modal" id="paChatModal">
+      <div class="pa-chat-modal-header">
+        <h3>💬 就这个项目继续追问</h3>
+        <button class="pa-chat-modal-close" id="paChatModalClose">×</button>
+      </div>
+      <div class="pa-chat-modal-body">
+        <div class="pa-chat-tools">
+          <div class="pa-chips" id="paChips">
+          <button class="pa-chip" data-q="生成一份可直接发送的项目放行状态报告（Markdown，含模块 PASS/FAIL 表和 Top 问题 CR 单号）">生成放行报告</button>
+          <button class="pa-chip" data-q="列出当前所有未解决的 Blocker 问题单，按模块分组">未解决 Blocker</button>
+          <button class="pa-chip" data-q="当前风险最高的 5 个模块是什么？各自的 Top 问题和单号？">风险最高模块</button>
+          <button class="pa-chip" data-q="把项目状态总结成适合同步到牛马笔记的 Markdown，只保留 FAIL 模块及其 BC 单">生成牛马笔记</button>
+          <button class="pa-chip" data-q="近 14 天的新增 / 解决趋势如何？本周质量是在变好还是变差？">近期趋势判断</button>
+          <button class="pa-chip" data-q="列出所有 Critical 级别的未解决问题，按严重度排序">Critical问题</button>
+          <button class="pa-chip" data-q="哪些问题是用户无法忍受影响使用的功能性问题？列出Top10">无法忍受问题</button>
+          <button class="pa-chip" data-q="列出所有带有blocker标签的问题，这些是影响过点的关键问题">影响过点问题</button>
+          <button class="pa-chip" data-q="按经办人统计未解决问题数量，谁的问题最多？">经办人统计</button>
+        </div>
+        <button class="pa-clear-btn" id="paClearChat" title="清空对话记录">清空</button>
+      </div>
+        <div class="pa-msgs" id="paMsgs">
+          <div class="pa-empty-tip">输入问题开始对话，或点击模块 Top BC 的根因按钮。</div>
+        </div>
+        <!-- 快捷问题按钮 -->
+        <div class="pa-quick-questions">
+          <span class="pa-quick-label">快捷提问：</span>
+          <button class="pa-quick-btn" data-q="整体状态怎么样？">📊 整体状态</button>
+          <button class="pa-quick-btn" data-q="有多少个未解决的Blocker？">🔴 Blocker问题</button>
+          <button class="pa-quick-btn" data-q="健康度评分多少？">💯 健康度</button>
+          <button class="pa-quick-btn" data-q="哪些模块FAIL了？">⚠️ FAIL模块</button>
+          <button class="pa-quick-btn" data-q="哪个模块问题最多？">🏆 问题最多模块</button>
+          <button class="pa-quick-btn" data-q="最近趋势怎么样？">📈 趋势分析</button>
+          <button class="pa-quick-btn" data-q="谁负责的问题最多？">👤 负责人统计</button>
+        </div>
+      </div>
+      <div class="pa-chat-modal-footer">
+        <div class="pa-input-row">
+          <textarea id="paInput" rows="1" placeholder="输入问题，或 CR 单号 + 根因"></textarea>
+          <button class="pa-btn" id="paSend">发送</button>
+        </div>
+      </div>
+    </div>
   </div>
-</div>
+
+  <!-- AI问答浮动按钮 -->
+  <button class="pa-chat-fab" id="paChatFab" title="打开AI问答">
+    <span class="pa-chat-fab-icon">💬</span>
+    <span class="pa-chat-fab-text">AI 问答</span>
+  </button>
+
+  <!-- 未解决BC详情弹窗 -->
+  <div class="pa-modal-overlay" id="paBCModalOverlay">
+    <div class="pa-bc-modal" id="paBCModal">
+      <div class="pa-bc-modal-header">
+        <h3>🔴 未解决 BC 级 CR 单列表</h3>
+        <button class="pa-bc-modal-close" id="paBCModalClose">×</button>
+      </div>
+      <div class="pa-bc-modal-body">
+        <div class="pa-bc-modal-stats">
+          <div class="pa-bc-stat-item">
+            <span class="pa-bc-stat-label">总计</span>
+            <span class="pa-bc-stat-value" id="paBCModalTotal">–</span>
+          </div>
+          <div class="pa-bc-stat-item blocker">
+            <span class="pa-bc-stat-label">Blocker</span>
+            <span class="pa-bc-stat-value" id="paBCModalBlocker">–</span>
+          </div>
+          <div class="pa-bc-stat-item critical">
+            <span class="pa-bc-stat-label">Critical</span>
+            <span class="pa-bc-stat-value" id="paBCModalCritical">–</span>
+          </div>
+        </div>
+        <div class="pa-bc-list-container" id="paBCListContainer">
+          <div class="pa-bc-loading">正在加载 CR 单列表…</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- pa-page -->
 
 <script src="/static/vendor/chart.umd.min.js"></script>
 <script src="/static/js/project_assistant.js?v={{ STATIC_VERSION }}"></script>
 
-<!-- ========== Ethereal Dashboard 最终覆盖样式 ========== -->
+<!-- ========== 全新左右布局样式 ========== -->
 <style>
+/* 全新布局容器 */
+.pa-new-layout {
+  display: flex;
+  min-height: calc(100vh - 52px);
+}
+
+/* 左侧导航栏 */
+.pa-left-nav {
+  width: 64px !important;
+  flex-shrink: 0;
+  background: transparent !important;
+  border-right: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  padding: 16px 8px !important;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.pa-nav-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  padding: 0 0 16px 0;
+  font-weight: 700;
+  font-size: 15px;
+  color: #FFFFFF !important;
+}
+
+.pa-nav-logo {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #818CF8, #34D399);
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.pa-nav-title {
+  display: none !important;
+}
+
+.pa-nav-section {
+  margin-top: 8px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.pa-nav-label {
+  display: none !important;
+}
+
+.pa-nav-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  padding: 10px 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: rgba(255, 255, 255, 0.75) !important;
+  font-size: 13.5px;
+  text-decoration: none;
+  transition: all 0.2s ease;
+  position: relative;
+}
+
+.pa-nav-item:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #FFFFFF !important;
+}
+
+.pa-nav-item.active {
+  background: rgba(255, 255, 255, 0.15) !important;
+  color: #FFFFFF !important;
+  font-weight: 600;
+  box-shadow: none !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.pa-nav-text {
+  display: none !important;
+}
+
+.pa-nav-icon {
+  font-size: 16px;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+/* 悬停tooltip */
+.pa-nav-item::after {
+  content: attr(title);
+  position: absolute;
+  left: calc(100% + 12px);
+  top: 50%;
+  transform: translateY(-50%);
+  background: rgba(20, 20, 30, 0.95);
+  color: #FFFFFF;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  transition: all 0.2s ease;
+  pointer-events: none;
+  z-index: 1000;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.pa-nav-item:hover::after {
+  opacity: 1;
+  visibility: visible;
+  left: calc(100% + 16px);
+}
+
+/* 右侧主内容区 */
+.pa-right-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px 24px;
+}
+
+/* 顶部工具栏 */
+.pa-top-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.pa-spacer {
+  flex: 1;
+}
+
+.pa-top-toolbar .pa-search {
+  max-width: 400px;
+  margin: 0;
+}
+
+.pa-top-toolbar .pa-btn {
+  padding: 8px 14px;
+  font-size: 12.5px;
+}
+
+/* 内容区紧凑化 */
+.pa-right-content .pa-wrap {
+  padding: 0 !important;
+  max-width: 100% !important;
+}
+
+.pa-right-content .pa-result {
+  margin-top: 0 !important;
+  padding-top: 0 !important;
+}
+
+.pa-right-content .pa-head {
+  margin-bottom: 12px !important;
+}
+
+.pa-right-content .pa-head h2 {
+  font-size: 22px !important;
+}
+
+/* KPI卡片紧凑 */
+.pa-right-content .pa-stat-grid.pa-overview.pa-overview-with-health {
+  gap: 12px !important;
+  margin-bottom: 14px !important;
+}
+
+.pa-right-content .pa-stat {
+  padding: 16px !important;
+  min-height: 100px !important;
+}
+
+.pa-right-content .pa-stat .v {
+  font-size: 28px !important;
+}
+
+/* 4列KPI卡片布局 */
+.pa-right-content .pa-kpi-4col {
+  grid-template-columns: repeat(4, 1fr) !important;
+  gap: 14px !important;
+}
+
+.pa-right-content .pa-kpi-4col .pa-health-circle-stat {
+  grid-column: span 1 !important;
+}
+
+.pa-right-content .pa-stat-sub {
+  font-size: 11px !important;
+  color: rgba(255, 255, 255, 0.4) !important;
+  margin-top: 4px !important;
+}
+
+/* ========== AI问答弹窗样式 ========== */
+.pa-modal-overlay {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  background: rgba(0, 0, 0, 0.6) !important;
+  backdrop-filter: blur(8px) !important;
+  -webkit-backdrop-filter: blur(8px) !important;
+  z-index: 9999 !important;
+  display: none !important;
+  align-items: center !important;
+  justify-content: center !important;
+  opacity: 0 !important;
+  transition: opacity 0.3s ease !important;
+}
+
+.pa-modal-overlay.active {
+  display: flex !important;
+  opacity: 1 !important;
+}
+
+.pa-chat-modal {
+  width: 90% !important;
+  max-width: 720px !important;
+  height: 80vh !important;
+  max-height: 700px !important;
+  background: rgba(15, 23, 42, 0.95) !important;
+  backdrop-filter: blur(40px) saturate(180%) !important;
+  -webkit-backdrop-filter: blur(40px) saturate(180%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 20px !important;
+  box-shadow: 0 25px 80px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.05) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  transform: scale(0.9) translateY(20px) !important;
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+}
+
+.pa-modal-overlay.active .pa-chat-modal {
+  transform: scale(1) translateY(0) !important;
+}
+
+.pa-chat-modal-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 18px 24px !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  background: rgba(255, 255, 255, 0.02) !important;
+}
+
+.pa-chat-modal-header h3 {
+  margin: 0 !important;
+  font-size: 16px !important;
+  font-weight: 600 !important;
+  color: #F1F5F9 !important;
+}
+
+.pa-chat-modal-close {
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 8px !important;
+  border: none !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+  color: rgba(255, 255, 255, 0.6) !important;
+  font-size: 20px !important;
+  cursor: pointer !important;
+  display: grid !important;
+  place-items: center !important;
+  transition: all 0.2s ease !important;
+  line-height: 1 !important;
+}
+
+.pa-chat-modal-close:hover {
+  background: rgba(239, 68, 68, 0.2) !important;
+  color: #F87171 !important;
+  transform: rotate(90deg) !important;
+}
+
+.pa-chat-modal-body {
+  flex: 1 !important;
+  overflow-y: auto !important;
+  padding: 16px 24px !important;
+}
+
+.pa-chat-modal-body .pa-chat-tools {
+  margin-bottom: 12px !important;
+}
+
+.pa-chat-modal-body .pa-msgs {
+  min-height: 200px !important;
+  max-height: none !important;
+}
+
+.pa-chat-modal-body .pa-quick-questions {
+  margin-top: 12px !important;
+}
+
+.pa-chat-modal-footer {
+  padding: 16px 24px !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+  background: rgba(255, 255, 255, 0.02) !important;
+}
+
+.pa-chat-modal-footer .pa-input-row {
+  margin: 0 !important;
+}
+
+/* AI问答浮动按钮 */
+.pa-chat-fab {
+  position: fixed !important;
+  bottom: 32px !important;
+  right: 32px !important;
+  z-index: 9998 !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  padding: 14px 22px !important;
+  background: linear-gradient(135deg, #818CF8 0%, #6366F1 100%) !important;
+  color: white !important;
+  border: none !important;
+  border-radius: 50px !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  box-shadow: 0 8px 32px rgba(99, 102, 241, 0.4), 0 2px 8px rgba(0, 0, 0, 0.2) !important;
+  transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+}
+
+.pa-chat-fab:hover {
+  transform: translateY(-3px) scale(1.05) !important;
+  box-shadow: 0 12px 40px rgba(99, 102, 241, 0.5), 0 4px 12px rgba(0, 0, 0, 0.25) !important;
+}
+
+.pa-chat-fab:active {
+  transform: translateY(-1px) scale(1.02) !important;
+}
+
+.pa-chat-fab-icon {
+  font-size: 18px !important;
+}
+
+.pa-chat-fab-text {
+  letter-spacing: 0.3px !important;
+}
+
+/* 图表行布局 */
+.pa-right-content .pa-charts-row {
+  display: grid !important;
+  grid-template-columns: 2fr 1fr !important;
+  gap: 14px !important;
+  margin-bottom: 14px !important;
+}
+
+.pa-right-content .pa-mod-dist-card {
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+.pa-right-content .pa-mod-dist-box {
+  flex: 1 !important;
+  min-height: 260px !important;
+  position: relative !important;
+}
+
+.pa-right-content .pa-mod-dist-box canvas {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* 模块列表行 */
+.pa-right-content .pa-row-modules {
+  margin-bottom: 14px !important;
+}
+
+/* 图表和模块列表 */
+.pa-right-content .pa-row-top {
+  gap: 14px !important;
+  margin-bottom: 14px !important;
+}
+
+.pa-right-content .pa-chart-box {
+  height: 260px !important;
+  min-height: 260px !important;
+}
+
+.pa-right-content .pa-mod-table {
+  max-height: 340px !important;
+}
+
+/* AI问答区域 */
+.pa-right-content .pa-sidebar .pa-chat {
+  min-height: 420px !important;
+  padding: 16px !important;
+}
+
+/* 响应式：小屏幕隐藏侧栏 */
+@media (max-width: 1024px) {
+  .pa-left-nav {
+    display: none;
+  }
+}
 /* 强制深色背景 - 最高优先级 */
 html, body {
   background: #0A0A0F !important;
@@ -1695,22 +2298,40 @@ body .pa-page .pa-sidebar .pa-chat {
   padding: 20px !important;
   min-height: 480px !important;
 }
-</style>
 
-/* ========== 修复顶部空白和KPI布局 ========== */
-/* 用最高优先级选择器强制缩小hero区域 */
-html body .pa-page .pa-hero {
+/* ========== 修复顶部空白和KPI布局 - 最高优先级强制 ========== */
+/* 用最高优先级选择器强制缩小hero区域 - 解决顶部大片空白问题 */
+html body div.pa-page div.pa-hero,
+html body div.pa-page.ready div.pa-hero,
+html body div.pa-page:not(.ready) div.pa-hero {
   min-height: auto !important;
-  max-height: 120px !important;
-  padding: 6px 12px !important;
+  max-height: none !important;
+  height: auto !important;
+  padding: 8px 12px 4px !important;
   display: block !important;
   text-align: left !important;
-  overflow: hidden !important;
+  overflow: visible !important;
+  margin-bottom: 0 !important;
 }
-html body .pa-page:not(.ready) .pa-hero {
-  min-height: auto !important;
-  max-height: 120px !important;
-  justify-content: flex-start !important;
+/* 强制hero内部元素紧凑 */
+html body div.pa-page div.pa-hero .pa-mode {
+  margin: 2px 0 !important;
+  display: inline-flex !important;
+}
+html body div.pa-page div.pa-hero .pa-search {
+  max-width: 100% !important;
+  margin: 4px 0 !important;
+}
+/* 强制结果区域紧跟在hero后面，消除顶部空白 */
+html body div.pa-page section.pa-result,
+html body div.pa-page.ready section.pa-result {
+  margin-top: 0 !important;
+  padding-top: 8px !important;
+  display: block !important;
+}
+/* 强制pa-wrap紧凑 */
+html body div.pa-page div.pa-wrap {
+  padding: 8px 12px 32px !important;
 }
 .pa-logo {
   display: none !important;
@@ -1744,5 +2365,1269 @@ html body .pa-page:not(.ready) .pa-hero {
   grid-template-columns: repeat(6, 1fr) !important;
   gap: 12px !important;
 }
+
+/* ========== 最终视觉优化覆盖层 - 深海军蓝 + 霓虹绿 + 精致毛玻璃 ========== */
+/* 1. 深海军蓝背景 + 精致光晕 */
+html, body {
+  background: #0A0E1A !important;
+}
+body .pa-page {
+  background:
+    radial-gradient(ellipse 700px 500px at 10% 5%, rgba(129, 140, 248, 0.15) 0%, transparent 60%),
+    radial-gradient(ellipse 600px 400px at 90% 10%, rgba(52, 211, 153, 0.1) 0%, transparent 55%),
+    radial-gradient(ellipse 800px 600px at 50% 110%, rgba(99, 102, 241, 0.08) 0%, transparent 60%),
+    #0A0E1A !important;
+}
+
+/* 2. 统一毛玻璃卡片 - 更透明更精致 */
+body .pa-page .pa-card,
+body .pa-page .pa-glass,
+body .pa-page .pa-search,
+body .pa-page .pa-progress {
+  background: rgba(255, 255, 255, 0.04) !important;
+  backdrop-filter: blur(20px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(160%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 16px !important;
+  box-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+}
+
+/* 3. KPI卡片 - 精致悬浮效果 */
+body .pa-page .pa-stat-grid .pa-stat:not(.pa-health-circle-stat) {
+  background: rgba(255, 255, 255, 0.04) !important;
+  backdrop-filter: blur(20px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(160%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 16px !important;
+  box-shadow:
+    0 4px 20px rgba(0, 0, 0, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+body .pa-page .pa-stat-grid .pa-stat:not(.pa-health-circle-stat):hover {
+  transform: translateY(-2px) !important;
+  border-color: rgba(129, 140, 248, 0.3) !important;
+  box-shadow:
+    0 12px 40px rgba(0, 0, 0, 0.4),
+    0 0 0 1px rgba(129, 140, 248, 0.15),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+/* 4. 健康度卡片 - 霓虹绿渐变高亮 */
+body .pa-page .pa-health-circle-stat {
+  background: linear-gradient(135deg, rgba(52, 211, 153, 0.15) 0%, rgba(129, 140, 248, 0.1) 100%) !important;
+  border: 1px solid rgba(52, 211, 153, 0.3) !important;
+  box-shadow:
+    0 8px 32px rgba(52, 211, 153, 0.15),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
+}
+
+/* 5. 主按钮 - 紫色渐变 + 霓虹光晕 */
+body .pa-page .pa-btn {
+  background: linear-gradient(135deg, #818CF8 0%, #6366F1 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+  border-radius: 10px !important;
+  box-shadow:
+    0 4px 16px rgba(129, 140, 248, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
+  color: #FFFFFF !important;
+  font-weight: 600 !important;
+  transition: all 0.25s ease !important;
+}
+body .pa-page .pa-btn:hover {
+  transform: translateY(-1px) !important;
+  box-shadow:
+    0 6px 20px rgba(129, 140, 248, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
+}
+body .pa-page .pa-btn.ghost {
+  background: rgba(255, 255, 255, 0.05) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  box-shadow: none !important;
+  color: rgba(255, 255, 255, 0.8) !important;
+}
+body .pa-page .pa-btn.ghost:hover {
+  background: rgba(129, 140, 248, 0.12) !important;
+  border-color: rgba(129, 140, 248, 0.3) !important;
+  color: #C4B5FD !important;
+}
+
+/* 6. 状态标签 - 轻量级半透明 */
+body .pa-page .pa-pill.fail {
+  background: rgba(248, 113, 113, 0.12) !important;
+  color: #FCA5A5 !important;
+  border: 1px solid rgba(248, 113, 113, 0.25) !important;
+}
+body .pa-page .pa-pill.pass {
+  background: rgba(52, 211, 153, 0.12) !important;
+  color: #6EE7B7 !important;
+  border: 1px solid rgba(52, 211, 153, 0.25) !important;
+}
+
+/* 7. 进度条 - 紫绿渐变 */
+body .pa-page .pa-bar i {
+  background: linear-gradient(90deg, #818CF8, #34D399) !important;
+  box-shadow: 0 0 12px rgba(129, 140, 248, 0.5) !important;
+}
+
+/* 8. 文字层级优化 */
+body .pa-page .pa-head h2 {
+  color: #F8FAFC !important;
+  font-size: 24px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.02em !important;
+}
+body .pa-page .pa-card h3 {
+  color: #F1F5F9 !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+}
+body .pa-page .pa-meta {
+  color: rgba(148, 163, 184, 0.8) !important;
+}
+
+/* 9. 模块列表行 - 精致hover */
+body .pa-page .pa-mod-row {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05) !important;
+  transition: all 0.2s ease !important;
+}
+body .pa-page .pa-mod-row:hover {
+  background: rgba(255, 255, 255, 0.03) !important;
+}
+body .pa-page .pa-mod-row.fail {
+  background: rgba(248, 113, 113, 0.04) !important;
+  border-left: 3px solid rgba(248, 113, 113, 0.5) !important;
+}
+body .pa-page .pa-mod-row.fail:hover {
+  background: rgba(248, 113, 113, 0.08) !important;
+}
+
+/* 10. 输入框 - 深色精致 */
+body .pa-page .pa-search input,
+body .pa-page #paModFilter,
+body .pa-page .pa-input-row textarea {
+  background: rgba(0, 0, 0, 0.25) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 10px !important;
+  color: #F1F5F9 !important;
+  transition: all 0.2s ease !important;
+}
+body .pa-page .pa-search input:focus,
+body .pa-page #paModFilter:focus,
+body .pa-page .pa-input-row textarea:focus {
+  border-color: rgba(129, 140, 248, 0.5) !important;
+  box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.1) !important;
+  background: rgba(0, 0, 0, 0.35) !important;
+}
+
+/* 11. 快捷按钮/芯片 - 精致 */
+body .pa-page .pa-chip,
+body .pa-page .pa-quick-btn {
+  background: rgba(255, 255, 255, 0.05) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 8px !important;
+  color: rgba(226, 232, 240, 0.7) !important;
+  transition: all 0.2s ease !important;
+}
+body .pa-page .pa-chip:hover,
+body .pa-page .pa-quick-btn:hover {
+  background: rgba(129, 140, 248, 0.12) !important;
+  border-color: rgba(129, 140, 248, 0.3) !important;
+  color: #C4B5FD !important;
+}
+
+/* 12. 滚动条 - 精致 */
+::-webkit-scrollbar {
+  width: 6px !important;
+  height: 6px !important;
+}
+::-webkit-scrollbar-track {
+  background: transparent !important;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12) !important;
+  border-radius: 3px !important;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.2) !important;
+}
+
+/* ============================================================
+   系统UI优化覆盖层 - 最高优先级
+   ============================================================ */
+
+/* ---------- KPI featured布局：未解决BUG作为视觉重心 ---------- */
+html body div.pa-page .pa-kpi-featured-layout {
+  display: flex !important;
+  gap: 16px !important;
+  margin-bottom: 20px !important;
+  align-items: stretch !important;
+}
+
+/* 左侧大卡片：未解决BUG */
+html body div.pa-page .pa-stat-featured {
+  flex: 1.2 !important;
+  min-height: 160px !important;
+  padding: 24px 28px !important;
+  border-radius: 18px !important;
+  background: linear-gradient(135deg, rgba(251, 146, 60, 0.12) 0%, rgba(255, 255, 255, 0.03) 100%) !important;
+  border: 1px solid rgba(251, 146, 60, 0.25) !important;
+  backdrop-filter: blur(20px) !important;
+  position: relative !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+html body div.pa-page .pa-stat-featured::before {
+  content: '' !important;
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  height: 3px !important;
+  background: linear-gradient(90deg, #FB923C, #F97316, #FB923C) !important;
+}
+
+html body div.pa-page .pa-stat-featured::after {
+  content: '' !important;
+  position: absolute !important;
+  top: -50% !important;
+  right: -20% !important;
+  width: 300px !important;
+  height: 300px !important;
+  background: radial-gradient(circle, rgba(251, 146, 60, 0.15) 0%, transparent 70%) !important;
+  pointer-events: none !important;
+}
+
+html body div.pa-page .pa-stat-featured:hover {
+  transform: translateY(-3px) !important;
+  border-color: rgba(251, 146, 60, 0.4) !important;
+  box-shadow: 0 16px 48px rgba(251, 146, 60, 0.15) !important;
+}
+
+html body div.pa-page .pa-stat-featured-label {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  color: rgba(255, 255, 255, 0.7) !important;
+  margin-bottom: 12px !important;
+  letter-spacing: 0.3px !important;
+}
+
+html body div.pa-page .pa-stat-featured-icon {
+  font-size: 18px !important;
+}
+
+html body div.pa-page .pa-stat-featured-value {
+  display: flex !important;
+  align-items: baseline !important;
+  gap: 16px !important;
+  margin-bottom: 8px !important;
+}
+
+html body div.pa-page .pa-stat-featured-value .v {
+  font-size: 64px !important;
+  font-weight: 800 !important;
+  line-height: 1 !important;
+  letter-spacing: -2px !important;
+  color: #F8FAFC !important;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+  background: linear-gradient(135deg, #F8FAFC 0%, #FB923C 100%) !important;
+  -webkit-background-clip: text !important;
+  -webkit-text-fill-color: transparent !important;
+  background-clip: text !important;
+}
+
+html body div.pa-page .pa-stat-featured-value .pa-stat-trend {
+  position: static !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  padding: 4px 10px !important;
+  border-radius: 8px !important;
+}
+
+html body div.pa-page .pa-stat-featured-desc {
+  font-size: 12px !important;
+  color: rgba(255, 255, 255, 0.4) !important;
+  letter-spacing: 0.2px !important;
+}
+
+/* 右侧小卡片 2x2 网格 */
+html body div.pa-page .pa-kpi-small-grid {
+  flex: 1 !important;
+  display: grid !important;
+  grid-template-columns: repeat(2, 1fr) !important;
+  gap: 16px !important;
+}
+
+html body div.pa-page .pa-kpi-small-grid .pa-stat {
+  min-height: 72px !important;
+  padding: 16px 18px !important;
+  border-radius: 14px !important;
+}
+
+html body div.pa-page .pa-kpi-small-grid .pa-stat .v {
+  font-size: 28px !important;
+  font-weight: 700 !important;
+  margin-bottom: 4px !important;
+}
+
+html body div.pa-page .pa-kpi-small-grid .pa-stat .k {
+  font-size: 11px !important;
+}
+
+/* 健康度卡片在小网格中的特殊样式 */
+html body div.pa-page .pa-kpi-small-grid .pa-health-circle-stat {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  padding: 12px 16px !important;
+}
+
+html body div.pa-page .pa-kpi-small-grid .pa-health-circle {
+  width: 56px !important;
+  height: 56px !important;
+  flex-shrink: 0 !important;
+}
+
+html body div.pa-page .pa-kpi-small-grid .pa-health-circle .score,
+html body div.pa-page .pa-kpi-small-grid .pa-health-circle-num {
+  font-size: 18px !important;
+  font-weight: 700 !important;
+}
+
+html body div.pa-page .pa-kpi-small-grid .pa-health-circle-label {
+  font-size: 11px !important;
+  color: rgba(255, 255, 255, 0.6) !important;
+}
+
+/* ---------- 1. KPI卡片优化 ---------- */
+html body div.pa-page .pa-stat-grid.pa-overview.pa-overview-with-health {
+  gap: 16px !important;
+  margin-bottom: 20px !important;
+}
+
+html body div.pa-page .pa-stat-grid .pa-stat {
+  min-height: 130px !important;
+  padding: 20px 22px !important;
+  border-radius: 16px !important;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.02) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  backdrop-filter: blur(20px) !important;
+  position: relative !important;
+  overflow: hidden !important;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+html body div.pa-page .pa-stat-grid .pa-stat::before {
+  content: '' !important;
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  height: 2px !important;
+  background: linear-gradient(90deg, transparent, rgba(129, 140, 248, 0.6), transparent) !important;
+  opacity: 0 !important;
+  transition: opacity 0.3s ease !important;
+}
+
+html body div.pa-page .pa-stat-grid .pa-stat:hover {
+  transform: translateY(-2px) !important;
+  border-color: rgba(129, 140, 248, 0.3) !important;
+  box-shadow: 0 12px 40px rgba(99, 102, 241, 0.15) !important;
+}
+
+html body div.pa-page .pa-stat-grid .pa-stat:hover::before {
+  opacity: 1 !important;
+}
+
+/* KPI数字 */
+html body div.pa-page .pa-stat-grid .pa-stat .v {
+  font-size: 38px !important;
+  font-weight: 700 !important;
+  line-height: 1.1 !important;
+  letter-spacing: -0.5px !important;
+  color: #F8FAFC !important;
+  margin-bottom: 6px !important;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+}
+
+/* KPI标签 */
+html body div.pa-page .pa-stat-grid .pa-stat .k {
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  color: rgba(255, 255, 255, 0.45) !important;
+  letter-spacing: 0.3px !important;
+  text-transform: none !important;
+}
+
+/* KPI趋势指标 */
+html body div.pa-page .pa-stat-grid .pa-stat .pa-stat-trend {
+  position: absolute !important;
+  top: 18px !important;
+  right: 18px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  padding: 3px 8px !important;
+  border-radius: 6px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 2px !important;
+}
+
+html body div.pa-page .pa-stat-grid .pa-stat .pa-stat-trend.up {
+  background: rgba(16, 185, 129, 0.15) !important;
+  color: #34D399 !important;
+}
+
+html body div.pa-page .pa-stat-grid .pa-stat .pa-stat-trend.down {
+  background: rgba(239, 68, 68, 0.15) !important;
+  color: #F87171 !important;
+}
+
+/* 健康度卡片特殊样式 */
+html body div.pa-page .pa-stat-grid .pa-health-circle-stat {
+  display: flex !important;
+  align-items: center !important;
+  gap: 16px !important;
+  padding: 16px 22px !important;
+}
+
+html body div.pa-page .pa-stat-grid .pa-health-circle-stat .pa-health-circle {
+  width: 72px !important;
+  height: 72px !important;
+  flex-shrink: 0 !important;
+}
+
+html body div.pa-page .pa-stat-grid .pa-health-circle-stat .pa-health-circle .score {
+  font-size: 22px !important;
+  font-weight: 700 !important;
+}
+
+html body div.pa-page .pa-stat-grid .pa-health-circle-stat .v {
+  font-size: 20px !important;
+  margin-bottom: 2px !important;
+}
+
+html body div.pa-page .pa-stat-grid .pa-health-circle-stat .k {
+  font-size: 11px !important;
+}
+
+/* ---------- 2. 图表区域优化 ---------- */
+html body div.pa-page .pa-charts-row {
+  gap: 16px !important;
+  margin-bottom: 20px !important;
+}
+
+html body div.pa-page .pa-card.pa-glass {
+  border-radius: 16px !important;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.02) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  backdrop-filter: blur(20px) !important;
+  padding: 20px 22px !important;
+  transition: all 0.3s ease !important;
+}
+
+html body div.pa-page .pa-card.pa-glass:hover {
+  border-color: rgba(129, 140, 248, 0.2) !important;
+}
+
+html body div.pa-page .pa-card.pa-glass h3 {
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  color: #E2E8F0 !important;
+  margin-bottom: 16px !important;
+  letter-spacing: 0.2px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+}
+
+/* 图表容器统一高度 */
+html body div.pa-page .pa-chart-box,
+html body div.pa-page .pa-mod-dist-box {
+  height: 280px !important;
+  min-height: 280px !important;
+  position: relative !important;
+}
+
+/* 图表图例优化 */
+html body div.pa-page .chartjs-render-monitor {
+  font-family: 'Inter', -apple-system, sans-serif !important;
+}
+
+/* ---------- 3. 模块列表优化 ---------- */
+html body div.pa-page .pa-row-modules {
+  margin-bottom: 20px !important;
+}
+
+html body div.pa-page .pa-table-tools {
+  margin-bottom: 12px !important;
+  gap: 10px !important;
+}
+
+html body div.pa-page .pa-table-tools input {
+  height: 36px !important;
+  padding: 0 14px !important;
+  border-radius: 8px !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  color: #E2E8F0 !important;
+  font-size: 13px !important;
+  transition: all 0.2s ease !important;
+}
+
+html body div.pa-page .pa-table-tools input:focus {
+  border-color: rgba(129, 140, 248, 0.5) !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  outline: none !important;
+}
+
+html body div.pa-page .pa-filter-select {
+  height: 36px !important;
+  padding: 0 12px !important;
+  border-radius: 8px !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  color: #E2E8F0 !important;
+  font-size: 13px !important;
+  cursor: pointer !important;
+}
+
+/* 模块行优化 */
+html body div.pa-page .pa-mod-row {
+  border-radius: 10px !important;
+  margin-bottom: 6px !important;
+  overflow: hidden !important;
+  transition: all 0.2s ease !important;
+}
+
+html body div.pa-page .pa-mod-row:hover {
+  background: rgba(255, 255, 255, 0.03) !important;
+}
+
+html body div.pa-page .pa-mod-line {
+  padding: 14px 16px !important;
+  border-radius: 10px !important;
+  transition: all 0.2s ease !important;
+}
+
+html body div.pa-page .pa-mod-line:hover {
+  background: rgba(129, 140, 248, 0.06) !important;
+}
+
+html body div.pa-page .pa-mod-name {
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  color: #E2E8F0 !important;
+}
+
+html body div.pa-page .pa-bc-num {
+  font-size: 12px !important;
+  color: rgba(255, 255, 255, 0.5) !important;
+}
+
+/* 状态标签优化 */
+html body div.pa-page .pa-pill {
+  font-size: 10px !important;
+  font-weight: 700 !important;
+  padding: 3px 10px !important;
+  border-radius: 20px !important;
+  letter-spacing: 0.5px !important;
+  text-transform: uppercase !important;
+}
+
+html body div.pa-page .pa-pill.fail {
+  background: rgba(239, 68, 68, 0.15) !important;
+  color: #F87171 !important;
+  border: 1px solid rgba(239, 68, 68, 0.3) !important;
+}
+
+html body div.pa-page .pa-pill.pass {
+  background: rgba(16, 185, 129, 0.15) !important;
+  color: #34D399 !important;
+  border: 1px solid rgba(16, 185, 129, 0.3) !important;
+}
+
+/* ---------- 4. 顶部工具栏优化 ---------- */
+html body div.pa-page .pa-top-toolbar {
+  padding: 16px 24px !important;
+  margin-bottom: 20px !important;
+  border-radius: 14px !important;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.01) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+  backdrop-filter: blur(20px) !important;
+}
+
+html body div.pa-page .pa-top-toolbar input {
+  height: 40px !important;
+  padding: 0 16px !important;
+  border-radius: 10px !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  color: #E2E8F0 !important;
+  font-size: 14px !important;
+}
+
+html body div.pa-page .pa-top-toolbar input:focus {
+  border-color: rgba(129, 140, 248, 0.5) !important;
+  outline: none !important;
+}
+
+/* 按钮优化 */
+html body div.pa-page .pa-btn {
+  height: 40px !important;
+  padding: 0 18px !important;
+  border-radius: 10px !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.2px !important;
+  transition: all 0.2s ease !important;
+}
+
+html body div.pa-page .pa-btn.primary {
+  background: linear-gradient(135deg, #818CF8 0%, #6366F1 100%) !important;
+  color: white !important;
+  border: none !important;
+  box-shadow: 0 4px 16px rgba(99, 102, 241, 0.3) !important;
+}
+
+html body div.pa-page .pa-btn.primary:hover {
+  transform: translateY(-1px) !important;
+  box-shadow: 0 6px 20px rgba(99, 102, 241, 0.4) !important;
+}
+
+/* ---------- 5. 项目标题区优化 ---------- */
+html body div.pa-page .pa-hero {
+  margin-bottom: 20px !important;
+  padding: 0 !important;
+}
+
+/* 主布局改成单列（右侧边栏已移到弹窗） */
+html body div.pa-page .pa-main-layout {
+  display: block !important;
+  grid-template-columns: none !important;
+  gap: 0 !important;
+}
+
+html body div.pa-page .pa-content {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 0 !important;
+}
+
+html body div.pa-page .pa-sidebar {
+  display: none !important;
+}
+
+html body div.pa-page .pa-hero h2 {
+  font-size: 24px !important;
+  font-weight: 700 !important;
+  color: #F8FAFC !important;
+  letter-spacing: -0.3px !important;
+  margin-bottom: 6px !important;
+}
+
+html body div.pa-page .pa-hero .pa-meta {
+  font-size: 12px !important;
+  color: rgba(255, 255, 255, 0.4) !important;
+  line-height: 1.6 !important;
+}
+
+/* ---------- 6. 排序按钮优化 ---------- */
+html body div.pa-page .pa-sort-btns {
+  display: flex !important;
+  gap: 4px !important;
+}
+
+html body div.pa-page .pa-sort-btn {
+  padding: 5px 12px !important;
+  border-radius: 6px !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  color: rgba(255, 255, 255, 0.5) !important;
+  cursor: pointer !important;
+  transition: all 0.2s ease !important;
+}
+
+html body div.pa-page .pa-sort-btn:hover {
+  color: rgba(255, 255, 255, 0.8) !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+}
+
+html body div.pa-page .pa-sort-btn.on {
+  background: rgba(129, 140, 248, 0.15) !important;
+  color: #A5B4FC !important;
+  border-color: rgba(129, 140, 248, 0.3) !important;
+}
+
+/* ---------- 7. 时间范围切换优化 ---------- */
+html body div.pa-page .pa-range-toggle {
+  display: flex !important;
+  gap: 2px !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  padding: 3px !important;
+  border-radius: 8px !important;
+}
+
+html body div.pa-page .pa-range-toggle button {
+  padding: 4px 10px !important;
+  border-radius: 6px !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  background: transparent !important;
+  border: none !important;
+  color: rgba(255, 255, 255, 0.5) !important;
+  cursor: pointer !important;
+  transition: all 0.2s ease !important;
+}
+
+html body div.pa-page .pa-range-toggle button:hover {
+  color: rgba(255, 255, 255, 0.8) !important;
+}
+
+html body div.pa-page .pa-range-toggle button.on {
+  background: rgba(129, 140, 248, 0.2) !important;
+  color: #A5B4FC !important;
+}
+
+/* ============================================================
+   布局调整：趋势图为视觉重点
+   ============================================================ */
+
+/* 3列KPI布局 - 宽度缩短为原来的一半 */
+html body div.pa-page .pa-kpi-3col-layout {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: stretch !important;
+  gap: 16px !important;
+  margin-bottom: 16px !important;
+}
+
+html body div.pa-page .pa-kpi-3col-layout .pa-stat {
+  flex: 0 0 auto !important;
+  min-width: 220px !important;
+  min-height: 84px !important;
+  padding: 14px 16px !important;
+  border-radius: 14px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: flex-start !important;
+  position: relative !important;
+  background: rgba(0, 0, 0, 0.35) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+}
+
+html body div.pa-page .pa-kpi-3col-layout .pa-stat .v {
+  font-size: 30px !important;
+  font-weight: 700 !important;
+  margin-bottom: 0 !important;
+  margin-top: 4px !important;
+  order: 3 !important;
+}
+
+html body div.pa-page .pa-kpi-3col-layout .pa-stat .k {
+  font-size: 12px !important;
+  order: 1 !important;
+  color: rgba(255, 255, 255, 0.6) !important;
+}
+
+html body div.pa-page .pa-kpi-3col-layout .pa-stat .pa-stat-sub {
+  font-size: 11px !important;
+  order: 2 !important;
+  color: rgba(255, 255, 255, 0.4) !important;
+  margin-top: 2px !important;
+}
+
+/* 健康度卡片在3列布局中 */
+html body div.pa-page .pa-kpi-3col-layout .pa-health-circle-stat {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 12px !important;
+  justify-content: flex-start !important;
+}
+
+html body div.pa-page .pa-kpi-3col-layout .pa-health-circle {
+  width: 52px !important;
+  height: 52px !important;
+  flex-shrink: 0 !important;
+}
+
+html body div.pa-page .pa-kpi-3col-layout .pa-health-circle-num {
+  font-size: 18px !important;
+  font-weight: 700 !important;
+}
+
+html body div.pa-page .pa-kpi-3col-layout .pa-health-circle-label {
+  font-size: 12px !important;
+  order: 1 !important;
+}
+
+/* 图表区域：趋势图占2/3，模块分布占1/3 */
+html body div.pa-page .pa-charts-hero {
+  grid-template-columns: 2fr 1fr !important;
+  gap: 16px !important;
+  margin-bottom: 16px !important;
+}
+
+/* 趋势图作为视觉重点 */
+html body div.pa-page .pa-card.pa-glass.pa-trend-hero {
+  position: relative !important;
+  padding: 24px 28px !important;
+  border-radius: 20px !important;
+  min-height: 440px !important;
+  background: linear-gradient(135deg, rgba(253, 224, 71, 0.28) 0%, rgba(251, 191, 36, 0.2) 40%, rgba(245, 158, 11, 0.12) 100%) !important;
+  border: 1px solid rgba(253, 224, 71, 0.4) !important;
+  box-shadow: 0 8px 32px rgba(251, 191, 36, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.15) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+}
+
+/* 趋势图左上角：未解决BUG大数字 */
+html body div.pa-page .pa-trend-hero-stat {
+  position: absolute !important;
+  top: 24px !important;
+  left: 28px !important;
+  z-index: 2 !important;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+html body div.pa-page .pa-trend-hero-label {
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: rgba(254, 243, 199, 0.9) !important;
+  letter-spacing: 0.6px !important;
+  text-transform: uppercase !important;
+  margin-bottom: 8px !important;
+}
+
+html body div.pa-page .pa-trend-hero-value {
+  display: flex !important;
+  align-items: baseline !important;
+  gap: 16px !important;
+}
+
+html body div.pa-page .pa-trend-hero-value span {
+  font-size: 76px !important;
+  font-weight: 800 !important;
+  line-height: 1 !important;
+  letter-spacing: -2px !important;
+  color: #FEF3C7 !important;
+  -webkit-text-fill-color: #FEF3C7 !important;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+  text-shadow: 0 2px 10px rgba(251, 191, 36, 0.3) !important;
+}
+
+html body div.pa-page .pa-trend-hero-value .pa-stat-trend {
+  position: static !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  padding: 6px 12px !important;
+  border-radius: 10px !important;
+}
+
+html body div.pa-page .pa-trend-hero-value .pa-stat-trend.down {
+  background: rgba(16, 185, 129, 0.25) !important;
+  color: #6EE7B7 !important;
+  border: 1px solid rgba(16, 185, 129, 0.4) !important;
+}
+
+html body div.pa-page .pa-trend-hero-value .pa-stat-trend.up {
+  background: rgba(239, 68, 68, 0.25) !important;
+  color: #FCA5A5 !important;
+  border: 1px solid rgba(239, 68, 68, 0.4) !important;
+}
+
+html body div.pa-page .pa-trend-hero-value .pa-stat-trend.flat {
+  background: rgba(148, 163, 184, 0.25) !important;
+  color: #CBD5E1 !important;
+  border: 1px solid rgba(148, 163, 184, 0.4) !important;
+}
+
+/* 趋势图右上角：时间范围切换 */
+html body div.pa-page .pa-trend-hero-controls {
+  position: absolute !important;
+  top: 28px !important;
+  right: 28px !important;
+  z-index: 2 !important;
+}
+
+/* 趋势图容器：给左上角数字留出空间 */
+html body div.pa-page .pa-trend-hero .pa-chart-box {
+  height: 360px !important;
+  min-height: 360px !important;
+  margin-top: 80px !important;
+}
+
+/* 模块健康度分布卡片 */
+html body div.pa-page .pa-card.pa-glass.pa-mod-dist-card {
+  padding: 24px 26px !important;
+  border-radius: 20px !important;
+  min-height: 440px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  background: rgba(0, 0, 0, 0.35) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+}
+
+html body div.pa-page .pa-mod-dist-card h3 {
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  margin-bottom: 20px !important;
+}
+
+html body div.pa-page .pa-mod-dist-box {
+  flex: 1 !important;
+  min-height: 360px !important;
+}
+
+/* ============================================================
+   待解决BC详情按钮和弹窗
+   ============================================================ */
+
+/* 待解决BC卡片右下角按钮 */
+html body div.pa-page .pa-bc-detail-btn {
+  position: absolute !important;
+  bottom: 10px !important;
+  right: 10px !important;
+  padding: 5px 12px !important;
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.25) 0%, rgba(220, 38, 38, 0.2) 100%) !important;
+  color: #FCA5A5 !important;
+  border: 1px solid rgba(239, 68, 68, 0.4) !important;
+  border-radius: 8px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  transition: all 0.2s ease !important;
+  z-index: 2 !important;
+}
+
+html body div.pa-page .pa-bc-detail-btn:hover {
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.4) 0%, rgba(220, 38, 38, 0.35) 100%) !important;
+  color: #FECACA !important;
+  border-color: rgba(239, 68, 68, 0.6) !important;
+  transform: translateY(-1px) !important;
+  box-shadow: 0 4px 12px rgba(239, 68, 68, 0.25) !important;
+}
+
+/* BC详情弹窗 */
+html body div.pa-page .pa-bc-modal {
+  width: 720px !important;
+  max-width: 90vw !important;
+  max-height: 80vh !important;
+  background: linear-gradient(180deg, rgba(20, 20, 35, 0.98) 0%, rgba(15, 15, 28, 0.98) 100%) !important;
+  border: 1px solid rgba(239, 68, 68, 0.3) !important;
+  border-radius: 20px !important;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.05) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  animation: paBCModalIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+}
+
+@keyframes paBCModalIn {
+  from { opacity: 0; transform: scale(0.9) translateY(20px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+html body div.pa-page .pa-bc-modal-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 20px 24px !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.1) 0%, transparent 100%) !important;
+}
+
+html body div.pa-page .pa-bc-modal-header h3 {
+  font-size: 18px !important;
+  font-weight: 700 !important;
+  color: #FCA5A5 !important;
+  margin: 0 !important;
+  letter-spacing: -0.3px !important;
+}
+
+html body div.pa-page .pa-bc-modal-close {
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 8px !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: none !important;
+  color: rgba(255, 255, 255, 0.7) !important;
+  font-size: 20px !important;
+  cursor: pointer !important;
+  display: grid !important;
+  place-items: center !important;
+  transition: all 0.2s ease !important;
+  line-height: 1 !important;
+}
+
+html body div.pa-page .pa-bc-modal-close:hover {
+  background: rgba(239, 68, 68, 0.3) !important;
+  color: #FCA5A5 !important;
+  transform: rotate(90deg) !important;
+}
+
+html body div.pa-page .pa-bc-modal-body {
+  padding: 20px 24px !important;
+  overflow-y: auto !important;
+  flex: 1 !important;
+}
+
+/* 弹窗统计信息 */
+html body div.pa-page .pa-bc-modal-stats {
+  display: grid !important;
+  grid-template-columns: repeat(3, 1fr) !important;
+  gap: 12px !important;
+  margin-bottom: 20px !important;
+}
+
+html body div.pa-page .pa-bc-stat-item {
+  background: rgba(255, 255, 255, 0.05) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 12px !important;
+  padding: 14px 16px !important;
+  text-align: center !important;
+}
+
+html body div.pa-page .pa-bc-stat-item.blocker {
+  background: rgba(239, 68, 68, 0.12) !important;
+  border-color: rgba(239, 68, 68, 0.3) !important;
+}
+
+html body div.pa-page .pa-bc-stat-item.critical {
+  background: rgba(249, 115, 22, 0.12) !important;
+  border-color: rgba(249, 115, 22, 0.3) !important;
+}
+
+html body div.pa-page .pa-bc-stat-label {
+  display: block !important;
+  font-size: 12px !important;
+  color: rgba(255, 255, 255, 0.5) !important;
+  margin-bottom: 6px !important;
+  font-weight: 500 !important;
+}
+
+html body div.pa-page .pa-bc-stat-value {
+  display: block !important;
+  font-size: 28px !important;
+  font-weight: 800 !important;
+  color: #FFFFFF !important;
+  line-height: 1 !important;
+}
+
+html body div.pa-page .pa-bc-stat-item.blocker .pa-bc-stat-value {
+  color: #FCA5A5 !important;
+}
+
+html body div.pa-page .pa-bc-stat-item.critical .pa-bc-stat-value {
+  color: #FDBA74 !important;
+}
+
+/* CR单列表容器 */
+html body div.pa-page .pa-bc-list-container {
+  min-height: 200px !important;
+}
+
+html body div.pa-page .pa-bc-loading {
+  text-align: center !important;
+  padding: 60px 20px !important;
+  color: rgba(255, 255, 255, 0.5) !important;
+  font-size: 14px !important;
+}
+
+html body div.pa-page .pa-bc-empty {
+  text-align: center !important;
+  padding: 60px 20px !important;
+  color: rgba(255, 255, 255, 0.5) !important;
+  font-size: 14px !important;
+}
+
+/* CR单列表项 */
+html body div.pa-page .pa-bc-item {
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 12px !important;
+  padding: 14px 16px !important;
+  margin-bottom: 10px !important;
+  transition: all 0.2s ease !important;
+  cursor: pointer !important;
+}
+
+html body div.pa-page .pa-bc-item:hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.15) !important;
+  transform: translateX(4px) !important;
+}
+
+html body div.pa-page .pa-bc-item.blocker {
+  border-left: 3px solid #EF4444 !important;
+}
+
+html body div.pa-page .pa-bc-item.critical {
+  border-left: 3px solid #F97316 !important;
+}
+
+html body div.pa-page .pa-bc-item-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  margin-bottom: 8px !important;
+}
+
+html body div.pa-page .pa-bc-item-key {
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  color: #A5B4FC !important;
+  font-family: 'JetBrains Mono', monospace !important;
+}
+
+html body div.pa-page .pa-bc-item-priority {
+  padding: 3px 10px !important;
+  border-radius: 6px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+}
+
+html body div.pa-page .pa-bc-item-priority.blocker {
+  background: rgba(239, 68, 68, 0.25) !important;
+  color: #FCA5A5 !important;
+}
+
+html body div.pa-page .pa-bc-item-priority.critical {
+  background: rgba(249, 115, 22, 0.25) !important;
+  color: #FDBA74 !important;
+}
+
+html body div.pa-page .pa-bc-item-summary {
+  font-size: 14px !important;
+  color: rgba(255, 255, 255, 0.9) !important;
+  line-height: 1.5 !important;
+  margin-bottom: 8px !important;
+}
+
+html body div.pa-page .pa-bc-item-meta {
+  display: flex !important;
+  align-items: center !important;
+  gap: 16px !important;
+  font-size: 12px !important;
+  color: rgba(255, 255, 255, 0.4) !important;
+}
+
+html body div.pa-page .pa-bc-item-meta span {
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+}
+
+/* ============================================================
+   修复顶部操作按钮显示异常
+   ============================================================ */
+html body div.pa-page .pa-head {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 14px !important;
+  flex-wrap: wrap !important;
+  background: transparent !important;
+  border: none !important;
+}
+
+html body div.pa-page .pa-head .pa-actions {
+  display: flex !important;
+  gap: 8px !important;
+  flex-wrap: wrap !important;
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+html body div.pa-page .pa-head .pa-actions .pa-btn {
+  padding: 8px 16px !important;
+  font-size: 12px !important;
+  border-radius: 10px !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: rgba(255, 255, 255, 0.85) !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+  cursor: pointer !important;
+  transition: all 0.2s ease !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+html body div.pa-page .pa-head .pa-actions .pa-btn:hover {
+  background: rgba(129, 140, 248, 0.2) !important;
+  color: #A5B4FC !important;
+  border-color: rgba(129, 140, 248, 0.4) !important;
+}
+
+/* ============================================================
+   健康度评分改为纯圆环形式（去掉卡片背景）
+   ============================================================ */
+html body div.pa-page .pa-kpi-3col-layout .pa-stat.pa-health-circle-stat {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  padding: 0 !important;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 14px !important;
+  min-height: auto !important;
+  position: relative !important;
+  width: fit-content !important;
+  flex: 0 0 auto !important;
+  justify-self: start !important;
+}
+
+html body div.pa-page .pa-kpi-3col-layout .pa-health-circle-wrap {
+  position: relative !important;
+  flex-shrink: 0 !important;
+}
+
+html body div.pa-page .pa-kpi-3col-layout .pa-health-circle {
+  width: 96px !important;
+  height: 96px !important;
+}
+
+html body div.pa-page .pa-kpi-3col-layout .pa-health-circle-num {
+  font-size: 30px !important;
+  font-weight: 800 !important;
+}
+
+html body div.pa-page .pa-kpi-3col-layout .pa-health-circle-label {
+  display: none !important;
+}
+
+html body div.pa-page .pa-kpi-3col-layout .pa-stat-trend#paTrendHealth {
+  display: none !important;
+}
+
+</style>
 </body>
 </html>

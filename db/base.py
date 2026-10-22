@@ -827,6 +827,125 @@ def init_db():
             )
         """.format(_PK_TYPE=_PK_TYPE)))
 
+        # ==================== Agent 2.0 相关表 ====================
+
+        # Agent执行记录（对话式任务）
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS agent_executions (
+                id {_PK_TYPE},
+                user_id INTEGER NOT NULL,
+                session_id TEXT DEFAULT '',
+                task TEXT NOT NULL,
+                status TEXT DEFAULT 'idle',
+                agent_role TEXT DEFAULT 'general',
+                plan_summary TEXT DEFAULT '',
+                final_result TEXT DEFAULT '',
+                error_message TEXT DEFAULT '',
+                total_steps INTEGER DEFAULT 0,
+                completed_steps INTEGER DEFAULT 0,
+                duration_ms INTEGER DEFAULT 0,
+                is_favorite INTEGER DEFAULT 0,
+                rating INTEGER DEFAULT 0,
+                feedback TEXT DEFAULT '',
+                created_at REAL DEFAULT 0,
+                completed_at REAL DEFAULT 0
+            )
+        """.format(_PK_TYPE=_PK_TYPE)))
+
+        # Agent执行步骤
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS agent_execution_steps (
+                id {_PK_TYPE},
+                execution_id INTEGER NOT NULL,
+                step_index INTEGER DEFAULT 0,
+                tool_name TEXT DEFAULT '',
+                tool_input TEXT DEFAULT '{{}}',
+                tool_output TEXT DEFAULT '',
+                status TEXT DEFAULT 'pending',
+                reasoning TEXT DEFAULT '',
+                error_message TEXT DEFAULT '',
+                duration_ms INTEGER DEFAULT 0,
+                needs_confirmation INTEGER DEFAULT 0,
+                confirmed INTEGER DEFAULT 0,
+                created_at REAL DEFAULT 0,
+                completed_at REAL DEFAULT 0
+            )
+        """.format(_PK_TYPE=_PK_TYPE)))
+
+        # 工作流定义
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS workflows (
+                id {_PK_TYPE},
+                user_id INTEGER NOT NULL,
+                name TEXT NOT NULL,
+                description TEXT DEFAULT '',
+                nodes TEXT DEFAULT '[]',
+                edges TEXT DEFAULT '[]',
+                schedule_type TEXT DEFAULT 'manual',
+                schedule_cron TEXT DEFAULT '',
+                is_enabled INTEGER DEFAULT 1,
+                is_template INTEGER DEFAULT 0,
+                last_run_at REAL DEFAULT 0,
+                next_run_at REAL DEFAULT 0,
+                created_at REAL DEFAULT 0,
+                updated_at REAL DEFAULT 0
+            )
+        """.format(_PK_TYPE=_PK_TYPE)))
+
+        # 工作流运行记录
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS workflow_runs (
+                id {_PK_TYPE},
+                workflow_id INTEGER NOT NULL,
+                user_id INTEGER NOT NULL,
+                trigger_type TEXT DEFAULT 'manual',
+                status TEXT DEFAULT 'pending',
+                current_node_id TEXT DEFAULT '',
+                logs TEXT DEFAULT '[]',
+                result_data TEXT DEFAULT '{{}}',
+                error_message TEXT DEFAULT '',
+                duration_ms INTEGER DEFAULT 0,
+                started_at REAL DEFAULT 0,
+                completed_at REAL DEFAULT 0
+            )
+        """.format(_PK_TYPE=_PK_TYPE)))
+
+        # Agent记忆（长期记忆）
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS agent_memories (
+                id {_PK_TYPE},
+                user_id INTEGER NOT NULL,
+                memory_type TEXT DEFAULT 'other',
+                title TEXT DEFAULT '',
+                content TEXT NOT NULL,
+                metadata TEXT DEFAULT '{{}}',
+                embedding TEXT DEFAULT '',
+                source TEXT DEFAULT '',
+                is_important INTEGER DEFAULT 0,
+                access_count INTEGER DEFAULT 0,
+                last_accessed_at REAL DEFAULT 0,
+                created_at REAL DEFAULT 0,
+                updated_at REAL DEFAULT 0
+            )
+        """.format(_PK_TYPE=_PK_TYPE)))
+
+        # Agent性能监控
+        conn.execute(text("""
+            CREATE TABLE IF NOT EXISTS agent_metrics (
+                id {_PK_TYPE},
+                user_id INTEGER NOT NULL,
+                execution_id INTEGER DEFAULT 0,
+                agent_role TEXT DEFAULT 'general',
+                success INTEGER DEFAULT 1,
+                total_steps INTEGER DEFAULT 0,
+                tool_calls INTEGER DEFAULT 0,
+                duration_ms INTEGER DEFAULT 0,
+                tokens_used INTEGER DEFAULT 0,
+                error_type TEXT DEFAULT '',
+                created_at REAL DEFAULT 0
+            )
+        """.format(_PK_TYPE=_PK_TYPE)))
+
         # ==================== 阶段五性能优化：补充复合索引 ====================
         # user_data: 按用户+类型+创建时间排序查询（笔记列表、CR数据列表等）
         conn.execute(text("CREATE INDEX IF NOT EXISTS idx_user_data_created ON user_data(user_id, data_type, created_at)"))
@@ -852,6 +971,20 @@ def init_db():
         conn.execute(text("CREATE INDEX IF NOT EXISTS idx_team_data_created ON team_data(team_id, data_type, created_at)"))
         # shared_workspaces: 按所有者+时间（我的共享列表）
         conn.execute(text("CREATE INDEX IF NOT EXISTS idx_workspace_owner_created ON shared_workspaces(owner_id, created_at DESC)"))
+        # agent_executions: 按用户+时间（执行历史列表）
+        conn.execute(text("CREATE INDEX IF NOT EXISTS idx_agent_executions_user_created ON agent_executions(user_id, created_at DESC)"))
+        # agent_executions: 按用户+状态+时间（筛选执行记录）
+        conn.execute(text("CREATE INDEX IF NOT EXISTS idx_agent_executions_user_status ON agent_executions(user_id, status, created_at DESC)"))
+        # agent_execution_steps: 按执行ID+步骤索引
+        conn.execute(text("CREATE INDEX IF NOT EXISTS idx_agent_steps_execution ON agent_execution_steps(execution_id, step_index)"))
+        # workflows: 按用户+时间（工作流列表）
+        conn.execute(text("CREATE INDEX IF NOT EXISTS idx_workflows_user_created ON workflows(user_id, created_at DESC)"))
+        # workflow_runs: 按工作流ID+时间（运行历史）
+        conn.execute(text("CREATE INDEX IF NOT EXISTS idx_workflow_runs_workflow ON workflow_runs(workflow_id, started_at DESC)"))
+        # agent_memories: 按用户+类型+时间（记忆列表）
+        conn.execute(text("CREATE INDEX IF NOT EXISTS idx_agent_memories_user_type ON agent_memories(user_id, memory_type, created_at DESC)"))
+        # agent_metrics: 按用户+时间（性能统计）
+        conn.execute(text("CREATE INDEX IF NOT EXISTS idx_agent_metrics_user_created ON agent_metrics(user_id, created_at DESC)"))
 
     logger.info(f"数据库 v3.0 初始化完成 ({DB_TYPE})")
 

@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>工作流编辑器 - Potential Tools</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0f172a; color: #e2e8f0; height: 100vh; overflow: hidden; }
+
+.header { height: 56px; background: #1e293b; border-bottom: 1px solid #334155; display: flex; align-items: center; padding: 0 20px; justify-content: space-between; }
+.header h1 { font-size: 18px; font-weight: 600; }
+.header .actions { display: flex; gap: 10px; }
+.btn { padding: 8px 16px; border-radius: 6px; border: none; cursor: pointer; font-size: 14px; font-weight: 500; transition: all 0.2s; }
+.btn-primary { background: #6366f1; color: white; }
+.btn-primary:hover { background: #4f46e5; }
+.btn-secondary { background: #334155; color: #e2e8f0; }
+.btn-secondary:hover { background: #475569; }
+.btn-success { background: #10b981; color: white; }
+.btn-success:hover { background: #059669; }
+
+.main { display: flex; height: calc(100vh - 56px); }
+
+.sidebar { width: 240px; background: #1e293b; border-right: 1px solid #334155; padding: 16px; overflow-y: auto; }
+.sidebar h3 { font-size: 13px; text-transform: uppercase; color: #94a3b8; margin-bottom: 12px; letter-spacing: 0.5px; }
+.node-palette { display: flex; flex-direction: column; gap: 8px; }
+.node-item { padding: 10px 12px; background: #334155; border-radius: 6px; cursor: grab; font-size: 13px; display: flex; align-items: center; gap: 8px; transition: all 0.2s; border: 1px solid transparent; }
+.node-item:hover { background: #475569; border-color: #6366f1; }
+.node-item .icon { font-size: 16px; }
+.node-item .label { flex: 1; }
+
+.canvas-container { flex: 1; position: relative; overflow: hidden; background: #0f172a; background-image: radial-gradient(circle, #1e293b 1px, transparent 1px); background-size: 20px 20px; }
+.canvas { position: absolute; width: 100%; height: 100%; }
+.workflow-node { position: absolute; min-width: 160px; background: #1e293b; border: 2px solid #334155; border-radius: 8px; padding: 12px; cursor: move; user-select: none; transition: border-color 0.2s; z-index: 10; }
+.workflow-node:hover { border-color: #6366f1; }
+.workflow-node.selected { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2); }
+.workflow-node .node-header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.workflow-node .node-icon { font-size: 18px; }
+.workflow-node .node-title { font-size: 14px; font-weight: 600; flex: 1; }
+.workflow-node .node-type { font-size: 11px; color: #94a3b8; background: #334155; padding: 2px 6px; border-radius: 4px; }
+.workflow-node .node-config { font-size: 12px; color: #94a3b8; }
+.workflow-node .port { position: absolute; width: 12px; height: 12px; background: #6366f1; border: 2px solid #1e293b; border-radius: 50%; cursor: crosshair; z-index: 20; }
+.workflow-node .port-input { left: -6px; top: 50%; transform: translateY(-50%); }
+.workflow-node .port-output { right: -6px; top: 50%; transform: translateY(-50%); }
+
+.properties-panel { width: 280px; background: #1e293b; border-left: 1px solid #334155; padding: 16px; overflow-y: auto; }
+.properties-panel h3 { font-size: 13px; text-transform: uppercase; color: #94a3b8; margin-bottom: 16px; }
+.form-group { margin-bottom: 16px; }
+.form-group label { display: block; font-size: 12px; color: #94a3b8; margin-bottom: 6px; }
+.form-group input, .form-group select, .form-group textarea { width: 100%; padding: 8px 10px; background: #0f172a; border: 1px solid #334155; border-radius: 6px; color: #e2e8f0; font-size: 13px; }
+.form-group textarea { min-height: 80px; resize: vertical; font-family: monospace; }
+.form-group input:focus, .form-group select:focus, .form-group textarea:focus { outline: none; border-color: #6366f1; }
+
+.templates-section { margin-top: 24px; padding-top: 16px; border-top: 1px solid #334155; }
+.template-item { padding: 10px; background: #334155; border-radius: 6px; margin-bottom: 8px; cursor: pointer; transition: all 0.2s; }
+.template-item:hover { background: #475569; }
+.template-item .t-name { font-size: 13px; font-weight: 500; margin-bottom: 4px; }
+.template-item .t-desc { font-size: 11px; color: #94a3b8; }
+
+.empty-state { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; color: #475569; }
+.empty-state .icon { font-size: 48px; margin-bottom: 16px; }
+.empty-state .text { font-size: 14px; }
+
+.toast { position: fixed; bottom: 20px; right: 20px; padding: 12px 20px; background: #1e293b; border: 1px solid #334155; border-radius: 8px; font-size: 14px; z-index: 1000; animation: slideIn 0.3s ease; }
+.toast.success { border-color: #10b981; }
+.toast.error { border-color: #ef4444; }
+@keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+</style>
+</head>
+<body>
+
+<div class="header">
+    <h1>🔄 工作流编辑器</h1>
+    <div class="actions">
+        <button class="btn btn-secondary" onclick="loadTemplates()">📋 模板</button>
+        <button class="btn btn-secondary" onclick="clearCanvas()">🗑️ 清空</button>
+        <button class="btn btn-success" onclick="runWorkflow()">▶️ 运行</button>
+        <button class="btn btn-primary" onclick="saveWorkflow()">💾 保存</button>
+    </div>
+</div>
+
+<div class="main">
+    <div class="sidebar">
+        <h3>节点类型</h3>
+        <div class="node-palette">
+            <div class="node-item" draggable="true" data-type="trigger">
+                <span class="icon">⚡</span><span class="label">触发条件</span>
+            </div>
+            <div class="node-item" draggable="true" data-type="agent_task">
+                <span class="icon">🤖</span><span class="label">Agent任务</span>
+            </div>
+            <div class="node-item" draggable="true" data-type="tool_call">
+                <span class="icon">🔧</span><span class="label">工具调用</span>
+            </div>
+            <div class="node-item" draggable="true" data-type="condition">
+                <span class="icon">🔀</span><span class="label">条件判断</span>
+            </div>
+            <div class="node-item" draggable="true" data-type="notification">
+                <span class="icon">📢</span><span class="label">发送通知</span>
+            </div>
+            <div class="node-item" draggable="true" data-type="end">
+                <span class="icon">🏁</span><span class="label">结束</span>
+            </div>
+        </div>
+
+        <div class="templates-section">
+            <h3>快速模板</h3>
+            <div class="template-item" onclick="loadTemplate('daily_project_inspection')">
+                <div class="t-name">📊 每日项目巡检</div>
+                <div class="t-desc">自动检查项目状态并发送报告</div>
+            </div>
+            <div class="template-item" onclick="loadTemplate('weekly_report_generation')">
+                <div class="t-name">📝 周报自动生成</div>
+                <div class="t-desc">每周自动生成项目周报</div>
+            </div>
+            <div class="template-item" onclick="loadTemplate('risk_alert')">
+                <div class="t-name">⚠️ 风险预警</div>
+                <div class="t-desc">监控风险并发送告警</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="canvas-container" id="canvasContainer">
+        <div class="canvas" id="canvas">
+            <div class="empty-state" id="emptyState">
+                <div class="icon">🔄</div>
+                <div class="text">从左侧拖拽节点到画布开始创建工作流</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="properties-panel" id="propertiesPanel">
+        <h3>节点属性</h3>
+        <div id="propertiesContent">
+            <p style="color: #475569; font-size: 13px;">选择一个节点查看属性</p>
+        </div>
+    </div>
+</div>
+
+<script>
+let nodes = [];
+let edges = [];
+let selectedNode = null;
+let nodeIdCounter = 0;
+let isDragging = false;
+let dragNode = null;
+let dragOffset = { x: 0, y: 0 };
+
+const nodeTypes = {
+    trigger: { icon: '⚡', label: '触发条件', color: '#f59e0b' },
+    agent_task: { icon: '🤖', label: 'Agent任务', color: '#8b5cf6' },
+    tool_call: { icon: '🔧', label: '工具调用', color: '#3b82f6' },
+    condition: { icon: '🔀', label: '条件判断', color: '#10b981' },
+    notification: { icon: '📢', label: '发送通知', color: '#ec4899' },
+    end: { icon: '🏁', label: '结束', color: '#6b7280' }
+};
+
+// 拖拽从侧边栏
+document.querySelectorAll('.node-item').forEach(item => {
+    item.addEventListener('dragstart', (e) => {
+        e.dataTransfer.setData('nodeType', item.dataset.type);
+    });
+});
+
+const canvas = document.getElementById('canvas');
+const canvasContainer = document.getElementById('canvasContainer');
+
+canvasContainer.addEventListener('dragover', (e) => e.preventDefault());
+canvasContainer.addEventListener('drop', (e) => {
+    e.preventDefault();
+    const nodeType = e.dataTransfer.getData('nodeType');
+    if (nodeType) {
+        const rect = canvasContainer.getBoundingClientRect();
+        addNode(nodeType, e.clientX - rect.left - 80, e.clientY - rect.top - 30);
+    }
+});
+
+function addNode(type, x, y) {
+    const id = 'node_' + (++nodeIdCounter);
+    const node = {
+        id, type, x, y,
+        label: nodeTypes[type].label,
+        config: getDefaultConfig(type)
+    };
+    nodes.push(node);
+    renderNode(node);
+    document.getElementById('emptyState').style.display = 'none';
+    selectNode(id);
+}
+
+function getDefaultConfig(type) {
+    switch(type) {
+        case 'trigger': return { schedule: '0 9 * * *', trigger_type: 'cron' };
+        case 'agent_task': return { task: '', agent_role: 'general' };
+        case 'tool_call': return { tool_name: 'query_project_status', tool_input: {} };
+        case 'condition': return { condition: '' };
+        case 'notification': return { type: 'email', title: '', content: '' };
+        case 'end': return {};
+        default: return {};
+    }
+}
+
+function renderNode(node) {
+    const typeInfo = nodeTypes[node.type];
+    const el = document.createElement('div');
+    el.className = 'workflow-node';
+    el.id = node.id;
+    el.style.left = node.x + 'px';
+    el.style.top = node.y + 'px';
+    el.innerHTML = `
+        <div class="node-header">
+            <span class="node-icon">${typeInfo.icon}</span>
+            <span class="node-title">${node.label}</span>
+            <span class="node-type">${typeInfo.label}</span>
+        </div>
+        <div class="node-config">${getNodeConfigSummary(node)}</div>
+        ${node.type !== 'trigger' ? '<div class="port port-input"></div>' : ''}
+        ${node.type !== 'end' ? '<div class="port port-output"></div>' : ''}
+    `;
+
+    el.addEventListener('mousedown', (e) => {
+        if (e.target.classList.contains('port')) return;
+        isDragging = true;
+        dragNode = node;
+        const rect = el.getBoundingClientRect();
+        dragOffset = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+        selectNode(node.id);
+        e.preventDefault();
+    });
+
+    canvas.appendChild(el);
+}
+
+function getNodeConfigSummary(node) {
+    const c = node.config;
+    switch(node.type) {
+        case 'trigger': return `定时: ${c.schedule || '未设置'}`;
+        case 'agent_task': return `任务: ${(c.task || '未设置').substring(0, 20)}`;
+        case 'tool_call': return `工具: ${c.tool_name || '未选择'}`;
+        case 'condition': return `条件: ${(c.condition || '未设置').substring(0, 20)}`;
+        case 'notification': return `${c.type}: ${(c.title || '未设置').substring(0, 15)}`;
+        default: return '';
+    }
+}
+
+document.addEventListener('mousemove', (e) => {
+    if (isDragging && dragNode) {
+        const rect = canvasContainer.getBoundingClientRect();
+        dragNode.x = e.clientX - rect.left - dragOffset.x;
+        dragNode.y = e.clientY - rect.top - dragOffset.y;
+        const el = document.getElementById(dragNode.id);
+        if (el) {
+            el.style.left = dragNode.x + 'px';
+            el.style.top = dragNode.y + 'px';
+        }
+    }
+});
+
+document.addEventListener('mouseup', () => { isDragging = false; dragNode = null; });
+
+function selectNode(id) {
+    document.querySelectorAll('.workflow-node').forEach(el => el.classList.remove('selected'));
+    const el = document.getElementById(id);
+    if (el) el.classList.add('selected');
+    selectedNode = nodes.find(n => n.id === id);
+    renderProperties();
+}
+
+function renderProperties() {
+    const content = document.getElementById('propertiesContent');
+    if (!selectedNode) {
+        content.innerHTML = '<p style="color: #475569; font-size: 13px;">选择一个节点查看属性</p>';
+        return;
+    }
+    const n = selectedNode;
+    let html = `
+        <div class="form-group">
+            <label>节点名称</label>
+            <input type="text" value="${n.label}" onchange="updateNodeLabel(this.value)">
+        </div>
+        <div class="form-group">
+            <label>节点类型</label>
+            <input type="text" value="${nodeTypes[n.type].label}" disabled>
+        </div>
+    `;
+
+    if (n.type === 'trigger') {
+        html += `
+            <div class="form-group">
+                <label>Cron表达式</label>
+                <input type="text" value="${n.config.schedule || ''}" onchange="updateNodeConfig('schedule', this.value)">
+            </div>
+        `;
+    } else if (n.type === 'agent_task') {
+        html += `
+            <div class="form-group">
+                <label>任务描述</label>
+                <textarea onchange="updateNodeConfig('task', this.value)">${n.config.task || ''}</textarea>
+            </div>
+            <div class="form-group">
+                <label>Agent角色</label>
+                <select onchange="updateNodeConfig('agent_role', this.value)">
+                    <option value="general" ${n.config.agent_role==='general'?'selected':''}>通用助手</option>
+                    <option value="project_manager" ${n.config.agent_role==='project_manager'?'selected':''}>项目管理专家</option>
+                    <option value="cr_analyst" ${n.config.agent_role==='cr_analyst'?'selected':''}>CR分析专家</option>
+                </select>
+            </div>
+        `;
+    } else if (n.type === 'tool_call') {
+        html += `
+            <div class="form-group">
+                <label>工具名称</label>
+                <select onchange="updateNodeConfig('tool_name', this.value)">
+                    <option value="query_project_status">查询项目状态</option>
+                    <option value="analyze_cr_trend">分析CR趋势</option>
+                    <option value="assess_project_risk">评估项目风险</option>
+                    <option value="generate_report">生成报告</option>
+                    <option value="list_projects">列出项目</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>工具参数(JSON)</label>
+                <textarea onchange="updateNodeConfig('tool_input', JSON.parse(this.value || '{}'))">${JSON.stringify(n.config.tool_input || {}, null, 2)}</textarea>
+            </div>
+        `;
+    } else if (n.type === 'condition') {
+        html += `
+            <div class="form-group">
+                <label>条件表达式</label>
+                <textarea onchange="updateNodeConfig('condition', this.value)">${n.config.condition || ''}</textarea>
+            </div>
+        `;
+    } else if (n.type === 'notification') {
+        html += `
+            <div class="form-group">
+                <label>通知类型</label>
+                <select onchange="updateNodeConfig('type', this.value)">
+                    <option value="email">邮件</option>
+                    <option value="feishu">飞书</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>标题</label>
+                <input type="text" value="${n.config.title || ''}" onchange="updateNodeConfig('title', this.value)">
+            </div>
+            <div class="form-group">
+                <label>内容</label>
+                <textarea onchange="updateNodeConfig('content', this.value)">${n.config.content || ''}</textarea>
+            </div>
+        `;
+    }
+
+    html += `
+        <div class="form-group" style="margin-top: 24px;">
+            <button class="btn btn-secondary" style="width: 100%; background: #7f1d1d;" onclick="deleteSelectedNode()">🗑️ 删除节点</button>
+        </div>
+    `;
+    content.innerHTML = html;
+}
+
+function updateNodeLabel(value) {
+    if (selectedNode) {
+        selectedNode.label = value;
+        const el = document.getElementById(selectedNode.id);
+        if (el) el.querySelector('.node-title').textContent = value;
+    }
+}
+
+function updateNodeConfig(key, value) {
+    if (selectedNode) {
+        selectedNode.config[key] = value;
+        const el = document.getElementById(selectedNode.id);
+        if (el) el.querySelector('.node-config').textContent = getNodeConfigSummary(selectedNode);
+    }
+}
+
+function deleteSelectedNode() {
+    if (!selectedNode) return;
+    const el = document.getElementById(selectedNode.id);
+    if (el) el.remove();
+    nodes = nodes.filter(n => n.id !== selectedNode.id);
+    selectedNode = null;
+    renderProperties();
+    if (nodes.length === 0) document.getElementById('emptyState').style.display = 'block';
+}
+
+function clearCanvas() {
+    if (!confirm('确定要清空画布吗？')) return;
+    nodes.forEach(n => { const el = document.getElementById(n.id); if (el) el.remove(); });
+    nodes = [];
+    edges = [];
+    selectedNode = null;
+    nodeIdCounter = 0;
+    renderProperties();
+    document.getElementById('emptyState').style.display = 'block';
+    showToast('画布已清空', 'success');
+}
+
+function saveWorkflow() {
+    const name = prompt('请输入工作流名称：');
+    if (!name) return;
+    const workflowData = {
+        name,
+        nodes: nodes.map(n => ({ id: n.id, type: n.type, label: n.label, config: n.config, position: { x: n.x, y: n.y } })),
+        edges: edges
+    };
+    fetch('/api/ai/workflows', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(workflowData)
+    }).then(r => r.json()).then(data => {
+        if (data.status === 'ok') {
+            showToast('工作流已保存，ID: ' + data.workflow_id, 'success');
+        } else {
+            showToast('保存失败: ' + (data.error || '未知错误'), 'error');
+        }
+    }).catch(e => showToast('保存失败: ' + e.message, 'error'));
+}
+
+function runWorkflow() {
+    if (nodes.length === 0) { showToast('请先添加节点', 'error'); return; }
+    showToast('工作流开始执行...', 'success');
+    // 简化版：实际应该调用API执行
+    console.log('执行工作流:', { nodes, edges });
+}
+
+function loadTemplates() {
+    fetch('/api/ai/workflows/templates').then(r => r.json()).then(data => {
+        if (data.templates) {
+            const names = data.templates.map(t => `${t.id}: ${t.name}`).join('\n');
+            alert('可用模板:\n\n' + names);
+        }
+    });
+}
+
+function loadTemplate(templateId) {
+    fetch('/api/ai/workflows/templates').then(r => r.json()).then(data => {
+        const template = data.templates.find(t => t.id === templateId);
+        if (template) {
+            clearCanvasSilent();
+            template.nodes.forEach((n, i) => {
+                const node = {
+                    id: n.id,
+                    type: n.type,
+                    label: n.label || nodeTypes[n.type].label,
+                    x: 100 + (i % 2) * 250,
+                    y: 80 + Math.floor(i / 2) * 120,
+                    config: n.config || {}
+                };
+                nodes.push(node);
+                renderNode(node);
+                nodeIdCounter = Math.max(nodeIdCounter, parseInt(n.id.replace('node_', '')) || 0);
+            });
+            edges = template.edges || [];
+            document.getElementById('emptyState').style.display = 'none';
+            showToast('模板已加载: ' + template.name, 'success');
+        }
+    });
+}
+
+function clearCanvasSilent() {
+    nodes.forEach(n => { const el = document.getElementById(n.id); if (el) el.remove(); });
+    nodes = [];
+    edges = [];
+    selectedNode = null;
+    nodeIdCounter = 0;
+    renderProperties();
+}
+
+function showToast(message, type = 'success') {
+    const toast = document.createElement('div');
+    toast.className = 'toast ' + type;
+    toast.textContent = message;
+    document.body.appendChild(toast);
+    setTimeout(() => toast.remove(), 3000);
+}
+
+// 点击画布空白处取消选择
+canvasContainer.addEventListener('click', (e) => {
+    if (e.target === canvasContainer || e.target === canvas) {
+        document.querySelectorAll('.workflow-node').forEach(el => el.classList.remove('selected'));
+        selectedNode = null;
+        renderProperties();
+    }
+});
+</script>
+</body>
+</html>

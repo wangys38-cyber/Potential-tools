@@ -28,6 +28,8 @@ TASK_TYPE_MILESTONE = "milestone_tracking"         # 里程碑跟踪
 TASK_TYPE_COMPETITOR = "competitor_analysis"       # 竞品分析
 # V9.4 新增任务类型
 TASK_TYPE_EXCEL_WEEKLY = "excel_weekly_report"     # Excel周报自动生成
+# V10.0 新增任务类型
+TASK_TYPE_WORKFLOW = "workflow_execution"           # 工作流执行
 
 
 # 执行频率
@@ -570,6 +572,46 @@ def _execute_task(task):
             result["total_crs"] = cr_data.get("total", 0)
             result["bc_unresolved"] = cr_data.get("bc_count", 0)
             result["fail_modules"] = cr_data.get("fail_modules", 0)
+
+        elif task["type"] == TASK_TYPE_WORKFLOW:
+            # 工作流执行
+            from services.workflow_engine import WorkflowEngine
+            from db import agent_v2
+            config = task.get("config", {})
+            workflow_id = config.get("workflow_id")
+
+            if not workflow_id:
+                raise Exception("未配置工作流ID")
+
+            workflow = agent_v2.get_workflow(workflow_id)
+            if not workflow:
+                raise Exception(f"工作流不存在: {workflow_id}")
+
+            # 创建运行记录
+            user_id = task.get("user_id", 1)
+            run_id = agent_v2.create_workflow_run(workflow_id, user_id, trigger_type='scheduled')
+
+            # 执行工作流
+            engine = WorkflowEngine()
+            engine.load_workflow(workflow.get('nodes', []), workflow.get('edges', []))
+            wf_result = engine.execute()
+
+            # 更新运行记录
+            agent_v2.update_workflow_run(
+                run_id,
+                status='completed' if wf_result.get('success') else 'failed',
+                logs=wf_result.get('logs', []),
+                result_data=wf_result
+            )
+
+            if not wf_result.get('success'):
+                raise Exception(f"工作流执行失败: {wf_result.get('error', '未知错误')}")
+
+            result["message"] = f"工作流已执行: {workflow.get('name', '')}"
+            result["workflow_id"] = workflow_id
+            result["run_id"] = run_id
+            result["executed_nodes"] = wf_result.get("executed_nodes", 0)
+            result["total_nodes"] = wf_result.get("total_nodes", 0)
 
         # 如果配置了邮件收件人，发送邮件
         if task.get("email_recipients") and len(task["email_recipients"]) > 0:

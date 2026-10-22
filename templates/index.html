@@ -708,7 +708,7 @@
 <script>
 (function() {
   // 五个主要工具（按 URL 关键词匹配）
-  var MAIN_TOOLS = ['project-assistant', 'email-assistant', 'knowledge-base', 'noteNB', 'knowledge-graph'];
+  var MAIN_TOOLS = ['ai-agent', 'project-assistant', 'email-assistant', 'knowledge-base', 'noteNB', 'knowledge-graph'];
   var MAIN_COLORS = [
     'linear-gradient(160deg, #a78bfa 0%, #8b5cf6 100%)',
     'linear-gradient(160deg, #f9a8d4 0%, #ec4899 100%)',
@@ -1078,8 +1078,10 @@
     console.log('[renderHeroCards] heroCards元素:', wrap);
     if (!wrap) { console.error('[renderHeroCards] heroCards不存在！'); return; }
 
-    // 直接定义五张主要工具
+    // 直接定义主要工具
     var mainTools = [
+      { name: 'AI Agent', url: '/ai-agent' },
+      { name: '工作流', url: '/workflow-editor' },
       { name: 'CR 智能分析', url: '/cr-analysis' },
       { name: '邮件助手', url: '/email-assistant' },
       { name: '智能知识库', url: '/knowledge-base' },
@@ -1087,7 +1089,7 @@
       { name: '研发知识图谱', url: '/knowledge-graph' }
     ];
 
-    var cardColors = ['#c4b5fd', '#f9a8d4', '#93c5fd', '#86efac', '#a5b4fc'];
+    var cardColors = ['#fbbf24', '#10b981', '#c4b5fd', '#f9a8d4', '#93c5fd', '#86efac', '#a5b4fc'];
 
     // 渲染卡片 - 简化版，确保可见
     wrap.innerHTML = '';
@@ -1155,7 +1157,8 @@ card.style.boxShadow = '0 25px 60px rgba(0,0,0,0.35), 0 10px 25px rgba(0,0,0,0.2
     var moreList = document.getElementById('heroMoreList');
     if (moreList) {
       var otherTools = [
-        { name: 'AI Agent', url: '/agent', group: 'V9.0新功能' },
+        { name: 'AI Agent', url: '/ai-agent', group: 'V9.0新功能' },
+        { name: '工作流编辑器', url: '/workflow-editor', group: 'V9.0新功能' },
         { name: '项目助手', url: '/project-assistant', group: 'V9.0新功能' },
         { name: '多项目监控', url: '/multi-monitor', group: 'V9.0新功能' },
         { name: '智能预警', url: '/alerts', group: 'V9.0新功能' },

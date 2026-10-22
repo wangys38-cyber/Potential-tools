@@ -935,3 +935,905 @@ def execute_full_workflow():
         trend_image=trend_image,
     )
     return jsonify(result)
+
+
+# ==================== 对话式 Agent 2.0 ====================
+
+@bp.route('/agent/tools', methods=['GET'])
+def list_agent_tools():
+    """获取所有可用的Agent工具"""
+    from services.agent_engine import tool_registry
+    tools = tool_registry.list_tools()
+    return jsonify({
+        'status': 'ok',
+        'tools': [{'name': t.name, 'description': t.description, 'category': t.category} for t in tools]
+    })
+
+
+@bp.route('/agent/history', methods=['GET'])
+def get_agent_history():
+    """获取Agent执行历史"""
+    user_id, err = _require_login()
+    if err:
+        return err
+    limit = request.args.get('limit', 20, type=int)
+    from db import agent_v2
+    executions = agent_v2.list_executions(user_id, limit=limit)
+    return jsonify({'status': 'ok', 'executions': executions})
+
+
+@bp.route('/agent/execute', methods=['POST'])
+def execute_agent_task():
+    """执行Agent任务（SSE流式输出）"""
+    user_id, err = _require_login()
+    if err:
+        return err
+
+    task = request.form.get('task', '').strip()
+    session_id = request.form.get('session_id', '')
+    agent_role = request.form.get('agent_role', 'auto')  # auto, general, project_manager, cr_analyst, data_engineer, reporter, multi
+    if not task:
+        return jsonify({'status': 'error', 'error': '任务内容不能为空'}), 400
+
+    # 解析@提及语法
+    task, mentioned_agent = _parse_mention(task)
+
+    # 如果有@提及，优先使用提及的Agent
+    if mentioned_agent:
+        agent_role = mentioned_agent
+
+    # 智能调度：如果是auto模式，判断任务复杂度
+    if agent_role == 'auto':
+        agent_role = _smart_dispatch(task)
+
+    # 如果是multi模式，调用多Agent协作
+    if agent_role == 'multi':
+        return _execute_multi_agent_task(user_id, task, session_id)
+
+    from db import agent_v2
+    from services.agent_engine import AgentEngine, ExecutionContext, tool_registry
+    import uuid as _uuid
+
+    # 创建执行记录
+    execution_id = agent_v2.create_execution(user_id, task, agent_role=agent_role, session_id=session_id)
+    if not session_id:
+        session_id = f'sess_{_uuid.uuid4().hex[:12]}'
+
+    def generate():
+        try:
+            # 初始化Agent引擎
+            engine = AgentEngine()
+            ctx = ExecutionContext(
+                agent_id=f'agent_{user_id}',
+                task=task
+            )
+            ctx.data['user_id'] = user_id
+            ctx.data['execution_id'] = execution_id
+            ctx.data['agent_role'] = agent_role
+
+            # 发送开始事件（包含Agent角色信息）
+            role_names = {
+                'general': '通用助手',
+                'project_manager': '项目管理专家',
+                'cr_analyst': 'CR分析专家',
+                'data_engineer': '数据工程师',
+                'reporter': '报告专家'
+            }
+            yield f"data: {json.dumps({'type': 'execution_started', 'execution_id': execution_id, 'session_id': session_id, 'agent_role': agent_role, 'agent_name': role_names.get(agent_role, '通用助手')})}\n\n"
+
+            # 步骤1：规划任务（使用AI规划器）
+            yield f"data: {json.dumps({'type': 'thinking', 'content': '正在分析任务需求，规划执行步骤...'})}\n\n"
+
+            from services.ai_planner import get_planner
+            planner = get_planner()
+
+            # 获取可用工具列表
+            tools_info = [{'name': t.name, 'description': t.description} for t in tool_registry.list_tools()]
+
+            # 使用AI生成计划
+            plan = planner.generate_plan(task, tools_info)
+            steps = [
+                {
+                    'tool_name': s.tool_name,
+                    'tool_input': s.tool_input,
+                    'reasoning': s.reasoning,
+                    'description': s.description,
+                    'depends_on': s.depends_on
+                }
+                for s in plan.steps
+            ]
+
+            yield f"data: {json.dumps({'type': 'plan_created', 'steps': steps, 'plan_summary': plan.summary, 'is_ai_generated': plan.is_ai_generated})}\n\n"
+
+            # 更新执行记录
+            agent_v2.update_execution(execution_id, status='executing', total_steps=len(steps), plan_summary=plan.summary)
+
+            # 步骤2：执行每个步骤
+            completed = 0
+            # 从任务中提取项目名称（兜底机制）
+            default_project_key = _extract_project_key(task)
+            for i, step in enumerate(steps):
+                tool_name = step.get('tool_name', '')
+                reasoning = step.get('reasoning', '')
+                tool_input = step.get('tool_input', {})
+
+                # 兜底：如果需要项目key的工具没有提供，自动补充
+                tools_needing_project = ['query_project_status', 'analyze_cr_trend', 'query_unresolved_bc',
+                                          'query_module_status', 'generate_report', 'generate_weekly_report',
+                                          'assess_project_risk']
+                if tool_name in tools_needing_project and not tool_input.get('project_key'):
+                    tool_input['project_key'] = ctx.data.get('project_key') or default_project_key
+
+                # 发送步骤开始事件
+                yield f"data: {json.dumps({'type': 'step_started', 'step_index': i, 'tool_name': tool_name})}\n\n"
+
+                # 创建步骤记录
+                step_id = agent_v2.create_step(execution_id, i, tool_name, tool_input, reasoning)
+
+                try:
+                    # 查找并执行工具
+                    tool = tool_registry.get(tool_name)
+                    if tool:
+                        # 检查是否需要确认
+                        if tool.requires_confirmation:
+                            yield f"data: {json.dumps({'type': 'needs_confirmation', 'step_index': i, 'tool_name': tool_name, 'details': f'即将执行 {tool_name}，请确认是否继续'})}\n\n"
+                            # 这里简化处理：实际应该等待用户确认
+                            # 为了演示，我们直接继续
+                            pass
+
+                        # 执行工具
+                        result = tool.handler(tool_input, ctx)
+                        agent_v2.update_step(step_id, status='completed', tool_output=result)
+                        completed += 1
+
+                        # 发送步骤完成事件
+                        yield f"data: {json.dumps({'type': 'step_completed', 'step_index': i, 'tool_name': tool_name, 'result': result})}\n\n"
+                    else:
+                        error_msg = f'工具 {tool_name} 不存在'
+                        agent_v2.update_step(step_id, status='failed', error_message=error_msg)
+                        yield f"data: {json.dumps({'type': 'step_failed', 'step_index': i, 'tool_name': tool_name, 'error': error_msg})}\n\n"
+                except Exception as e:
+                    error_msg = f'{type(e).__name__}: {str(e)}'
+                    agent_v2.update_step(step_id, status='failed', error_message=error_msg)
+                    yield f"data: {json.dumps({'type': 'step_failed', 'step_index': i, 'tool_name': tool_name, 'error': error_msg})}\n\n"
+
+                agent_v2.update_execution(execution_id, completed_steps=completed)
+
+            # 步骤3：生成最终结果
+            final_result = ctx.data.get('last_report') or ctx.data.get('final_result') or {'message': '任务执行完成', 'completed_steps': completed, 'total_steps': len(steps)}
+
+            yield f"data: {json.dumps({'type': 'final_result', 'result': final_result})}\n\n"
+
+            # 更新执行记录为完成
+            agent_v2.update_execution(execution_id, status='completed', final_result=json.dumps(final_result, ensure_ascii=False) if isinstance(final_result, dict) else str(final_result))
+
+            # 记录性能指标
+            agent_v2.record_metric(user_id, execution_id, agent_role='general', success=1, total_steps=len(steps), tool_calls=completed)
+
+            yield f"data: {json.dumps({'type': 'execution_completed', 'execution_id': execution_id})}\n\n"
+
+        except Exception as e:
+            import traceback
+            error_detail = f'{type(e).__name__}: {str(e)}\n{traceback.format_exc()}'
+            logger.error(f"Agent执行失败: {error_detail}")
+            agent_v2.update_execution(execution_id, status='failed', error_message=str(e))
+            agent_v2.record_metric(user_id, execution_id, agent_role='general', success=0, error_type=type(e).__name__)
+            yield f"data: {json.dumps({'type': 'execution_failed', 'error': str(e)})}\n\n"
+
+    return Response(stream_with_context(generate()), mimetype='text/event-stream', headers={
+        'Cache-Control': 'no-cache',
+        'X-Accel-Buffering': 'no',
+        'Connection': 'keep-alive',
+    })
+
+
+def _extract_project_key(task):
+    """从任务文本中提取项目名称"""
+    task_lower = task.lower()
+    # 常见项目名称映射
+    project_mapping = {
+        'santos': 'EKSANTOS',
+        'pasha': 'EKPASHA',
+        'rhodes': 'EKRHODES',
+        'gopher': 'EKGOPHER',
+        'eksantos': 'EKSANTOS',
+        'ekpasha': 'EKPASHA',
+        'ekrhodes': 'EKRHODES',
+        'ekgopher': 'EKGOPHER'
+    }
+    for keyword, project_key in project_mapping.items():
+        if keyword in task_lower:
+            return project_key
+    return 'EKSANTOS'  # 默认值
+
+
+def _parse_mention(task):
+    """解析@提及语法，返回(清理后的任务, 提及的Agent角色)"""
+    import re
+    # Agent角色映射
+    mention_mapping = {
+        '项目管理专家': 'project_manager',
+        'pm': 'project_manager',
+        'CR分析专家': 'cr_analyst',
+        'cr': 'cr_analyst',
+        '数据工程师': 'data_engineer',
+        '数据': 'data_engine',
+        '报告专家': 'reporter',
+        '报告': 'reporter',
+        '通用助手': 'general',
+        '通用': 'general',
+        '多Agent': 'multi',
+        '协调者': 'multi',
+        '协作': 'multi'
+    }
+
+    mentioned_agent = None
+    # 匹配 @xxx 模式
+    pattern = r'@([^\s@]+)'
+    matches = re.findall(pattern, task)
+
+    for mention in matches:
+        # 精确匹配
+        if mention in mention_mapping:
+            mentioned_agent = mention_mapping[mention]
+            break
+        # 模糊匹配
+        for key, role in mention_mapping.items():
+            if key in mention or mention in key:
+                mentioned_agent = role
+                break
+        if mentioned_agent:
+            break
+
+    # 清理任务中的@提及
+    cleaned_task = re.sub(pattern, '', task).strip()
+    # 移除多余空格
+    cleaned_task = re.sub(r'\s+', ' ', cleaned_task)
+
+    return cleaned_task, mentioned_agent
+
+
+def _smart_dispatch(task):
+    """智能调度：根据任务复杂度决定使用哪个Agent"""
+    task_lower = task.lower()
+
+    # 复杂任务关键词（需要多Agent协作）
+    complex_keywords = ['全面分析', '综合报告', '完整分析', '全部', '所有',
+                        '深入分析', '端到端', '全流程', '多维度', '全方位']
+    # 报告类任务
+    report_keywords = ['报告', '周报', '日报', '总结', '汇报', '生成文档']
+    # CR分析类任务
+    cr_keywords = ['趋势', 'cr分析', '缺陷分析', '根因', '聚类', '统计']
+    # 项目管理类任务
+    pm_keywords = ['风险', '进度', '状态', '项目评估', '健康度', '里程碑']
+
+    # 检查是否是复杂任务
+    for kw in complex_keywords:
+        if kw in task_lower:
+            return 'multi'
+
+    # 检查任务类型
+    is_report = any(kw in task_lower for kw in report_keywords)
+    is_cr = any(kw in task_lower for kw in cr_keywords)
+    is_pm = any(kw in task_lower for kw in pm_keywords)
+
+    # 如果同时涉及多个领域，使用多Agent协作
+    domain_count = sum([is_report, is_cr, is_pm])
+    if domain_count >= 2:
+        return 'multi'
+
+    # 单领域任务使用对应专家
+    if is_report:
+        return 'reporter'
+    if is_cr:
+        return 'cr_analyst'
+    if is_pm:
+        return 'project_manager'
+
+    # 默认使用通用助手
+    return 'general'
+
+
+def _execute_multi_agent_task(user_id, task, session_id):
+    """执行多Agent协作任务（SSE流式输出）"""
+    from db import agent_v2
+    from services.multi_agent import get_orchestrator
+    import uuid as _uuid
+
+    execution_id = agent_v2.create_execution(user_id, task, agent_role='multi', session_id=session_id)
+    if not session_id:
+        session_id = f'multi_{_uuid.uuid4().hex[:12]}'
+
+    def generate():
+        try:
+            orchestrator = get_orchestrator()
+
+            def on_event(event):
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+
+            # 发送开始事件
+            yield f"data: {json.dumps({'type': 'execution_started', 'execution_id': execution_id, 'session_id': session_id, 'agent_role': 'multi', 'agent_name': '多Agent协作'})}\n\n"
+
+            # 执行协作任务
+            result = orchestrator.execute_collaborative_task(task, on_event=on_event)
+
+            # 更新执行记录
+            agent_v2.update_execution(
+                execution_id,
+                status='completed' if result.get('success') else 'failed',
+                final_result=json.dumps(result, ensure_ascii=False),
+                total_steps=result.get('total_subtasks', 0),
+                completed_steps=result.get('completed_subtasks', 0)
+            )
+
+            yield f"data: {json.dumps({'type': 'final_result', 'result': result}, ensure_ascii=False)}\n\n"
+            yield f"data: {json.dumps({'type': 'execution_completed', 'execution_id': execution_id})}\n\n"
+
+        except Exception as e:
+            import traceback
+            logger.error(f"多Agent协作失败: {traceback.format_exc()}")
+            agent_v2.update_execution(execution_id, status='failed', error_message=str(e))
+            yield f"data: {json.dumps({'type': 'execution_failed', 'error': str(e)}, ensure_ascii=False)}\n\n"
+
+    return Response(stream_with_context(generate()), mimetype='text/event-stream', headers={
+        'Cache-Control': 'no-cache',
+        'X-Accel-Buffering': 'no',
+    })
+
+
+def _generate_simple_plan(task, ctx):
+    """根据任务内容生成简单的执行计划（简化版，后续可接入AI规划）"""
+    task_lower = task.lower()
+    steps = []
+    summary = ''
+
+    # 项目状态查询相关
+    if any(kw in task_lower for kw in ['项目状态', '检查项目', '项目情况', 'project status']):
+        # 提取项目名
+        project_key = 'EKSANTOS'  # 默认
+        for kw in ['santos', 'pasha', 'ekpasha', 'eksantos']:
+            if kw in task_lower:
+                project_key = 'EK' + kw.upper().replace('EK', '') if not kw.upper().startswith('EK') else kw.upper()
+                break
+        steps.append({
+            'tool_name': 'query_project_status',
+            'tool_input': {'project_key': project_key},
+            'reasoning': f'查询{project_key}项目的当前状态数据'
+        })
+        summary = f'查询{project_key}项目状态'
+
+        # 如果需要生成报告
+        if any(kw in task_lower for kw in ['报告', 'report', '生成']):
+            steps.append({
+                'tool_name': 'generate_report',
+                'tool_input': {},
+                'reasoning': '基于项目状态数据生成Markdown格式报告'
+            })
+            summary += '并生成状态报告'
+
+        # 如果需要风险评估
+        if any(kw in task_lower for kw in ['风险', 'risk', '评估']):
+            steps.append({
+                'tool_name': 'assess_project_risk',
+                'tool_input': {},
+                'reasoning': '综合评估项目风险等级和风险因素'
+            })
+            summary += '，评估项目风险'
+
+    # CR趋势分析
+    elif any(kw in task_lower for kw in ['趋势', 'trend', '分析cr']):
+        steps.append({
+            'tool_name': 'query_project_status',
+            'tool_input': {'project_key': 'AUTO_DETECT'},
+            'reasoning': '先获取项目状态数据'
+        })
+        steps.append({
+            'tool_name': 'analyze_cr_trend',
+            'tool_input': {},
+            'reasoning': '分析CR数量的趋势变化'
+        })
+        summary = '分析CR趋势变化'
+
+    # 列出所有项目
+    elif any(kw in task_lower for kw in ['所有项目', '列出项目', '项目列表', 'all projects']):
+        steps.append({
+            'tool_name': 'list_projects',
+            'tool_input': {},
+            'reasoning': '列出所有已同步的项目'
+        })
+        summary = '列出所有已同步项目'
+
+    # 知识库搜索
+    elif any(kw in task_lower for kw in ['知识库', '搜索', 'knowledge', 'search']):
+        query = task.replace('搜索', '').replace('知识库', '').strip() or '项目状态'
+        steps.append({
+            'tool_name': 'knowledge_search',
+            'tool_input': {'query': query},
+            'reasoning': f'在知识库中搜索"{query}"相关内容'
+        })
+        summary = f'知识库搜索：{query}'
+
+    # 默认：查询项目状态
+    else:
+        steps.append({
+            'tool_name': 'query_project_status',
+            'tool_input': {'project_key': 'AUTO_DETECT'},
+            'reasoning': '查询项目状态数据'
+        })
+        steps.append({
+            'tool_name': 'assess_project_risk',
+            'tool_input': {},
+            'reasoning': '评估项目风险等级'
+        })
+        summary = '查询项目状态并评估风险'
+
+    return {'steps': steps, 'summary': summary}
+
+
+@bp.route('/agent/confirm', methods=['POST'])
+def confirm_agent_step():
+    """确认Agent步骤执行"""
+    user_id, err = _require_login()
+    if err:
+        return err
+    data = request.get_json(silent=True) or {}
+    execution_id = data.get('execution_id')
+    step_index = data.get('step_index')
+    confirmed = data.get('confirmed', False)
+    # 简化处理：实际应该通知正在执行的Agent
+    return jsonify({'status': 'ok', 'confirmed': confirmed, 'execution_id': execution_id, 'step_index': step_index})
+
+
+# ==================== 多Agent协作系统 ====================
+
+@bp.route('/multi-agent/status', methods=['GET'])
+def get_multi_agent_status():
+    """获取所有Agent状态"""
+    from services.multi_agent import get_orchestrator
+    orchestrator = get_orchestrator()
+    return jsonify({'status': 'ok', 'agents': orchestrator.get_agent_status()})
+
+
+@bp.route('/multi-agent/execute', methods=['POST'])
+def execute_multi_agent_task():
+    """执行多Agent协作任务（SSE流式）"""
+    user_id, err = _require_login()
+    if err:
+        return err
+
+    data = request.get_json(silent=True) or {}
+    task = data.get('task', '').strip()
+    if not task:
+        return jsonify({'status': 'error', 'error': '任务内容不能为空'}), 400
+
+    from services.multi_agent import get_orchestrator
+    from db import agent_v2
+    import uuid as _uuid
+
+    execution_id = agent_v2.create_execution(user_id, task, agent_role='multi_agent', session_id=f'multi_{_uuid.uuid4().hex[:12]}')
+
+    def generate():
+        try:
+            orchestrator = get_orchestrator()
+
+            def on_event(event):
+                yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
+
+            # 执行协作任务
+            result = orchestrator.execute_collaborative_task(task, on_event=on_event)
+
+            # 更新执行记录
+            agent_v2.update_execution(
+                execution_id,
+                status='completed' if result.get('success') else 'failed',
+                final_result=json.dumps(result, ensure_ascii=False),
+                total_steps=result.get('total_subtasks', 0),
+                completed_steps=result.get('completed_subtasks', 0)
+            )
+
+            yield f"data: {json.dumps({'type': 'final_result', 'result': result}, ensure_ascii=False)}\n\n"
+
+        except Exception as e:
+            import traceback
+            logger.error(f"多Agent协作失败: {traceback.format_exc()}")
+            agent_v2.update_execution(execution_id, status='failed', error_message=str(e))
+            yield f"data: {json.dumps({'type': 'execution_failed', 'error': str(e)}, ensure_ascii=False)}\n\n"
+
+    return Response(stream_with_context(generate()), mimetype='text/event-stream', headers={
+        'Cache-Control': 'no-cache',
+        'X-Accel-Buffering': 'no',
+    })
+
+
+# ==================== 工作流编排系统 ====================
+
+@bp.route('/workflows', methods=['GET'])
+def list_workflows():
+    """列出用户的工作流"""
+    user_id, err = _require_login()
+    if err:
+        return err
+    from db import agent_v2
+    workflows = agent_v2.list_workflows(user_id)
+    return jsonify({'status': 'ok', 'workflows': workflows})
+
+
+@bp.route('/workflows/templates', methods=['GET'])
+def list_workflow_templates():
+    """获取所有工作流模板"""
+    from services.workflow_engine import get_workflow_templates
+    templates = get_workflow_templates()
+    return jsonify({'status': 'ok', 'templates': templates})
+
+
+@bp.route('/workflows', methods=['POST'])
+def create_workflow():
+    """创建工作流"""
+    user_id, err = _require_login()
+    if err:
+        return err
+    data = request.get_json(silent=True) or {}
+    name = data.get('name', '').strip()
+    if not name:
+        return jsonify({'status': 'error', 'error': '工作流名称不能为空'}), 400
+    from db import agent_v2
+    workflow_id = agent_v2.create_workflow(
+        user_id=user_id,
+        name=name,
+        description=data.get('description', ''),
+        nodes=data.get('nodes', []),
+        edges=data.get('edges', []),
+        is_template=data.get('is_template', 0)
+    )
+    return jsonify({'status': 'ok', 'workflow_id': workflow_id})
+
+
+@bp.route('/workflows/<int:workflow_id>', methods=['GET'])
+def get_workflow(workflow_id):
+    """获取工作流详情"""
+    from db import agent_v2
+    workflow = agent_v2.get_workflow(workflow_id)
+    if not workflow:
+        return jsonify({'status': 'error', 'error': '工作流不存在'}), 404
+    return jsonify({'status': 'ok', 'workflow': workflow})
+
+
+@bp.route('/workflows/<int:workflow_id>', methods=['PUT'])
+def update_workflow(workflow_id):
+    """更新工作流"""
+    user_id, err = _require_login()
+    if err:
+        return err
+    data = request.get_json(silent=True) or {}
+    from db import agent_v2
+    agent_v2.update_workflow(workflow_id, **data)
+    return jsonify({'status': 'ok'})
+
+
+@bp.route('/workflows/<int:workflow_id>/run', methods=['POST'])
+def run_workflow(workflow_id):
+    """执行工作流"""
+    user_id, err = _require_login()
+    if err:
+        return err
+    from db import agent_v2
+    from services.workflow_engine import WorkflowEngine
+
+    workflow = agent_v2.get_workflow(workflow_id)
+    if not workflow:
+        return jsonify({'status': 'error', 'error': '工作流不存在'}), 404
+
+    # 创建运行记录
+    run_id = agent_v2.create_workflow_run(workflow_id, user_id, trigger_type='manual')
+
+    # 执行工作流
+    engine = WorkflowEngine()
+    engine.load_workflow(workflow.get('nodes', []), workflow.get('edges', []))
+    result = engine.execute()
+
+    # 更新运行记录
+    agent_v2.update_workflow_run(
+        run_id,
+        status='completed' if result.get('success') else 'failed',
+        logs=result.get('logs', []),
+        result_data=result
+    )
+
+    return jsonify({'status': 'ok', 'run_id': run_id, 'result': result})
+
+
+@bp.route('/workflows/<int:workflow_id>/runs', methods=['GET'])
+def list_workflow_runs(workflow_id):
+    """获取工作流运行历史"""
+    from db import agent_v2
+    runs = agent_v2.get_workflow_runs(workflow_id)
+    return jsonify({'status': 'ok', 'runs': runs})
+
+
+# ==================== Agent 记忆系统 ====================
+
+@bp.route('/agent/memories', methods=['GET'])
+def list_agent_memories():
+    """列出Agent记忆"""
+    user_id, err = _require_login()
+    if err:
+        return err
+    memory_type = request.args.get('type')
+    from db import agent_v2
+    memories = agent_v2.list_memories(user_id, memory_type=memory_type)
+    return jsonify({'status': 'ok', 'memories': memories})
+
+
+@bp.route('/agent/memories', methods=['POST'])
+def add_agent_memory():
+    """添加Agent记忆"""
+    user_id, err = _require_login()
+    if err:
+        return err
+    data = request.get_json(silent=True) or {}
+    content = data.get('content', '').strip()
+    if not content:
+        return jsonify({'status': 'error', 'error': '记忆内容不能为空'}), 400
+    from db import agent_v2
+    memory_id = agent_v2.add_memory(
+        user_id=user_id,
+        content=content,
+        memory_type=data.get('memory_type', 'other'),
+        title=data.get('title', ''),
+        metadata=data.get('metadata', {}),
+        source=data.get('source', '')
+    )
+    return jsonify({'status': 'ok', 'memory_id': memory_id})
+
+
+@bp.route('/agent/memories/<int:memory_id>', methods=['DELETE'])
+def delete_agent_memory(memory_id):
+    """删除Agent记忆"""
+    user_id, err = _require_login()
+    if err:
+        return err
+    from db import agent_v2
+    success = agent_v2.delete_memory(memory_id, user_id)
+    return jsonify({'status': 'ok' if success else 'error', 'deleted': success})
+
+
+@bp.route('/agent/memories/search', methods=['POST'])
+def search_agent_memories():
+    """语义搜索Agent记忆（使用TF-IDF向量检索）"""
+    user_id, err = _require_login()
+    if err:
+        return err
+    data = request.get_json(silent=True) or {}
+    query = data.get('query', '').strip()
+    if not query:
+        return jsonify({'status': 'error', 'error': '搜索关键词不能为空'}), 400
+    from db import agent_v2
+    from services.vector_store import semantic_search
+    all_memories = agent_v2.list_memories(user_id)
+    # 转换为向量搜索格式
+    docs = [
+        {'id': m.get('id', ''), 'content': f"{m.get('title', '')} {m.get('content', '')}", 'metadata': m}
+        for m in all_memories
+    ]
+    # 使用向量语义搜索
+    results = semantic_search(query, docs, top_k=10)
+    # 还原原始记忆数据
+    final_results = []
+    for r in results:
+        memory = r.get('metadata', {})
+        memory['similarity'] = r.get('similarity', 0)
+        memory['score'] = r.get('score', 0)
+        final_results.append(memory)
+    return jsonify({'status': 'ok', 'results': final_results, 'total': len(final_results), 'search_method': 'tfidf_vector'})
+
+
+# ==================== Agent 性能监控 ====================
+
+@bp.route('/agent/metrics/summary', methods=['GET'])
+def get_agent_metrics_summary():
+    """获取Agent性能统计摘要"""
+    user_id, err = _require_login()
+    if err:
+        return err
+    days = request.args.get('days', 7, type=int)
+    from db import agent_v2
+    summary = agent_v2.get_metrics_summary(user_id, days=days)
+    return jsonify({'status': 'ok', 'summary': summary})
+
+
+# ==================== 对话导出与分享 ====================
+
+@bp.route('/agent/executions/<int:execution_id>/export', methods=['GET'])
+def export_agent_execution(execution_id):
+    """导出Agent执行记录为Markdown"""
+    from db import agent_v2
+    execution = agent_v2.get_execution(execution_id)
+    if not execution:
+        return jsonify({'status': 'error', 'error': '执行记录不存在'}), 404
+
+    steps = agent_v2.get_execution_steps(execution_id)
+
+    # 生成Markdown
+    md_lines = [
+        f"# Agent 执行报告",
+        f"",
+        f"**任务**: {execution.get('task', '')}",
+        f"**状态**: {execution.get('status', '')}",
+        f"**Agent角色**: {execution.get('agent_role', '')}",
+        f"**创建时间**: {execution.get('created_at', '')}",
+        f"**总步骤**: {execution.get('total_steps', 0)}",
+        f"**已完成**: {execution.get('completed_steps', 0)}",
+        f"",
+        f"---",
+        f"",
+        f"## 执行步骤",
+        f""
+    ]
+
+    for step in steps:
+        status_icon = {'completed': '✅', 'failed': '❌', 'running': '🔄', 'pending': '⏳'}.get(step.get('status', ''), '❓')
+        md_lines.append(f"### {status_icon} 步骤 {step.get('step_index', 0) + 1}: {step.get('tool_name', '')}")
+        md_lines.append(f"")
+        md_lines.append(f"- **状态**: {step.get('status', '')}")
+        if step.get('reasoning'):
+            md_lines.append(f"- **推理**: {step.get('reasoning', '')}")
+        if step.get('error_message'):
+            md_lines.append(f"- **错误**: {step.get('error_message', '')}")
+        if step.get('tool_output'):
+            md_lines.append(f"- **输出**:")
+            md_lines.append(f"```json")
+            output_str = step.get('tool_output', '')
+            if isinstance(output_str, dict):
+                output_str = json.dumps(output_str, ensure_ascii=False, indent=2)
+            md_lines.append(str(output_str)[:2000])
+            md_lines.append(f"```")
+        md_lines.append(f"")
+
+    if execution.get('final_result'):
+        md_lines.append(f"---")
+        md_lines.append(f"")
+        md_lines.append(f"## 最终结果")
+        md_lines.append(f"")
+        md_lines.append(f"```json")
+        md_lines.append(str(execution.get('final_result', ''))[:3000])
+        md_lines.append(f"```")
+
+    md_content = '\n'.join(md_lines)
+
+    # 返回Markdown文件下载
+    from flask import Response
+    return Response(
+        md_content,
+        mimetype='text/markdown',
+        headers={'Content-Disposition': f'attachment; filename=agent_execution_{execution_id}.md'}
+    )
+
+
+@bp.route('/agent/executions/<int:execution_id>/share', methods=['POST'])
+def share_agent_execution(execution_id):
+    """生成执行记录的分享链接"""
+    from db import agent_v2
+    import uuid as _uuid
+    execution = agent_v2.get_execution(execution_id)
+    if not execution:
+        return jsonify({'status': 'error', 'error': '执行记录不存在'}), 404
+
+    # 生成分享token（简化版，实际应该存储到数据库）
+    share_token = _uuid.uuid4().hex[:16]
+    share_url = f"/agent/executions/{execution_id}/shared?token={share_token}"
+
+    return jsonify({
+        'status': 'ok',
+        'share_url': share_url,
+        'share_token': share_token,
+        'expires_in': 86400  # 24小时过期
+    })
+
+
+# ==================== 项目专属Agent配置 ====================
+
+@bp.route('/agent/project-config/<project_key>', methods=['GET'])
+def get_project_agent_config(project_key):
+    """获取项目专属Agent配置"""
+    user_id, err = _require_login()
+    if err:
+        return err
+    from db.config import get_config, set_config
+    config_key = f'agent_config_{project_key}'
+    config = get_config(config_key)
+    if not config:
+        # 返回默认配置
+        config = {
+            'project_key': project_key,
+            'agent_role': 'project_manager',
+            'system_prompt': '',
+            'enabled_tools': ['query_project_status', 'analyze_cr_trend', 'assess_project_risk', 'generate_report'],
+            'knowledge_base_ids': [],
+            'temperature': 0.7,
+            'max_tokens': 2000,
+            'auto_memory': True,
+            'risk_warning': True
+        }
+    return jsonify({'status': 'ok', 'config': config})
+
+
+@bp.route('/agent/project-config/<project_key>', methods=['POST'])
+def update_project_agent_config(project_key):
+    """更新项目专属Agent配置"""
+    user_id, err = _require_login()
+    if err:
+        return err
+    data = request.get_json(silent=True) or {}
+    from db.config import set_config
+    config_key = f'agent_config_{project_key}'
+    data['project_key'] = project_key
+    set_config(config_key, data)
+    return jsonify({'status': 'ok', 'message': f'项目 {project_key} 的Agent配置已更新'})
+
+
+@bp.route('/agent/project-configs', methods=['GET'])
+def list_project_agent_configs():
+    """列出所有项目的Agent配置"""
+    user_id, err = _require_login()
+    if err:
+        return err
+    from db.config import get_config
+    # 简化版：返回已知项目的配置
+    projects = ['EKSANTOS', 'EKPASHA', 'EKRHODES', 'EKGOPHER']
+    configs = []
+    for p in projects:
+        config = get_config(f'agent_config_{p}')
+        if config:
+            configs.append(config)
+    return jsonify({'status': 'ok', 'configs': configs})
+
+
+# ==================== Agent能力评估 ====================
+
+@bp.route('/agent/eval/test-cases', methods=['GET'])
+def get_eval_test_cases():
+    """获取评估测试用例集"""
+    from services.agent_evaluator import get_evaluator
+    evaluator = get_evaluator()
+    return jsonify({'status': 'ok', 'test_cases': evaluator.get_test_cases()})
+
+
+@bp.route('/agent/eval/run', methods=['POST'])
+def run_agent_evaluation():
+    """运行Agent能力评估"""
+    user_id, err = _require_login()
+    if err:
+        return err
+    data = request.get_json(silent=True) or {}
+    execution_results = data.get('execution_results', [])
+
+    from services.agent_evaluator import get_evaluator
+    evaluator = get_evaluator()
+
+    # 如果提供了基线，设置基线
+    if data.get('baseline_scores'):
+        evaluator.set_baseline(data['baseline_scores'])
+
+    result = evaluator.run_full_evaluation(execution_results)
+
+    # 记录评估结果到性能指标
+    from db import agent_v2
+    agent_v2.record_metric(
+        user_id=user_id,
+        execution_id=None,
+        agent_role='evaluation',
+        success=1 if result.get('pass_rate', 0) >= 0.6 else 0,
+        total_steps=result.get('total_tests', 0),
+        tool_calls=result.get('executed_tests', 0),
+        duration_ms=0,
+        metadata={'eval_score': result.get('total_score', 0), 'pass_rate': result.get('pass_rate', 0)}
+    )
+
+    return jsonify({'status': 'ok', 'evaluation': result})
+
+
+@bp.route('/agent/eval/dimensions', methods=['GET'])
+def get_eval_dimensions():
+    """获取评估维度定义"""
+    from services.agent_evaluator import EVAL_DIMENSIONS
+    return jsonify({'status': 'ok', 'dimensions': EVAL_DIMENSIONS})

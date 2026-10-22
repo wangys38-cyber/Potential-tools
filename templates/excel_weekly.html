@@ -294,8 +294,10 @@
 
             const projectKey = document.getElementById('projectKey').value;
             const weekLabel = document.getElementById('weekLabel').value;
+            const cfEta = document.getElementById('cfEta').value;
+            const nextMilestone = document.getElementById('nextMilestone').value;
 
-            fetch(`/api/excel-weekly/preview?project_key=${encodeURIComponent(projectKey)}&week_label=${encodeURIComponent(weekLabel)}`)
+            fetch(`/api/excel-weekly/preview?project_key=${encodeURIComponent(projectKey)}&week_label=${encodeURIComponent(weekLabel)}&cf_eta=${encodeURIComponent(cfEta)}&next_milestone=${encodeURIComponent(nextMilestone)}`)
                 .then(r => r.json())
                 .then(data => {
                     btnText.textContent = '预览周报';
@@ -344,6 +346,8 @@
                 project_key: document.getElementById('projectKey').value,
                 week_label: document.getElementById('weekLabel').value,
                 excel_path: excelPath,
+                cf_eta: document.getElementById('cfEta').value,
+                next_milestone: document.getElementById('nextMilestone').value,
             };
 
             fetch('/api/excel-weekly/generate', {
