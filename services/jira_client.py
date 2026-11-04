@@ -71,6 +71,12 @@ class JiraError(Exception):
     """对外展示的、带中文说明的连接/拉取错误。"""
 
 
+# eDart 站点全局自定义字段选项的 value->id（首次探测所得；运行时可用现有 CR 刷新补充）
+_KNOWN_OPTION_IDS = {
+    'customfield_11016': {'Santos': '29778'},          # Product Affected
+    'customfield_10198': {'System Validation Team': '16231'},  # Team Found
+}
+
 def normalize_base_url(url: str) -> str:
     u = (url or "").strip()
     if not u:
@@ -162,6 +168,9 @@ class JiraClient:
         self._rate_limited_count = 0  # 连续限流次数，用于自适应降速
         self._session = None
         self._field_map = None
+        self._opt_id_cache = {}      # {field_id: {value: option_id}}
+        self._priority_list = None   # 站点优先级列表缓存
+        self._create_meta_cache = {}  # {project_key.upper(): {fieldId: meta}}
         self._last_request_ts = 0.0
 
     # ---------- 连接 ----------
@@ -279,6 +288,327 @@ class JiraClient:
                 raise JiraError("返回内容不是 JSON，可能被重定向到了 SSO 登录页。请确认 Token 认证可用（而非网页单点登录）。")
         raise JiraError(f"Jira 请求失败（重试耗尽）：{last_snippet}")
 
+    def _post(self, path, json=None):
+        """POST 请求（用于写操作），复用认证 / 限流 / 重试。"""
+        url = self.base_url + path
+        last_snippet = ""
+        for attempt in range(self.max_retries + 1):
+            self._throttle()
+            try:
+                resp = self.session.post(url, json=json, timeout=self.timeout)
+            except requests.exceptions.SSLError as e:
+                raise JiraError(
+                    "SSL 证书校验失败（内网自签证书常见）。可在配置中勾选「忽略证书校验」后重试。"
+                    f"（{type(e).__name__}）")
+            except requests.exceptions.ConnectTimeout:
+                raise JiraError(f"连接超时（{self.timeout}s）。若 eDart 是内网系统，请确认已连接公司网络/VPN。")
+            except requests.exceptions.ConnectionError:
+                raise JiraError(
+                    f"无法连接到 {self.base_url}。请检查地址是否正确，以及是否需要连接公司网络/VPN。")
+            except requests.RequestException as e:
+                raise JiraError(f"请求失败：{type(e).__name__}: {e}")
+
+            code = resp.status_code
+            if code in (401, 403):
+                raise JiraError(
+                    f"认证失败（HTTP {code}）。当前 Token 可能没有「创建工单」权限，"
+                    "请在 eDart/Jira 检查 Token 权限或联系管理员。")
+            if code == 404:
+                raise JiraError(
+                    f"接口不存在（HTTP 404）：{path}。该站点可能不是 Jira，或 REST API 被 IT 关闭。")
+            if code == 429 or code >= 500:
+                last_snippet = (resp.text or "")[:300]
+                if code == 429:
+                    self._rate_limited_count += 1
+                if attempt < self.max_retries:
+                    wait = self._retry_after(resp, attempt)
+                    if code == 429:
+                        wait = min(wait + self._rate_limited_count * 1.0, 60.0)
+                    time.sleep(wait)
+                    self._last_request_ts = time.monotonic()
+                    continue
+                raise JiraError(f"Jira 服务端错误 HTTP {code}（多次重试失败）：{last_snippet}")
+            if code >= 400:
+                raise JiraError(f"Jira 返回错误 HTTP {code}：{(resp.text or '')[:500]}")
+            self._last_request_ts = time.monotonic()
+            if self._rate_limited_count > 0:
+                self._rate_limited_count = max(0, self._rate_limited_count - 1)
+            try:
+                return resp.json()
+            except Exception:
+                return {}
+
+    def create_issue(self, project_key, summary, description="", severity="",
+                     module="", issuetype="Bug", labels=None, priority="", reporter="",
+                     extra_fields=None):
+        """在 eDart/Jira 创建一张工单（CR）。返回新 issue 的 key / id。
+
+        建单前探测目标项目的 createmeta，按该项目动态解析必填字段与选项 id
+        （components/versions/severity/Team Found/Product Affected 等均随项目变化），
+        并对必填字段自动兜底；createmeta 探测失败时回退通用逻辑。"""
+        fields = {
+            "project": {"key": str(project_key).strip()},
+            "summary": str(summary).strip(),
+        }
+        if issuetype:
+            if str(issuetype).isdigit():
+                fields["issuetype"] = {"id": str(issuetype)}
+            else:
+                fields["issuetype"] = {"name": str(issuetype)}
+        if description:
+            fields["description"] = str(description)
+        if labels:
+            fields["labels"] = [str(x) for x in labels if str(x).strip()]
+        if reporter:
+            fields["reporter"] = {"name": str(reporter)} if not str(reporter).isdigit() else {"key": str(reporter)}
+
+        meta = None
+        try:
+            meta = self._get_create_meta(project_key, issuetype)
+        except JiraError as e:
+            logger.info('createmeta 探测跳过（回退通用建单逻辑）：%s', e)
+
+        # ---- severity：优先按目标项目 createmeta 的选项 value 匹配 ----
+        if severity:
+            sev_field = self._meta_field(meta, 'severity')
+            oid = self._meta_find_option(meta, sev_field, severity) if sev_field else None
+            if sev_field and oid:
+                fields[sev_field] = {'id': oid}
+            elif not oid:
+                # 回退：自动探测的 severity 字段（若有）
+                try:
+                    fmap = self.discover_fields()
+                except JiraError:
+                    fmap = dict(_SYSTEM_FIELDS)
+                if fmap.get('severity'):
+                    fields[fmap['severity']] = {'value': str(severity)}
+
+        # ---- components：按目标项目组件 name 匹配（回退 name 直传）----
+        if module:
+            cid = self._meta_find_option(meta, 'components', module)
+            if cid:
+                fields['components'] = [{'id': cid}]
+            else:
+                fields['components'] = [{'name': str(module)}]
+
+        if priority:
+            fields['priority'] = self.resolve_priority(priority)
+
+        # ---- extra_fields：选项字段优先按目标项目 createmeta 的 value 匹配 id ----
+        if extra_fields:
+            for _k, _v in extra_fields.items():
+                if not _v:
+                    continue
+                if isinstance(_v, dict) and _v.get('value') is not None:
+                    oid = self._meta_find_option(meta, _k, _v.get('value'))
+                    if oid:
+                        fields[_k] = {'id': oid}
+                        continue
+                    # 目标项目已定义该字段：值不在本项目 allowedValues ->
+                    # 交由自动兜底，避免复用其他项目的已知 id（会导致 400）
+                    if meta and _k in meta:
+                        continue
+                    # 目标项目未定义该字段：回退全局已知映射
+                    oid = self._resolve_option_id(_k, _v.get('value'))
+                    if oid:
+                        fields[_k] = {'id': oid}
+                        continue
+                fields[_k] = _v
+
+        # ---- 自动兜底必填字段（未填时从目标项目 createmeta 取）----
+        self._auto_fill_required(fields, meta)
+
+        data = self._post(f"{_API}/issue", json={"fields": fields})
+        return {
+            "key": data.get("key") or "",
+            "id": data.get("id") or "",
+            "self": data.get("self") or "",
+        }
+
+    # ---------- 目标项目 createmeta 探测（字段必填 + 选项 value->id） ----------
+    def _resolve_issuetype_id(self, project_key, issuetype):
+        """把 issuetype 名称解析为该项目的 issue type id；已是数字则直接返回。"""
+        if str(issuetype).isdigit():
+            return str(issuetype)
+        its = self._get(f"{_API}/issue/createmeta/{project_key}/issuetypes")
+        values = its.get('values') or []
+        low = str(issuetype or 'Bug').strip().lower()
+        for it in values:
+            if str(it.get('name', '')).lower() == low:
+                return str(it.get('id'))
+        return None
+
+    def _get_create_meta(self, project_key, issuetype='Bug'):
+        """拉取目标项目指定 issue type 的字段定义（必填 + 选项 allowedValues），缓存。
+        返回 {fieldId: {name, required, schema_type, system, options:[{id,value}]}}；
+        失败抛 JiraError。"""
+        key = (str(project_key) or '').strip().upper()
+        cached = self._create_meta_cache.get(key)
+        if cached:
+            return cached
+        itid = self._resolve_issuetype_id(key, issuetype)
+        if not itid:
+            raise JiraError(f"无法在项目 {key} 解析 issue type {issuetype}")
+        data = self._get(f"{_API}/issue/createmeta/{key}/issuetypes/{itid}")
+        fields = data.get('values') or []
+        meta = {}
+        for f in fields:
+            fid = f.get('fieldId')
+            if not fid:
+                continue
+            schema = f.get('schema') or {}
+            av = f.get('allowedValues')
+            opts = []
+            if isinstance(av, list):
+                for o in av:
+                    if isinstance(o, dict) and o.get('id') is not None:
+                        disp = str(o.get('value') or o.get('name') or '').strip()
+                        opts.append({'id': str(o.get('id')), 'value': disp})
+            meta[fid] = {
+                'name': f.get('name'), 'required': bool(f.get('required')),
+                'schema_type': schema.get('type'), 'system': schema.get('system'),
+                'options': opts,
+            }
+        self._create_meta_cache[key] = meta
+        logger.info('已探测项目 %s createmeta：%d 个字段', key, len(meta))
+        return meta
+
+    def _meta_field(self, meta, hint):
+        """在 createmeta 里按语义定位字段（如 severity），返回 fieldId 或 None。"""
+        if not meta:
+            return None
+        if hint == 'severity':
+            for fid, fd in meta.items():
+                if fd.get('schema_type') == 'option' and str(fd.get('name') or '').lower() in (
+                        'severity', '严重级别', '严重程度', '严重'):
+                    return fid
+        return None
+
+    def _meta_find_option(self, meta, field_id, display):
+        """按显示值在目标项目 createmeta 的该字段选项里匹配 option id；未命中返回 None。"""
+        if not meta or not field_id or display is None:
+            return None
+        opts = (meta.get(field_id) or {}).get('options') or []
+        low = str(display).strip().lower()
+        for o in opts:
+            if o.get('value') and o['value'].strip().lower() == low:
+                return o.get('id')
+        return None
+
+    def _meta_first_option(self, meta, field_id):
+        """返回目标项目该字段第一个可用选项 id，无则 None。"""
+        opts = (meta.get(field_id) or {}).get('options') or []
+        for o in opts:
+            if o.get('id'):
+                return o.get('id')
+        return None
+
+    def _auto_fill_required(self, fields, meta):
+        """对目标项目必填但尚未填写的字段，从 createmeta 自动兜底：
+        versions/components 取首个；选项字段：有已知默认值用默认值、选项唯一用唯一、
+        severity 取 Major。"""
+        if not meta:
+            return
+        for fid, fd in meta.items():
+            if not fd.get('required') or fid in fields or fid in ('summary', 'project', 'issuetype'):
+                continue
+            opts = fd.get('options') or []
+            st = fd.get('schema_type')
+            if fid == 'versions':
+                oid = self._meta_first_option(meta, fid)
+                if oid:
+                    fields[fid] = [{'id': oid}]
+            elif fid == 'components':
+                oid = self._meta_first_option(meta, fid)
+                if oid and 'components' not in fields:
+                    fields[fid] = [{'id': oid}]
+            elif st in ('option', 'option-with-child'):
+                picked = None
+                known = _KNOWN_OPTION_IDS.get(fid) or {}
+                for val, oid in known.items():
+                    if self._meta_find_option(meta, fid, val):
+                        picked = oid
+                        break
+                if not picked and len(opts) == 1:
+                    picked = opts[0].get('id')
+                if not picked and str(fd.get('name') or '').lower() in (
+                        'severity', '严重级别', '严重程度', '严重'):
+                    picked = self._meta_find_option(meta, fid, 'Major') or self._meta_first_option(meta, fid)
+                if picked:
+                    fields[fid] = {'id': picked}
+
+    def resolve_priority(self, value):
+
+        """校验并返回优先级字段的 Jira 结构（按 id 传，最可靠）。
+
+        该站点优先级名被改成数字(1-5) 或 标准名(Blocker/Critical/...)，
+
+        传入不存在的值会抛 JiraError 并列出候选。"""
+
+        raw = str(value or '').strip()
+
+        if not raw:
+
+            return None
+
+        try:
+
+            if self._priority_list is None:
+
+                self._priority_list = self._get(f'{_API}/priority') or []
+
+        except JiraError as e:
+
+            logger.info('优先级列表探测跳过：%s', e)
+
+            self._priority_list = self._priority_list or []
+
+        low = raw.lower()
+
+        for p in self._priority_list:
+
+            if str(p.get('id')) == raw or str(p.get('name', '')).lower() == low:
+
+                return {'id': str(p.get('id'))}
+
+        cands = sorted({str(p.get('name')) for p in self._priority_list if p.get('name')})
+
+        raise JiraError(f"无效优先级 '{raw}'，可用值：" + ', '.join(cands))
+
+
+    def _resolve_option_id(self, field_id, value):
+
+        """解析自定义字段选项的 value->id；eDart 建单要求按 id 传。
+
+        优先查实例缓存，其次内置已知映射，返回 option id 或 None。"""
+
+        v = str(value or '').strip()
+
+        if not v:
+
+            return None
+
+        cache = self._opt_id_cache.get(field_id) or {}
+
+        if v in cache:
+
+            return cache[v]
+
+        oid = (_KNOWN_OPTION_IDS.get(field_id) or {}).get(v)
+
+        if oid:
+
+            cache[v] = oid
+
+            self._opt_id_cache[field_id] = cache
+
+            return oid
+
+        logger.warning('自定义字段 %s 的值 %r 无已知选项 id，将按原结构回传（可能被 Jira 拒绝）', field_id, v)
+
+        return None
+
+
     def test_connection(self) -> dict:
         """测试连通性与认证，返回账号/版本/部署形态信息。"""
         myself = self._get(f"{_API}/myself")
@@ -376,6 +706,10 @@ class JiraClient:
             except JiraError as e:
                 logger.warning("字段自动探测失败，回退系统字段（Severity 等自定义字段可能缺失）：%s", e)
                 fields = list(_SYSTEM_FIELDS.values())
+        # 兼容调用方传入字符串形式的字段（'summary' 或逗号分隔），统一成列表；
+        # 否则 for f in fields 会把字符串当成字符序列迭代，导致字段参数全是单字符而取不到字段。
+        if isinstance(fields, str):
+            fields = [f.strip() for f in fields.split(',') if f.strip()]
         # 去重并保序
         seen = set()
         field_param = []

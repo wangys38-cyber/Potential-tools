@@ -128,7 +128,7 @@ def _existing_cr_summaries(client, project_key, issuetype):
     """查询目标项目现有同类型工单的标题集合，用于批量去重"""
     try:
         jql = 'project = %s AND issuetype = "%s"' % (project_key, issuetype)
-        issues = client.search(jql, fields='summary', page_size=200)
+        issues = client.search(jql, fields=['summary'], page_size=200)
         return {(i.get('fields') or {}).get('summary') or '' for i in issues}
     except Exception:
         return set()
