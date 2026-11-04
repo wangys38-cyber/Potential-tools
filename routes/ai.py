@@ -7,6 +7,7 @@ import json
 import time
 import uuid
 import logging
+import threading
 from flask import Blueprint, request, jsonify, session, Response, stream_with_context
 
 from db import ai as ai_db
@@ -962,9 +963,51 @@ def get_agent_history():
     return jsonify({'status': 'ok', 'executions': executions})
 
 
+def _save_agent_image(ctx, image_b64, image_name=''):
+    """解码图片 base64，写入临时文件，并注入 ctx.data（供 analyze_image 工具读取）"""
+    import base64, tempfile, os
+    raw = base64.b64decode(image_b64)
+    ext = os.path.splitext(image_name or '')[1] or '.png'
+    tmpdir = os.path.join(tempfile.gettempdir(), 'potential_agent_imgs')
+    os.makedirs(tmpdir, exist_ok=True)
+    path = os.path.join(tmpdir, 'img_%s%s' % (ctx.agent_id, ext))
+    with open(path, 'wb') as f:
+        f.write(raw)
+    ctx.data['image_path'] = path
+    ctx.data['image_data'] = image_b64
+
+
+# 需确认步骤的暂停状态：execution_id -> {'event': threading.Event, 'confirmed': bool|None}
+_CONFIRM_STATE = {}
+
+
+def _format_confirm_details(tool_name, resolved_input):
+    """把需确认工具的实际参数格式化为可读文本，供前端确认框展示"""
+    if not resolved_input:
+        return f'即将执行 {tool_name}，请确认是否继续'
+    try:
+        lines = [f'即将执行 {tool_name}，请核对以下参数：']
+        for k, v in resolved_input.items():
+            if v is None or str(v).strip() == '':
+                continue
+            if isinstance(v, list):
+                if not v:
+                    continue
+                lines.append(f'• {k}:')
+                for item in v:
+                    lines.append(f'    - {item}')
+            elif isinstance(v, dict):
+                lines.append(f'• {k}: {str(v)[:400]}')
+            else:
+                lines.append(f'• {k}: {str(v)[:400]}')
+        return '\n'.join(lines)
+    except Exception:
+        return f'即将执行 {tool_name}，请确认是否继续'
+
+
 @bp.route('/agent/execute', methods=['POST'])
 def execute_agent_task():
-    """执行Agent任务（SSE流式输出）"""
+    """执行Agent任务（SSE流式输出）；支持附带图片（image_data=base64）→ 前置识图步骤"""
     user_id, err = _require_login()
     if err:
         return err
@@ -972,6 +1015,8 @@ def execute_agent_task():
     task = request.form.get('task', '').strip()
     session_id = request.form.get('session_id', '')
     agent_role = request.form.get('agent_role', 'auto')  # auto, general, project_manager, cr_analyst, data_engineer, reporter, multi
+    image_data = request.form.get('image_data', '')
+    image_name = request.form.get('image_name', '')
     if not task:
         return jsonify({'status': 'error', 'error': '任务内容不能为空'}), 400
 
@@ -1011,6 +1056,26 @@ def execute_agent_task():
             ctx.data['execution_id'] = execution_id
             ctx.data['agent_role'] = agent_role
 
+            # 附带图片：解码保存到临时文件，注入上下文
+            if image_data:
+                try:
+                    _save_agent_image(ctx, image_data, image_name)
+                except Exception as _ie:
+                    ctx.data['image_error'] = str(_ie)
+
+            # 附带图片：预先识别（供规划器参考，避免 create_cr 等步骤缺标题）
+            pre_ocr = ''
+            if ctx.data.get('image_path'):
+                try:
+                    _ai_tool = tool_registry.get('analyze_image')
+                    if _ai_tool:
+                        _ai_res = _ai_tool.handler(AgentEngine._resolve_input({'image_path': '@attach'}, ctx), ctx)
+                        pre_ocr = str(_ai_res.get('image_text') or _ai_res.get('recognized') or '')
+                        ctx.data['image_text'] = pre_ocr
+                        ctx.data['_image_pre_analyzed'] = True
+                except Exception as _ae:
+                    ctx.data['image_error'] = str(_ae)
+
             # 发送开始事件（包含Agent角色信息）
             role_names = {
                 'general': '通用助手',
@@ -1030,8 +1095,11 @@ def execute_agent_task():
             # 获取可用工具列表
             tools_info = [{'name': t.name, 'description': t.description} for t in tool_registry.list_tools()]
 
-            # 使用AI生成计划
-            plan = planner.generate_plan(task, tools_info)
+            # 使用AI生成计划（带图时把识别结果拼进任务，让规划器能填出 create_cr 标题等）
+            plan_task = task
+            if pre_ocr:
+                plan_task = task + '\n\n[用户附带图片，已识别出如下内容]\n' + pre_ocr
+            plan = planner.generate_plan(plan_task, tools_info)
             steps = [
                 {
                     'tool_name': s.tool_name,
@@ -1043,6 +1111,16 @@ def execute_agent_task():
                 for s in plan.steps
             ]
 
+            # 带图时，把 analyze_image 步骤强制前置，保证先识别图片
+            if ctx.data.get('image_path') and not any((s.get('tool_name') or '') == 'analyze_image' for s in steps):
+                steps.insert(0, {
+                    'tool_name': 'analyze_image',
+                    'tool_input': {'image_path': '@attach'},
+                    'reasoning': '识别用户附带的图片',
+                    'description': '识别图片',
+                    'depends_on': []
+                })
+
             yield f"data: {json.dumps({'type': 'plan_created', 'steps': steps, 'plan_summary': plan.summary, 'is_ai_generated': plan.is_ai_generated})}\n\n"
 
             # 更新执行记录
@@ -1053,9 +1131,15 @@ def execute_agent_task():
             # 从任务中提取项目名称（兜底机制）
             default_project_key = _extract_project_key(task)
             for i, step in enumerate(steps):
-                tool_name = step.get('tool_name', '')
+                tool_name = (step.get('tool_name') or '').strip()
                 reasoning = step.get('reasoning', '')
-                tool_input = step.get('tool_input', {})
+                tool_input = step.get('tool_input', {}) or {}
+
+                # 防御：规划器理论上已净化，但兜底防止 tool_name 为空导致"工具 None 不存在"
+                if not tool_name:
+                    agent_v2.update_execution(execution_id, completed_steps=completed)
+                    yield f"data: {json.dumps({'type': 'step_failed', 'step_index': i, 'tool_name': tool_name, 'error': '规划步骤未指定工具名（已跳过）'})}\n\n"
+                    continue
 
                 # 兜底：如果需要项目key的工具没有提供，自动补充
                 tools_needing_project = ['query_project_status', 'analyze_cr_trend', 'query_unresolved_bc',
@@ -1074,15 +1158,33 @@ def execute_agent_task():
                     # 查找并执行工具
                     tool = tool_registry.get(tool_name)
                     if tool:
-                        # 检查是否需要确认
-                        if tool.requires_confirmation:
-                            yield f"data: {json.dumps({'type': 'needs_confirmation', 'step_index': i, 'tool_name': tool_name, 'details': f'即将执行 {tool_name}，请确认是否继续'})}\n\n"
-                            # 这里简化处理：实际应该等待用户确认
-                            # 为了演示，我们直接继续
-                            pass
+                        # 解析工具输入（含 @image/@attach 占位符）+ create_cr 标题兜底
+                        resolved_input = AgentEngine._resolve_input(tool_input, ctx)
+                        if tool_name == 'create_cr' and not str(resolved_input.get('summary') or '').strip() and ctx.data.get('image_text'):
+                            _txt = str(ctx.data['image_text']).strip()
+                            _head = '\n'.join(l.strip() for l in _txt.splitlines() if l.strip())[:120]
+                            if _head:
+                                resolved_input['summary'] = _head
 
-                        # 执行工具
-                        result = tool.handler(tool_input, ctx)
+                        # 需要确认的工具：暂停等用户确认（展示实际参数）
+                        if tool.requires_confirmation:
+                            details = _format_confirm_details(tool_name, resolved_input)
+                            yield f"data: {json.dumps({'type': 'needs_confirmation', 'step_index': i, 'tool_name': tool_name, 'details': details})}\n\n"
+                            evt = threading.Event()
+                            _CONFIRM_STATE[execution_id] = {'event': evt, 'confirmed': None}
+                            evt.wait(timeout=180)
+                            state = _CONFIRM_STATE.pop(execution_id, {})
+                            confirmed = bool(state.get('confirmed'))
+                            if not confirmed:
+                                agent_v2.update_step(step_id, status='skipped', tool_output='用户未确认，已跳过')
+                                yield f"data: {json.dumps({'type': 'step_failed', 'step_index': i, 'tool_name': tool_name, 'error': '用户未确认，已跳过'})}\n\n"
+                                continue
+
+                        # 执行工具（已预识别的 analyze_image 直接复用结果）
+                        if tool_name == 'analyze_image' and ctx.data.get('_image_pre_analyzed'):
+                            result = ctx.data.get('image_text') or ''
+                        else:
+                            result = tool.handler(resolved_input, ctx)
                         agent_v2.update_step(step_id, status='completed', tool_output=result)
                         completed += 1
 
@@ -1372,7 +1474,7 @@ def _generate_simple_plan(task, ctx):
 
 @bp.route('/agent/confirm', methods=['POST'])
 def confirm_agent_step():
-    """确认Agent步骤执行"""
+    """确认Agent步骤执行：把确认结果通知给正在等待的SSE执行"""
     user_id, err = _require_login()
     if err:
         return err
@@ -1380,7 +1482,10 @@ def confirm_agent_step():
     execution_id = data.get('execution_id')
     step_index = data.get('step_index')
     confirmed = data.get('confirmed', False)
-    # 简化处理：实际应该通知正在执行的Agent
+    state = _CONFIRM_STATE.get(execution_id)
+    if state:
+        state['confirmed'] = bool(confirmed)
+        state['event'].set()
     return jsonify({'status': 'ok', 'confirmed': confirmed, 'execution_id': execution_id, 'step_index': step_index})
 
 

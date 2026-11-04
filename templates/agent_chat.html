@@ -985,6 +985,14 @@
                             <div class="mention-option" onclick="insertMention('通用助手')">🤖 通用助手</div>
                         </div>
                     </div>
+                    <div class="input-actions" style="display:flex;align-items:center;gap:10px;padding:4px 12px;">
+                        <label style="cursor:pointer;display:flex;align-items:center;gap:5px;font-size:12px;color:#94A3B8;user-select:none;">
+                            <span style="font-size:14px;">🖼️</span> 上传图片
+                            <input type="file" id="imageFileInput" accept="image/*" style="display:none;" onchange="onImagePicked(event)">
+                        </label>
+                        <img id="imagePreview" src="" alt="" style="display:none;height:38px;width:auto;border-radius:6px;border:1px solid rgba(139,92,246,.45);">
+                        <span id="attachHint" style="font-size:12px;color:#94A3B8;"></span>
+                    </div>
                     <button class="send-btn" id="sendBtn" onclick="sendMessage()">➤</button>
                 </div>
             </div>
@@ -1392,6 +1400,65 @@
         }
 
         // 发送消息
+        // ===== 图片粘贴 / 上传（识图）=====
+        let selectedImageData = '';
+        let selectedImageName = '';
+
+        function setAttachedImage(dataUrl, name) {
+            selectedImageData = dataUrl;
+            selectedImageName = name || 'paste.png';
+            const preview = document.getElementById('imagePreview');
+            const hint = document.getElementById('attachHint');
+            if (preview) { preview.src = dataUrl; preview.style.display = 'inline-block'; }
+            if (hint) hint.textContent = '已附加: ' + selectedImageName;
+        }
+
+        function clearAttachedImage() {
+            selectedImageData = '';
+            selectedImageName = '';
+            const preview = document.getElementById('imagePreview');
+            const hint = document.getElementById('attachHint');
+            if (preview) { preview.src = ''; preview.style.display = 'none'; }
+            if (hint) hint.textContent = '';
+        }
+
+        function onImagePicked(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function (e) { setAttachedImage(e.target.result, file.name); };
+            reader.readAsDataURL(file);
+        }
+
+        // 任意位置粘贴图片（截图/复制图片）
+        document.addEventListener('paste', function (evt) {
+            const items = evt.clipboardData && evt.clipboardData.items;
+            if (!items) return;
+            let picked = false;
+            for (let i = 0; i < items.length; i++) {
+                const it = items[i];
+                if (it.kind === 'file' && it.type.indexOf('image/') === 0) {
+                    evt.preventDefault();
+                    const file = it.getAsFile();
+                    if (!file) continue;
+                    const reader = new FileReader();
+                    reader.onload = function (e) { setAttachedImage(e.target.result, file.name || 'paste.png'); };
+                    reader.readAsDataURL(file);
+                    picked = true;
+                    break;
+                }
+            }
+            if (!picked && evt.clipboardData && evt.clipboardData.files && evt.clipboardData.files.length) {
+                const f = evt.clipboardData.files[0];
+                if (f.type && f.type.indexOf('image/') === 0) {
+                    evt.preventDefault();
+                    const reader = new FileReader();
+                    reader.onload = function (e) { setAttachedImage(e.target.result, f.name || 'paste.png'); };
+                    reader.readAsDataURL(f);
+                }
+            }
+        }, true);
+
         async function sendMessage() {
             const input = document.getElementById('messageInput');
             const message = input.value.trim();
@@ -1433,6 +1500,12 @@
                 if (currentSessionId) {
                     formData.append('session_id', currentSessionId);
                 }
+                // 附带图片（粘贴/上传）：base64 传给后端前置识图
+                if (selectedImageData) {
+                    formData.append('image_data', selectedImageData.split(',')[1] || selectedImageData);
+                    formData.append('image_name', selectedImageName || 'paste.png');
+                }
+                clearAttachedImage();
 
                 fetch('/api/ai/agent/execute', {
                     method: 'POST',

@@ -9,10 +9,135 @@ from services.agent_engine import Tool, tool_registry
 logger = logging.getLogger(__name__)
 
 
+def _normalize_cr_params(project_key, params):
+    """eDart CR Checklist 项目（EKARCEAULT）建单参数规范化，防止建错类型/优先级。
+    返回处理后的 params（原地修改并返回）。"""
+    if (project_key or '').upper() != 'EKARCEAULT':
+        return params
+    params['issuetype'] = 'Check List'
+    _prio = (params.get('priority') or '').strip().lower()
+    _prio_map = {'blocker': '1', 'critical': '1', 'high': '2', 'major': '2',
+                 'normal': '3', 'medium': '3', 'low': '4', 'minor': '4', 'trivial': '5'}
+    if _prio.isdigit():
+        params['priority'] = _prio
+    elif _prio in _prio_map:
+        params['priority'] = _prio_map[_prio]
+    else:
+        params['priority'] = '2'  # eDart High=2
+    _mod = (params.get('module') or '').strip()
+    if not _mod or _mod.lower().startswith('watch'):
+        params['module'] = 'Watch - Requirements'
+    # 影响版本固定 n/a；该项目无 Team Found/Product Affected 自定义字段，清空避免报错
+    params['affects_version'] = 'n/a'
+    params['team_found'] = ''
+    params['product_affected'] = ''
+    return params
+
+
+def _parse_checklist_rows(text):
+    """从识图文本里提取要建的 CR 行（summary 数组），去空去重保序"""
+    if not text:
+        return []
+    rows = []
+    try:
+        import json as _json
+        obj = _json.loads(text)
+        def _find(v):
+            if isinstance(v, dict):
+                for k, x in v.items():
+                    if str(k).lower() in ('summary', 'items', 'rows', 'checklist', 'check_list') and isinstance(x, list):
+                        return [str(i).strip() for i in x if str(i).strip()]
+                    r = _find(x)
+                    if r:
+                        return r
+            return []
+        rows = _find(obj)
+    except Exception:
+        rows = []
+    if not rows:
+        import re as _re
+        m = _re.search(r'"summary"\s*:\s*\[(.*?)\]', text, _re.S)
+        if m:
+            arr = m.group(1)
+            rows = [x.strip().strip('"\'') for x in _re.split(r'\s*,\s*', arr) if x.strip()]
+    seen = set()
+    out = []
+    for r in rows:
+        r = r.strip()
+        if r and r not in seen:
+            seen.add(r)
+            out.append(r)
+    return out
+
+
+def _parse_checklist_descriptions(text):
+    """从识图文本里提取 description 数组（与 summary 行按索引对应），尽力而为"""
+    if not text:
+        return []
+    try:
+        import json as _json
+        obj = _json.loads(text)
+        def _find(v):
+            if isinstance(v, dict):
+                for k, x in v.items():
+                    if str(k).lower() == 'description' and isinstance(x, list):
+                        return [str(i).strip() for i in x if str(i).strip()]
+                    r = _find(x)
+                    if r:
+                        return r
+            return []
+        return _find(obj)
+    except Exception:
+        return []
+
+
+def _extract_cr_rows(params, ctx):
+    """解析要创建的 CR 行：优先 AI 给的 summary（list 或 string），否则从识别图片表格提取"""
+    s = params.get('summary')
+    if isinstance(s, list):
+        rows = [str(x).strip() for x in s if str(x).strip()]
+        if rows:
+            return rows
+    if isinstance(s, str) and s.strip():
+        return [s.strip()]
+    return _parse_checklist_rows(str(ctx.data.get('image_text') or ''))
+
+
+def _existing_cr_summaries(client, project_key, issuetype):
+    """查询目标项目现有同类型工单的标题集合，用于批量去重"""
+    try:
+        jql = 'project = %s AND issuetype = "%s"' % (project_key, issuetype)
+        issues = client.search(jql, fields='summary', page_size=200)
+        return {(i.get('fields') or {}).get('summary') or '' for i in issues}
+    except Exception:
+        return set()
+
+
 def register_builtin_tools():
     """注册所有内置工具"""
 
     # ===== 项目助手工具 =====
+    def _ensure_snapshot(ctx, params):
+        """确保上下文中有项目快照；缺失时自动加载（含 EK 前缀处理）。返回快照或 None"""
+        snap = ctx.data.get('project_snapshot')
+        if snap:
+            return snap
+        try:
+            from services.project_assistant import load_snapshot
+        except Exception:
+            return None
+        project_key = (params or {}).get('project_key') or ctx.data.get('project_key') or 'EKSANTOS'
+        snap = load_snapshot(project_key)
+        if not snap and not project_key.startswith('EK'):
+            try_key = 'EK' + project_key
+            snap = load_snapshot(try_key)
+            if snap:
+                project_key = try_key
+        if snap:
+            ctx.data['project_snapshot'] = snap
+            ctx.data['project_key'] = project_key
+        return snap
+
     def _query_project_status(params, ctx):
         """查询项目状态"""
         from services.project_assistant import load_snapshot
@@ -73,12 +198,76 @@ def register_builtin_tools():
         category='project'
     ))
 
+    # ===== 确定性标签检索工具（杜绝 AI 用严重度统计冒充标签统计） =====
+    def _search_by_label(params, ctx):
+        from services.project_assistant import load_snapshot, get_label_index, \
+            find_labels_in_question, close_labels, _norm_label_key
+        snap = _ensure_snapshot(ctx, params)
+        if not snap:
+            return {'error': '请先查询项目状态（快照不存在）'}
+        li = get_label_index(snap)
+        if not li:
+            return {'error': '快照没有标签数据，请先在项目助手页面同步项目'}
+        label = (params.get('label') or '').strip()
+        if label:
+            # 精确匹配 → 归一化子串匹配 → 未命中给建议
+            target = next((lb for lb in li if lb.lower() == label.lower()), None)
+            if target is None:
+                hits = find_labels_in_question(label, li)
+                if len(hits) == 1:
+                    target = hits[0]
+                elif len(hits) > 1:
+                    return {'found': True, 'multi_match': hits,
+                            'labels': [{'label': lb, 'total': li[lb]['total'],
+                                        'unresolved': li[lb]['unresolved']} for lb in hits]}
+            if target is None:
+                return {'found': False, 'requested': label,
+                        'message': f'未找到标签「{label}」',
+                        'suggestions': close_labels(label, li)}
+            e = li[target]
+            bc_list = snap.get('unresolved_bc', []) or []
+            rnorm = _norm_label_key(target)
+            hit_bc = [r for r in bc_list
+                      if any(_norm_label_key(str(x)) == rnorm
+                             for x in (r.get('labels', '') if isinstance(r.get('labels', ''), (list, tuple))
+                                       else [r.get('labels', '')]) if str(x).strip())]
+            from collections import Counter
+            mods = dict(Counter(r.get('module') or '未知' for r in hit_bc).most_common())
+            return {
+                'found': True, 'label': target,
+                'total': e['total'], 'unresolved': e['unresolved'],
+                'bc_unresolved': e['bc_unresolved'],
+                'unresolved_ids': e.get('unresolved_ids', []),
+                'all_ids': e.get('ids', []),
+                'module_distribution_unresolved_bc': mods,
+            }
+        # 未指定标签：列出全部（按总数排序）
+        return {'labels': [{'label': lb, 'total': e['total'],
+                            'unresolved': e['unresolved'], 'bc_unresolved': e['bc_unresolved']}
+                           for lb, e in sorted(li.items(), key=lambda kv: -kv[1]['total'])]}
+
+    tool_registry.register(Tool(
+        name='search_by_label',
+        description='按标签确定性检索项目问题（标签≠严重度，严禁用严重度统计代替）。'
+                    '当用户询问"带XX标签/XX_blocker/打了XX标记"时，必须先调用本工具，'
+                    '返回该标签下的问题总数/未解决数/BC数/ID清单/模块分布；标签不存在时如实返回未找到与建议。',
+        parameters={
+            'type': 'object',
+            'properties': {
+                'project_key': {'type': 'string', 'description': '项目Key，如 EKSANTOS（缺省取上下文）'},
+                'label': {'type': 'string', 'description': '要检索的标签名，如 santos_CF_Blocker；不传则列出全部标签'}
+            },
+        },
+        handler=_search_by_label,
+        category='project'
+    ))
+
     # ===== 生成报告工具 =====
     def _generate_report(params, ctx):
         """生成项目状态报告"""
         import traceback
         from services.project_assistant import generate_report_markdown
-        snap = ctx.data.get('project_snapshot')
+        snap = _ensure_snapshot(ctx, params)
         if not snap:
             return {'error': '请先查询项目状态'}
         try:
@@ -105,6 +294,150 @@ def register_builtin_tools():
         },
         handler=_generate_report,
         category='project'
+    ))
+
+    # ===== 创建 CR 工具（外部写操作，执行前需确认） =====
+    def _create_cr(params, ctx):
+        """在 eDart/Jira 创建 CR 工单（外部写操作，执行前需用户确认）。
+        支持按识别到的 Checklist 多行批量创建：每行一张，自动跳过已建同标题的 CR。"""
+        from services.project_assistant import _client
+        project_key = (params.get('project_key') or ctx.data.get('project_key') or 'EKSANTOS').strip()
+        client, _cfg = _client()
+        _normalize_cr_params(project_key, params)
+
+        # ---- 解析要建的行（支持批量）----
+        rows = _extract_cr_rows(params, ctx)
+        if not rows:
+            return {'error': '请提供 CR 标题（summary），例如：XXX 模块蓝牙偶发断连'}
+
+        # 公共字段（EKARCEAULT 已被 _normalize_cr_params 规范化）
+        module = (params.get('module') or '').strip()
+        affects_version = (params.get('affects_version') or '').strip() or 'n/a'
+        issuetype = (params.get('issuetype') or 'Bug')
+        priority = (params.get('priority') or '')
+        labels = params.get('labels') or None
+        severity = (params.get('severity') or '')
+
+        # ---- 去重：跳过已在项目建过同名 summary 的 CR ----
+        existing = _existing_cr_summaries(client, project_key, issuetype)
+        todo = [r for r in rows if r not in existing]
+        skipped = [r for r in rows if r in existing]
+        if not todo:
+            return {'created': False, 'count': 0, 'skipped': skipped,
+                    'message': '所有行均已存在，无需重复创建'}
+
+        # 描述数组与行按索引配对
+        descs = _parse_checklist_descriptions(str(ctx.data.get('image_text') or ''))
+
+        extra = {}
+        if affects_version:
+            extra['versions'] = [{'name': affects_version}]
+
+        created_issues = []
+        failed = []
+        for idx, s in enumerate(todo):
+            try:
+                desc = (params.get('description') or '')
+                if not desc and descs and idx < len(descs):
+                    desc = descs[idx]
+                created = client.create_issue(
+                    project_key=project_key,
+                    summary=s,
+                    description=desc,
+                    severity=severity,
+                    module=module,
+                    issuetype=issuetype,
+                    labels=labels,
+                    priority=priority,
+                    extra_fields=extra,
+                )
+                if created.get('key'):
+                    created_issues.append({'summary': s, 'issue_key': created.get('key')})
+                else:
+                    failed.append({'summary': s, 'error': '未返回工单 Key'})
+            except Exception as e:
+                failed.append({'summary': s, 'error': str(e)})
+
+        return {
+            'created': bool(created_issues),
+            'count': len(created_issues),
+            'issues': created_issues,
+            'skipped': skipped,
+            'failed': failed,
+            'project': project_key,
+            'issuetype': issuetype,
+            'priority': priority,
+            'module': module,
+        }
+
+    tool_registry.register(Tool(
+        name='create_cr',
+        description='在 eDart/Jira 项目（默认 EKSANTOS）创建 CR 工单（外部写操作，执行前需用户确认）。可一次按识别到的 Checklist 多行批量创建：summary 可为字符串或数组，每行创建一张，自动跳过已建同标题工单。',
+        parameters={
+            'type': 'object',
+            'properties': {
+                'summary': {'type': ['string', 'array'], 'items': {'type': 'string'}, 'description': 'CR 标题；可为单条字符串，或识别到的多行数组（批量建单）'},
+                'description': {'type': 'string', 'description': 'CR 详细描述（可选；批量时缺省从图片描述数组按行配对）'},
+                'project_key': {'type': 'string', 'description': '项目Key，默认 EKSANTOS'},
+                'severity': {'type': 'string', 'description': '严重级别：Blocker/Critical/Major/Minor/Trivial（可选）'},
+                'module': {'type': 'string', 'description': '所属模块（可选，写入组件）'},
+                'product_affected': {'type': 'string', 'description': '受影响产品，默认 Santos'},
+                'team_found': {'type': 'string', 'description': '发现团队(Team Found)，默认 System Validation Team'},
+                'affects_version': {'type': 'string', 'description': '影响版本(Affects Version)，如 V1.101.17.3；缺省自动从项目最新CR拉取'},
+                'issuetype': {'type': 'string', 'description': '工单类型，默认 Bug'},
+                'priority': {'type': 'string', 'description': '优先级（可选）'},
+                'labels': {'type': 'array', 'items': {'type': 'string'}, 'description': '标签（可选）'},
+            },
+            'required': ['summary'],
+        },
+        handler=_create_cr,
+        category='project',
+        requires_confirmation=True,
+    ))
+
+    # ===== 图片识别工具（识图，供 Agent 结合图片建 CR 等使用） =====
+    def _analyze_image(params, ctx):
+        """识别用户附带的图片，提取文字/报错/图表/流程为结构化文本；
+        结果写入 ctx.data['image_text']，后续步骤可用 '@image' 占位符引用。"""
+        import base64, os
+        from services.ai.knowledge_base import analyze_image_with_ai
+        ip = (params.get('image_path') or '').strip()
+        if not ip or ip == '@attach':
+            ip = ctx.data.get('image_path') or ''
+        b64 = params.get('image_data') or ctx.data.get('image_data') or ''
+        try:
+            raw = None
+            if b64:
+                raw = base64.b64decode(b64)
+            elif ip and os.path.isfile(ip):
+                with open(ip, 'rb') as f:
+                    raw = f.read()
+            if raw is None:
+                return {'error': '未找到图片：请先上传图片（image_data 或 image_path）'}
+            fmt = (params.get('image_format') or '').strip().lstrip('.')
+            if not fmt and ip:
+                fmt = (os.path.splitext(ip)[1] or '.png').lstrip('.')
+            text = analyze_image_with_ai(raw, fmt or 'png')
+            ctx.data['image_text'] = text
+            return {'recognized': text, 'image_text': text}
+        except Exception as e:
+            return {'error': f'图片识别失败: {e}'}
+
+    tool_registry.register(Tool(
+        name='analyze_image',
+        description='识别用户上传的图片，提取其中文字/报错/图表/流程等内容为结构化文本；识别结果写入上下文，后续步骤可用 @image 引用',
+        parameters={
+            'type': 'object',
+            'properties': {
+                'image_path': {'type': 'string', 'description': '图片文件路径（上传后自动注入；可写 @attach 引用附件）'},
+                'image_data': {'type': 'string', 'description': '图片 base64 数据（可选）'},
+                'image_format': {'type': 'string', 'description': '图片格式，如 png/jpg（可选）'},
+            },
+            'required': [],
+        },
+        handler=_analyze_image,
+        category='general',
+        requires_confirmation=False,
     ))
 
     # ===== 发送邮件工具（需要确认） =====
@@ -431,9 +764,15 @@ def register_builtin_tools():
         title = params.get('title', '未命名笔记')
         content = params.get('content', '') or ctx.data.get('last_report', '')
         try:
-            from services.notes_service import create_note as _create
-            note = _create(title=title, content=content)
-            return {'created': True, 'id': note.get('id'), 'title': title}
+            import uuid
+            from db import notes as notes_db
+            note_uid = params.get('note_uid') or str(uuid.uuid4())
+            note = notes_db.create_note(
+                user_id=1, note_uid=note_uid,
+                title=title, content=content,
+                category=params.get('category', 'AI生成'),
+            )
+            return {'created': True, 'id': note.get('note_uid'), 'title': title}
         except Exception as e:
             return {'created': False, 'error': str(e)}
 
@@ -504,7 +843,7 @@ def register_builtin_tools():
     # ===== 查询模块健康度详情工具 =====
     def _query_module_status(params, ctx):
         """查询项目的模块健康度详情"""
-        snap = ctx.data.get('project_snapshot')
+        snap = _ensure_snapshot(ctx, params)
         if not snap:
             return {'error': '请先查询项目状态'}
         modules = snap.get('modules', [])
@@ -543,7 +882,7 @@ def register_builtin_tools():
     # ===== 查询未解决BC列表工具 =====
     def _query_unresolved_bc(params, ctx):
         """查询项目的未解决BC级CR单列表"""
-        snap = ctx.data.get('project_snapshot')
+        snap = _ensure_snapshot(ctx, params)
         if not snap:
             return {'error': '请先查询项目状态'}
         unresolved_bc = snap.get('unresolved_bc', [])
@@ -584,27 +923,51 @@ def register_builtin_tools():
     # ===== CR趋势分析工具 =====
     def _analyze_cr_trend(params, ctx):
         """分析CR趋势数据"""
-        snap = ctx.data.get('project_snapshot')
+        snap = _ensure_snapshot(ctx, params)
         if not snap:
             return {'error': '请先查询项目状态'}
-        trend = snap.get('trend', [])
         stats = snap.get('stats', {})
-        if not trend:
-            return {'error': '没有趋势数据'}
-        # 计算趋势指标
-        recent = trend[-7:] if len(trend) >= 7 else trend
-        older = trend[-14:-7] if len(trend) >= 14 else trend[:7]
-        recent_avg = sum(t.get('unresolved', 0) for t in recent) / len(recent) if recent else 0
-        older_avg = sum(t.get('unresolved', 0) for t in older) / len(older) if older else 0
+        daily = snap.get('daily_stats', []) or []
+        if len(daily) < 2:
+            return {'error': '没有趋势数据（每日快照不足）'}
+        # 与项目助手趋势图口径一致：从当前未解决数倒推每天累计未解决
+        n = len(daily)
+        current_unresolved = stats.get('unresolved', 0)
+        cum = [0] * n
+        cum[n - 1] = current_unresolved
+        for i in range(n - 2, -1, -1):
+            cum[i] = max(0, cum[i + 1] - (daily[i + 1].get('new_count', 0) or 0)
+                         + (daily[i + 1].get('resolved_count', 0) or 0))
+        # 近7天 vs 前7天均值
+        recent = cum[-7:]
+        older = cum[-14:-7] if n >= 14 else cum[:7]
+        recent_avg = sum(recent) / len(recent) if recent else 0
+        older_avg = sum(older) / len(older) if older else 0
         trend_direction = '上升' if recent_avg > older_avg else '下降' if recent_avg < older_avg else '持平'
+        change_pct = round((recent_avg - older_avg) / older_avg * 100, 1) if older_avg > 0 else 0
+        recent_data = []
+        for i in range(max(0, n - 7), n):
+            recent_data.append({
+                'date': daily[i].get('date', ''),
+                'new': daily[i].get('new_count', 0),
+                'resolved': daily[i].get('resolved_count', 0),
+                'unresolved': cum[i],
+            })
         return {
-            'current_unresolved': stats.get('unresolved', 0),
-            '7day_avg': round(recent_avg, 1),
+            # 与前端 formatCRTrend 读取的字段保持一致
+            'trend': 'up' if trend_direction == '上升' else 'down' if trend_direction == '下降' else 'stable',
+            'current': current_unresolved,
+            'change_percent': change_pct,
+            'avg_7d': round(recent_avg, 1),
+            # 保留原有字段（兼容其他调用方）
+            'current_unresolved': current_unresolved,
             'trend_direction': trend_direction,
-            'change_pct': round((recent_avg - older_avg) / older_avg * 100, 1) if older_avg > 0 else 0,
-            'data_points': len(trend),
-            'recent_data': recent[-7:]
+            'change_pct': change_pct,
+            '7day_avg': round(recent_avg, 1),
+            'data_points': n,
+            'recent_data': recent_data
         }
+
 
     tool_registry.register(Tool(
         name='analyze_cr_trend',
@@ -620,7 +983,7 @@ def register_builtin_tools():
     # ===== 生成周报工具 =====
     def _generate_weekly_report(params, ctx):
         """生成项目周报"""
-        snap = ctx.data.get('project_snapshot')
+        snap = _ensure_snapshot(ctx, params)
         if not snap:
             return {'error': '请先查询项目状态'}
         try:
@@ -643,44 +1006,64 @@ def register_builtin_tools():
     ))
 
     # ===== 发送飞书通知工具（需要确认） =====
-    def _send_feishu_notification(params, ctx):
-        """发送飞书通知（需要配置飞书机器人）"""
-        webhook_url = params.get('webhook_url', '')
-        title = params.get('title', '项目状态通知')
-        content = params.get('content', '') or ctx.data.get('last_report', '')
-        if not webhook_url:
-            return {'error': '未指定飞书机器人Webhook地址'}
+    def _is_placeholder_webhook(url):
+        """判断是否 AI 编造的占位 webhook（如 your_webhook_url）或非 https"""
+        low = (url or '').lower()
+        if not url.startswith('https://'):
+            return True
+        for bad in ('your_webhook', 'your_webhook_url', 'your-', 'your_', 'example', 'xxx', 'test_webhook'):
+            if bad in low:
+                return True
+        return False
+
+    def _get_account_feishu_webhook(ctx):
+        """读取账号级配置的飞书机器人 webhook + 签名密钥（系统「设置-飞书推送」随账号保存）"""
+        user_id = (ctx.data or {}).get('user_id', '')
+        if not user_id:
+            return '', ''
         try:
-            import requests
-            payload = {
-                'msg_type': 'interactive',
-                'card': {
-                    'header': {
-                        'title': {'tag': 'plain_text', 'content': title},
-                        'template': 'blue'
-                    },
-                    'elements': [
-                        {'tag': 'markdown', 'content': content[:2000]}
-                    ]
-                }
-            }
-            resp = requests.post(webhook_url, json=payload, timeout=10)
-            result = resp.json()
-            return {'sent': result.get('code', -1) == 0, 'response': result}
+            from db import config as db_config
+            w = db_config.get_feishu_webhook(user_id) or ''
+            s = db_config.get_feishu_secret(user_id) or ''
+            return w.strip(), s
+        except Exception:
+            return '', ''
+
+    def _send_feishu_notification(params, ctx):
+        """发送飞书通知：优先用传入 webhook_url，否则用账号配置的飞书机器人（设置-飞书推送）"""
+        webhook_url = (params.get('webhook_url') or '').strip()
+        secret = ''
+        if _is_placeholder_webhook(webhook_url):
+            # 未提供或占位符 -> 使用账号配置的飞书机器人
+            webhook_url, secret = _get_account_feishu_webhook(ctx)
+        if not webhook_url:
+            return {'error': '未配置飞书机器人Webhook：请提供 webhook_url 参数，或在系统「设置-飞书推送」中填写飞书机器人地址（需 https:// 开头）'}
+        if not webhook_url.startswith('https://'):
+            return {'error': f'飞书Webhook地址无效（必须 https:// 开头，当前: {webhook_url[:40]}）'}
+        title = params.get('title', '项目状态通知')
+        content = params.get('content', '') or (ctx.data or {}).get('last_report', '')
+        if not content:
+            return {'error': '通知内容为空'}
+        try:
+            from feishu_push import send_feishu_card
+            result = send_feishu_card(webhook_url, title, content, header_color='blue',
+                                      secret=secret or None)
+            if isinstance(result, dict) and result.get('ok'):
+                return {'sent': True, 'response': result}
+            return {'sent': False, 'error': (result.get('error', '推送失败') if isinstance(result, dict) else str(result))}
         except Exception as e:
             return {'sent': False, 'error': str(e)}
 
     tool_registry.register(Tool(
         name='send_feishu_notification',
-        description='发送飞书机器人通知（需要Webhook地址），高风险操作需确认',
+        description='发送飞书机器人通知（未提供 webhook_url 时自动使用系统配置的飞书机器人），高风险操作需确认',
         parameters={
             'type': 'object',
             'properties': {
-                'webhook_url': {'type': 'string', 'description': '飞书机器人Webhook地址'},
+                'webhook_url': {'type': 'string', 'description': '飞书机器人Webhook地址（可选，缺省使用系统配置的飞书机器人）'},
                 'title': {'type': 'string', 'description': '通知标题'},
                 'content': {'type': 'string', 'description': '通知内容，默认为上次生成的报告'}
-            },
-            'required': ['webhook_url']
+            }
         },
         handler=_send_feishu_notification,
         requires_confirmation=True,
@@ -694,8 +1077,17 @@ def register_builtin_tools():
         if not query:
             return {'error': '未指定搜索关键词'}
         try:
-            from services.notes_service import search_notes as _search
-            results = _search(query, limit=10)
+            from db import notes as notes_db
+            q = (query or '').lower()
+            results = []
+            for n in notes_db.get_notes(1):
+                hay = ((n.get('title', '') or '') + ' ' + (n.get('content', '') or '')).lower()
+                if q in hay:
+                    results.append({
+                        'id': n.get('note_uid'),
+                        'title': n.get('title', ''),
+                        'content_preview': (n.get('content', '') or '')[:80],
+                    })
             return {'query': query, 'count': len(results), 'results': results[:5]}
         except Exception as e:
             return {'error': str(e)}
@@ -752,7 +1144,7 @@ def register_builtin_tools():
     # ===== 风险评估工具 =====
     def _assess_project_risk(params, ctx):
         """评估项目风险等级"""
-        snap = ctx.data.get('project_snapshot')
+        snap = _ensure_snapshot(ctx, params)
         if not snap:
             return {'error': '请先查询项目状态'}
         stats = snap.get('stats', {})

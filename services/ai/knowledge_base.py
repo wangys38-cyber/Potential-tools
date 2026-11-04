@@ -159,10 +159,22 @@ def get_ai_config():
             row = conn.execute(text(
                 "SELECT api_key, base_url, model FROM ai_configs WHERE is_active=1 LIMIT 1"
             )).fetchone()
-            if row:
+            if row and row[0]:
                 return {'api_key': row[0], 'base_url': row[1] or 'https://open.bigmodel.cn/api/paas/v4', 'model': row[2] or 'glm-4-plus'}
     except Exception as e:
         logger.error(f"获取AI配置失败: {e}")
+    # 兜底：ai_configs 表为空时，复用全局 AI 服务配置（user_preferences 旧格式 / 环境变量）
+    try:
+        from services.ai.factory import get_ai_service
+        svc = get_ai_service()
+        if svc and getattr(svc, 'api_key', ''):
+            return {
+                'api_key': svc.api_key,
+                'base_url': getattr(svc, 'base_url', '') or 'https://open.bigmodel.cn/api/paas/v4',
+                'model': getattr(svc, 'model', 'glm-4v-plus'),
+            }
+    except Exception as e:
+        logger.error(f"获取AI配置(兜底)失败: {e}")
     return None
 
 
@@ -175,17 +187,34 @@ def analyze_image_with_ai(image_bytes: bytes, image_format: str = 'png') -> str:
     url = config['base_url'].rstrip('/') + '/chat/completions'
     headers = {'Authorization': f'Bearer {config["api_key"]}', 'Content-Type': 'application/json'}
     payload = {
-        'model': 'glm-4v-plus',
+        'model': 'glm-4v-flash',
         'messages': [{'role': 'user', 'content': [
             {'type': 'image_url', 'image_url': {'url': f'data:image/{image_format};base64,{b64}'}},
             {'type': 'text', 'text': '请详细描述这张图片的内容，包括：1.图片类型 2.所有文字内容(OCR) 3.如果是Bug截图描述错误 4.如果是图表描述数据 5.如果是流程图描述步骤。用结构化方式输出。'}
         ]}],
-        'temperature': 0.3, 'max_tokens': 2000
+        'temperature': 0.3, 'max_tokens': 1024
     }
     try:
-        resp = requests.post(url, headers=headers, json=payload, timeout=60)
-        resp.raise_for_status()
-        return resp.json()['choices'][0]['message']['content']
+        import time
+        last_err = None
+        for attempt in range(3):
+            try:
+                resp = requests.post(url, headers=headers, json=payload, timeout=60)
+                resp.raise_for_status()
+                return resp.json()['choices'][0]['message']['content']
+            except requests.exceptions.HTTPError as e:
+                last_err = e
+                if e.response is not None and e.response.status_code in (429, 500, 502, 503, 504) and attempt < 2:
+                    time.sleep(5 * (attempt + 1))
+                    continue
+                raise
+            except (KeyError, IndexError, requests.exceptions.RequestException) as e:
+                last_err = e
+                if attempt < 2:
+                    time.sleep(3 * (attempt + 1))
+                    continue
+                raise
+        raise last_err if last_err else Exception('unknown')
     except Exception as e:
         return f"图片识别失败: {e}"
 
