@@ -70,8 +70,26 @@ def _parse_checklist_rows(text):
     return out
 
 
+def _split_desc_str(s):
+    """把一个可能是合并/带方括号引号包裹的 description 拆成数组；拆不出则整段作为单条"""
+    s = (s or '').strip()
+    if not s:
+        return []
+    import re as _re
+    inner = s
+    if inner.startswith('[') and inner.endswith(']'):
+        inner = inner[1:-1].strip()
+    # 以 "', '" 或 '", "' 这类引号+逗号作为分隔（容忍首项前无引号、末项括号收尾）
+    parts = _re.split(r"'\s*,\s*'|\"\s*,\s*\"", inner)
+    parts = [p.strip().strip("'\"[]").strip() for p in parts]
+    parts = [p for p in parts if p]
+    return parts if len(parts) > 1 else [s]
+
+
 def _parse_checklist_descriptions(text):
-    """从识图文本里提取 description 数组（与 summary 行按索引对应），尽力而为"""
+    """从识图文本里提取 description 数组（与 summary 行按索引对应），尽力而为。
+    兼容三种形态：description 为 JSON 数组；description 为带方括号/引号的合并字符串；
+    识图把多行内容合并成一段时也能自动拆分回数组。"""
     if not text:
         return []
     try:
@@ -80,8 +98,11 @@ def _parse_checklist_descriptions(text):
         def _find(v):
             if isinstance(v, dict):
                 for k, x in v.items():
-                    if str(k).lower() == 'description' and isinstance(x, list):
-                        return [str(i).strip() for i in x if str(i).strip()]
+                    if str(k).lower() == 'description':
+                        if isinstance(x, list):
+                            return [str(i).strip() for i in x if str(i).strip()]
+                        if isinstance(x, str) and x.strip():
+                            return _split_desc_str(x)
                     r = _find(x)
                     if r:
                         return r
@@ -320,14 +341,18 @@ def register_builtin_tools():
 
         # ---- 去重：跳过已在项目建过同名 summary 的 CR ----
         existing = _existing_cr_summaries(client, project_key, issuetype)
-        todo = [r for r in rows if r not in existing]
+        todo_idx = [i for i, r in enumerate(rows) if r not in existing]
+        todo = [rows[i] for i in todo_idx]
         skipped = [r for r in rows if r in existing]
         if not todo:
             return {'created': False, 'count': 0, 'skipped': skipped,
                     'message': '所有行均已存在，无需重复创建'}
 
-        # 描述数组与行按索引配对
+        # 描述必须按【原表行号】与 summary 行配对（不能用在去重后 todo 的下标，否则整段错位）。
+        # 若识图/AI 把多行内容合并成一段 description，先拆成数组再按行号取。
         descs = _parse_checklist_descriptions(str(ctx.data.get('image_text') or ''))
+        dparam = params.get('description')
+        dlist = dparam if isinstance(dparam, list) else (_split_desc_str(dparam) if isinstance(dparam, str) and len(rows) > 1 else [])
 
         extra = {}
         if affects_version:
@@ -335,11 +360,16 @@ def register_builtin_tools():
 
         created_issues = []
         failed = []
-        for idx, s in enumerate(todo):
+        for i in todo_idx:
+            s = rows[i]
             try:
-                desc = (params.get('description') or '')
-                if not desc and descs and idx < len(descs):
-                    desc = descs[idx]
+                desc = ''
+                for src in (dlist, descs):
+                    if i < len(src) and str(src[i]).strip():
+                        desc = str(src[i]).strip()
+                        break
+                if not desc and isinstance(dparam, str) and dparam.strip() and len(todo) == 1:
+                    desc = dparam.strip()
                 created = client.create_issue(
                     project_key=project_key,
                     summary=s,
