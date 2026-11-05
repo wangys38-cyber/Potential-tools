@@ -593,17 +593,17 @@
         <div class="input-area">
             <textarea id="taskInput" placeholder="描述你想完成的任务，例如：查询 Santos 项目状态，生成日报并发送给团队..."></textarea>
             <div style="display:flex;align-items:center;gap:10px;margin:10px 0 0 0;">
-                <label class="btn btn-secondary" style="cursor:pointer;font-size:12px;padding:6px 12px;margin:0;">📷 上传图片</label>
+                <label class="btn btn-secondary" style="cursor:pointer;font-size:12px;padding:6px 12px;margin:0;">上传图片</label>
                 <input type="file" id="taskImage" accept="image/*" style="display:none;" onchange="onImagePicked(this)">
                 <img id="imagePreview" alt="图片预览" style="display:none;height:44px;border-radius:6px;border:1px solid rgba(255,255,255,0.2);object-fit:cover;">
                 <span id="imageFileName" style="color:rgba(255,255,255,0.6);font-size:12px;"></span>
             </div>
             <div class="actions">
                 <div class="examples">
-                    <span class="example-tag" onclick="setExample('查询 EKSANTOS 项目状态并生成日报')">📊 生成项目日报</span>
-                    <span class="example-tag" onclick="setExample('查询项目状态，生成报告并同步到牛马笔记')">📝 同步到笔记</span>
-                    <span class="example-tag" onclick="setExample('在知识库中搜索 CR 分析方法')">🔍 知识库搜索</span>
-                    <span class="example-tag save-memory" onclick="saveCurrentAsMemory()">💾 保存为记忆</span>
+                    <span class="example-tag" onclick="setExample('查询 EKSANTOS 项目状态并生成日报')">生成项目日报</span>
+                    <span class="example-tag" onclick="setExample('查询项目状态，生成报告并同步到牛马笔记')">同步到笔记</span>
+                    <span class="example-tag" onclick="setExample('在知识库中搜索 CR 分析方法')">知识库搜索</span>
+                    <span class="example-tag save-memory" onclick="saveCurrentAsMemory()">保存为记忆</span>
                 </div>
                 <button class="btn btn-primary" id="runBtn" onclick="runAgent()">执行任务</button>
             </div>
@@ -613,7 +613,7 @@
         <div id="memoryPanel">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
                 <h2>记忆管理</h2>
-                <button class="btn btn-secondary" onclick="toggleMemoryPanel()" style="font-size:12px;padding:6px 12px;">✕ 关闭</button>
+                <button class="btn btn-secondary" onclick="toggleMemoryPanel()" style="font-size:12px;padding:6px 12px;">关闭</button>
             </div>
             <div class="memory-filters">
                 <select id="memoryTypeFilter" onchange="loadMemories()">
@@ -628,7 +628,7 @@
             </div>
             <div id="memoryList"></div>
             <div class="memory-add-section">
-                <h3>➕ 添加新记忆</h3>
+                <h3>添加新记忆</h3>
                 <div class="memory-add-form">
                     <select id="newMemoryType">
                         <option value="instruction">常用指令</option>
@@ -803,10 +803,10 @@
                         </div>
                         ${step.reasoning ? `<div class="reasoning">${step.reasoning}</div>` : ''}
                         ${step.result ? `<div class="result">${formatStepResult(step.result)}</div>` : ''}
-                        ${step.error ? `<div class="error">❌ ${step.error}</div>` : ''}
+                        ${step.error ? `<div class="error">${step.error}</div>` : ''}
                         ${step.status === 'needs_confirmation' ? `
                             <div class="confirm-area">
-                                <p>⚠️ 此操作需要您的确认：</p>
+                                <p>此操作需要您的确认：</p>
                                 <div style="margin-bottom:14px;">
                                     <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;color:rgba(255,255,255,0.7);">
                                         <input type="checkbox" id="skipConfirm_${idx}">
@@ -815,7 +815,7 @@
                                 </div>
                                 <div class="confirm-buttons">
                                     <button class="btn btn-primary" onclick="confirmStep(${idx}, true)">确认执行</button>
-                                    <button class="btn btn-secondary" onclick="confirmStep(${idx}, false)">⏭️ 跳过</button>
+                                    <button class="btn btn-secondary" onclick="confirmStep(${idx}, false)">跳过</button>
                                 </div>
                             </div>
                         ` : ''}
@@ -826,7 +826,7 @@
             if (ctx.status === 'completed') {
                 html += `<p style="margin-top:20px;color:#4ade80;font-weight:600;">任务执行完成！耗时 ${ctx.duration ? ctx.duration.toFixed(1) : '?'} 秒</p>`;
             } else if (ctx.status === 'failed') {
-                html += `<p style="margin-top:20px;color:#f87171;font-weight:600;">❌ 任务执行失败: ${ctx.error || '未知错误'}</p>`;
+                html += `<p style="margin-top:20px;color:#f87171;font-weight:600;">任务执行失败: ${ctx.error || '未知错误'}</p>`;
             }
 
             container.innerHTML = html;
@@ -864,10 +864,10 @@
             }
             if (typeof result === 'object' && result !== null) {
                 if (result.preview && typeof result.preview === 'string') {
-                    return '📄 报告已生成\n\n' + result.preview;
+                    return '报告已生成\n\n' + result.preview;
                 }
                 if (result.error) {
-                    return '❌ ' + result.error;
+                    return '执行失败: ' + result.error;
                 }
                 try {
                     return JSON.stringify(result, null, 2);
@@ -918,11 +918,11 @@
                 return;
             }
             const typeNames = {
-                'instruction': '📋 常用指令',
-                'preference': '⚙️ 偏好设置',
-                'contact': '👤 常用联系人',
-                'project': '📊 项目相关',
-                'other': '📝 其他'
+                'instruction': '常用指令',
+                'preference': '偏好设置',
+                'contact': '常用联系人',
+                'project': '项目相关',
+                'other': '其他'
             };
             list.innerHTML = memories.map(m => `
                 <div class="memory-item">
@@ -931,7 +931,7 @@
                         <div class="memory-item-text">${m.content}</div>
                         <div class="memory-item-meta">使用 ${m.usage_count || 0} 次</div>
                     </div>
-                    <button class="memory-delete-btn" onclick="deleteMemory('${m.id}')">🗑️</button>
+                    <button class="memory-delete-btn" onclick="deleteMemory('${m.id}')"></button>
                 </div>
             `).join('');
         }

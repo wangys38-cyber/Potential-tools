@@ -215,7 +215,7 @@
         
         <div class="task-list" id="taskList">
             <div class="empty-state">
-                <div class="icon">📋</div>
+                <div class="icon"></div>
                 <div>暂无定时任务，点击上方按钮创建</div>
             </div>
         </div>
@@ -433,7 +433,7 @@
         function renderTasks(tasks) {
             const list = document.getElementById('taskList');
             if (!tasks || tasks.length === 0) {
-                list.innerHTML = '<div class="empty-state"><div class="icon">📋</div><div>暂无定时任务，点击上方按钮创建</div></div>';
+                list.innerHTML = '<div class="empty-state"><div class="icon"></div><div>暂无定时任务，点击上方按钮创建</div></div>';
                 return;
             }
             
@@ -617,7 +617,7 @@
                 list.innerHTML = logs.map(log => `
                     <div class="log-item">
                         <div class="log-time">${log.started_at || '-'}</div>
-                        <div><span class="log-status ${log.status}">${log.status === 'success' ? '✅ 成功' : '❌ 失败'}</span> ${log.message || ''}</div>
+                        <div><span class="log-status ${log.status}">${log.status === 'success' ? '成功' : '失败'}</span> ${log.message || ''}</div>
                     </div>
                 `).join('');
             }

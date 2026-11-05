@@ -824,7 +824,7 @@
                 <div class="tools-title">多Agent协作</div>
                 <div id="multiAgentList">
                     <div class="agent-status-item">
-                        <div class="agent-avatar">🎯</div>
+                        <div class="agent-avatar"></div>
                         <div class="agent-info">
                             <div class="agent-name">协调者</div>
                             <div class="agent-status-text">等待任务</div>
@@ -832,7 +832,7 @@
                         <div class="agent-status-dot" id="agent-coordinator"></div>
                     </div>
                     <div class="agent-status-item">
-                        <div class="agent-avatar">📊</div>
+                        <div class="agent-avatar"></div>
                         <div class="agent-info">
                             <div class="agent-name">项目管理专家</div>
                             <div class="agent-status-text">空闲</div>
@@ -840,7 +840,7 @@
                         <div class="agent-status-dot" id="agent-pm"></div>
                     </div>
                     <div class="agent-status-item">
-                        <div class="agent-avatar">🔍</div>
+                        <div class="agent-avatar"></div>
                         <div class="agent-info">
                             <div class="agent-name">CR分析专家</div>
                             <div class="agent-status-text">空闲</div>
@@ -848,7 +848,7 @@
                         <div class="agent-status-dot" id="agent-cr"></div>
                     </div>
                     <div class="agent-status-item">
-                        <div class="agent-avatar">️</div>
+                        <div class="agent-avatar"></div>
                         <div class="agent-info">
                             <div class="agent-name">数据工程师</div>
                             <div class="agent-status-text">空闲</div>
@@ -856,7 +856,7 @@
                         <div class="agent-status-dot" id="agent-data"></div>
                     </div>
                     <div class="agent-status-item">
-                        <div class="agent-avatar">📝</div>
+                        <div class="agent-avatar"></div>
                         <div class="agent-info">
                             <div class="agent-name">报告专家</div>
                             <div class="agent-status-text">空闲</div>
@@ -883,55 +883,55 @@
                     </a>
                     <div class="agent-role-selector">
                         <div class="agent-role-btn" onclick="toggleRoleDropdown()">
-                            <span id="currentRoleIcon">🤖</span>
+                            <span id="currentRoleIcon"></span>
                             <span id="currentRoleName">智能调度</span>
                             <span style="font-size: 10px;">▼</span>
                         </div>
                         <div class="agent-role-dropdown" id="roleDropdown">
                             <div class="role-option selected" data-role="auto" onclick="selectAgentRole('auto')">
-                                <span class="role-icon">🎯</span>
+                                <span class="role-icon"></span>
                                 <div class="role-info">
                                     <div class="role-name">智能调度</div>
                                     <div class="role-desc">自动判断任务复杂度，选择最优Agent</div>
                                 </div>
                             </div>
                             <div class="role-option" data-role="multi" onclick="selectAgentRole('multi')">
-                                <span class="role-icon">👥</span>
+                                <span class="role-icon"></span>
                                 <div class="role-info">
                                     <div class="role-name">多Agent协作</div>
                                     <div class="role-desc">协调多个专业Agent共同完成复杂任务</div>
                                 </div>
                             </div>
                             <div class="role-option" data-role="project_manager" onclick="selectAgentRole('project_manager')">
-                                <span class="role-icon">📊</span>
+                                <span class="role-icon"></span>
                                 <div class="role-info">
                                     <div class="role-name">项目管理专家</div>
                                     <div class="role-desc">状态分析、风险识别、进度跟踪</div>
                                 </div>
                             </div>
                             <div class="role-option" data-role="cr_analyst" onclick="selectAgentRole('cr_analyst')">
-                                <span class="role-icon">🔍</span>
+                                <span class="role-icon"></span>
                                 <div class="role-info">
                                     <div class="role-name">CR分析专家</div>
                                     <div class="role-desc">数据分析、根因分析、趋势预测</div>
                                 </div>
                             </div>
                             <div class="role-option" data-role="data_engineer" onclick="selectAgentRole('data_engineer')">
-                                <span class="role-icon">️</span>
+                                <span class="role-icon"></span>
                                 <div class="role-info">
                                     <div class="role-name">数据工程师</div>
                                     <div class="role-desc">数据清洗、管道构建、报表生成</div>
                                 </div>
                             </div>
                             <div class="role-option" data-role="reporter" onclick="selectAgentRole('reporter')">
-                                <span class="role-icon">📝</span>
+                                <span class="role-icon"></span>
                                 <div class="role-info">
                                     <div class="role-name">报告专家</div>
                                     <div class="role-desc">撰写报告、高管摘要、周报日报</div>
                                 </div>
                             </div>
                             <div class="role-option" data-role="general" onclick="selectAgentRole('general')">
-                                <span class="role-icon">🤖</span>
+                                <span class="role-icon"></span>
                                 <div class="role-info">
                                     <div class="role-name">通用助手</div>
                                     <div class="role-desc">通用任务处理，适合简单任务</div>
@@ -987,13 +987,13 @@
                     </div>
                     <div class="input-actions" style="display:flex;align-items:center;gap:10px;padding:4px 12px;">
                         <label style="cursor:pointer;display:flex;align-items:center;gap:5px;font-size:12px;color:#94A3B8;user-select:none;">
-                            <span style="font-size:14px;">️</span> 上传图片
+                            <span style="font-size:14px;"></span> 上传图片
                             <input type="file" id="imageFileInput" accept="image/*" style="display:none;" onchange="onImagePicked(event)">
                         </label>
                         <img id="imagePreview" src="" alt="" style="display:none;height:38px;width:auto;border-radius:6px;border:1px solid rgba(139,92,246,.45);">
                         <span id="attachHint" style="font-size:12px;color:#94A3B8;"></span>
                     </div>
-                    <button class="send-btn" id="sendBtn" onclick="sendMessage()">➤</button>
+                    <button class="send-btn" id="sendBtn" onclick="sendMessage()"></button>
                 </div>
             </div>
         </div>
@@ -1022,13 +1022,13 @@
 
         // Agent角色配置
         const agentRoleConfig = {
-            'auto': { name: '智能调度', icon: '🎯' },
-            'multi': { name: '多Agent协作', icon: '👥' },
-            'general': { name: '通用助手', icon: '🤖' },
-            'project_manager': { name: '项目管理专家', icon: '📊' },
-            'cr_analyst': { name: 'CR分析专家', icon: '🔍' },
-            'data_engineer': { name: '数据工程师', icon: '⚙️' },
-            'reporter': { name: '报告专家', icon: '📝' }
+            'auto': { name: '智能调度' },
+            'multi': { name: '多Agent协作' },
+            'general': { name: '通用助手' },
+            'project_manager': { name: '项目管理专家' },
+            'cr_analyst': { name: 'CR分析专家' },
+            'data_engineer': { name: '数据工程师' },
+            'reporter': { name: '报告专家' }
         };
 
         // 初始化
@@ -1056,7 +1056,7 @@
         function selectAgentRole(role) {
             currentAgentRole = role;
             const config = agentRoleConfig[role];
-            document.getElementById('currentRoleIcon').textContent = config.icon;
+            document.getElementById('currentRoleIcon').innerHTML = '<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;vertical-align:middle"></span>';
             document.getElementById('currentRoleName').textContent = config.name;
 
             // 更新选中状态
@@ -1068,7 +1068,7 @@
             document.getElementById('roleDropdown').classList.remove('show');
 
             // 显示提示
-            showToast(`已切换到：${config.icon} ${config.name}`);
+            showToast(`已切换到：${config.name}`);
         }
 
         // 处理@提及输入
@@ -1482,7 +1482,7 @@
                 // 使用SSE流式执行
                 await executeAgentTask(message, bubbleEl);
             } catch (error) {
-                addMessage('agent', `❌ 执行出错：${error.message}`);
+                addMessage('agent', `执行出错：${error.message}`);
                 updateStatus('出错', 'error');
             } finally {
                 isExecuting = false;
@@ -1681,7 +1681,7 @@
                     const errorDiv = document.createElement('div');
                     errorDiv.style.color = '#FCA5A5';
                     errorDiv.style.marginTop = '12px';
-                    errorDiv.textContent = `❌ ${event.error || '执行失败'}`;
+                    errorDiv.textContent = `${event.error || '执行失败'}`;
                     bubbleEl.appendChild(errorDiv);
                     break;
             }
@@ -1705,17 +1705,17 @@
         function formatResult(result) {
             if (!result) return '';
             if (typeof result === 'string') return result;
-            if (result.error) return `❌ ${result.error}`;
+            if (result.error) return `${result.error}`;
             return JSON.stringify(result, null, 2);
         }
 
         // 复制消息内容
         function copyMessage(btn) {
             const bubble = btn.closest('.message-bubble');
-            const text = bubble.innerText.replace(/📋 复制|📥 导出MD|🔄 重新生成/g, '').trim();
+            const text = bubble.innerText.replace(/复制|导出MD|重新生成/g, '').trim();
             navigator.clipboard.writeText(text).then(() => {
                 const original = btn.textContent;
-                btn.textContent = '✅ 已复制';
+                btn.textContent = '已复制';
                 setTimeout(() => btn.textContent = original, 1500);
             }).catch(() => alert('复制失败'));
         }
@@ -1723,7 +1723,7 @@
         // 导出消息为Markdown
         function exportMessage(btn) {
             const bubble = btn.closest('.message-bubble');
-            const text = bubble.innerText.replace(/📋 复制|📥 导出MD|🔄 重新生成/g, '').trim();
+            const text = bubble.innerText.replace(/复制|导出MD|重新生成/g, '').trim();
             const md = `# Agent 执行结果\n\n${text}\n\n---\n*导出时间: ${new Date().toLocaleString()}*`;
             const blob = new Blob([md], { type: 'text/markdown' });
             const url = URL.createObjectURL(blob);

@@ -295,16 +295,16 @@
                 </div>
                 <div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;">
                     <button class="btn btn-primary" id="enhancedAIBtn" onclick="runFullAIAnalysis()" style="padding:8px 16px;font-size:13px;">
-                        🚀 一键全量分析
+                        一键全量分析
                     </button>
                     <button class="btn btn-secondary" onclick="runEnhancedAIAnalysis()" style="padding:8px 16px;font-size:13px;">
-                        🎯 智能归因
+                        智能归因
                     </button>
                     <button class="btn btn-secondary" onclick="loadBugPrediction();switchTab('prediction')" style="padding:8px 16px;font-size:13px;">
-                        📈 趋势预测
+                        趋势预测
                     </button>
                     <button class="btn btn-secondary" onclick="generateAIAnalysis()" style="padding:8px 16px;font-size:13px;">
-                        🔍 根因分类（旧版）
+                        根因分类（旧版）
                     </button>
                 </div>
                 <div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;padding:12px;background:var(--ds-bg-secondary);border-radius:10px;">
@@ -470,7 +470,7 @@ function syncToKnowledgeBase(silent) {
         .then(result => {
             if (!silent) {
                 if (result.status === 'success') {
-                    alert('✅ ' + result.message + '\n现在可以在智能知识库中提问 CR 相关问题了');
+                    alert(result.message + '\n现在可以在智能知识库中提问 CR 相关问题了');
                 } else {
                     alert('同步失败: ' + result.error);
                 }
@@ -542,7 +542,7 @@ function syncStatusNote(btn) {
     }).then(function(r){ return r.json(); })
     .then(function(res){
         if (res.status === 'success') {
-            alert('✅ ' + res.message + '\n已同步到牛马笔记（置顶，固定一条，每日覆盖更新）');
+            alert(res.message + '\n已同步到牛马笔记（置顶，固定一条，每日覆盖更新）');
         } else {
             alert('同步失败：' + (res.error || '未知错误'));
         }

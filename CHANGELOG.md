@@ -18,6 +18,16 @@
 - P2 协作页与全站长尾：批量去除全部模板 UI chrome 的装饰性 emoji（按钮/标题/导航图标前缀清零）；`agent.html` 独立导航去除 🤖🧠🚀⚡ 等 emoji、主按钮紫渐变改米白底深字
 - 验证：五主屏 Playwright 截图确认深色中性化；pytest 114 条全绿
 
+### 二轮：JS 动态内容 emoji 清零 + 深色覆盖回归修复
+
+- 模板层装饰性 emoji 清零至仅剩合法状态字形（`agent_chat` 的 ✓✗ 步骤状态、`knowledge_base` 的 ✕ 关闭符），51 个模板无残留 UI chrome emoji
+- `knowledge_base.html`：文档分类图标 map（🐛📋📅📄🖼️🧪📁）、头像/麦克风/反馈/导出/云盘状态等 JS 动态注入的 emoji 全部换成统一 lucide 风格线性 SVG
+- `agent_chat.html`/`workflow_editor.html`/`data_sources.html`/`plugins.html`/`excel_analysis.html` 等：JS 图标/分类/状态 glyph 换中性色点或文字，并同步删除 `config.icon`/`typeInfo.icon` 等已失效引用（避免渲染 `undefined`）
+- `agent.html`：⏭️ 跳过 → 跳过；`agent_chat.html` 错误前缀 ❌ 移除
+- **深色覆盖回归修复**：`knowledge_base` / `notes` 页实测 body 被 `design-system.css` 的 `body,html{background:var(--ds-bg)}`（白色）压过而渲染为白底；分别以高特异性选择器与 `<body>` 内联样式强制回 Ink page 色，`/knowledge-base`、`/notes`、`/project-assistant` 实测 body 均恢复 `#0b0d14`
+- `static/css/de-ai.css`：移除遗留浅色主题的 `body` 线性渐变强制规则，避免与统一深色冲突
+- 验证：Playwright 截图确认 agent/workflow/knowledge-base/notes 深色无 emoji、无 `undefined`；pytest 114 条 + compileall/secrets/version 四门禁全绿
+
 > UI 重构方法论与部分代码处理参照 **unslop by Damir Sokolovsky (@heydamir)，CC BY 4.0**。
 
 ## v10.0.0 — 2026-11-05

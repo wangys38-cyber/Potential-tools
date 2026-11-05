@@ -277,14 +277,14 @@
                 statusDiv.style.background = 'rgba(34, 197, 94, 0.1)';
                 statusDiv.style.border = '1px solid rgba(34, 197, 94, 0.3)';
                 statusDiv.style.color = '#86efac';
-                statusText.innerHTML = `✓ 数据已同步（${generatedAt || '刚刚'}，${Math.round(ageHours || 0)}小时前更新）`;
+                statusText.innerHTML = `数据已同步（${generatedAt || '刚刚'}，${Math.round(ageHours || 0)}小时前更新）`;
             } else {
                 // 数据过期
                 statusDiv.style.display = 'block';
                 statusDiv.style.background = 'rgba(239, 68, 68, 0.1)';
                 statusDiv.style.border = '1px solid rgba(239, 68, 68, 0.3)';
                 statusDiv.style.color = '#fca5a5';
-                statusText.innerHTML = `⚠ 数据可能已过期（${generatedAt || '未知时间'}，${Math.round(ageHours || 0)}小时前更新），建议先刷新数据`;
+                statusText.innerHTML = `数据可能已过期（${generatedAt || '未知时间'}，${Math.round(ageHours || 0)}小时前更新），建议先刷新数据`;
             }
         }
 

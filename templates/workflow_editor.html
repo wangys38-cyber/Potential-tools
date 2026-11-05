@@ -83,7 +83,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
     <div class="actions">
         <button class="btn btn-secondary" onclick="loadTemplates()">模板</button>
         <button class="btn btn-secondary" onclick="clearCanvas()">清空</button>
-        <button class="btn btn-success" onclick="runWorkflow()">▶️ 运行</button>
+        <button class="btn btn-success" onclick="runWorkflow()">运行</button>
         <button class="btn btn-primary" onclick="saveWorkflow()">保存</button>
     </div>
 </div>
@@ -93,22 +93,22 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
         <h3>节点类型</h3>
         <div class="node-palette">
             <div class="node-item" draggable="true" data-type="trigger">
-                <span class="icon">⚡</span><span class="label">触发条件</span>
+                <span class="icon"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;vertical-align:middle"></span></span><span class="label">触发条件</span>
             </div>
             <div class="node-item" draggable="true" data-type="agent_task">
-                <span class="icon">🤖</span><span class="label">Agent任务</span>
+                <span class="icon"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;vertical-align:middle"></span></span><span class="label">Agent任务</span>
             </div>
             <div class="node-item" draggable="true" data-type="tool_call">
-                <span class="icon">🔧</span><span class="label">工具调用</span>
+                <span class="icon"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;vertical-align:middle"></span></span><span class="label">工具调用</span>
             </div>
             <div class="node-item" draggable="true" data-type="condition">
-                <span class="icon">🔀</span><span class="label">条件判断</span>
+                <span class="icon"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;vertical-align:middle"></span></span><span class="label">条件判断</span>
             </div>
             <div class="node-item" draggable="true" data-type="notification">
-                <span class="icon">📢</span><span class="label">发送通知</span>
+                <span class="icon"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;vertical-align:middle"></span></span><span class="label">发送通知</span>
             </div>
             <div class="node-item" draggable="true" data-type="end">
-                <span class="icon">🏁</span><span class="label">结束</span>
+                <span class="icon"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;vertical-align:middle"></span></span><span class="label">结束</span>
             </div>
         </div>
 
@@ -132,7 +132,7 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
     <div class="canvas-container" id="canvasContainer">
         <div class="canvas" id="canvas">
             <div class="empty-state" id="emptyState">
-                <div class="icon">🔄</div>
+                <div class="icon"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;vertical-align:middle"></span></div>
                 <div class="text">从左侧拖拽节点到画布开始创建工作流</div>
             </div>
         </div>
@@ -156,12 +156,12 @@ let dragNode = null;
 let dragOffset = { x: 0, y: 0 };
 
 const nodeTypes = {
-    trigger: { icon: '⚡', label: '触发条件', color: '#f59e0b' },
-    agent_task: { icon: '🤖', label: 'Agent任务', color: '#8b5cf6' },
-    tool_call: { icon: '🔧', label: '工具调用', color: '#3b82f6' },
-    condition: { icon: '🔀', label: '条件判断', color: '#10b981' },
-    notification: { icon: '📢', label: '发送通知', color: '#ec4899' },
-    end: { icon: '🏁', label: '结束', color: '#6b7280' }
+    trigger: { label: '触发条件', color: '#f59e0b' },
+    agent_task: { label: 'Agent任务', color: '#8b5cf6' },
+    tool_call: { label: '工具调用', color: '#3b82f6' },
+    condition: { label: '条件判断', color: '#10b981' },
+    notification: { label: '发送通知', color: '#ec4899' },
+    end: { label: '结束', color: '#6b7280' }
 };
 
 // 拖拽从侧边栏
@@ -218,7 +218,7 @@ function renderNode(node) {
     el.style.top = node.y + 'px';
     el.innerHTML = `
         <div class="node-header">
-            <span class="node-icon">${typeInfo.icon}</span>
+            <span class="node-icon" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${typeInfo.color||'#8b5cf6'};vertical-align:middle"></span>
             <span class="node-title">${node.label}</span>
             <span class="node-type">${typeInfo.label}</span>
         </div>

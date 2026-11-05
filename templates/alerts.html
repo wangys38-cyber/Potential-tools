@@ -152,7 +152,7 @@
                 if (alerts.length === 0) {
                     list.innerHTML = `
                         <div class="empty-state">
-                            <div class="icon">✅</div>
+                            <div class="icon"></div>
                             <p>暂无预警</p>
                             <p style="font-size:12px;margin-top:8px;">系统运行正常，没有检测到异常</p>
                         </div>
@@ -225,9 +225,9 @@
                 const el = document.getElementById('anomalyResult');
                 el.style.display = 'block';
                 if (result.anomaly_count === 0) {
-                    el.textContent = '✅ 未检测到异常值';
+                    el.textContent = '未检测到异常值';
                 } else {
-                    el.textContent = `⚠️ 检测到 ${result.anomaly_count} 个异常值:\n` +
+                    el.textContent = `检测到 ${result.anomaly_count} 个异常值:\n` +
                         result.anomalies.map(a => `  第${a.index + 1}个: ${a.value} (Z-Score: ${a.z_score}, ${a.type})`).join('\n');
                 }
             } catch (e) {
@@ -251,7 +251,7 @@
                 const el = document.getElementById('milestoneResult');
                 el.style.display = 'block';
                 el.textContent = `风险等级: ${result.risk_level} (${result.risk_score}/100)\n` +
-                    `能否按时过点: ${result.can_make_milestone ? '✅ 可以' : '❌ 困难'}\n` +
+                    `能否按时过点: ${result.can_make_milestone ? '可以' : '困难'}\n` +
                     `预计修复时间: ${result.estimated_days} 天\n` +
                     `距离过点: ${result.days_to_milestone} 天\n\n` +
                     `建议: ${result.recommendation}`;

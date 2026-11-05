@@ -17,6 +17,7 @@
 <link rel="stylesheet" href="/static/css/page/notes.css?v={{ STATIC_VERSION }}">
     <style>
         /* ===== 牛马笔记统一深色（unslop · Ink ramp） ===== */
+        html, body, body.nb-centered { background: #0b0d14 !important; background-image: none !important; }
         .nb-app { background: #0b0d14 !important; color: #eef0f5; }
         .nb-sidebar { background: #07080d !important; border-right-color: rgba(238,240,245,0.08) !important; }
         .nb-sidebar-header { border-bottom-color: rgba(238,240,245,0.08) !important; }
@@ -75,7 +76,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 </head>
-<body>
+<body style="background:#0b0d14 !important; background-image:none !important;">
 {% include '_navbar.html' %}
 
 <div class="nb-app" id="nbApp">

@@ -178,7 +178,7 @@
                 if (sources.length === 0) {
                     list.innerHTML = `
                         <div class="empty-state">
-                            <div class="icon">📡</div>
+                            <div class="icon"></div>
                             <p>还没有配置数据源</p>
                             <p style="font-size:12px;margin-top:8px;">点击右上角"添加数据源"开始配置</p>
                         </div>
@@ -186,12 +186,12 @@
                     return;
                 }
 
-                const typeIcons = { jira: '🐛', git: '📦', cicd: '🔄', generic: '🔧' };
+                const typeIcons = {};
                 list.innerHTML = sources.map(s => `
                     <div class="source-card">
                         <div class="source-info">
                             <div class="source-name">
-                                ${typeIcons[s.type] || '🔧'} ${s.name}
+                                ${s.name}
                                 <span class="source-type">${s.type}</span>
                                 <span class="status-badge status-${s.last_sync_status}">${statusText(s.last_sync_status)}</span>
                             </div>
@@ -297,7 +297,7 @@
             try {
                 const resp = await fetch(`/api/data-sources/${id}/test`, { method: 'POST' });
                 const result = await resp.json();
-                showToast(result.success ? '✅ ' + result.message : '❌ ' + result.error, result.success ? 'success' : 'error');
+                showToast(result.success ? result.message : '失败: ' + result.error, result.success ? 'success' : 'error');
             } catch (e) {
                 showToast('测试失败: ' + e.message, 'error');
             }
@@ -308,7 +308,7 @@
             try {
                 const resp = await fetch(`/api/data-sources/${id}/sync`, { method: 'POST' });
                 const result = await resp.json();
-                showToast(result.success ? '✅ 同步完成' : '❌ 同步失败: ' + result.error, result.success ? 'success' : 'error');
+                showToast(result.success ? '同步完成' : '同步失败: ' + result.error, result.success ? 'success' : 'error');
                 loadSources();
             } catch (e) {
                 showToast('同步失败: ' + e.message, 'error');
