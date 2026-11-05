@@ -76,3 +76,18 @@ nssm/
 nssm.zip
 install_service_admin.bat
 start_server.bat
+
+# ===== 临时调试产物（仅限仓库根目录，避免误伤 __init__.py） =====
+/_*.py
+/_*.txt
+/_*.json
+/_*.js
+/test[0-9]*.txt
+
+# 项目助手历史迭代版本（当前仅引用 project_assistant.js）
+/static/js/project_assistant_v*.js
+
+# 运行态与内部数据（公开仓库不入库）
+/data/scheduler/logs.json
+/data/milestone_config.json
+
