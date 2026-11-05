@@ -36,6 +36,12 @@
 - 实测（Playwright 计算色）：dashboard / multi-monitor / excel-analysis / plugins body `#1c1c1e`；data-sources / alerts / workspaces body `#0b0d14`、主按钮 `#eef0f5` 底深字、卡片 `#11141c`——7 个遗留浅色页全部归一深色
 - 验证：Playwright 全站主题探针 + 计算色 + 截图确认；pytest 114 条全绿
 
+### 四轮：首页遗留——重复"请先登录"toast 去重
+
+- 未登录访问首页时，`ux-enhancements.js` 的 fetch 拦截器对两个 `/api/` 401 响应（body `{"error":"请先登录"}`）各弹一条错误 toast，同文案栈叠为两条"✕请先登录×"
+- `static/js/ui-polish.js` 的 toast 构建器（`.toast-container`/`.toast`/`.toast-icon`/`.toast-content`/`.toast-close`，即首页实际生效的实现）加入同文案去重：容器内已存在相同 `.toast-content` 文本且未退出的 toast 时，不再重复插入，返回既有节点
+- 验证（Playwright 未登录态访问 `/`）：`toast-container` 内 toast 由 2 条降为 1 条，容器高 122→58，右上浮层不再重叠；首页截图确认
+
 > UI 重构方法论与部分代码处理参照 **unslop by Damir Sokolovsky (@heydamir)，CC BY 4.0**。
 
 ## v10.0.0 — 2026-11-05
