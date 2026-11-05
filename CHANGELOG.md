@@ -58,6 +58,16 @@
 - **动效**：37 处 `:hover` 的 `translateY(-Npx)` 抬升与 `scale(1.0x)` 放大移除，仅保留颜色/阴影/边框变化
 - 验证：17 路由 Playwright 计算色探针（渐变仅剩首页中性遮罩与 `#paHealthCircle` 语义 conic 环、所有 `box-shadow` 无彩色 glow、`pageerror` 全部为空）；`/dashboard` 图表 canvas 恢复 722×240 等真实尺寸；pytest 114 条 + compileall/version/secrets 四门禁 `ALL_PASS`
 
+### 六轮：灰阶映射收尾 + toast 容器几何 + 空态可读性
+
+- **旧灰阶全局映射**：`#2c2c30/#1a1a1e` 系列非 Ink 灰阶按 ramp 映射（`#2c2c30→#11141c`、`#1a1a1e→#0b0d14`、`#f0f0f2→#eef0f5`、`#9b9ba3→#a3a9b8`、`#6b6b73→#7a8296`、`#64d2ff→#8fb3d9`），14 个文件共 132 处；`/project-assistant` 的 `.pa-result`（原 `rgb(44,44,48)`）与 `.pa-search`（原 `rgb(44,44,46)`）回落深色
+- **toast 容器几何根因**：`theme.css` 的 `body .tb-toast,body .pt-toast,body [class*="toast"]` 用属性选择器命中**容器** `.tb-toast-container`，给整列容器上了 `rgba(30,30,36,.92)` 底色与 blur，容器被 `top:12px/bottom:16px` 同时约束撑成满高深色遮罩；选择器收窄为 `.tb-toast/.pt-toast/.toast`，并在 `theme.css` 末尾建立单一来源的容器几何（`fixed` + 右下 `24/24` + `height:auto` + 透明背景 + `pointer-events:none`），toast 本体 `#11141c` + 单发丝线 + `0 8px 24px rgba(0,0,0,.32)`、`pointer-events:auto`
+- **toast 重影**：`components.js` 的 `ToolboxToast` 去重条件原要求旧 toast 仍带 `tb-toast-show`，过期节点被移出该态后同一句「请先登录」会叠加两条；放宽为只比对 `.tb-toast-msg` 文本
+- **`/excel-analysis` 上传区**：`.upload-area` 内 `DIV.icon` 被别处全局 `.icon` 规则撑成 1260×74 的深色横条；追加 `excel_analysis.css` 覆盖（`.icon` 透明底 + `width:auto`、file input 去底色/描边/阴影、`h3`/`p` 与 hover 中性化）
+- **`/project-assistant` 空态可读性**：破折号占位符（`.pa-head h2` 22px、`.pa-trend-hero-value span` 44px、`.pa-stat .v` 30px）在纯深底上被读成白色长条 → 统一 `#a3a9b8`、字重 600；`.pa-bc-detail-btn` 由红底红字改中性 `#1a1e28` + 发丝线（严重度已由卡片 `red` 语义色承担）；`.pa-stat` 系列卡片去除 `linear-gradient` 底、顶部色条与径向光斑伪元素、hover 抬升与彩色 hover 边
+- **模板内联层动效收口**：`project_assistant.html` 内联 `<style>` 中剩余 22 处 `translateY(-Npx)` 悬停位移清零（FAB 的 `translateY(-3px) scale(1.05)`、BC 列表项 `translateX(4px)`、模块箭头发光一并移除），主按钮 hover 由纯白改 `#d6dbe4`
+- 验证：`/excel-analysis` 上传区横条消失、toast 单条落右下；`/project-assistant` 占位符与卡片同主面、详情按钮中性；17 路由计算色探针 `err=[]`、`gradN` 仅剩首页中性遮罩与健康度语义环、`glowN=0`；pytest 114 条 + compileall/version/secrets 四门禁 `ALL_PASS`
+
 
 > UI 重构方法论与部分代码处理参照 **unslop by Damir Sokolovsky (@heydamir)，CC BY 4.0**。
 

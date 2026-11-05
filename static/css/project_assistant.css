@@ -897,13 +897,13 @@ body[data-theme="dark"] .pa-bc-item {
   color: #1d1d1f;
   letter-spacing: -0.01em;
   padding-bottom: 10px;
-  border-bottom: 1px solid #f0f0f2;
+  border-bottom: 1px solid #eef0f5;
   margin-bottom: 14px;
 }
 
 /* Hero logo：去掉蓝紫渐变发光，浅灰底 */
 .pa-logo {
-  background: #f0f0f2;
+  background: #eef0f5;
   color: #1d1d1f;
   box-shadow: none;
   width: 44px;
@@ -930,7 +930,7 @@ body[data-theme="dark"] .pa-bc-item {
 
 /* 模式切换 tab：去掉渐变，深灰底选中 */
 .pa-mode {
-  background: #f0f0f2;
+  background: #eef0f5;
   border-radius: 9px;
   padding: 3px;
 }
@@ -1077,7 +1077,7 @@ body[data-theme="dark"] .pa-bc-item {
   border-radius: 8px;
   margin-top: 4px;
   background: #fafafa;
-  border: 1px solid #f0f0f2;
+  border: 1px solid #eef0f5;
 }
 .pa-bc-item:hover { background: #f5f5f7; }
 
@@ -1182,7 +1182,7 @@ body[data-theme="dark"] .pa-bc-item {
 }
 .pa-bubble td {
   padding: 7px 10px;
-  border-bottom: 1px solid #f0f0f2;
+  border-bottom: 1px solid #eef0f5;
   vertical-align: top;
   line-height: 1.5;
   color: #3a3a3c;
@@ -1198,7 +1198,7 @@ body[data-theme="dark"] .pa-bc-item {
   border: 1px solid #e8e8ea;
 }
 .pa-bubble code {
-  background: #f0f0f2;
+  background: #eef0f5;
   padding: 1px 5px;
   border-radius: 4px;
   font-size: 12px;
@@ -1302,7 +1302,7 @@ body[data-theme="dark"] .pa-mode button.on { background: #2c2c2e; color: #fff; }
   text-align: center;
   margin-top: 8px;
   padding-top: 6px;
-  border-top: 1px solid #f0f0f2;
+  border-top: 1px solid #eef0f5;
 }
 .pa-mod-toggle button {
   font-size: 12px;
@@ -1338,3 +1338,4 @@ body[data-theme="dark"] .pa-mode button.on { background: #2c2c2e; color: #fff; }
   border-radius: 50%;
   background: #4cc38a;
 }
+
