@@ -397,3 +397,97 @@ def build_project_snapshot(project_text, on_progress=None, force=False):
     return snap
 
 
+# ============================ 问题老化分析 ============================
+# 老化分析复用快照同一份 CSV（与 CR 分析页同一口径），按创建日期分桶统计未解决 CR。
+_AGING_CACHE = {}
+_AGING_CACHE_TTL = 3600
+_AGING_BUCKETS = (7, 14, 30)
+_RESOLVED_MARKERS = ('resolved', 'fixed', 'closed', 'done', 'verified', 'deferred',
+                     '已解决', '已关闭', '已验证', '已修复', '取消', '延期')
+
+
+def _parse_issue_date(raw):
+    """解析 'YYYY-MM-DD' / 'YYYY-MM-DD HH:MM(:SS)'，失败返回 None。"""
+    text = str(raw or '').strip().replace('T', ' ').replace('/', '-')[:19]
+    if not text:
+        return None
+    for fmt, size in (('%Y-%m-%d %H:%M:%S', 19), ('%Y-%m-%d %H:%M', 16), ('%Y-%m-%d', 10)):
+        chunk = text[:size]
+        try:
+            return datetime.datetime.strptime(chunk, fmt).date()
+        except ValueError:
+            continue
+    return None
+
+
+def analyze_issue_aging(project_key, force=False):
+    """统计未解决 CR 的老化天数，返回 (result, err)。
+
+    result 结构：total / unresolved / aging_7_days / aging_14_days / aging_30_days
+    每个分桶含 count 与最多 5 条明细（issue_id / title / severity / create_date / age_days）。
+    """
+    key = str(project_key or '').strip().upper()
+    if not key:
+        return None, '请输入 Project Key'
+
+    snap = load_snapshot(key)
+    if not snap:
+        return None, f'项目 {key} 尚无状态快照，请先生成一次项目状态'
+
+    file_id = snap.get('csv_file_id') or ''
+    csv_path = os.path.join(UPLOAD_DIR, f'excel_{file_id}.csv') if file_id else ''
+    if not csv_path or not os.path.exists(csv_path):
+        return None, f'项目 {key} 的 CR 数据文件缺失，请重新生成项目状态'
+
+    cached = _AGING_CACHE.get(file_id)
+    if cached and not force and time.time() - cached['ts'] < _AGING_CACHE_TTL:
+        return cached['result'], None
+
+    try:
+        analyzed = _analyze_issue_sheet(csv_path, 'Sheet1')
+    except Exception as e:
+        logger.error('老化分析读取 CR 数据失败: %s', e)
+        return None, f'读取 CR 数据失败: {e}'
+
+    issues = analyzed.get('all_issues', []) or []
+    today = datetime.date.today()
+
+    buckets = {n: [] for n in _AGING_BUCKETS}
+    unresolved = 0
+    total = len(issues)
+    unknown_date = 0
+    for it in issues:
+        status = str(it.get('status', '')).lower()
+        if any(m in status for m in _RESOLVED_MARKERS):
+            continue
+        unresolved += 1
+        created = _parse_issue_date(it.get('create_date'))
+        if not created:
+            unknown_date += 1
+            continue
+        age = max(0, (today - created).days)
+        for n in _AGING_BUCKETS:
+            if age >= n:
+                buckets[n].append({
+                    'issue_id': str(it.get('issue_id', '')),
+                    'title': str(it.get('title', '')),
+                    'severity': str(it.get('severity', '')),
+                    'module': str(it.get('module', '')),
+                    'create_date': str(it.get('create_date', '')),
+                    'age_days': age,
+                })
+
+    result = {
+        'project_key': key,
+        'generated_at': datetime.datetime.now().strftime('%Y-%m-%d %H:%M'),
+        'total': total,
+        'unresolved': unresolved,
+        'unknown_create_date': unknown_date,
+    }
+    for n in _AGING_BUCKETS:
+        items = sorted(buckets[n], key=lambda x: x['age_days'], reverse=True)
+        result[f'aging_{n}_days'] = {'count': len(items), 'items': items[:5]}
+    _AGING_CACHE[file_id] = {'ts': time.time(), 'result': result}
+    return result, None
+
+

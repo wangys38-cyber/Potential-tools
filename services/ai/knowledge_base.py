@@ -261,6 +261,25 @@ def analyze_image_with_ai(image_bytes: bytes, image_format: str = 'png') -> str:
         return f"图片识别失败: {e}"
 
 
+# ========== 文档时效判定 ==========
+_TIME_KEYS = ('generated_at', 'data_time', 'synced_at', 'updated_at', 'built_at')
+
+
+def _context_epoch(metadata):
+    """从元数据里取文档数据时间，返回 epoch 秒；取不到返回 0。"""
+    for k in _TIME_KEYS:
+        raw = str(metadata.get(k) or '').strip()
+        if not raw:
+            continue
+        raw = raw.replace('T', ' ')[:19]
+        for fmt in ('%Y-%m-%d %H:%M:%S', '%Y-%m-%d %H:%M', '%Y-%m-%d'):
+            try:
+                return time.mktime(time.strptime(raw, fmt))
+            except ValueError:
+                continue
+    return 0
+
+
 # ========== BM25 实现 ==========
 class SimpleBM25:
     """轻量BM25，不依赖外部库"""
@@ -516,6 +535,16 @@ class KnowledgeBase:
                         })
 
             # 4. Rerank
+            # 4.0 先按项目范围收敛，避免其它项目的当日快照把名额占满
+            candidates = _filter_contexts_by_project(candidates, question)
+            # 4.1 时效优先：带 48h 内数据时间的文档（如当日项目快照）直接进入 boosted 池，
+            # 保证不被历史文档（"Santos的状态"之类）在语义精排里压过去。
+            now_epoch = time.time()
+            for c in candidates:
+                t = _context_epoch(c.get('metadata') or {})
+                if t and (now_epoch - t) <= 48 * 3600 and c.get('score', 0) < 2.0:
+                    c['score'] = 2.2
+                    c['source'] = c.get('source', '') + '+fresh_boost'
             boosted = [c for c in candidates if c.get('score', 0) >= 2.0]
             normal = [c for c in candidates if c.get('score', 0) < 2.0]
 
@@ -564,10 +593,19 @@ class KnowledgeBase:
             all_results = boosted + normal
             for c in all_results:
                 fb = c.get('metadata', {}).get('feedback_score', 0)
+                base = c.get('rerank_score', c.get('score', 0))
                 if fb and fb < 0:
-                    c['_adjusted_score'] = c.get('rerank_score', c.get('score', 0)) + fb * 0.1
-                else:
-                    c['_adjusted_score'] = c.get('rerank_score', c.get('score', 0))
+                    base = base + fb * 0.1
+                # 5.1 数据新鲜度：带近期数据时间的文档小幅加分，长期未更新的降权，
+                # 避免旧文档压过当日快照（引用块的"数据时间"与核心数值才一致）
+                t = _context_epoch(c.get('metadata') or {})
+                if t:
+                    age_h = (time.time() - t) / 3600.0
+                    if age_h <= 48:
+                        base += 0.35
+                    elif age_h > 168:
+                        base -= 0.35
+                c['_adjusted_score'] = base
             all_results.sort(key=lambda x: x.get('_adjusted_score', 0), reverse=True)
             # 按文档聚合：同一文档的多个chunk合并，保留最高分chunk的分数
             by_doc = {}
@@ -713,6 +751,8 @@ class KnowledgeBase:
 10. **答案自检**：如果某个结论在知识库中没有直接支撑，标注"(未验证)"；如果有支撑，正常回答
 11. 用户说"生成excel/表格"时，直接输出Markdown表格即可，不要说"无法生成Excel"，前端有导出按钮。
 12. **冲突检测**：如果不同来源对同一问题给出不同答案（如不同文档对同一角色/日期/人员说法不同），必须列出所有说法并标注来源。
+15. **时效优先（强制）**：同一指标在不同来源给出不同数值时（例如不同日期的项目状态文档），必须以数据时间最新的来源为准作为核心结论，并把旧数值标注为"（历史：来源N，数据时间…）"；数据时间缺失的来源不得压过带明确时间来源的数值。
+16. **严重度口径不许混用（强制）**：项目状态文档里"未解决 BC（Blocker+Critical）"是合计数，"未解决 Blocker"是单一口径。用户问 Blocker/阻塞问题时只取"未解决 Blocker"那一行的数值，禁止用 BC 合计数或"Top 30 未解决 BC 清单"的条数代替；问 Critical 同理，只有明确问"BC/Blocker+Critical"时才用合计值。
 14. **证据链（强制）**：回答里每个关键结论都要用 [来源N] 标注；如果知识库内容不足以支撑结论，直接回复"知识库中没有足够依据回答这个问题。"，不要猜测、不要用常识补全。
 13. **问题查询类问题专用格式**：当用户询问某模块/项目的"有什么问题"、"现在怎么样"、"状态如何"、"风险"、"CR情况"等问题时，必须严格按照以下五维结构回答：
 

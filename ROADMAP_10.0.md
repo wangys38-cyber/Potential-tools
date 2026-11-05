@@ -132,8 +132,9 @@
 - 版本单一来源已验证：应用启动日志 `Blueprint 注册完成，应用版本 v10.0.0`，页面徽标读同一来源。
 - 拆分行为不变：`_verify_split2.py` 把拆分前 3044 行原文作为独立模块加载（并把 `CACHE_DIR / DATA_DIR / _dev_stage_config_path / _milestone_config_path` 指到真实 `data/`，否则旧模块按自身 `__file__` 推导会读不到快照、开发阶段退化成"Active Milestone"造成假差异），3 个项目 × daily/weekly 共 6 份报告 `identical=True`。
 - `routes/analysis.py` 拆分验证：6 个文件 `py_compile` EXIT=0；Flask 注册蓝图后枚举路由，拆分前后 **38 条 rule+endpoint+methods 逐字节一致**；真实 `import app` + `test_client` 抽样（`/api/edart/config` 200、`/api/edart/test` 200、`/api/test-report-analyze` 400 校验、`/api/excel-analyze` 400 校验、`/api/cr/root-cause-classify` 503 未配 AI），状态码均为预期。
-- 密钥扫描：全仓 361 文件零命中；钩子尚未经过真实 commit 触发（下次提交时首次生效）。
-- 未完成：CI workflow 未在 GitHub 上真实跑过。
+- 密钥扫描：全仓 361 文件零命中；钩子已在 `5f6b51f` 首次真实触发通过（43 文件扫描 + 暂存 `.py` 语法检查）。
+- CI 工作流已在 `5f6b51f` 推送后真实触发；四条门禁（compileall / 版本单一来源 / 密钥扫描 / pytest 90 条）已本地逐条复刻并全绿。版本门禁原口径会把模板注释里的历史 `v8.0/v2.1` 和文档中的"10.0 路线图"判成硬编码，已改为"版本常量只在 `version.py` 定义 + 模板非注释行不得硬编码当前版本号"，本地复刻全绿。
+- 收尾补做（同日第二轮）：知识库检索按时效优先（48h 内数据进 boosted 池、>168h 降权、项目过滤前置），"EKSANTOS 未解决 Blocker"答案从 8 收敛到快照的 16，首条引用即当日快照；`analyze_issue_aging` 由缺失改为真实实现并跑通 `POST /api/project/aging-analysis`（10134 总 CR / 418 未解决 / >30d 176）；周报任务 `task_1790671263487` 恢复启用。
 
 ---
 

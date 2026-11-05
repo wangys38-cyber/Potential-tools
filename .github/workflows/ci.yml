@@ -37,15 +37,23 @@ jobs:
           version = (root / 'version.py').read_text(encoding='utf-8')
           m = re.search(r"APP_VERSION\s*=\s*'([^']+)'", version)
           assert m, 'version.py 缺少 APP_VERSION'
+          app = m.group(1)
           bad = []
-          for p in list((root / 'templates').glob('*.html')) + list((root / 'services').glob('*.py')):
+          # 1. 版本常量只能定义在 version.py
+          for p in (root / 'services').glob('*.py'):
+              if re.search(r"APP_VERSION\s*=", p.read_text(encoding='utf-8', errors='ignore')):
+                  bad.append(f'{p}: 重复定义 APP_VERSION')
+          # 2. 模板不得硬编码当前版本号（应走模板变量），历史注释里的旧版本不算
+          base = '.'.join(app.split('.')[:2])
+          for p in (root / 'templates').glob('*.html'):
               text = p.read_text(encoding='utf-8', errors='ignore')
-              for hit in re.findall(r'(?<![A-Za-z0-9])v\d+\.\d+', text):
-                  bad.append(f'{p}: {hit}')
+              for line in text.splitlines():
+                  if re.search(r'v%s(\.\d+)?' % re.escape(base), line, re.I) and '/*' not in line:
+                      bad.append(f'{p}: {line.strip()[:80]}')
           if bad:
               print('\n'.join(bad))
-              sys.exit('发现硬编码版本号，请改用 version.APP_VERSION')
-          print('version single source OK:', m.group(1))
+              sys.exit('版本号未单源：请改用 version.APP_VERSION')
+          print('version single source OK:', app)
           PY
       - name: Secret scan (keys / internal domains)
         run: python scripts/scan_secrets.py --all

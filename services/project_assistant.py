@@ -39,6 +39,7 @@ from services.pa_snapshot import (  # noqa: F401
     structure_modules, build_label_index, get_label_index, find_labels_in_question,
     _norm_label_key, _split_label_tokens, _issue_sev_level,
     extract_label_keywords, close_labels, build_project_snapshot,
+    analyze_issue_aging,
 )
 from services.pa_alert import (  # noqa: F401
     get_cached_snapshot, save_snapshot_to_cache, get_cache_info, clear_cache,

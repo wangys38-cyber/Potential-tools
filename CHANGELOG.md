@@ -41,6 +41,18 @@
 - 知识库答案缓存命中时只回 `answer`/`contexts`，丢掉 `citations`/`insufficient`，造成"答案里有引用块、接口字段为空"，已修
 - `pa_alert` 老化预警依赖的 `analyze_issue_aging` 在全仓库不存在，改为缺失时静默跳过该分支，其余预警照常
 
+### v10.0.0 收尾（2026-11-05 晚）
+
+#### 修复
+- 知识库检索排序偏向旧文档：问题"EKSANTOS 未解决 Blocker 有多少"曾答 8（引用"Santos的状态"），与当日快照 16 不一致。`query()` 增加数据新鲜度处理——48h 内数据的文档进入 boosted 池（2.2 分），超过 168h 的降权 0.35；同时把项目范围过滤提前到排序前，避免其它项目的当日快照占满 top_k。复验：引用第 1 条为"项目状态 - Santos（EKSANTOS）· 2026-11-05 18:23"，答案 16
+- 回答口径新增两条强制规则：`15 时效优先`（冲突时以数据时间最新来源为准，旧值标注历史）、`16 严重度口径不许混用`（"未解决 BC（Blocker+Critical）"是合计口径，问 Blocker 只取"未解决 Blocker"行）。修复同日问答把 83（BC 合计）当成 Blocker 数
+- `analyze_issue_aging` 由"缺失 + 静默跳过"改为真实实现（`services/pa_snapshot.py`）：复用快照 CSV，按创建日期统计未解决 CR 的 7/14/30 天分桶，返回 `aging_*_days` 的 count 与 TOP5 明细，按 `csv_file_id` 缓存 1h；`services/project_assistant.py` 重新导出，`routes/project_assistant.py:549` 的 `pa.analyze_issue_aging` 与 `pa_alert` 的老化预警同时生效。实测 `POST /api/project/aging-analysis`（EKSANTOS）：total 10134、unresolved 418、>7d 368、>14d 285、>30d 176
+- CI 版本单一来源门禁误报：原规则把模板注释里的历史 `v8.0/v2.1` 与文档中的"10.0 路线图"一起判为硬编码。改为只校验"版本常量不得在 `version.py` 之外重复定义"+"模板非注释行不得硬编码当前版本号"，四条门禁本地复刻全绿（compileall / version / secrets / pytest）
+- `weekly_report` 任务 `task_1790671263487`（EKSANTOS每周周报）此前 `enabled=false` 已停跑，经 `POST /api/scheduler/tasks/<id>/toggle` 恢复启用，下次执行 2026-11-06 18:00
+
+#### 技术统计
+- 改动文件：`services/ai/knowledge_base.py`（`_context_epoch` + 时效 boost + 规则 15/16）、`services/pa_snapshot.py`（`analyze_issue_aging` 及配套）、`services/project_assistant.py`（导出）、`.github/workflows/ci.yml`（版本门禁口径）
+
 #### 技术统计
 - 新增文件：`version.py`、`pytest.ini`、`services/{snapshot_contract,scheduler_reliability,health_score,kb_citation,agent_trace,snapshot_history,pa_snapshot,pa_report,pa_alert,pa_common,pa_config}.py`、`routes/{analysis_common,analysis_test_report,analysis_excel,analysis_cr,analysis_edart}.py`、`scripts/scan_secrets.py`、`.githooks/pre-commit`、`tests/*`、`.github/workflows/ci.yml`
 - 版本号：9.x → 10.0.0
