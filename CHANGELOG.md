@@ -42,6 +42,23 @@
 - `static/js/ui-polish.js` 的 toast 构建器（`.toast-container`/`.toast`/`.toast-icon`/`.toast-content`/`.toast-close`，即首页实际生效的实现）加入同文案去重：容器内已存在相同 `.toast-content` 文本且未退出的 toast 时，不再重复插入，返回既有节点
 - 验证（Playwright 未登录态访问 `/`）：`toast-container` 内 toast 由 2 条降为 1 条，容器高 122→58，右上浮层不再重叠；首页截图确认
 
+### 五轮：历史 slop 残留治理 + 图表主题化 + 全站旧色收口
+
+- **历史 slop 残留**：`project_assistant.html` 内联 `<style>`（实际生效层）渐变规则 51→9 并清空 `backdrop-filter` blur 26 处；`plugins.html` 删除不存在的 `style.css` 引用；`md2pdf.html` 巨型斜置水印迁入「实时预览」面板内（保留 `#watermark` 节点供 `updateDate()` 写入）、面板头实心色块换线性 SVG、上传区中性线性图标、清理 8 处空 `<span>`
+- **疑似 JS 损坏排查**：`components.js` 报 `Unexpected end of input` 实为 WhiteNoise 内存中的陈旧副本（磁盘 60387 字节 vs HTTP 60163），重启后恢复一致——结论：改 `static/` 后必须重启服务
+- **暗色根因**：`design-system.css` 的 `[data-theme=dark]` 仍用 Apple 灰阶（`--ds-bg:#1c1c1e`、`--accent:#0a84ff`），且 `body,html{background:var(--ds-bg)!important}` 全局强制，导致 `/md2pdf`、`/dashboard` 等 body 为 `rgb(28,28,30)`；该 dark 块 29 项变量整体改为 Ink ramp，`--ds-accent-text` 改 `#0b0d14`；`admin_users.css`、`translator.css` 按灰阶映射同步 Ink 化
+- **`/excel-analysis`**：模板 `maxUploadMb` 渲染为空值 → 加 `config.MAX_CONTENT_LENGTH // 1024 // 1024` 兜底；`excel_analysis.css` 浅色渐变改 `#11141c` + 发丝线、输入边 `#d2d2d7`→hairline、聚焦环改 `rgba(139,124,246,.16)`
+- **`/dashboard`**：两个入口卡内联蓝/紫渐变改中性面 + 发丝线；`.pa-entry-ic` 由空色块补线性 SVG（脉搏 / 文档放大镜）；折线图去掉面积填充
+- **Chart.js 不渲染根因**：全仓 7 处硬编码 `cdn.jsdelivr.net/npm/chart.js@4.4.1` 在本机不可达，且 `catch` 只 `console.warn`，静默失败导致 canvas 恒为 300×150；全部改为本地 `/static/vendor/chart.umd.min.js`，重启后图表恢复
+- **图表主题化**：`chart-library.js` 38 处 Apple 系统色→Ink 语义色；`PALETTE.primary` 首色由 `#000000` 改为 `#8b7cf6` 并打散重复紫，`closed` 改 `#7a8296`；MTTF 黑线→accent；甘特条 label 改 `#a3a9b8`、进度数字改深字
+- **全站旧色收口**：30 个 JS 文件 + 32 个 CSS 文件（含 `page/*`）统一 Apple 系统色到 Ink（`#ff3b30→#e5484d`、`#34c759→#4cc38a`、`#007aff/#0a84ff/#0071e3→#8b7cf6`、`#ff9500→#d9a05b` 及对应 rgba）
+- **首页缺陷**：巨型 POTENTIAL 字标因 Tailwind 任意透明度类不生效而不透明 → 内联 `rgba(238,240,245,.045)`；tab 改中性面 + 下划线；`Sign in` 改米白底深字；头像渐变改中性面；`.glass` 去 `backdrop-filter` 改纯深底 + 发丝线；toast 容器由右上 `top:12px` 改右下 `bottom:24px`、宽度收至内容宽、背景 `#11141c` + hairline
+- **toast 图标**：`.toast`（ui-polish）与 `ToolboxToast`（components）两套构建器的 `i / ✓ / ✕ / !` 字符图标全部换为内联线性 SVG（check / circle-alert / triangle-alert / info），`tb-toast` 彩色左边框改 1px hairline，关闭按钮 hover 由 `#1a1a1a` 改 `#eef0f5`
+- **排版**：字体栈前置 Windows 可用的 `Segoe UI Variable Text/Display`（原 `-apple-system` 在 Windows 回落微软雅黑），34 个文件统一；全站 `font-weight:700/800/900` 共 96 处收敛到 600
+- **动效**：37 处 `:hover` 的 `translateY(-Npx)` 抬升与 `scale(1.0x)` 放大移除，仅保留颜色/阴影/边框变化
+- 验证：17 路由 Playwright 计算色探针（渐变仅剩首页中性遮罩与 `#paHealthCircle` 语义 conic 环、所有 `box-shadow` 无彩色 glow、`pageerror` 全部为空）；`/dashboard` 图表 canvas 恢复 722×240 等真实尺寸；pytest 114 条 + compileall/version/secrets 四门禁 `ALL_PASS`
+
+
 > UI 重构方法论与部分代码处理参照 **unslop by Damir Sokolovsky (@heydamir)，CC BY 4.0**。
 
 ## v10.0.0 — 2026-11-05

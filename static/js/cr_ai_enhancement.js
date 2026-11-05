@@ -64,7 +64,7 @@
     function showError(elementId, message) {
         const el = document.getElementById(elementId);
         if (el) {
-            el.innerHTML = '<div style="text-align:center;padding:30px;color:#ff3b30;font-size:13px;">❌ ' + message + '</div>';
+            el.innerHTML = '<div style="text-align:center;padding:30px;color:#e5484d;font-size:13px;">❌ ' + message + '</div>';
         }
     }
 
@@ -228,7 +228,7 @@
         html += '<div style="font-size:18px;font-weight:600;color:#ff9500;">' + data.unresolved_count + '</div></div>';
         html += '<div style="background:var(--ds-bg-secondary);padding:12px;border-radius:8px;text-align:center;">';
         html += '<div style="font-size:11px;color:var(--ds-text-tertiary);">高风险模块</div>';
-        html += '<div style="font-size:18px;font-weight:600;color:#ff3b30;">' + Math.min(modules.length, 5) + '</div></div>';
+        html += '<div style="font-size:18px;font-weight:600;color:#e5484d;">' + Math.min(modules.length, 5) + '</div></div>';
         html += '</div>';
 
         // AI 根因
@@ -236,7 +236,7 @@
             html += '<div style="margin-bottom:20px;">';
             html += '<h4 style="font-size:14px;font-weight:600;margin:0 0 10px;color:var(--ds-text);">🎯 主要根因（按优先级）</h4>';
             ai.root_causes.forEach((cause, idx) => {
-                const severityColor = cause.severity === 'high' ? '#ff3b30' : cause.severity === 'medium' ? '#ff9500' : '#34c759';
+                const severityColor = cause.severity === 'high' ? '#e5484d' : cause.severity === 'medium' ? '#ff9500' : '#4cc38a';
                 html += '<div style="background:var(--ds-bg-secondary);padding:12px 16px;border-radius:8px;margin-bottom:8px;border-left:3px solid ' + severityColor + ';">';
                 html += '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">';
                 html += '<span style="background:' + severityColor + ';color:#fff;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600;">P' + (idx + 1) + '</span>';
@@ -246,7 +246,7 @@
                 if (cause.affected_modules) html += '<div style="font-size:12px;color:var(--ds-text-tertiary);margin-bottom:4px;">影响模块: ' + cause.affected_modules.join(', ') + '</div>';
                 if (cause.affected_developers) html += '<div style="font-size:12px;color:var(--ds-text-tertiary);margin-bottom:4px;">相关负责人: ' + cause.affected_developers.join(', ') + '</div>';
                 if (cause.evidence) html += '<div style="font-size:12px;color:var(--ds-text-secondary);margin-bottom:4px;">📊 ' + cause.evidence + '</div>';
-                if (cause.fix_suggestion) html += '<div style="font-size:12px;color:var(--ds-text);margin-top:6px;padding:6px 10px;background:rgba(52,199,89,0.08);border-radius:4px;">💡 修复建议: ' + cause.fix_suggestion + '</div>';
+                if (cause.fix_suggestion) html += '<div style="font-size:12px;color:var(--ds-text);margin-top:6px;padding:6px 10px;background:rgba(76,195,138,0.08);border-radius:4px;">💡 修复建议: ' + cause.fix_suggestion + '</div>';
                 html += '</div>';
             });
             html += '</div>';
@@ -296,7 +296,7 @@
                 html += '<td style="padding:6px 10px;color:var(--ds-text);font-weight:500;">' + m.module + '</td>';
                 html += '<td style="padding:6px 10px;text-align:center;color:var(--ds-text);">' + m.total + '</td>';
                 html += '<td style="padding:6px 10px;text-align:center;color:#ff9500;">' + m.unresolved + '</td>';
-                html += '<td style="padding:6px 10px;text-align:center;color:#ff3b30;">' + (m.critical + m.high) + '</td>';
+                html += '<td style="padding:6px 10px;text-align:center;color:#e5484d;">' + (m.critical + m.high) + '</td>';
                 html += '<td style="padding:6px 10px;text-align:center;font-weight:600;color:var(--ds-text);">' + m.risk_score + '</td>';
                 html += '</tr>';
             });

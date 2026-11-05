@@ -33,11 +33,7 @@
       --pa-orange: #f59e0b !important;
       --pa-green: #22c55e !important;
       --pa-yellow: #eab308 !important;
-      background:
-        radial-gradient(900px 500px at 12% -8%, rgba(139, 92, 246, 0.12), transparent 60%),
-        radial-gradient(800px 520px at 100% 0%, rgba(99, 102, 241, 0.1), transparent 55%),
-        radial-gradient(700px 600px at 50% 120%, rgba(34, 197, 94, 0.06), transparent 60%),
-        #0D0E12 !important;
+      background: #0b0d14 !important;
     }
     body { background: #0D0E12 !important; }
 
@@ -61,10 +57,10 @@
       background: var(--pa-accent) !important;
       opacity: 0.6 !important;
     }
-    .pa-stat.red::before { background: linear-gradient(90deg, #ef4444, #f87171) !important; opacity: 1 !important; }
-    .pa-stat.orange::before { background: linear-gradient(90deg, #f59e0b, #fbbf24) !important; opacity: 1 !important; }
-    .pa-stat.green::before { background: linear-gradient(90deg, #22c55e, #4ade80) !important; opacity: 1 !important; }
-    .pa-stat.accent::before { background: linear-gradient(90deg, #8b5cf6, #a78bfa) !important; opacity: 1 !important; }
+    .pa-stat.red::before { background: #e5484d !important; opacity: 1 !important; }
+    .pa-stat.orange::before { background: #d9a441 !important; opacity: 1 !important; }
+    .pa-stat.green::before { background: #4cc38a !important; opacity: 1 !important; }
+    .pa-stat.accent::before { background: #8b7cf6 !important; opacity: 1 !important; }
 
     .pa-stat .v {
       font-size: 32px !important;
@@ -86,7 +82,7 @@
     }
     .pa-stat:hover {
       transform: translateY(-3px) !important;
-      box-shadow: 0 12px 32px rgba(0,0,0,0.5), 0 0 0 1px rgba(139,92,246,0.2) !important;
+      box-shadow: none;
     }
 
     /* ========== 3. 搜索与操作区优化 ========== */
@@ -108,14 +104,14 @@
       font-size: 13px !important;
       font-weight: 600 !important;
       border-radius: 10px !important;
-      background: linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%) !important;
-      color: #fff !important;
-      box-shadow: 0 4px 12px rgba(139, 92, 246, 0.3) !important;
+      background: #eef0f5 !important;
+      color: #0b0d14 !important;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
       transition: all 0.2s ease !important;
     }
     .pa-btn:hover {
       transform: translateY(-1px) !important;
-      box-shadow: 0 6px 16px rgba(139, 92, 246, 0.4) !important;
+      box-shadow: none;
     }
     .pa-btn.ghost {
       background: rgba(255,255,255,0.06) !important;
@@ -136,8 +132,8 @@
       border-radius: 10px !important;
       color: rgba(255,255,255,0.85) !important;
       box-shadow: 0 4px 16px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.08), inset 0 -1px 0 rgba(0,0,0,0.3) !important;
-      backdrop-filter: blur(20px) !important;
-      -webkit-backdrop-filter: blur(20px) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
       padding: 10px 22px !important;
       font-size: 13px !important;
       font-weight: 600 !important;
@@ -153,7 +149,7 @@
       left: 15% !important;
       right: 15% !important;
       height: 1px !important;
-      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.15), transparent) !important;
+      background: rgba(238,240,245,0.08) !important;
       pointer-events: none !important;
     }
     html body div.pa-page .pa-action-btn:hover {
@@ -161,7 +157,7 @@
       border-color: rgba(139,92,246,0.4) !important;
       color: #c4b5fd !important;
       transform: translateY(-2px) !important;
-      box-shadow: 0 12px 32px rgba(0,0,0,0.5), 0 0 30px rgba(139,92,246,0.15), inset 0 1px 0 rgba(255,255,255,0.12), inset 0 -1px 0 rgba(0,0,0,0.4) !important;
+      box-shadow: none;
     }
 
     /* ========== 4. 卡片通用优化 ========== */
@@ -260,7 +256,7 @@
     .pa-input-row textarea:focus {
       outline: none !important;
       border-color: rgba(139, 92, 246, 0.5) !important;
-      box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.1) !important;
+      box-shadow: none;
       background: rgba(0,0,0,0.4) !important;
     }
     .pa-input-row textarea::placeholder { color: rgba(255,255,255,0.35) !important; }
@@ -366,7 +362,7 @@
     .pa-table-tools input:focus,
     .pa-filter-select:focus {
       border-color: rgba(139, 92, 246, 0.5) !important;
-      box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.1) !important;
+      box-shadow: none;
     }
 
     /* ========== 9. 进度条优化 ========== */
@@ -376,8 +372,8 @@
       border-radius: 12px !important;
       padding: 14px 18px !important;
       margin: 12px 0 !important;
-      backdrop-filter: blur(12px) !important;
-      -webkit-backdrop-filter: blur(12px) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
       box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3) !important;
       display: none !important;
     }
@@ -402,8 +398,8 @@
       height: 6px !important;
     }
     .pa-bar i {
-      background: linear-gradient(90deg, #8b5cf6, #6366f1) !important;
-      box-shadow: 0 0 10px rgba(139,92,246,0.5) !important;
+      background: #8b7cf6 !important;
+      box-shadow: none;
       display: block !important;
       height: 100% !important;
       border-radius: 980px !important;
@@ -412,14 +408,14 @@
 
     /* ========== 10. Hero 区域优化 ========== */
     .pa-logo {
-      background: linear-gradient(135deg, #8b5cf6, #6366f1) !important;
-      box-shadow: 0 10px 30px rgba(139, 92, 246, 0.4) !important;
+      background: #8b7cf6 !important;
+      box-shadow: none;
     }
     .pa-title {
       color: #fff !important;
-      background: linear-gradient(135deg, #fff 0%, #c4b5fd 100%) !important;
+      background: none;
       -webkit-background-clip: text !important;
-      -webkit-text-fill-color: transparent !important;
+      -webkit-text-fill-color: #eef0f5 !important;
       background-clip: text !important;
     }
     .pa-sub { color: rgba(255,255,255,0.5) !important; }
@@ -435,10 +431,10 @@
       transition: all 0.2s ease !important;
     }
     .pa-mode button.on {
-      background: linear-gradient(135deg, #8b5cf6, #6366f1) !important;
-      color: #fff !important;
+      background: #eef0f5 !important;
+      color: #0b0d14 !important;
       border-color: transparent !important;
-      box-shadow: 0 4px 12px rgba(139,92,246,0.3) !important;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
     }
 
     /* ========== 11. 结果区头部优化 ========== */
@@ -482,13 +478,13 @@
       width: 6px;
       height: 6px;
       border-radius: 50%;
-      background: linear-gradient(135deg, #8b5cf6, #6366f1);
-      box-shadow: 0 0 8px rgba(139, 92, 246, 0.6);
+      background: #8b7cf6 !important;
+      box-shadow: none;
       flex-shrink: 0;
     }
     .pa-mod-row.fail .pa-mod-name::before {
-      background: linear-gradient(135deg, #ef4444, #f87171);
-      box-shadow: 0 0 8px rgba(239, 68, 68, 0.6);
+      background: #e5484d;
+      box-shadow: none;
     }
     .pa-mod-sub {
       font-size: 11px !important;
@@ -525,9 +521,9 @@
       background: rgba(255,255,255,0.04) !important;
     }
     .pa-mode button.on {
-      color: #fff !important;
-      background: linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%) !important;
-      box-shadow: 0 4px 12px rgba(139, 92, 246, 0.35) !important;
+      color: #0b0d14 !important;
+      background: #eef0f5 !important;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
     }
     .pa-mode button.on::after {
       content: '';
@@ -538,8 +534,8 @@
       width: 20px;
       height: 3px;
       border-radius: 980px;
-      background: linear-gradient(90deg, #8b5cf6, #6366f1);
-      box-shadow: 0 0 8px rgba(139, 92, 246, 0.6);
+      background: #eef0f5 !important;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
     }
 
     /* 3. 模块列表标签降噪 */
@@ -575,7 +571,7 @@
       background: rgba(239, 68, 68, 0.15) !important;
       color: #f87171 !important;
       border: 1px solid rgba(239, 68, 68, 0.3) !important;
-      box-shadow: 0 0 12px rgba(239, 68, 68, 0.15) !important;
+      box-shadow: none;
     }
     .pa-pill.pass {
       background: rgba(34, 197, 94, 0.12) !important;
@@ -615,8 +611,8 @@
     [class*="modal"]:not(.pa-modal-overlay),
     [class*="popup"] {
       background: rgba(30, 30, 36, 0.85) !important;
-      backdrop-filter: blur(20px) saturate(180%) !important;
-      -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
       border: 1px solid rgba(255, 255, 255, 0.1) !important;
       color: #fff !important;
       box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5) !important;
@@ -642,7 +638,7 @@
       background: rgba(139, 92, 246, 0.2) !important;
       border-color: rgba(139, 92, 246, 0.45) !important;
       color: #ddd6fe !important;
-      box-shadow: 0 0 16px rgba(139, 92, 246, 0.2) !important;
+      box-shadow: none;
     }
     /* ========== v2.2 搜索框 + Tab + 列表Hover优化 ========== */
 
@@ -657,7 +653,7 @@
     }
     .pa-search:focus-within {
       border-color: rgba(139, 92, 246, 0.4) !important;
-      box-shadow: 0 0 0 3px rgba(139, 92, 246, 0.08), 0 4px 12px rgba(0,0,0,0.25) !important;
+      box-shadow: none;
     }
     .pa-search input {
       font-size: 14px !important;
@@ -716,8 +712,8 @@
       right: 16px !important;
       height: 2px !important;
       border-radius: 980px !important;
-      background: linear-gradient(90deg, #8b5cf6, #6366f1) !important;
-      box-shadow: 0 0 10px rgba(139, 92, 246, 0.7), 0 0 20px rgba(139, 92, 246, 0.3) !important;
+      background: #eef0f5 !important;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
       transform: none !important;
       width: auto !important;
     }
@@ -919,7 +915,7 @@
     .pa-health-circle {
       width: 72px !important; height: 72px !important;
       border-radius: 50% !important;
-      background: conic-gradient(#8b5cf6 0%, #22c55e var(--health-pct, 0%), rgba(255,255,255,0.1) var(--health-pct, 0%)) !important;
+      background: conic-gradient(#8b7cf6 var(--health-pct, 0%), rgba(255,255,255,0.10) var(--health-pct, 0%)) !important;
       display: flex !important;
       align-items: center !important;
       justify-content: center !important;
@@ -953,7 +949,7 @@
     .pa-health-circle-label.danger { background: rgba(239,68,68,0.15) !important; color: #f87171 !important; }
     
     /* 其他KPI卡片改紧凑 */
-    .pa-overview-with-health .pa-stat:not(.pa-health-circle-stat) { padding: 20px !important; min-height: 120px !important; background: rgba(28, 28, 34, 0.6) !important; backdrop-filter: blur(40px) saturate(180%) !important; -webkit-backdrop-filter: blur(40px) saturate(180%) !important; border: 1px solid rgba(255, 255, 255, 0.08) !important; border-radius: 24px !important; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important; }
+    .pa-overview-with-health .pa-stat:not(.pa-health-circle-stat) { padding: 20px !important; min-height: 120px !important; background: #11141c !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; border: 1px solid rgba(255, 255, 255, 0.08) !important; border-radius: 24px !important; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important; }
     .pa-overview-with-health .pa-stat:not(.pa-health-circle-stat) .v { font-size: 32px !important; line-height: 1 !important; margin-bottom: 8px !important; font-family: "SF Mono", "JetBrains Mono", monospace !important; }
     .pa-overview-with-health .pa-stat:not(.pa-health-circle-stat) .k {
       font-size: 11px !important;
@@ -979,12 +975,12 @@
       transform: translateY(-50%) translateX(-8px) !important;
       width: 280px !important;
       background: rgba(20, 22, 28, 0.98) !important;
-      backdrop-filter: blur(20px) saturate(180%) !important;
-      -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
       border: 1px solid rgba(255, 255, 255, 0.1) !important;
       border-radius: 14px !important;
       padding: 16px !important;
-      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(139, 92, 246, 0.1) !important;
+      box-shadow: none;
       opacity: 0 !important;
       visibility: hidden !important;
       transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important;
@@ -1013,9 +1009,9 @@
     .pa-health-tooltip-num {
       font-size: 26px !important;
       font-weight: 800 !important;
-      background: linear-gradient(135deg, #c4b5fd 0%, #4ade80 100%) !important;
+      background: none;
       -webkit-background-clip: text !important;
-      -webkit-text-fill-color: transparent !important;
+      -webkit-text-fill-color: #eef0f5 !important;
       background-clip: text !important;
       line-height: 1 !important;
     }
@@ -1563,7 +1559,7 @@
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  background: linear-gradient(135deg, #818CF8, #34D399);
+  background: #8b7cf6 !important;
   display: grid;
   place-items: center;
   font-size: 16px;
@@ -1613,8 +1609,8 @@
   color: #FFFFFF !important;
   font-weight: 600;
   box-shadow: none !important;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 .pa-nav-text {
@@ -1751,8 +1747,8 @@
   right: 0 !important;
   bottom: 0 !important;
   background: rgba(0, 0, 0, 0.6) !important;
-  backdrop-filter: blur(8px) !important;
-  -webkit-backdrop-filter: blur(8px) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   z-index: 9999 !important;
   display: none !important;
   align-items: center !important;
@@ -1772,8 +1768,8 @@
   height: 80vh !important;
   max-height: 700px !important;
   background: rgba(15, 23, 42, 0.95) !important;
-  backdrop-filter: blur(40px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(40px) saturate(180%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border: 1px solid rgba(255, 255, 255, 0.1) !important;
   border-radius: 20px !important;
   box-shadow: 0 25px 80px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.05) !important;
@@ -1864,20 +1860,20 @@
   align-items: center !important;
   gap: 8px !important;
   padding: 14px 22px !important;
-  background: linear-gradient(135deg, #818CF8 0%, #6366F1 100%) !important;
+  background: #8b7cf6 !important;
   color: white !important;
   border: none !important;
   border-radius: 50px !important;
   font-size: 14px !important;
   font-weight: 600 !important;
   cursor: pointer !important;
-  box-shadow: 0 8px 32px rgba(99, 102, 241, 0.4), 0 2px 8px rgba(0, 0, 0, 0.2) !important;
+  box-shadow: none;
   transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
 }
 
 .pa-chat-fab:hover {
   transform: translateY(-3px) scale(1.05) !important;
-  box-shadow: 0 12px 40px rgba(99, 102, 241, 0.5), 0 4px 12px rgba(0, 0, 0, 0.25) !important;
+  box-shadow: none;
 }
 
 .pa-chat-fab:active {
@@ -1956,11 +1952,7 @@ html, body {
 }
 
 body .pa-page {
-  background: 
-    radial-gradient(ellipse 600px 600px at 15% 10%, rgba(139, 92, 246, 0.12) 0%, transparent 55%),
-    radial-gradient(ellipse 500px 500px at 85% 15%, rgba(236, 72, 153, 0.1) 0%, transparent 55%),
-    radial-gradient(ellipse 700px 700px at 50% 100%, rgba(6, 182, 212, 0.08) 0%, transparent 60%),
-    #0A0A0F !important;
+  background: #0b0d14 !important;
   min-height: 100vh !important;
 }
 
@@ -1978,13 +1970,10 @@ body .pa-page .pa-stat-grid.pa-overview.pa-overview-with-health {
 
 /* 健康度大卡片 - 渐变背景 */
 body .pa-page .pa-health-circle-stat {
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.4) 0%, rgba(6, 182, 212, 0.3) 50%, rgba(139, 92, 246, 0.25) 100%) !important;
+  background: #1a1e28 !important;
   border: 1px solid rgba(16, 185, 129, 0.5) !important;
   border-radius: 24px !important;
-  box-shadow: 
-    0 8px 32px rgba(16, 185, 129, 0.2),
-    0 2px 8px rgba(0, 0, 0, 0.3),
-    inset 0 1px 0 rgba(255, 255, 255, 0.15) !important;
+  box-shadow: none;
   position: relative !important;
   overflow: hidden !important;
   grid-column: span 1 !important;
@@ -2057,9 +2046,9 @@ body .pa-page .pa-health-circle-wrap {
 
 /* 其他KPI小卡片 - 毛玻璃效果 */
 body .pa-page .pa-stat-grid .pa-stat:not(.pa-health-circle-stat) {
-  background: rgba(28, 28, 34, 0.6) !important;
-  backdrop-filter: blur(40px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(40px) saturate(180%) !important;
+  background: #11141c !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
   border-radius: 24px !important;
   box-shadow: 
@@ -2108,9 +2097,9 @@ body .pa-page .pa-search-bar,
 body .pa-page .pa-progress,
 body .pa-page .pa-chat,
 body .pa-page .pa-glass {
-  background: rgba(28, 28, 34, 0.6) !important;
-  backdrop-filter: blur(40px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(40px) saturate(180%) !important;
+  background: #11141c !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
   border-radius: 24px !important;
   box-shadow: 
@@ -2176,12 +2165,10 @@ body .pa-page .pa-row-top {
 /* 按钮 */
 body .pa-page .pa-btn,
 body .pa-page .pa-btn-primary {
-  background: linear-gradient(135deg, #8B5CF6 0%, #6366F1 100%) !important;
+  background: #eef0f5 !important;
   border: 1px solid rgba(255, 255, 255, 0.2) !important;
   border-radius: 10px !important;
-  box-shadow: 
-    0 4px 16px rgba(139, 92, 246, 0.35),
-    inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
   color: #FFFFFF !important;
   font-weight: 600 !important;
   font-size: 12px !important;
@@ -2241,8 +2228,8 @@ body .pa-page .pa-chat-input input,
 body .pa-page #paModFilter,
 body .pa-page .pa-input {
   background: rgba(0, 0, 0, 0.3) !important;
-  backdrop-filter: blur(16px) !important;
-  -webkit-backdrop-filter: blur(16px) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
   border-radius: 10px !important;
   box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.2) !important;
@@ -2257,9 +2244,7 @@ body .pa-page .pa-search-bar input:focus,
 body .pa-page .pa-chat-input input:focus,
 body .pa-page #paModFilter:focus {
   border-color: rgba(139, 92, 246, 0.5) !important;
-  box-shadow: 
-    0 0 0 3px rgba(139, 92, 246, 0.15),
-    inset 0 2px 4px rgba(0, 0, 0, 0.2) !important;
+  box-shadow: none;
   outline: none !important;
 }
 
@@ -2274,8 +2259,8 @@ body .pa-page .pa-quick-btn,
 body .pa-page .pa-chip {
   background: rgba(255, 255, 255, 0.05) !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  backdrop-filter: blur(8px) !important;
-  -webkit-backdrop-filter: blur(8px) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border-radius: 8px !important;
   color: rgba(255, 255, 255, 0.6) !important;
   font-size: 10px !important;
@@ -2428,11 +2413,7 @@ html, body {
   background: #0A0E1A !important;
 }
 body .pa-page {
-  background:
-    radial-gradient(ellipse 700px 500px at 10% 5%, rgba(129, 140, 248, 0.15) 0%, transparent 60%),
-    radial-gradient(ellipse 600px 400px at 90% 10%, rgba(52, 211, 153, 0.1) 0%, transparent 55%),
-    radial-gradient(ellipse 800px 600px at 50% 110%, rgba(99, 102, 241, 0.08) 0%, transparent 60%),
-    #0A0E1A !important;
+  background: #0b0d14 !important;
 }
 
 /* 2. 统一毛玻璃卡片 - 更透明更精致 */
@@ -2441,8 +2422,8 @@ body .pa-page .pa-glass,
 body .pa-page .pa-search,
 body .pa-page .pa-progress {
   background: rgba(255, 255, 255, 0.04) !important;
-  backdrop-filter: blur(20px) saturate(160%) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(160%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
   border-radius: 16px !important;
   box-shadow:
@@ -2453,8 +2434,8 @@ body .pa-page .pa-progress {
 /* 3. KPI卡片 - 精致悬浮效果 */
 body .pa-page .pa-stat-grid .pa-stat:not(.pa-health-circle-stat) {
   background: rgba(255, 255, 255, 0.04) !important;
-  backdrop-filter: blur(20px) saturate(160%) !important;
-  -webkit-backdrop-filter: blur(20px) saturate(160%) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
   border-radius: 16px !important;
   box-shadow:
@@ -2464,39 +2445,30 @@ body .pa-page .pa-stat-grid .pa-stat:not(.pa-health-circle-stat) {
 }
 body .pa-page .pa-stat-grid .pa-stat:not(.pa-health-circle-stat):hover {
   transform: translateY(-2px) !important;
-  border-color: rgba(129, 140, 248, 0.3) !important;
-  box-shadow:
-    0 12px 40px rgba(0, 0, 0, 0.4),
-    0 0 0 1px rgba(129, 140, 248, 0.15),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(139, 124, 246, 0.28) !important;
+  box-shadow: none;
 }
 
 /* 4. 健康度卡片 - 霓虹绿渐变高亮 */
 body .pa-page .pa-health-circle-stat {
-  background: linear-gradient(135deg, rgba(52, 211, 153, 0.15) 0%, rgba(129, 140, 248, 0.1) 100%) !important;
+  background: #1a1e28 !important;
   border: 1px solid rgba(52, 211, 153, 0.3) !important;
-  box-shadow:
-    0 8px 32px rgba(52, 211, 153, 0.15),
-    inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
+  box-shadow: none;
 }
 
 /* 5. 主按钮 - 紫色渐变 + 霓虹光晕 */
 body .pa-page .pa-btn {
-  background: linear-gradient(135deg, #818CF8 0%, #6366F1 100%) !important;
+  background: #eef0f5 !important;
   border: 1px solid rgba(255, 255, 255, 0.15) !important;
   border-radius: 10px !important;
-  box-shadow:
-    0 4px 16px rgba(129, 140, 248, 0.35),
-    inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
   color: #FFFFFF !important;
   font-weight: 600 !important;
   transition: all 0.25s ease !important;
 }
 body .pa-page .pa-btn:hover {
   transform: translateY(-1px) !important;
-  box-shadow:
-    0 6px 20px rgba(129, 140, 248, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
+  box-shadow: none;
 }
 body .pa-page .pa-btn.ghost {
   background: rgba(255, 255, 255, 0.05) !important;
@@ -2505,8 +2477,8 @@ body .pa-page .pa-btn.ghost {
   color: rgba(255, 255, 255, 0.8) !important;
 }
 body .pa-page .pa-btn.ghost:hover {
-  background: rgba(129, 140, 248, 0.12) !important;
-  border-color: rgba(129, 140, 248, 0.3) !important;
+  background: rgba(139, 124, 246, 0.10) !important;
+  border-color: rgba(139, 124, 246, 0.28) !important;
   color: #C4B5FD !important;
 }
 
@@ -2524,8 +2496,8 @@ body .pa-page .pa-pill.pass {
 
 /* 7. 进度条 - 紫绿渐变 */
 body .pa-page .pa-bar i {
-  background: linear-gradient(90deg, #818CF8, #34D399) !important;
-  box-shadow: 0 0 12px rgba(129, 140, 248, 0.5) !important;
+  background: #8b7cf6 !important;
+  box-shadow: none;
 }
 
 /* 8. 文字层级优化 */
@@ -2573,8 +2545,8 @@ body .pa-page .pa-input-row textarea {
 body .pa-page .pa-search input:focus,
 body .pa-page #paModFilter:focus,
 body .pa-page .pa-input-row textarea:focus {
-  border-color: rgba(129, 140, 248, 0.5) !important;
-  box-shadow: 0 0 0 3px rgba(129, 140, 248, 0.1) !important;
+  border-color: rgba(139, 124, 246, 0.45) !important;
+  box-shadow: none;
   background: rgba(0, 0, 0, 0.35) !important;
 }
 
@@ -2589,8 +2561,8 @@ body .pa-page .pa-quick-btn {
 }
 body .pa-page .pa-chip:hover,
 body .pa-page .pa-quick-btn:hover {
-  background: rgba(129, 140, 248, 0.12) !important;
-  border-color: rgba(129, 140, 248, 0.3) !important;
+  background: rgba(139, 124, 246, 0.10) !important;
+  border-color: rgba(139, 124, 246, 0.28) !important;
   color: #C4B5FD !important;
 }
 
@@ -2628,9 +2600,9 @@ html body div.pa-page .pa-stat-featured {
   min-height: 160px !important;
   padding: 24px 28px !important;
   border-radius: 18px !important;
-  background: linear-gradient(135deg, rgba(251, 146, 60, 0.12) 0%, rgba(255, 255, 255, 0.03) 100%) !important;
+  background: #1a1e28 !important;
   border: 1px solid rgba(251, 146, 60, 0.25) !important;
-  backdrop-filter: blur(20px) !important;
+  backdrop-filter: none !important;
   position: relative !important;
   overflow: hidden !important;
   display: flex !important;
@@ -2646,7 +2618,7 @@ html body div.pa-page .pa-stat-featured::before {
   left: 0 !important;
   right: 0 !important;
   height: 3px !important;
-  background: linear-gradient(90deg, #FB923C, #F97316, #FB923C) !important;
+  background: #1a1e28 !important;
 }
 
 html body div.pa-page .pa-stat-featured::after {
@@ -2656,14 +2628,14 @@ html body div.pa-page .pa-stat-featured::after {
   right: -20% !important;
   width: 300px !important;
   height: 300px !important;
-  background: radial-gradient(circle, rgba(251, 146, 60, 0.15) 0%, transparent 70%) !important;
+  background: #0b0d14 !important;
   pointer-events: none !important;
 }
 
 html body div.pa-page .pa-stat-featured:hover {
   transform: translateY(-3px) !important;
   border-color: rgba(251, 146, 60, 0.4) !important;
-  box-shadow: 0 16px 48px rgba(251, 146, 60, 0.15) !important;
+  box-shadow: none;
 }
 
 html body div.pa-page .pa-stat-featured-label {
@@ -2694,10 +2666,10 @@ html body div.pa-page .pa-stat-featured-value .v {
   line-height: 1 !important;
   letter-spacing: -2px !important;
   color: #F8FAFC !important;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
-  background: linear-gradient(135deg, #F8FAFC 0%, #FB923C 100%) !important;
+  font-family: 'Inter', 'Segoe UI Variable Text','Segoe UI Variable Display','Segoe UI',-apple-system,BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+  background: none;
   -webkit-background-clip: text !important;
-  -webkit-text-fill-color: transparent !important;
+  -webkit-text-fill-color: #eef0f5 !important;
   background-clip: text !important;
 }
 
@@ -2776,7 +2748,7 @@ html body div.pa-page .pa-stat-grid .pa-stat {
   border-radius: 16px !important;
   background: linear-gradient(135deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.02) 100%) !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  backdrop-filter: blur(20px) !important;
+  backdrop-filter: none !important;
   position: relative !important;
   overflow: hidden !important;
   transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
@@ -2789,15 +2761,15 @@ html body div.pa-page .pa-stat-grid .pa-stat::before {
   left: 0 !important;
   right: 0 !important;
   height: 2px !important;
-  background: linear-gradient(90deg, transparent, rgba(129, 140, 248, 0.6), transparent) !important;
+  background: rgba(238,240,245,0.08) !important;
   opacity: 0 !important;
   transition: opacity 0.3s ease !important;
 }
 
 html body div.pa-page .pa-stat-grid .pa-stat:hover {
   transform: translateY(-2px) !important;
-  border-color: rgba(129, 140, 248, 0.3) !important;
-  box-shadow: 0 12px 40px rgba(99, 102, 241, 0.15) !important;
+  border-color: rgba(139, 124, 246, 0.28) !important;
+  box-shadow: none;
 }
 
 html body div.pa-page .pa-stat-grid .pa-stat:hover::before {
@@ -2812,7 +2784,7 @@ html body div.pa-page .pa-stat-grid .pa-stat .v {
   letter-spacing: -0.5px !important;
   color: #F8FAFC !important;
   margin-bottom: 6px !important;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+  font-family: 'Inter', 'Segoe UI Variable Text','Segoe UI Variable Display','Segoe UI',-apple-system,BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
 }
 
 /* KPI标签 */
@@ -2884,15 +2856,15 @@ html body div.pa-page .pa-charts-row {
 
 html body div.pa-page .pa-card.pa-glass {
   border-radius: 16px !important;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.05) 0%, rgba(255, 255, 255, 0.02) 100%) !important;
+  background: #11141c !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  backdrop-filter: blur(20px) !important;
+  backdrop-filter: none !important;
   padding: 20px 22px !important;
   transition: all 0.3s ease !important;
 }
 
 html body div.pa-page .pa-card.pa-glass:hover {
-  border-color: rgba(129, 140, 248, 0.2) !important;
+  border-color: rgba(139, 124, 246, 0.18) !important;
 }
 
 html body div.pa-page .pa-card.pa-glass h3 {
@@ -2941,7 +2913,7 @@ html body div.pa-page .pa-table-tools input {
 }
 
 html body div.pa-page .pa-table-tools input:focus {
-  border-color: rgba(129, 140, 248, 0.5) !important;
+  border-color: rgba(139, 124, 246, 0.45) !important;
   background: rgba(255, 255, 255, 0.06) !important;
   outline: none !important;
 }
@@ -2976,7 +2948,7 @@ html body div.pa-page .pa-mod-line {
 }
 
 html body div.pa-page .pa-mod-line:hover {
-  background: rgba(129, 140, 248, 0.06) !important;
+  background: rgba(139, 124, 246, 0.06) !important;
 }
 
 html body div.pa-page .pa-mod-name {
@@ -3017,9 +2989,9 @@ html body div.pa-page .pa-top-toolbar {
   padding: 16px 24px !important;
   margin-bottom: 20px !important;
   border-radius: 14px !important;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.01) 100%) !important;
+  background: #11141c !important;
   border: 1px solid rgba(255, 255, 255, 0.06) !important;
-  backdrop-filter: blur(20px) !important;
+  backdrop-filter: none !important;
 }
 
 html body div.pa-page .pa-top-toolbar input {
@@ -3033,7 +3005,7 @@ html body div.pa-page .pa-top-toolbar input {
 }
 
 html body div.pa-page .pa-top-toolbar input:focus {
-  border-color: rgba(129, 140, 248, 0.5) !important;
+  border-color: rgba(139, 124, 246, 0.45) !important;
   outline: none !important;
 }
 
@@ -3049,15 +3021,15 @@ html body div.pa-page .pa-btn {
 }
 
 html body div.pa-page .pa-btn.primary {
-  background: linear-gradient(135deg, #818CF8 0%, #6366F1 100%) !important;
-  color: white !important;
+  background: #eef0f5 !important;
+  color: #0b0d14 !important;
   border: none !important;
-  box-shadow: 0 4px 16px rgba(99, 102, 241, 0.3) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
 }
 
 html body div.pa-page .pa-btn.primary:hover {
   transform: translateY(-1px) !important;
-  box-shadow: 0 6px 20px rgba(99, 102, 241, 0.4) !important;
+  box-shadow: none;
 }
 
 /* ---------- 5. 项目标题区优化 ---------- */
@@ -3121,9 +3093,9 @@ html body div.pa-page .pa-sort-btn:hover {
 }
 
 html body div.pa-page .pa-sort-btn.on {
-  background: rgba(129, 140, 248, 0.15) !important;
-  color: #A5B4FC !important;
-  border-color: rgba(129, 140, 248, 0.3) !important;
+  background: #1a1e28 !important;
+  color: #eef0f5 !important;
+  border-color: rgba(238, 240, 245, 0.12) !important;
 }
 
 /* ---------- 7. 时间范围切换优化 ---------- */
@@ -3152,8 +3124,9 @@ html body div.pa-page .pa-range-toggle button:hover {
 }
 
 html body div.pa-page .pa-range-toggle button.on {
-  background: rgba(129, 140, 248, 0.2) !important;
-  color: #A5B4FC !important;
+  background: #1a1e28 !important;
+  color: #eef0f5 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10) !important;
 }
 
 /* ============================================================
@@ -3181,8 +3154,8 @@ html body div.pa-page .pa-kpi-3col-layout .pa-stat {
   position: relative !important;
   background: rgba(0, 0, 0, 0.35) !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  backdrop-filter: blur(10px) !important;
-  -webkit-backdrop-filter: blur(10px) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 html body div.pa-page .pa-kpi-3col-layout .pa-stat .v {
@@ -3244,11 +3217,11 @@ html body div.pa-page .pa-card.pa-glass.pa-trend-hero {
   padding: 24px 28px !important;
   border-radius: 20px !important;
   min-height: 440px !important;
-  background: linear-gradient(135deg, rgba(253, 224, 71, 0.28) 0%, rgba(251, 191, 36, 0.2) 40%, rgba(245, 158, 11, 0.12) 100%) !important;
-  border: 1px solid rgba(253, 224, 71, 0.4) !important;
-  box-shadow: 0 8px 32px rgba(251, 191, 36, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.15) !important;
-  backdrop-filter: blur(12px) !important;
-  -webkit-backdrop-filter: blur(12px) !important;
+  background: #1a1e28 !important;
+  border: 1px solid rgba(238, 240, 245, 0.08) !important;
+  box-shadow: none;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 /* 趋势图左上角：未解决BUG大数字 */
@@ -3283,13 +3256,13 @@ html body div.pa-page .pa-trend-hero-value {
 
 html body div.pa-page .pa-trend-hero-value span {
   font-size: 76px !important;
-  font-weight: 800 !important;
+  font-weight: 500 !important;
   line-height: 1 !important;
-  letter-spacing: -2px !important;
-  color: #FEF3C7 !important;
-  -webkit-text-fill-color: #FEF3C7 !important;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
-  text-shadow: 0 2px 10px rgba(251, 191, 36, 0.3) !important;
+  letter-spacing: -1.5px !important;
+  color: #eef0f5 !important;
+  -webkit-text-fill-color: #eef0f5 !important;
+  font-family: 'Inter', 'Segoe UI Variable Text','Segoe UI Variable Display','Segoe UI',-apple-system,BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+  text-shadow: none !important;
 }
 
 html body div.pa-page .pa-trend-hero-value .pa-stat-trend {
@@ -3342,8 +3315,8 @@ html body div.pa-page .pa-card.pa-glass.pa-mod-dist-card {
   flex-direction: column !important;
   background: rgba(0, 0, 0, 0.35) !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  backdrop-filter: blur(10px) !important;
-  -webkit-backdrop-filter: blur(10px) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 html body div.pa-page .pa-mod-dist-card h3 {
@@ -3367,7 +3340,7 @@ html body div.pa-page .pa-bc-detail-btn {
   bottom: 10px !important;
   right: 10px !important;
   padding: 5px 12px !important;
-  background: linear-gradient(135deg, rgba(239, 68, 68, 0.25) 0%, rgba(220, 38, 38, 0.2) 100%) !important;
+  background: rgba(229,72,77,0.16) !important;
   color: #FCA5A5 !important;
   border: 1px solid rgba(239, 68, 68, 0.4) !important;
   border-radius: 8px !important;
@@ -3379,11 +3352,11 @@ html body div.pa-page .pa-bc-detail-btn {
 }
 
 html body div.pa-page .pa-bc-detail-btn:hover {
-  background: linear-gradient(135deg, rgba(239, 68, 68, 0.4) 0%, rgba(220, 38, 38, 0.35) 100%) !important;
+  background: rgba(229,72,77,0.24) !important;
   color: #FECACA !important;
   border-color: rgba(239, 68, 68, 0.6) !important;
   transform: translateY(-1px) !important;
-  box-shadow: 0 4px 12px rgba(239, 68, 68, 0.25) !important;
+  box-shadow: none;
 }
 
 /* BC详情弹窗 */
@@ -3391,7 +3364,7 @@ html body div.pa-page .pa-bc-modal {
   width: 720px !important;
   max-width: 90vw !important;
   max-height: 80vh !important;
-  background: linear-gradient(180deg, rgba(20, 20, 35, 0.98) 0%, rgba(15, 15, 28, 0.98) 100%) !important;
+  background: #11141c !important;
   border: 1px solid rgba(239, 68, 68, 0.3) !important;
   border-radius: 20px !important;
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.05) !important;
@@ -3412,7 +3385,7 @@ html body div.pa-page .pa-bc-modal-header {
   justify-content: space-between !important;
   padding: 20px 24px !important;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
-  background: linear-gradient(135deg, rgba(239, 68, 68, 0.1) 0%, transparent 100%) !important;
+  background: rgba(229,72,77,0.08) !important;
 }
 
 html body div.pa-page .pa-bc-modal-header h3 {
@@ -3554,7 +3527,7 @@ html body div.pa-page .pa-bc-item-header {
 html body div.pa-page .pa-bc-item-key {
   font-size: 13px !important;
   font-weight: 700 !important;
-  color: #A5B4FC !important;
+  color: #cfc8ff !important;
   font-family: 'JetBrains Mono', monospace !important;
 }
 
@@ -3634,9 +3607,9 @@ html body div.pa-page .pa-head .pa-actions .pa-btn {
 }
 
 html body div.pa-page .pa-head .pa-actions .pa-btn:hover {
-  background: rgba(129, 140, 248, 0.2) !important;
-  color: #A5B4FC !important;
-  border-color: rgba(129, 140, 248, 0.4) !important;
+  background: rgba(139, 124, 246, 0.18) !important;
+  color: #cfc8ff !important;
+  border-color: rgba(139, 124, 246, 0.36) !important;
 }
 
 /* ============================================================
@@ -3684,6 +3657,32 @@ html body div.pa-page .pa-kpi-3col-layout .pa-stat-trend#paTrendHealth {
   display: none !important;
 }
 
+
+/* ===== Ink 最终收敛：主按钮米白底深字，唯一强调色留在 FAB ===== */
+html body div.pa-page .pa-btn,
+html body div.pa-page .pa-btn-primary,
+html body div.pa-page .pa-btn.primary,
+html body div.pa-page .pa-search button,
+html body div.pa-page .pa-search-bar .pa-btn {
+  background: #eef0f5 !important;
+  color: #0b0d14 !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+}
+html body div.pa-page .pa-btn:hover,
+html body div.pa-page .pa-btn-primary:hover {
+  background: #f7f8fb !important;
+}
+html body div.pa-page .pa-btn:disabled {
+  background: rgba(238, 240, 245, 0.18) !important;
+  color: rgba(238, 240, 245, 0.5) !important;
+}
+html body div.pa-page .pa-chat-fab {
+  background: #8b7cf6 !important;
+  color: #0b0d14 !important;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35) !important;
+}
+html body div.pa-page .pa-chat-fab:hover { background: #9a8cfa !important; }
 </style>
 </body>
 </html>

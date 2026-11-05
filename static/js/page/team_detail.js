@@ -193,7 +193,7 @@ window.TeamDetail = (function() {
                 '<span>' + escapeHtml(d.shared_by_name || '未知用户') + ' 分享</span>' +
                 '<span>' + formatTime(d.created_at) + '</span>' +
                 (d.permissions && d.permissions.access === 'edit' ? '<span>可编辑</span>' : '<span>只读</span>') +
-                (canDelete ? '<span style="margin-left:auto;cursor:pointer;color:#ff3b30;" onclick="event.stopPropagation();TeamDetail.unshareData(' + d.id + ')">取消分享</span>' : '') +
+                (canDelete ? '<span style="margin-left:auto;cursor:pointer;color:#e5484d;" onclick="event.stopPropagation();TeamDetail.unshareData(' + d.id + ')">取消分享</span>' : '') +
                 '</div></div>';
         }).join('');
     }

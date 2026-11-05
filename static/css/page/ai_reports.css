@@ -14,7 +14,7 @@
 
 .reports-header h1 {
     font-size: 24px;
-    font-weight: 700;
+    font-weight: 600;
     margin: 0 0 4px 0;
     color: var(--ds-text, #1d1d1f);
 }
@@ -67,7 +67,7 @@
     border-radius: 12px;
     padding: 16px;
     margin-bottom: 12px;
-    border-left: 4px solid #34c759;
+    border-left: 4px solid #4cc38a;
 }
 
 .schedule-card.disabled {
@@ -92,7 +92,7 @@
     font-size: 11px;
     padding: 2px 8px;
     border-radius: 10px;
-    background: #34c759;
+    background: #4cc38a;
     color: #fff;
 }
 
@@ -136,10 +136,10 @@
     flex-shrink: 0;
 }
 
-.log-status.success { background: #34c759; }
-.log-status.failed { background: #ff3b30; }
-.log-status.partial { background: #ff9500; }
-.log-status.sending { background: #007aff; animation: pulse 1s infinite; }
+.log-status.success { background: #4cc38a; }
+.log-status.failed { background: #e5484d; }
+.log-status.partial { background: #d9a05b; }
+.log-status.sending { background: #8b7cf6; animation: pulse 1s infinite; }
 
 .log-info {
     flex: 1;
@@ -194,7 +194,7 @@
     font-size: 10px;
     padding: 2px 6px;
     border-radius: 4px;
-    background: #007aff;
+    background: #8b7cf6;
     color: #fff;
 }
 
@@ -333,7 +333,7 @@
 }
 
 .toggle-switch input:checked + .toggle-label {
-    background: #34c759;
+    background: #4cc38a;
 }
 
 .toggle-switch input:checked + .toggle-label::after {

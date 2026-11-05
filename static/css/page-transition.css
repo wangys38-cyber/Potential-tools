@@ -101,7 +101,7 @@ img {
 
 /* 8. 减少字体加载时的FOIT（Flash of Invisible Text） */
 .fonts-loaded body {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'Inter', 'Segoe UI Variable Text','Segoe UI Variable Display','Segoe UI',-apple-system,BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
 /* 9. 优化首页卡片动画性能 */

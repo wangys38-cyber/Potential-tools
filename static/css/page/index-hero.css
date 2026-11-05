@@ -17,7 +17,7 @@ body:has(#hero-section) .nav-btn:hover { color: #fff; background: rgba(255,255,2
 #hero-section { position: relative; overflow: hidden; }
 .hero-bg-text {
   position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
-  font-size: 220px; font-weight: 900; color: rgba(255,255,255,0.025);
+  font-size: 220px; font-weight: 600; color: rgba(255,255,255,0.025);
   letter-spacing: -8px; white-space: nowrap; pointer-events: none; user-select: none; z-index: 0;
 }
 .hero-float { position: absolute; pointer-events: none; z-index: 1; animation: heroFloat 6s ease-in-out infinite; }

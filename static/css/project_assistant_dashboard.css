@@ -39,15 +39,11 @@ html, body {
   /* 圆角 */
   --pa-radius: 24px !important;
   
-  /* 背景 - 深色 + 微弱光晕 */
-  background: 
-    radial-gradient(ellipse 600px 600px at 15% 10%, rgba(139, 92, 246, 0.12) 0%, transparent 55%),
-    radial-gradient(ellipse 500px 500px at 85% 15%, rgba(236, 72, 153, 0.1) 0%, transparent 55%),
-    radial-gradient(ellipse 700px 700px at 50% 100%, rgba(6, 182, 212, 0.08) 0%, transparent 60%),
-    #0A0A0F !important;
+  /* 背景 - 墨色纯色（去彩色光晕） */
+  background: #0b0d14 !important;
   
   color: var(--pa-text) !important;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif !important;
+  font-family: 'Inter', 'Segoe UI Variable Text','Segoe UI Variable Display','Segoe UI',-apple-system,BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Microsoft YaHei', sans-serif !important;
   min-height: 100vh !important;
 }
 
@@ -63,9 +59,9 @@ html, body {
 .pa-progress,
 .pa-chat,
 .pa-glass {
-  background: rgba(28, 28, 34, 0.6) !important;
-  backdrop-filter: blur(40px) saturate(180%) !important;
-  -webkit-backdrop-filter: blur(40px) saturate(180%) !important;
+  background: #11141c !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
   border-radius: 24px !important;
   box-shadow: 
@@ -78,43 +74,28 @@ html, body {
 /* 卡片悬停 */
 .pa-card:hover,
 .pa-stat:hover,
-.pa-glass:hover {
-  background: rgba(36, 36, 44, 0.7) !important;
+.pa-glass:hover {background: #161a23 !important;
   border-color: rgba(255, 255, 255, 0.15) !important;
   box-shadow: 
     0 16px 48px rgba(0, 0, 0, 0.5),
     0 4px 12px rgba(0, 0, 0, 0.4),
-    inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
-  transform: translateY(-2px) !important;
-}
+    inset 0 1px 0 rgba(255, 255, 255, 0.12) !important}
 
-/* 第三步：KPI区域 - 6个卡片一行 */
-/* 健康度大卡片 - 渐变背景，占2列 */
+/* 健康度大卡片 - 中性抬升面，占2列 */
 .pa-health-circle-stat {
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.25) 0%, rgba(6, 182, 212, 0.2) 50%, rgba(139, 92, 246, 0.15) 100%) !important;
-  border: 1px solid rgba(16, 185, 129, 0.3) !important;
+  background: #1a1e28 !important;
+  border: 1px solid rgba(238, 240, 245, 0.08) !important;
   border-radius: 24px !important;
-  box-shadow: 
-    0 8px 32px rgba(16, 185, 129, 0.2),
-    0 2px 8px rgba(0, 0, 0, 0.3),
-    inset 0 1px 0 rgba(255, 255, 255, 0.15) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
   position: relative !important;
   overflow: hidden !important;
   grid-column: span 2 !important;
   min-height: 160px !important;
 }
 
-/* 健康度卡片内部装饰 */
+/* 健康度卡片内部装饰（已移除彩色光斑） */
 .pa-health-circle-stat::before {
-  content: '' !important;
-  position: absolute !important;
-  top: -50% !important;
-  right: -20% !important;
-  width: 300px !important;
-  height: 300px !important;
-  background: radial-gradient(circle, rgba(16, 185, 129, 0.3) 0%, transparent 70%) !important;
-  border-radius: 50% !important;
-  pointer-events: none !important;
+  display: none !important;
 }
 
 /* KPI网格布局 - 健康度占2列，其他5个各占1列，总共7列宽度 */
@@ -139,7 +120,7 @@ html, body {
 /* KPI数字 */
 .pa-stat-grid .pa-stat .v {
   font-size: 32px !important;
-  font-weight: 700 !important;
+  font-weight: 600 !important;
   color: #FFFFFF !important;
   font-family: 'SF Mono', 'JetBrains Mono', 'Fira Code', monospace !important;
   letter-spacing: -0.5px !important;
@@ -173,7 +154,7 @@ html, body {
 .pa-health-circle-num {
   color: #FFFFFF !important;
   font-size: 36px !important;
-  font-weight: 700 !important;
+  font-weight: 600 !important;
   font-family: 'SF Mono', 'JetBrains Mono', monospace !important;
   letter-spacing: -1px !important;
 }
@@ -280,16 +261,14 @@ html, body {
   color: #F43F5E !important;
 }
 
-/* 第八步：按钮优化 */
+/* 第八步：按钮优化 —— 米白底深字，唯一强调色留在选中态 */
 .pa-btn,
 .pa-btn-primary {
-  background: linear-gradient(135deg, #8B5CF6 0%, #6366F1 100%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+  background: #eef0f5 !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
   border-radius: 10px !important;
-  box-shadow: 
-    0 4px 16px rgba(139, 92, 246, 0.35),
-    inset 0 1px 0 rgba(255, 255, 255, 0.2) !important;
-  color: #FFFFFF !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+  color: #0b0d14 !important;
   font-weight: 600 !important;
   font-size: 12px !important;
   letter-spacing: 0.3px !important;
@@ -298,12 +277,8 @@ html, body {
   padding: 8px 16px !important;
 }
 
-.pa-btn:hover {
-  transform: translateY(-1px) !important;
-  box-shadow: 
-    0 8px 24px rgba(139, 92, 246, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.25) !important;
-}
+.pa-btn:hover {background: #f7f8fb !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4) !important}
 
 .pa-btn.ghost,
 .pa-btn-secondary {
@@ -326,8 +301,8 @@ html, body {
 #paModFilter,
 .pa-input {
   background: rgba(0, 0, 0, 0.3) !important;
-  backdrop-filter: blur(16px) !important;
-  -webkit-backdrop-filter: blur(16px) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
   border-radius: 10px !important;
   box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.2) !important;
@@ -359,8 +334,8 @@ html, body {
 .pa-chip {
   background: rgba(255, 255, 255, 0.05) !important;
   border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  backdrop-filter: blur(8px) !important;
-  -webkit-backdrop-filter: blur(8px) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border-radius: 8px !important;
   color: rgba(255, 255, 255, 0.6) !important;
   font-size: 10px !important;
@@ -412,7 +387,7 @@ html, body {
 /* 第十四步：项目标题优化 */
 .pa-head h2 {
   font-size: 26px !important;
-  font-weight: 700 !important;
+  font-weight: 600 !important;
   letter-spacing: -0.5px !important;
   font-family: 'Inter', -apple-system, sans-serif !important;
   margin-bottom: 6px !important;

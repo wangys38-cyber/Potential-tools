@@ -128,7 +128,7 @@
             isStreaming = false;
             sendBtn.disabled = false;
             removeTypingIndicator(typingEl);
-            addMessage('assistant', '❌ 错误: ' + error.message);
+            addMessage('assistant', '✕ 错误: ' + error.message);
         });
     };
 
@@ -146,7 +146,7 @@
         const msgEl = document.createElement('div');
         msgEl.className = 'message ' + role;
         msgEl.innerHTML = `
-            <div class="message-avatar">${role === 'user' ? '👤' : '🤖'}</div>
+            <div class="message-avatar">${role === 'user' ? '' : ''}</div>
             <div class="message-content"></div>
         `;
         msgEl.querySelector('.message-content').textContent = content;
@@ -163,7 +163,7 @@
         const el = document.createElement('div');
         el.className = 'message assistant';
         el.innerHTML = `
-            <div class="message-avatar">🤖</div>
+            <div class="message-avatar"></div>
             <div class="typing-indicator"><span></span><span></span><span></span></div>
         `;
         messagesEl.appendChild(el);
@@ -186,7 +186,7 @@
         currentSessionId = null;
         messagesEl.innerHTML = `
             <div class="ai-welcome">
-                <div class="ai-welcome-icon">🤖</div>
+                <div class="ai-welcome-icon"></div>
                 <h3>欢迎使用 AI 智能助手</h3>
                 <p>我可以帮你分析 Bug 数据、生成报告、解释趋势、提供改进建议。</p>
             </div>
@@ -288,18 +288,18 @@
         .then(data => {
             if (data.status === 'success') {
                 statusEl.className = 'config-status success';
-                statusEl.textContent = '✅ 配置已保存';
+                statusEl.textContent = '✓ 配置已保存';
                 modelBadge.textContent = config.model;
                 modelBadge.classList.add('configured');
                 setTimeout(() => { statusEl.textContent = ''; }, 3000);
             } else {
                 statusEl.className = 'config-status error';
-                statusEl.textContent = '❌ ' + (data.error || '保存失败');
+                statusEl.textContent = '✕ ' + (data.error || '保存失败');
             }
         })
         .catch(e => {
             statusEl.className = 'config-status error';
-            statusEl.textContent = '❌ ' + e.message;
+            statusEl.textContent = '✕ ' + e.message;
         });
     };
 
@@ -314,15 +314,15 @@
             .then(data => {
                 if (data.status === 'success') {
                     statusEl.className = 'config-status success';
-                    statusEl.textContent = `✅ 连接成功 (${data.latency_ms}ms)`;
+                    statusEl.textContent = `✓ 连接成功 (${data.latency_ms}ms)`;
                 } else {
                     statusEl.className = 'config-status error';
-                    statusEl.textContent = '❌ ' + (data.error || '连接失败');
+                    statusEl.textContent = '✕ ' + (data.error || '连接失败');
                 }
             })
             .catch(e => {
                 statusEl.className = 'config-status error';
-                statusEl.textContent = '❌ ' + e.message;
+                statusEl.textContent = '✕ ' + e.message;
             });
     };
 
@@ -421,14 +421,14 @@ function sendQuery() {
             loadSessions();
             loadUsage();
         } else {
-            addMessage('assistant', '❌ 查询失败: ' + (data.error || '未知错误'));
+            addMessage('assistant', '✕ 查询失败: ' + (data.error || '未知错误'));
         }
     })
     .catch(error => {
         isStreaming = false;
         sendBtn.disabled = false;
         removeTypingIndicator(typingEl);
-        addMessage('assistant', '❌ 错误: ' + error.message);
+        addMessage('assistant', '✕ 错误: ' + error.message);
     });
 }
 

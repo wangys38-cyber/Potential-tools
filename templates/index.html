@@ -48,7 +48,7 @@
     <style type="text/tailwindcss">
       @layer utilities {
         .animate-float { animation: floatUp 4s ease-in-out infinite; }
-        .glass { background: rgba(26,26,30,0.7); backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4); }
+        .glass { background: #07080d; border-bottom: 1px solid rgba(238,240,245,.08); }
 
       }
       @keyframes floatUp {
@@ -205,7 +205,7 @@
     body {
         background: var(--linear-canvas) !important;
         color: var(--linear-ink) !important;
-        font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+        font-family: 'Inter', 'Segoe UI Variable Text','Segoe UI Variable Display','Segoe UI',-apple-system,BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
         -webkit-font-smoothing: antialiased;
         -moz-osx-font-smoothing: grayscale;
     }
@@ -523,7 +523,7 @@
       <div class="flex items-center gap-8">
         <span class="text-white text-lg font-semibold tracking-wide cursor-pointer hover:opacity-80 transition-opacity" onclick="window.scrollTo({top:0,behavior:'smooth'})">Potential Tools</span>
         <div class="flex items-center gap-1">
-          <button onclick="switchNavTab(this,'home')" class="nav-tab-active text-white text-[13px] font-semibold px-4 py-2 rounded-lg bg-purple-500/25 border-b-2 border-purple-400 shadow-[0_0_16px_rgba(139,92,246,0.35)] transition-all">首页</button>
+          <button onclick="switchNavTab(this,'home')" class="nav-tab-active text-[13px] font-medium px-4 py-2 rounded-lg transition-colors" style="background:#1a1e28;color:#eef0f5;box-shadow:none;border-bottom:1px solid rgba(238,240,245,.16);">首页</button>
           <button onclick="switchNavTab(this,'explore')" class="text-white/65 text-[13px] font-medium px-4 py-2 rounded-lg hover:text-white hover:bg-white/[0.08] transition-all">全部工具</button>
           <button onclick="switchNavTab(this,'about')" class="text-white/65 text-[13px] font-medium px-4 py-2 rounded-lg hover:text-white hover:bg-white/[0.08] transition-all">关于</button>
         </div>
@@ -535,7 +535,7 @@
         {% if is_logged_in and current_user %}
         <div class="relative group">
           <button class="flex items-center gap-2 bg-white/[0.1] border border-white/[0.15] px-4 py-2 rounded-full hover:bg-white/[0.15] transition-all">
-            <span class="w-7 h-7 rounded-full bg-gradient-to-br from-indigo-400 to-purple-500 flex items-center justify-center text-white text-xs font-bold">{{ (current_user.nickname or current_user.name or 'U')[:1] }}</span>
+            <span class="w-7 h-7 rounded-full flex items-center justify-center text-[12px] font-medium" style="background:#1a1e28;color:#eef0f5;border:1px solid rgba(238,240,245,.12);">{{ (current_user.nickname or current_user.name or 'U')[:1] }}</span>
             <span class="text-white text-[13px] font-medium max-w-[120px] truncate">{{ current_user.nickname or current_user.name or '用户' }}</span>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-white/60"><path d="m6 9 6 6 6-6"/></svg>
           </button>
@@ -547,14 +547,14 @@
           </div>
         </div>
         {% else %}
-        <button onclick="window.location.href='/login'" class="text-dark-700 text-[13px] font-semibold bg-white px-5 py-2 rounded-full hover:bg-white/90 hover:-translate-y-px hover:shadow-[0_4px_12px_rgba(255,255,255,0.15)] transition-all tracking-[0.3px]">Sign in</button>
+        <button onclick="window.location.href='/login'" class="text-[13px] font-medium px-5 py-2 rounded-lg transition-colors" style="background:#eef0f5;color:#0b0d14;">Sign in</button>
         {% endif %}
       </div>
     </nav>
 
     <div id="hero-section" class="relative overflow-hidden pt-20 pb-10">
       <!-- 背景大字母 -->
-      <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-[280px] font-black text-white/[0.008] tracking-[-14px] whitespace-nowrap pointer-events-none select-none">POTENTIAL</div>
+      <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-[280px] font-semibold tracking-[-14px] whitespace-nowrap pointer-events-none select-none" style="color:rgba(238,240,245,.045);">POTENTIAL</div>
       <!-- 暗色遮罩，确保前景卡片视觉纯净 -->
       <div class="absolute inset-0 bg-gradient-to-b from-transparent via-black/20 to-transparent pointer-events-none"></div>
       <!-- 卡片容器 -->
@@ -565,7 +565,7 @@
       </div>
       <!-- 更多工具 -->
       <div class="relative z-[2] max-w-[900px] mx-auto px-5 text-center pb-32" id="heroMoreTools">
-        <div class="text-[13px] font-medium text-white/50 mb-6">全部工具</div>
+        <div class="text-[12px] font-medium mb-6" style="color:#7a8296;">全部工具</div>
         <div class="flex flex-wrap justify-center gap-2" id="heroMoreList"></div>
       </div>
     </div>

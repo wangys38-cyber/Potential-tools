@@ -66,7 +66,7 @@
             html += '<div class="plugin-description">' + escapeHtml(p.description || '暂无描述') + '</div>';
             html += '<div class="plugin-meta">';
             html += '<span>v' + escapeHtml(p.version) + '</span>';
-            html += '<span>👤 ' + escapeHtml(p.author || '未知') + '</span>';
+            html += '<span> ' + escapeHtml(p.author || '未知') + '</span>';
             html += '</div>';
             if (p.permissions && p.permissions.length > 0) {
                 html += '<div class="plugin-permissions">';
@@ -82,9 +82,9 @@
                 html += '<button class="btn btn-primary" onclick="enablePlugin(\'' + p.id + '\')">▶ 启用</button>';
             }
             if (p.settings_schema && p.settings_schema.length > 0) {
-                html += '<button class="btn btn-secondary" onclick="openSettings(\'' + p.id + '\')">⚙️ 配置</button>';
+                html += '<button class="btn btn-secondary" onclick="openSettings(\'' + p.id + '\')"> 配置</button>';
             }
-            html += '<button class="btn btn-secondary" onclick="runSecurityAudit(\'' + p.id + '\')">🔒 审计</button>';
+            html += '<button class="btn btn-secondary" onclick="runSecurityAudit(\'' + p.id + '\')"> 审计</button>';
             html += '</div></div>';
         });
         grid.innerHTML = html;
@@ -102,11 +102,11 @@
             .then(r => r.json())
             .then(data => {
                 if (data.status === 'success') {
-                    showToast('✅ ' + data.message);
+                    showToast('✓ ' + data.message);
                     loadPlugins();
                     loadMarket();
                 } else {
-                    showToast('❌ ' + (data.error || '启用失败'));
+                    showToast('✕ ' + (data.error || '启用失败'));
                 }
             });
     };
@@ -116,11 +116,11 @@
             .then(r => r.json())
             .then(data => {
                 if (data.status === 'success') {
-                    showToast('✅ ' + data.message);
+                    showToast('✓ ' + data.message);
                     loadPlugins();
                     loadMarket();
                 } else {
-                    showToast('❌ ' + (data.error || '禁用失败'));
+                    showToast('✕ ' + (data.error || '禁用失败'));
                 }
             });
     };
@@ -130,12 +130,12 @@
             .then(r => r.json())
             .then(data => {
                 if (data.status === 'success') {
-                    showToast('✅ ' + data.message);
+                    showToast('✓ ' + data.message);
                     loadPlugins();
                     loadMarket();
                     checkUpdates();
                 } else {
-                    showToast('❌ 重新加载失败');
+                    showToast('✕ 重新加载失败');
                 }
             });
     };
@@ -208,7 +208,7 @@
             const installed = p.installed;
             const hasUpdate = p.has_update;
             html += '<div class="plugin-card">';
-            html += '<div class="plugin-icon">' + (p.icon || '🔌') + '</div>';
+            html += '<div class="plugin-icon">' + (p.icon || '') + '</div>';
             html += '<div class="plugin-header">';
             html += '<div>';
             html += '<div class="plugin-name">' + escapeHtml(p.name) + '</div>';
@@ -220,10 +220,10 @@
             html += '</div>';
             html += '<div class="plugin-description">' + escapeHtml(p.description || '暂无描述') + '</div>';
             html += '<div class="plugin-stats">';
-            html += '<span>⬇️ ' + (p.downloads || 0) + '</span>';
-            html += '<span>⭐ ' + (p.rating || 0) + '</span>';
+            html += '<span> ' + (p.downloads || 0) + '</span>';
+            html += '<span> ' + (p.rating || 0) + '</span>';
             if (p.permissions) {
-                html += '<span>🔐 ' + p.permissions.length + ' 权限</span>';
+                html += '<span> ' + p.permissions.length + ' 权限</span>';
             }
             html += '</div>';
             if (p.tags && p.tags.length > 0) {
@@ -235,11 +235,11 @@
             }
             html += '<div class="plugin-actions">';
             if (hasUpdate) {
-                html += '<button class="btn update-btn" onclick="updatePlugin(\'' + p.id + '\')">⬆️ 更新到 v' + escapeHtml(p.version) + '</button>';
+                html += '<button class="btn update-btn" onclick="updatePlugin(\'' + p.id + '\')"> 更新到 v' + escapeHtml(p.version) + '</button>';
             } else if (installed) {
                 html += '<button class="btn btn-secondary" disabled style="opacity:0.5;">✓ 已安装</button>';
             } else {
-                html += '<button class="btn install-btn" onclick="installFromMarket(\'' + p.id + '\')">📦 安装</button>';
+                html += '<button class="btn install-btn" onclick="installFromMarket(\'' + p.id + '\')"> 安装</button>';
             }
             html += '</div></div>';
         });
@@ -253,20 +253,20 @@
             .then(data => {
                 if (data.status === 'success') {
                     if (data.install_url) {
-                        showToast('📦 请下载后解压到 plugins/ 目录');
+                        showToast(' 请下载后解压到 plugins/ 目录');
                         window.open(data.install_url, '_blank');
                     } else {
-                        showToast('✅ ' + data.message);
+                        showToast('✓ ' + data.message);
                     }
                     loadPlugins();
                     loadMarket();
                     checkUpdates();
                 } else {
-                    showToast('❌ ' + (data.error || '安装失败'));
+                    showToast('✕ ' + (data.error || '安装失败'));
                 }
             })
             .catch(err => {
-                showToast('❌ 安装失败: ' + err.message);
+                showToast('✕ 安装失败: ' + err.message);
             });
     };
 
@@ -276,12 +276,12 @@
             .then(r => r.json())
             .then(data => {
                 if (data.status === 'success') {
-                    showToast('✅ ' + data.message);
+                    showToast('✓ ' + data.message);
                     loadPlugins();
                     loadMarket();
                     checkUpdates();
                 } else {
-                    showToast('❌ ' + (data.error || '更新失败'));
+                    showToast('✕ ' + (data.error || '更新失败'));
                 }
             });
     };
@@ -311,7 +311,7 @@
     function renderUpdates(updates) {
         const grid = document.getElementById('updatesGrid');
         if (updates.length === 0) {
-            grid.innerHTML = '<div class="empty-state">🎉 所有插件都是最新版本</div>';
+            grid.innerHTML = '<div class="empty-state"> 所有插件都是最新版本</div>';
             return;
         }
 
@@ -329,7 +329,7 @@
             html += '当前版本: v' + escapeHtml(u.current_version) + ' → 最新版本: v' + escapeHtml(u.latest_version);
             html += '</div>';
             html += '<div class="plugin-actions">';
-            html += '<button class="btn update-btn" onclick="updatePlugin(\'' + u.id + '\')">⬆️ 立即更新</button>';
+            html += '<button class="btn update-btn" onclick="updatePlugin(\'' + u.id + '\')"> 立即更新</button>';
             html += '</div></div>';
         });
         grid.innerHTML = html;
@@ -400,10 +400,10 @@
         .then(r => r.json())
         .then(data => {
             if (data.status === 'success') {
-                showToast('✅ 配置已保存');
+                showToast('✓ 配置已保存');
                 closeSettingsModal();
             } else {
-                showToast('❌ 保存失败');
+                showToast('✕ 保存失败');
             }
         });
     };
@@ -436,7 +436,7 @@
             showToast('请输入下载地址');
             return;
         }
-        showToast('⚠️ URL 安装功能开发中，请使用本地目录安装');
+        showToast('! URL 安装功能开发中，请使用本地目录安装');
     };
 
     // ==================== 工具函数 ====================
@@ -477,7 +477,7 @@
                     div.className = 'template-card' + (t.id === selectedTemplate ? ' active' : '');
                     div.style.cssText = 'padding:12px;border:1px solid #d2d2d7;border-radius:8px;cursor:pointer;transition:all 0.2s;';
                     if (t.id === selectedTemplate) {
-                        div.style.borderColor = '#007aff';
+                        div.style.borderColor = '#8b7cf6';
                         div.style.background = '#f0f7ff';
                     }
                     div.innerHTML = `<div style="font-size:20px;">${t.icon}</div><div style="font-weight:600;font-size:13px;margin-top:4px;">${escapeHtml(t.name)}</div><div style="font-size:11px;color:#86868b;margin-top:2px;">${escapeHtml(t.description)}</div>`;
@@ -534,7 +534,7 @@
         const author = document.getElementById('genAuthor').value.trim() || 'Anonymous';
 
         if (!id || !name) {
-            showToast('❌ 请填写插件ID和名称');
+            showToast('✕ 请填写插件ID和名称');
             return;
         }
 
@@ -551,7 +551,7 @@
         .then(r => r.json())
         .then(data => {
             if (data.status === 'success') {
-                showToast('✅ ' + data.message);
+                showToast('✓ ' + data.message);
                 closeGeneratorModal();
                 reloadPlugins();
                 // 清空表单
@@ -559,18 +559,18 @@
                 document.getElementById('genName').value = '';
                 document.getElementById('genDesc').value = '';
             } else {
-                showToast('❌ ' + (data.error || '生成失败'));
+                showToast('✕ ' + (data.error || '生成失败'));
             }
         })
         .catch(err => {
-            showToast('❌ 生成失败: ' + err.message);
+            showToast('✕ 生成失败: ' + err.message);
         });
     };
 
     // ==================== 安全审计 ====================
 
     window.runSecurityAudit = function(pluginId) {
-        document.getElementById('auditTitle').textContent = '🔒 安全审计 - ' + pluginId;
+        document.getElementById('auditTitle').textContent = ' 安全审计 - ' + pluginId;
         document.getElementById('auditBody').innerHTML = '<div class="empty-state">正在审计...</div>';
         document.getElementById('auditModal').style.display = 'flex';
 
@@ -591,25 +591,25 @@
     };
 
     function renderAuditResult(data) {
-        const riskColors = { high: '#ff3b30', medium: '#ff9500', low: '#34c759' };
+        const riskColors = { high: '#e5484d', medium: '#ff9500', low: '#4cc38a' };
         const color = riskColors[data.risk_level] || '#86868b';
 
         let html = `<div style="text-align:center;margin-bottom:20px;">
-            <div style="font-size:48px;">${data.risk_level === 'high' ? '🚨' : data.risk_level === 'medium' ? '⚠️' : '✅'}</div>
+            <div style="font-size:48px;">${data.risk_level === 'high' ? '!' : data.risk_level === 'medium' ? '!' : '✓'}</div>
             <div style="font-size:20px;font-weight:700;color:${color};">${data.risk_desc}</div>
             <div style="font-size:13px;color:#86868b;margin-top:4px;">${data.summary}</div>
         </div>`;
 
         if (data.findings && data.findings.length > 0) {
-            html += '<div style="margin-bottom:16px;"><div style="font-weight:600;color:#ff3b30;margin-bottom:8px;">❌ 问题 (' + data.findings.length + ')</div>';
+            html += '<div style="margin-bottom:16px;"><div style="font-weight:600;color:#e5484d;margin-bottom:8px;">✕ 问题 (' + data.findings.length + ')</div>';
             data.findings.forEach(f => {
-                html += '<div style="padding:8px 12px;background:#fff5f5;border-left:3px solid #ff3b30;margin-bottom:6px;font-size:13px;border-radius:4px;">' + escapeHtml(f) + '</div>';
+                html += '<div style="padding:8px 12px;background:#fff5f5;border-left:3px solid #e5484d;margin-bottom:6px;font-size:13px;border-radius:4px;">' + escapeHtml(f) + '</div>';
             });
             html += '</div>';
         }
 
         if (data.warnings && data.warnings.length > 0) {
-            html += '<div style="margin-bottom:16px;"><div style="font-weight:600;color:#ff9500;margin-bottom:8px;">⚠️ 警告 (' + data.warnings.length + ')</div>';
+            html += '<div style="margin-bottom:16px;"><div style="font-weight:600;color:#ff9500;margin-bottom:8px;">! 警告 (' + data.warnings.length + ')</div>';
             data.warnings.forEach(w => {
                 html += '<div style="padding:8px 12px;background:#fffaf0;border-left:3px solid #ff9500;margin-bottom:6px;font-size:13px;border-radius:4px;">' + escapeHtml(w) + '</div>';
             });
@@ -617,7 +617,7 @@
         }
 
         if (data.info && data.info.length > 0) {
-            html += '<div><div style="font-weight:600;color:#007aff;margin-bottom:8px;">ℹ️ 信息</div>';
+            html += '<div><div style="font-weight:600;color:#8b7cf6;margin-bottom:8px;">ℹ 信息</div>';
             data.info.forEach(i => {
                 html += '<div style="padding:6px 12px;font-size:12px;color:#86868b;">' + escapeHtml(i) + '</div>';
             });

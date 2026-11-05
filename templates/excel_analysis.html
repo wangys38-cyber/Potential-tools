@@ -13,7 +13,7 @@
     <script>
         window.__APP_CONFIG__ = {
             isCloudEnv: {{ 'true' if is_cloud_env else 'false' }},
-            maxUploadMb: {{ max_upload_mb }}
+            maxUploadMb: {{ max_upload_mb if max_upload_mb is defined and max_upload_mb else (config.MAX_CONTENT_LENGTH // 1024 // 1024) }}
         };
     </script>
     <link rel="stylesheet" href="/static/css/ux-enhancements.css?v={{ STATIC_VERSION }}">

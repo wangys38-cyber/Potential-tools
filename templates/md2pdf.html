@@ -38,12 +38,9 @@
 <body>
 {% include '_navbar.html' %}
 
-    <div class="watermark-preview" id="watermark">Motorola 2026年07月21日</div>
-
     <div class="container">
         <div class="watermark-settings">
             <label for="watermarkInput">
-                <span></span>
                 <span>自定义水印：</span>
             </label>
             <input type="text" id="watermarkInput" placeholder="输入水印内容，默认为 Motorola + 日期" value="">
@@ -52,14 +49,13 @@
 
         <div class="upload-area" id="uploadArea">
             <input type="file" id="fileInput" accept=".md,.docx,.xlsx,.xls">
-            <div class="upload-icon"></div>
+            <div class="upload-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg></div>
             <div class="upload-text">点击或拖拽上传 Markdown、Word 或 Excel 文件</div>
             <div class="upload-hint">支持 .md、.docx、.xlsx、.xls 文件，自动添加自定义水印</div>
         </div>
 
         <div class="excel-actions" id="excelActions" style="display: none;">
             <button class="btn btn-excel" id="excelParseBtn">
-                <span></span>
                 <span id="excelParseText">解析Excel文件</span>
             </button>
             <button class="btn" id="excelCancelBtn" style="background: #8e8e93; color: #fff;">
@@ -90,11 +86,9 @@
 
         <div class="excel-mode-switch" id="excelModeSwitch" style="display: none;">
             <button class="excel-mode-btn active" id="modeAI">
-                <span></span>
                 <span>AI 智能整理</span>
             </button>
             <button class="excel-mode-btn" id="modeManual">
-                <span></span>
                 <span>手动选择数据</span>
             </button>
         </div>
@@ -181,7 +175,6 @@
             </div>
             <div class="file-list" id="fileList"></div>
             <button class="btn btn-success download-all-btn" id="downloadAllBtn">
-                <span></span>
                 <span>下载全部PDF</span>
             </button>
         </div>
@@ -189,7 +182,7 @@
         <div class="main-content">
             <div class="panel">
                 <div class="panel-header">
-                    <div class="icon blue">&lt;/&gt;</div>
+                    <div class="icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 18l6-6-6-6"/><path d="M8 6L2 12l6 6"/></svg></div>
                     <h2>Markdown 编辑</h2>
                 </div>
                 <div class="editor-area">
@@ -199,12 +192,13 @@
 
             <div class="panel">
                 <div class="panel-header">
-                    <div class="icon green"></div>
+                    <div class="icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></div>
                     <h2>实时预览</h2>
                 </div>
                 <div class="preview-area" id="preview">
                     <p style="text-align: center; color: #999; margin-top: 50px;">输入内容后将在这里显示预览效果</p>
                 </div>
+                <div class="watermark-preview" id="watermark">Motorola 2026年07月21日</div>
             </div>
         </div>
 
@@ -218,15 +212,12 @@
                 <span id="uploadText">markdown转PDF</span>
             </button>
             <button class="btn btn-word" id="wordBtn">
-                <span></span>
                 <span>Word转PDF</span>
             </button>
             <button class="btn batch-btn" id="batchBtn">
-                <span></span>
                 <span>批量转换</span>
             </button>
             <button class="btn btn-success" id="downloadBtn" disabled>
-                <span></span>
                 <span>下载PDF</span>
             </button>
         </div>

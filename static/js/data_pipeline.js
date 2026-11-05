@@ -22,14 +22,14 @@
         .then(r => r.json())
         .then(result => {
             if (result.status === 'success') {
-                showToast('✅ ' + (result.message || '数据已推送'));
+                showToast('✓ ' + (result.message || '数据已推送'));
             } else {
-                showToast('❌ 推送失败: ' + (result.error || '未知错误'));
+                showToast('✕ 推送失败: ' + (result.error || '未知错误'));
             }
             return result;
         })
         .catch(err => {
-            showToast('❌ 推送失败: ' + err.message);
+            showToast('✕ 推送失败: ' + err.message);
             return { status: 'error', error: err.message };
         });
     };
@@ -73,14 +73,14 @@
         .then(result => {
             if (result.status === 'success') {
                 const s = result.summary || {};
-                showToast(`✅ 工作流完成：趋势${s.trend_pushed ? '✓' : '✗'} 邮件${s.email_pushed ? '✓' : '✗'} 任务${s.tasks_created}个`);
+                showToast(`✓ 工作流完成：趋势${s.trend_pushed ? '✓' : '✕'} 邮件${s.email_pushed ? '✓' : '✕'} 任务${s.tasks_created}个`);
             } else {
-                showToast('❌ 工作流执行失败: ' + (result.error || '未知错误'));
+                showToast('✕ 工作流执行失败: ' + (result.error || '未知错误'));
             }
             return result;
         })
         .catch(err => {
-            showToast('❌ 执行失败: ' + err.message);
+            showToast('✕ 执行失败: ' + err.message);
             return { status: 'error' };
         });
     };
@@ -99,15 +99,15 @@
 
         const item = data[0];
         const notification = document.createElement('div');
-        notification.style.cssText = 'position:fixed;top:70px;right:20px;z-index:99998;background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;padding:16px 20px;border-radius:12px;box-shadow:0 8px 32px rgba(0,0,0,0.2);max-width:360px;cursor:pointer;animation:slideIn 0.3s ease;';
+        notification.style.cssText = 'position:fixed;top:70px;right:20px;z-index:99998;background:#1a1e28;color:#eef0f5;border:1px solid rgba(238,240,245,0.08);padding:16px 20px;border-radius:12px;box-shadow:0 8px 32px rgba(0,0,0,0.2);max-width:360px;cursor:pointer;animation:slideIn 0.3s ease;';
         notification.innerHTML = `
             <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
-                <span style="font-size:20px;">📥</span>
+                <span style="font-size:20px;"></span>
                 <span style="font-weight:600;font-size:14px;">收到来自 ${item.source_tool || '其他工具'} 的数据</span>
             </div>
             <div style="font-size:12px;opacity:0.9;margin-bottom:10px;">${item.title || '未命名数据'}</div>
             <div style="display:flex;gap:8px;">
-                <button id="pipelineImportBtn" style="padding:6px 14px;background:#fff;color:#667eea;border:none;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">立即导入</button>
+                <button id="pipelineImportBtn" style="padding:6px 14px;background:#1a1e28;color:#eef0f5;border:1px solid rgba(238,240,245,.10);border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;">立即导入</button>
                 <button id="pipelineIgnoreBtn" style="padding:6px 14px;background:rgba(255,255,255,0.2);color:#fff;border:none;border-radius:6px;font-size:12px;cursor:pointer;">忽略</button>
             </div>
         `;

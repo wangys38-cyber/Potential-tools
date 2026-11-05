@@ -693,8 +693,8 @@
                 var chart = context.chart;
                 var ctx = chart.ctx;
                 var gradient = ctx.createLinearGradient(0, 0, 0, chart.height);
-                gradient.addColorStop(0, 'rgba(129, 140, 248, 0.25)');
-                gradient.addColorStop(1, 'rgba(129, 140, 248, 0.01)');
+                gradient.addColorStop(0, 'rgba(139, 124, 246, 0.22)');
+                gradient.addColorStop(1, 'rgba(139, 124, 246, 0.01)');
                 return gradient;
               },
               fill: true,
@@ -957,7 +957,7 @@
           body.push(lines[i].trim().replace(/^\||\|$/g, '').split('|').map(function (c) { return c.trim(); }));
           i++;
         }
-        var t = '<table class="pa-md-table" style="border-collapse:collapse;width:100%;margin:16px 0;font-size:13px;border-radius:8px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.1);"><thead><tr style="background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);">' + head.map(function (h) { return '<th style="border:none;padding:12px 14px;text-align:left;color:#ffffff;font-weight:600;font-size:12px;letter-spacing:0.5px;">' + inlineMD(h) + '</th>'; }).join('') + '</tr></thead><tbody>';
+        var t = '<table class="pa-md-table" style="border-collapse:collapse;width:100%;margin:16px 0;font-size:13px;border-radius:8px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.1);"><thead><tr style="background:#1a1e28;">' + head.map(function (h) { return '<th style="border:none;padding:12px 14px;text-align:left;color:#eef0f5;font-weight:600;font-size:12px;">' + inlineMD(h) + '</th>'; }).join('') + '</tr></thead><tbody>';
         body.forEach(function (r, ri) {
           var rowBg = ri % 2 === 0 ? '#ffffff' : '#f8f9fa';
           t += '<tr style="background-color:' + rowBg + ';transition:background-color 0.2s;">' + head.map(function (h, idx) { return '<td style="border:1px solid #f0f0f0;padding:10px 14px;text-align:left;vertical-align:top;color:#333333;">' + inlineMD(r[idx] != null ? r[idx] : '') + '</td>'; }).join('') + '</tr>';
@@ -1009,12 +1009,12 @@
           // 给<thead>添加样式
           htmlContent = htmlContent.replace(/<thead([^>]*)>/gi, function(m, attrs) {
             if (/style=/i.test(attrs)) return m;
-            return '<thead' + attrs + ' style="background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);">';
+            return '<thead' + attrs + ' style="background:#1a1e28;">';
           });
           // 给<th>添加样式
           htmlContent = htmlContent.replace(/<th([^>]*)>/gi, function(m, attrs) {
             if (/style=/i.test(attrs)) return m;
-            return '<th' + attrs + ' style="border:none;padding:12px 14px;text-align:left;color:#ffffff;font-weight:600;font-size:12px;letter-spacing:0.5px;">';
+            return '<th' + attrs + ' style="border:none;padding:12px 14px;text-align:left;color:#eef0f5;font-weight:600;font-size:12px;">';
           });
           // 给<td>添加样式
           htmlContent = htmlContent.replace(/<td([^>]*)>/gi, function(m, attrs) {
@@ -1134,9 +1134,9 @@
           data: {
             labels: dates,
             datasets: [
-              { type: 'bar', label: '每日新增', data: daily_new, backgroundColor: 'rgba(10,132,255,.55)',
+              { type: 'bar', label: '每日新增', data: daily_new, backgroundColor: 'rgba(139,124,246,.55)',
                 borderRadius: 3, order: 2, maxBarThickness: 14 },
-              { type: 'bar', label: '每日解决', data: daily_resolved, backgroundColor: 'rgba(52,199,89,.5)',
+              { type: 'bar', label: '每日解决', data: daily_resolved, backgroundColor: 'rgba(76,195,138,.5)',
                 borderRadius: 3, order: 2, maxBarThickness: 14 },
               { type: 'line', label: '累计 BUG', data: cumulative, yAxisID: 'y1',
                 borderColor: '#ff9500', backgroundColor: '#ff9500', tension: .3,
@@ -1213,11 +1213,11 @@
     page.classList.add('ready');
     result.classList.add('show', 'rca-only');
     var t = document.querySelector('.pa-chat h3');
-    if (t) t.innerHTML = '🔬 CR 根因分析 · ' + esc(issue);
+    if (t) t.innerHTML = ' CR 根因分析 · ' + esc(issue);
     msgs.innerHTML = '';
   }
   function renderRcaMeta(m) {
-    var h = '<div class="pa-rca-meta-title">🔌 日志证据 · ' +
+    var h = '<div class="pa-rca-meta-title"> 日志证据 · ' +
       (m.url ? '<a href="' + esc(m.url) + '" target="_blank" rel="noopener">' + esc(m.issue_key) + '</a>' : esc(m.issue_key));
     if (m.severity) h += ' <span class="sev-tag ' + sevClass(m.severity) + '">' + esc(m.severity) + '</span>';
     if (m.status) h += ' <span class="pa-rca-status-tag">' + esc(m.status) + '</span>';
@@ -1332,7 +1332,7 @@
               meta.style.display = metaDone ? '' : 'none';
               status.style.display = '';
               status.className = 'pa-rca-error';
-              status.textContent = '⚠️ ' + (obj.message || '分析失败');
+              status.textContent = '! ' + (obj.message || '分析失败');
               finish(true);
               return;
             } else if (obj.type === 'done') { finish(); return; }
@@ -1352,7 +1352,7 @@
     }).catch(function (e) {
       bubble.classList.remove('loading');
       status.className = 'pa-rca-error';
-      status.textContent = '⚠️ ' + (e.message || '请求失败');
+      status.textContent = '! ' + (e.message || '请求失败');
       state.rcaBusy = false; sendBtn.disabled = false;
     });
   }
@@ -1425,7 +1425,7 @@
             var obj;
             try { obj = JSON.parse(line.slice(5).trim()); } catch (e) { continue; }
             if (obj.type === 'token') { acc += obj.content; botBubble.classList.remove('loading'); botBubble.innerHTML = renderMD(acc); msgs.scrollTop = msgs.scrollHeight; renderInlineTrendCharts(botBubble); }
-            else if (obj.type === 'error') { botBubble.classList.remove('loading'); botBubble.textContent = '⚠️ ' + (obj.message || '生成失败'); }
+            else if (obj.type === 'error') { botBubble.classList.remove('loading'); botBubble.textContent = '! ' + (obj.message || '生成失败'); }
             else if (obj.type === 'done') { finish(); return; }
           }
           return pump();
@@ -1474,7 +1474,7 @@
       return pump();
     }).catch(function (e) {
       botBubble.classList.remove('loading');
-      botBubble.textContent = '⚠️ ' + (e.message || '请求失败');
+      botBubble.textContent = '! ' + (e.message || '请求失败');
       sendBtn.disabled = false;
     });
   }
@@ -1515,7 +1515,7 @@
         dailyReportBtn.disabled = false;
         dailyReportBtn.textContent = originalText;
         if (data.status === 'success') {
-          toast('✅ ' + (data.data.message || '项目日报已生成并保存到牛马笔记') + ' - ' + (data.data.title || ''));
+          toast('✓ ' + (data.data.message || '项目日报已生成并保存到牛马笔记') + ' - ' + (data.data.title || ''));
         } else {
           showError(data.error || '生成日报失败');
         }
@@ -1654,15 +1654,15 @@
       weeklyBtn.disabled = false;
       weeklyBtn.textContent = originalText;
       if (data.status === 'success') {
-        alert('✅ ' + (data.data.message || '项目周报已生成') + '\n' + (data.data.title || ''));
+        alert('✓ ' + (data.data.message || '项目周报已生成') + '\n' + (data.data.title || ''));
       } else {
-        alert('❌ ' + (data.error || '生成周报失败'));
+        alert('✕ ' + (data.error || '生成周报失败'));
       }
     })
     .catch(function(e) {
       weeklyBtn.disabled = false;
       weeklyBtn.textContent = originalText;
-      alert('❌ 生成周报失败: ' + e.message);
+      alert('✕ 生成周报失败: ' + e.message);
     });
   });
 })();
@@ -1703,13 +1703,13 @@
       if (data.status === 'success') {
         showAgingResult(data.data);
       } else {
-        alert('❌ ' + (data.error || '老化分析失败'));
+        alert('✕ ' + (data.error || '老化分析失败'));
       }
     })
     .catch(function(e) {
       agingBtn.disabled = false;
       agingBtn.textContent = originalText;
-      alert('❌ 老化分析失败: ' + e.message);
+      alert('✕ 老化分析失败: ' + e.message);
     });
   });
 
@@ -1747,7 +1747,7 @@
     // 重点关注问题
     var criticalAging = (a14.issues || []).filter(function(it) { return it.sev === 'blocker' || it.sev === 'critical'; });
     if (criticalAging.length > 0) {
-      html += '<h3 style="color:#fff;font-size:16px;margin-bottom:12px;">🔴 重点关注问题（≥14天 BC）</h3>';
+      html += '<h3 style="color:#fff;font-size:16px;margin-bottom:12px;"> 重点关注问题（≥14天 BC）</h3>';
       html += '<div style="background:#111827;border-radius:8px;overflow:hidden;margin-bottom:20px;">';
       html += '<table style="width:100%;border-collapse:collapse;font-size:13px;">';
       html += '<thead><tr style="background:#1f2937;"><th style="padding:10px;text-align:left;color:#9ca3af;">ID</th><th style="padding:10px;text-align:left;color:#9ca3af;">级别</th><th style="padding:10px;text-align:left;color:#9ca3af;">天数</th><th style="padding:10px;text-align:left;color:#9ca3af;">负责人</th><th style="padding:10px;text-align:left;color:#9ca3af;">标题</th></tr></thead>';
@@ -1768,10 +1768,10 @@
 
     // 负责人排名
     if (result.top_developers && result.top_developers.length > 0) {
-      html += '<h3 style="color:#fff;font-size:16px;margin-bottom:12px;">👤 老化问题负责人 TOP5</h3>';
+      html += '<h3 style="color:#fff;font-size:16px;margin-bottom:12px;"> 老化问题负责人 TOP5</h3>';
       html += '<div style="display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:20px;">';
       result.top_developers.forEach(function(item, idx) {
-        var medals = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
+        var medals = ['', '', '', '4⃣', '5⃣'];
         html += '<div style="background:#111827;border-radius:8px;padding:12px;text-align:center;">';
         html += '<div style="font-size:20px;">' + (medals[idx] || (idx+1)) + '</div>';
         html += '<div style="font-size:12px;color:#9ca3af;margin-top:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + item[0] + '</div>';
@@ -1856,7 +1856,7 @@
     if (criticalEl) criticalEl.textContent = criticalCount;
 
     if (!allBCItems.length) {
-      container.innerHTML = '<div class="pa-bc-empty">🎉 太棒了！当前没有未解决的 BC 级 CR 单</div>';
+      container.innerHTML = '<div class="pa-bc-empty"> 太棒了！当前没有未解决的 BC 级 CR 单</div>';
       return;
     }
 
@@ -1880,9 +1880,9 @@
         '</div>' +
         '<div class="pa-bc-item-summary">' + escapeHtml(it.title || '无标题') + '</div>' +
         '<div class="pa-bc-item-meta">' +
-        '<span>📁 ' + escapeHtml(it.module || '未知模块') + '</span>' +
-        '<span>📋 ' + escapeHtml(it.status || '未知状态') + '</span>' +
-        '<span>👤 ' + escapeHtml(it.developer || '未指派') + '</span>' +
+        '<span> ' + escapeHtml(it.module || '未知模块') + '</span>' +
+        '<span> ' + escapeHtml(it.status || '未知状态') + '</span>' +
+        '<span> ' + escapeHtml(it.developer || '未指派') + '</span>' +
         '</div>' +
         '</div>';
     }).join('');

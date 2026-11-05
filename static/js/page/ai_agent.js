@@ -131,7 +131,7 @@
             html += '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:20px;">';
             html += metricCard('总 Bug', m.total_bugs);
             html += metricCard('未解决', m.unresolved_bugs, '#ff9500');
-            html += metricCard('致命', m.critical_bugs, '#ff3b30');
+            html += metricCard('致命', m.critical_bugs, '#e5484d');
             html += metricCard('严重', m.high_bugs, '#ff9500');
             html += metricCard('今日新增', m.new_today);
             html += metricCard('平均修复(天)', m.avg_resolution_days);
@@ -143,14 +143,14 @@
             if (anomalies.length > 0) {
                 html += '<div style="margin-bottom:20px;">';
                 anomalies.forEach(a => {
-                    const color = a.severity === 'high' ? '#ff3b30' : '#ff9500';
+                    const color = a.severity === 'high' ? '#e5484d' : '#ff9500';
                     html += '<div style="padding:10px 14px;background:#f5f5f7;border-radius:8px;margin-bottom:6px;border-left:3px solid ' + color + ';">';
                     html += '<span style="font-weight:600;color:' + color + ';">' + a.metric + '</span>: ' + a.message;
                     html += '</div>';
                 });
                 html += '</div>';
             } else {
-                html += '<div style="color:#34c759;margin-bottom:20px;">✅ 未检测到异常</div>';
+                html += '<div style="color:#4cc38a;margin-bottom:20px;">✅ 未检测到异常</div>';
             }
 
             // 报告

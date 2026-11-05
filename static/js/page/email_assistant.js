@@ -133,16 +133,16 @@ function sendEmail(){
     }).then(function(e){return e.json()}).then(function(e){
         if("success"===e.status){
             result.textContent = "✓ " + (e.message||"邮件发送成功");
-            result.style.color = "#34c759";
+            result.style.color = "#4cc38a";
             showToast("邮件发送成功","success");
         }else{
             result.textContent = "✗ " + (e.error||"发送失败");
-            result.style.color = "#ff3b30";
+            result.style.color = "#e5484d";
             showToast(e.error||"发送失败","error");
         }
     }).catch(function(){
         result.textContent = "✗ 网络错误，请检查SMTP配置";
-        result.style.color = "#ff3b30";
+        result.style.color = "#e5484d";
         showToast("网络错误","error");
     }).finally(function(){
         btn.disabled = false;

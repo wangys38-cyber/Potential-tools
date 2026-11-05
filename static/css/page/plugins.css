@@ -14,7 +14,7 @@
 
 .plugins-header h1 {
     font-size: 24px;
-    font-weight: 700;
+    font-weight: 600;
     margin: 0 0 4px 0;
 }
 
@@ -46,7 +46,7 @@
 
 .stat-value {
     font-size: 32px;
-    font-weight: 700;
+    font-weight: 600;
     color: #1d1d1f;
 }
 
@@ -70,10 +70,7 @@
     transition: all 0.2s;
 }
 
-.plugin-card:hover {
-    box-shadow: 0 4px 16px rgba(0,0,0,0.08);
-    transform: translateY(-2px);
-}
+.plugin-card:hover {box-shadow: 0 4px 16px rgba(0,0,0,0.08)}
 
 .plugin-card.disabled {
     opacity: 0.6;
@@ -149,7 +146,7 @@
 }
 
 .status-badge.enabled {
-    background: #34c759;
+    background: #4cc38a;
     color: #fff;
 }
 
@@ -273,8 +270,8 @@
 }
 
 .tab.active {
-    color: #007aff;
-    border-bottom-color: #007aff;
+    color: #8b7cf6;
+    border-bottom-color: #8b7cf6;
 }
 
 .tab-badge {
@@ -286,7 +283,7 @@
 }
 
 .tab.active .tab-badge {
-    background: #007aff;
+    background: #8b7cf6;
     color: #fff;
 }
 
@@ -315,7 +312,7 @@
 
 .search-box input:focus {
     outline: none;
-    border-color: #007aff;
+    border-color: #8b7cf6;
 }
 
 .category-filters {
@@ -335,14 +332,14 @@
 }
 
 .category-filter:hover {
-    border-color: #007aff;
-    color: #007aff;
+    border-color: #8b7cf6;
+    color: #8b7cf6;
 }
 
 .category-filter.active {
-    background: #007aff;
+    background: #8b7cf6;
     color: #fff;
-    border-color: #007aff;
+    border-color: #8b7cf6;
 }
 
 /* 市场插件卡片 */
@@ -375,12 +372,12 @@
 }
 
 .install-btn {
-    background: #34c759 !important;
+    background: #4cc38a !important;
     color: #fff !important;
 }
 
 .update-btn {
-    background: #ff9500 !important;
+    background: #d9a05b !important;
     color: #fff !important;
 }
 
@@ -388,6 +385,6 @@
     font-size: 11px;
     padding: 2px 8px;
     border-radius: 10px;
-    background: #34c759;
+    background: #4cc38a;
     color: #fff;
 }

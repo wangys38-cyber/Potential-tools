@@ -50,7 +50,7 @@
 }
 
 .ai-session-item.active {
-    background: var(--ds-primary, #007aff);
+    background: var(--ds-primary, #8b7cf6);
     color: #fff;
 }
 
@@ -117,8 +117,8 @@
 }
 
 .ai-badge.configured {
-    background: #34c75920;
-    color: #34c759;
+    background: #4cc38a20;
+    color: #4cc38a;
 }
 
 .ai-actions {
@@ -184,11 +184,11 @@
 }
 
 .config-status.success {
-    color: #34c759;
+    color: #4cc38a;
 }
 
 .config-status.error {
-    color: #ff3b30;
+    color: #e5484d;
 }
 
 /* 消息区域 */
@@ -239,8 +239,8 @@
 }
 
 .quick-action:hover {
-    border-color: var(--ds-primary, #007aff);
-    color: var(--ds-primary, #007aff);
+    border-color: var(--ds-primary, #8b7cf6);
+    color: var(--ds-primary, #8b7cf6);
 }
 
 /* 消息气泡 */
@@ -266,7 +266,7 @@
 }
 
 .message.user .message-avatar {
-    background: var(--ds-primary, #007aff);
+    background: var(--ds-primary, #8b7cf6);
     color: #fff;
 }
 
@@ -285,7 +285,7 @@
 }
 
 .message.user .message-content {
-    background: var(--ds-primary, #007aff);
+    background: var(--ds-primary, #8b7cf6);
     color: #fff;
     border-bottom-right-radius: 4px;
 }
@@ -362,7 +362,7 @@
 
 .ai-input-wrapper textarea:focus {
     outline: none;
-    border-color: var(--ds-primary, #007aff);
+    border-color: var(--ds-primary, #8b7cf6);
 }
 
 .ai-send-btn {
