@@ -1,0 +1,399 @@
+# -*- coding: utf-8 -*-
+"""项目快照域（V10.0 P4 拆分自 services/project_assistant.py）。
+
+职责：路径与配置、项目列表/解析、快照读写、模块与标签索引、快照构建。
+行为与原 project_assistant 完全一致，只是搬到独立模块；
+原来 `services.project_assistant` 里的同名函数全部从这里重新导出，旧调用方无需改动。
+"""
+import os
+import json
+import time
+import hashlib
+import logging
+import datetime
+import ttl_cache
+from collections import defaultdict
+
+from excel_analyzers import _analyze_issue_sheet, _match_severity_level
+from services import jira_client as jc
+from services.project_status_sync import sync_to_knowledge_base
+from services.snapshot_contract import assert_snapshot
+from services.cr_status_summary import (
+    build_module_summary, _is_resolved, _SEV_RANK, _issue_num,
+)
+
+logger = logging.getLogger(__name__)
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA_DIR = os.path.join(ROOT, 'data')
+CACHE_DIR = os.path.join(DATA_DIR, 'project_cache')
+UPLOAD_DIR = os.path.join(ROOT, 'uploads')
+
+# 快照缓存有效期（秒）：12 小时内重复打开同一项目直接复用，不重新拉全量
+SNAP_TTL = 12 * 3600
+# 项目列表缓存有效期（秒）
+PROJECTS_TTL = 24 * 3600
+
+_SEV_CN = {'blocker': 'Blocker', 'critical': 'Critical', 'major': 'Major',
+           'minor': 'Minor', 'trivial': 'Trivial', '': '未知'}
+
+
+
+
+# ============================ 路径与配置 ============================
+def _ensure_dirs():
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    os.makedirs(UPLOAD_DIR, exist_ok=True)
+
+
+def _client():
+    cfg = jc.load_config(DATA_DIR)
+    if not cfg.get('base_url') or not cfg.get('token'):
+        raise RuntimeError('尚未配置 eDart/Jira 连接：请先在「CR 问题分析」页点击'
+                           '「从 eDart / Jira 直连拉取」填写站点地址并保存 Token')
+    return jc.client_from_config(cfg), cfg
+
+
+def _snap_path(project_key):
+    safe = ''.join(ch for ch in project_key.upper() if ch.isalnum() or ch in '_-')
+    return os.path.join(CACHE_DIR, f'{safe}.json')
+
+
+def _projects_cache_path():
+    return os.path.join(CACHE_DIR, '_projects.json')
+
+
+# ============================ 项目列表 / 解析 ============================
+def list_projects(force=False):
+    """返回当前凭据可访问的项目列表 [{key,name,projectTypeKey}]，带 24h 文件缓存。"""
+    cache = _projects_cache_path()
+    if not force and os.path.exists(cache):
+        try:
+            with open(cache, 'r', encoding='utf-8') as f:
+                obj = json.load(f)
+            if time.time() - obj.get('ts', 0) < PROJECTS_TTL and obj.get('projects'):
+                return obj['projects']
+        except Exception:
+            pass
+    client, _ = _client()
+    projects = client.list_projects()
+    _ensure_dirs()
+    try:
+        with open(cache, 'w', encoding='utf-8') as f:
+            json.dump({'ts': time.time(), 'projects': projects}, f,
+                      ensure_ascii=False, indent=2)
+    except Exception:
+        logger.warning('项目列表缓存写入失败', exc_info=True)
+    return projects
+
+
+def resolve_project(text, projects=None):
+    client, _ = _client()
+    if projects is None:
+        projects = list_projects()
+    return client.resolve_project(text, projects)
+
+
+# ============================ 快照读写 ============================
+@ttl_cache.ttl_cache(ttl_seconds=10, key_prefix='pa_snapshot')
+def load_snapshot(project_key):
+    p = _snap_path(project_key)
+    if not os.path.exists(p):
+        return None
+    try:
+        with open(p, 'r', encoding='utf-8') as f:
+            return json.load(f)
+    except Exception:
+        logger.warning('快照读取失败: %s', p, exc_info=True)
+        return None
+
+
+def _save_snapshot(snap):
+    # 落盘前过契约：结构不对的快照直接抛错，宁可本次失败也不覆盖上一份好数据
+    assert_snapshot(snap, target='项目快照 %s' % snap.get('project_key'))
+    _ensure_dirs()
+    with open(_snap_path(snap['project_key']), 'w', encoding='utf-8') as f:
+        json.dump(snap, f, ensure_ascii=False)
+    # 每日历史归档（P3）：旁路能力，失败只记日志，不影响主快照
+    try:
+        from services.snapshot_history import archive_snapshot
+        archive_snapshot(snap)
+    except Exception:
+        logger.warning('快照历史归档失败: %s', snap.get('project_key'), exc_info=True)
+    # 保存后失效缓存
+    ttl_cache.invalidate(f"pa_snapshot:load_snapshot:('{snap['project_key']}',)")
+
+
+def snapshot_age_hours(snap):
+    if not snap or not snap.get('built_ts'):
+        return None
+    return round((time.time() - snap['built_ts']) / 3600, 1)
+
+
+# ============================ 结构化聚合（口径同 cr_status_summary） ============================
+def structure_modules(all_issues, top_n=5):
+    """与 build_module_summary 完全一致的 FAIL/BC 口径，额外产出前端需要的结构化模块表
+    与全量未解决 BC 清单。"""
+    mods = defaultdict(lambda: {'total': 0, 'unresolved': 0, 'bc': 0,
+                                'b': 0, 'c': 0, 'open_bc': []})
+    unresolved_bc = []
+    for it in all_issues:
+        status = str(it.get('status') or '')
+        sev_raw = str(it.get('severity') or '')
+        sev = _match_severity_level(sev_raw) or ''
+        resolved = _is_resolved(status)
+        module = (str(it.get('module') or '').strip() or '(未分类)')
+        m = mods[module]
+        m['total'] += 1
+        rec = {
+            'id': (it.get('issue_id') or it.get('id') or it.get('key')
+                   or it.get('Issue key') or '').strip(),
+            'title': it.get('title', ''), 'module': module,
+            'sev': sev, 'sev_raw': sev_raw, 'status': status,
+            'developer': it.get('developer', ''), 'labels': it.get('labels', ''),
+            'num': _issue_num(it.get('id', '')),
+            'created': it.get('created', ''),  # 老化预警需要
+            'updated': it.get('updated', ''),   # 老化预警需要
+        }
+        if not resolved:
+            m['unresolved'] += 1
+            if sev in ('blocker', 'critical'):
+                m['bc'] += 1
+                if sev == 'blocker':
+                    m['b'] += 1
+                else:
+                    m['c'] += 1
+                m['open_bc'].append(rec)
+                unresolved_bc.append(rec)
+
+    modules = []
+    for name, d in mods.items():
+        d['open_bc'].sort(key=lambda x: (_SEV_RANK.get(x['sev'], 5), -x['num']))
+        modules.append({
+            'module': name, 'fail': d['bc'] > 0,
+            'total': d['total'], 'unresolved': d['unresolved'],
+            'bc': d['bc'], 'b': d['b'], 'c': d['c'],
+            'open_bc_count': len(d['open_bc']),
+            'top_list': d['open_bc'][:top_n],
+        })
+    modules.sort(key=lambda x: (0 if x['fail'] else 1, -x['bc'],
+                                -x['unresolved'], x['module']))
+    unresolved_bc.sort(key=lambda x: (_SEV_RANK.get(x['sev'], 5), -x['num']))
+    return modules, unresolved_bc
+
+
+# ============================ 标签索引（确定性标签检索，覆盖全量问题） ============================
+import re as _re
+
+def _norm_label_key(s):
+    """归一化标签名：去空白/分隔符并转小写，用于匹配"""
+    return _re.sub(r'[\s_\-./\\]+', '', (s or '').strip().lower())
+
+
+def _split_label_tokens(s):
+    """把标签名按分隔符拆成小写词元，用于相似度"""
+    return [t for t in _re.split(r'[\s_\-./\\:]+', (s or '').lower()) if t]
+
+
+def _issue_sev_level(it):
+    """从问题记录取归一化严重度（兼容 all_issues 的 severity 与 unresolved_bc 的 sev）"""
+    raw = str(it.get('sev') or it.get('severity') or '')
+    return _match_severity_level(raw) or ''
+
+
+def build_label_index(all_issues, cap=300):
+    """从（全量）问题列表构建标签索引，覆盖所有状态，不只未解决 BC。
+
+    返回 dict: label -> {
+        total,             # 该标签下所有问题数
+        unresolved,        # 未解决问题数
+        bc_unresolved,     # 未解决中 Blocker/Critical 数
+        ids,               # 全部问题 ID（最多 cap 个）
+        unresolved_ids,    # 未解决问题 ID（最多 cap 个）
+    }
+    """
+    idx = {}
+    for it in all_issues or []:
+        labels = it.get('labels', '')
+        if isinstance(labels, (list, tuple)):
+            lst = [str(l).strip() for l in labels if str(l).strip()]
+        else:
+            t = str(labels or '').strip()
+            lst = [x.strip() for x in _re.split(r'[,，;；\s]+', t) if x.strip()] if t else []
+        if not lst:
+            continue
+        iid = (it.get('issue_id') or it.get('id') or it.get('key')
+               or it.get('Issue key') or '').strip()
+        status = str(it.get('status') or '')
+        resolved = _is_resolved(status)
+        sev = _issue_sev_level(it)
+        for lb in lst:
+            e = idx.setdefault(lb, {'total': 0, 'unresolved': 0,
+                                    'bc_unresolved': 0, 'ids': [],
+                                    'unresolved_ids': []})
+            e['total'] += 1
+            if iid:
+                e['ids'].append(iid)
+            if not resolved:
+                e['unresolved'] += 1
+                if sev in ('blocker', 'critical'):
+                    e['bc_unresolved'] += 1
+                if iid:
+                    e['unresolved_ids'].append(iid)
+    for e in idx.values():
+        e['ids'] = e['ids'][:cap]
+        e['unresolved_ids'] = e['unresolved_ids'][:cap]
+    return idx
+
+
+def get_label_index(snap):
+    """返回快照的标签索引；旧快照没有时，从未解决 BC 兜底构建（覆盖不全，仅供过渡）。"""
+    li = snap.get('label_index')
+    if li:
+        return li
+    return build_label_index(snap.get('unresolved_bc', []) or [])
+
+
+def find_labels_in_question(q, li):
+    """从问题文本中确定性匹配已知标签（归一化后子串匹配），返回命中的标签名列表。"""
+    if not li:
+        return []
+    qn = _norm_label_key(q)
+    if not qn:
+        return []
+    matches = []
+    for lb in li:
+        ln = _norm_label_key(lb)
+        if ln and ln in qn:
+            matches.append(lb)
+    return matches
+
+
+def extract_label_keywords(q):
+    """从问题文本提取用户显式给出的标签名（含下划线/连字符的候选），用于报"未找到"。"""
+    qs = q or ''
+    toks = _re.findall(r'[A-Za-z0-9][A-Za-z0-9_\-./\\]{1,60}', qs)
+    return [t for t in toks if '_' in t or '-' in t]
+
+
+def close_labels(name, li, limit=8):
+    """对未命中的标签，按词元重合度给出最接近的已知标签建议。"""
+    if not li:
+        return []
+    want = set(_split_label_tokens(name))
+    if not want:
+        return []
+    scored = []
+    for lb in li:
+        have = set(_split_label_tokens(lb))
+        inter = len(want & have)
+        # 归一化子串也算加分（如 blocker 命中 santos_CF_Blocker）
+        bonus = 1 if _norm_label_key(lb) in _norm_label_key(name) \
+                  or _norm_label_key(name) in _norm_label_key(lb) else 0
+        s = inter + bonus
+        if s > 0:
+            scored.append((s, lb))
+    scored.sort(key=lambda x: (-x[0], x[1]))
+    return [lb for _, lb in scored[:limit]]
+
+
+# ============================ 构建快照（拉取 -> 分析） ============================
+def build_project_snapshot(project_text, on_progress=None, force=False):
+    """全流程：解析项目 -> 拉全量 CR -> 落 CSV -> CR 分析 -> 组装并缓存快照。"""
+    def _p(pct, msg):
+        if on_progress:
+            try:
+                on_progress(pct, msg)
+            except Exception:
+                pass
+
+    client, cfg = _client()
+
+    _p(4, '正在获取项目列表...')
+    projects = client.list_projects()
+    proj, cands = client.resolve_project(project_text, projects)
+    if proj is None:
+        if cands:
+            names = '、'.join(f"{c['key']}({c['name']})" for c in cands[:8])
+            raise RuntimeError(f'匹配到多个项目：{names}，请输入更精确的 Project Key')
+        raise RuntimeError(f'未找到与「{project_text}」匹配的项目，请检查 Project Key 或项目名称')
+    key, name = proj['key'], proj['name']
+
+    if not force:
+        old = load_snapshot(key)
+        if old and (time.time() - old.get('built_ts', 0)) < SNAP_TTL:
+            old['_cached'] = True
+            _p(100, '已复用当天缓存快照')
+            return old
+
+    _p(8, f'已定位项目 {key}（{name}），正在探测字段...')
+    fmap = client.discover_fields()
+    jql = client.build_jql(project_key=key)
+    logger.info('项目助手拉取 JQL: %s', jql)
+
+    _p(14, f'正在从 eDart 拉取 {key} 全量 CR，数据较多时约需 1-3 分钟...')
+
+    def _prog(fetched, total, page):
+        pct = 14 + int(66 * fetched / max(1, total))
+        _p(pct, f'已拉取 {fetched}/{total} 条（第 {page} 页）')
+
+    # 只拉取CR分析必要的字段，减少数据传输量，提升速度
+    # 注意：severity在eDart中是自定义字段，需要用fmap中的实际字段ID
+    sev_field = fmap.get('severity', 'severity')
+    essential_fields = [
+        'summary', 'status', 'components', 'assignee', 'reporter',
+        'priority', sev_field, 'issuetype', 'created', 'updated', 'resolutiondate',
+        'resolution', 'fixVersions', 'versions', 'labels'
+    ]
+    issues = client.search(jql, fields=essential_fields, page_size=100, on_progress=_prog)
+    if not issues:
+        # 项目有效但未检索到任何问题单（常见于新项目）——属正常空数据，非失败。
+        # 继续走完整分析管线，生成 total=0 的空快照，前端以「无数据」状态展示。
+        logger.info('项目 %s 暂无任何问题单，将生成空快照', key)
+
+    _p(82, f'正在转换 {len(issues)} 条数据为标准 CSV...')
+    rows = client.issues_to_rows(issues, fmap)
+    _ensure_dirs()
+    file_id = hashlib.md5(f'pa_{key}_{time.time()}'.encode()).hexdigest()[:16]
+    csv_path = os.path.join(UPLOAD_DIR, f'excel_{file_id}.csv')
+    n = jc.write_rows_to_csv(rows, csv_path)
+
+    _p(88, '正在执行 CR 分析（与 CR 分析页同一套口径）...')
+    result = _analyze_issue_sheet(csv_path, 'Sheet1')
+    all_issues = result.get('all_issues', [])
+
+    today = datetime.datetime.now().strftime('%Y-%m-%d')
+    module_md, stats = build_module_summary(all_issues, project_name=name or key,
+                                            date_str=today)
+    modules, unresolved_bc = structure_modules(all_issues)
+    # 全量标签索引（覆盖所有状态，供确定性标签检索）
+    label_index = build_label_index(all_issues)
+
+    snap = {
+        'project_key': key,
+        'project_name': name,
+        'built_ts': time.time(),
+        'generated_at': datetime.datetime.now().strftime('%Y-%m-%d %H:%M'),
+        'source_base_url': (cfg.get('base_url') or '').rstrip('/'),
+        'jql': jql,
+        'csv_file_id': file_id,
+        'total': n,
+        'stats': stats,
+        'summary': result.get('summary', {}),
+        'daily_stats': result.get('daily_stats', []),
+        'modules': modules,
+        'unresolved_bc': unresolved_bc,
+        'label_index': label_index,
+        'module_md': module_md,
+    }
+    _save_snapshot(snap)
+    # 自动同步到智能知识库，保持最新状态
+    try:
+        sync_to_knowledge_base(snap, user_id=1)
+    except Exception as e:
+        logger.warning(f'自动同步知识库失败（不影响主流程）: {e}')
+    _p(100, f'{key} 项目状态生成完成')
+    logger.info('项目助手快照完成: %s, %s 条', key, n)
+    return snap
+
+

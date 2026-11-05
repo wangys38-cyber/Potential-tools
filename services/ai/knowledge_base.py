@@ -590,7 +590,10 @@ class KnowledgeBase:
         if use_cache and cache_key in _answer_cache:
             cached = _answer_cache[cache_key]
             if time.time() - cached['timestamp'] < CACHE_TTL:
-                return cache_key, {"answer": cached['answer'], "contexts": cached['contexts'], "cached": True}
+                return cache_key, {"answer": cached['answer'], "contexts": cached['contexts'],
+                                   "citations": cached.get('citations', []),
+                                   "insufficient": cached.get('insufficient', False),
+                                   "cached": True}
         if use_cache:
             try:
                 emb_func = get_embedding_func()
@@ -603,7 +606,10 @@ class KnowledgeBase:
                             best_sim, best_cache = sim, cv
                 if best_cache and best_sim > 0.95 and time.time() - best_cache['timestamp'] < CACHE_TTL:
                     logger.info(f"语义缓存命中: sim={best_sim:.3f}")
-                    return cache_key, {"answer": best_cache['answer'], "contexts": best_cache['contexts'], "cached": True}
+                    return cache_key, {"answer": best_cache['answer'], "contexts": best_cache['contexts'],
+                                       "citations": best_cache.get('citations', []),
+                                       "insufficient": best_cache.get('insufficient', False),
+                                       "cached": True}
             except Exception:
                 pass
         return cache_key, None
@@ -707,6 +713,7 @@ class KnowledgeBase:
 10. **答案自检**：如果某个结论在知识库中没有直接支撑，标注"(未验证)"；如果有支撑，正常回答
 11. 用户说"生成excel/表格"时，直接输出Markdown表格即可，不要说"无法生成Excel"，前端有导出按钮。
 12. **冲突检测**：如果不同来源对同一问题给出不同答案（如不同文档对同一角色/日期/人员说法不同），必须列出所有说法并标注来源。
+14. **证据链（强制）**：回答里每个关键结论都要用 [来源N] 标注；如果知识库内容不足以支撑结论，直接回复"知识库中没有足够依据回答这个问题。"，不要猜测、不要用常识补全。
 13. **问题查询类问题专用格式**：当用户询问某模块/项目的"有什么问题"、"现在怎么样"、"状态如何"、"风险"、"CR情况"等问题时，必须严格按照以下五维结构回答：
 
     ### 一、核心总结
@@ -765,27 +772,36 @@ class KnowledgeBase:
             return cached
         contexts = self._retrieve(question, history)
         if not contexts:
-            return {"answer": "知识库中没有找到相关信息，请先上传文档。", "contexts": []}
+            return {"answer": "知识库中没有找到相关信息，请先上传文档。", "contexts": [],
+                    "citations": [], "insufficient": True}
         prompt = self._build_prompt(question, contexts, extra_facts, history)
         answer = get_llm_response(prompt)
         self._save_turn(question, answer)
         unique_contexts = self._dedup_contexts(contexts)
+        from services.kb_citation import append_citations, build_citations, is_insufficient
+        insufficient = is_insufficient(answer)
+        citations = [] if insufficient else build_citations(contexts)
+        answer = append_citations(answer, citations)
         try:
             q_emb = get_embedding_func()([question])[0]
         except Exception:
             q_emb = None
-        entry = {"answer": answer, "contexts": unique_contexts, "timestamp": time.time()}
+        entry = {"answer": answer, "contexts": unique_contexts,
+                 "citations": citations, "insufficient": insufficient, "timestamp": time.time()}
         if q_emb:
             entry['q_emb'] = q_emb
         _answer_cache[cache_key] = entry
-        return {"answer": answer, "contexts": unique_contexts, "cached": False}
+        return {"answer": answer, "contexts": unique_contexts,
+                "citations": citations, "insufficient": insufficient, "cached": False}
 
     def ask_stream(self, question, extra_facts=None, history=None):
         """流式问答生成器：yield dict事件 {type: token/done/empty}"""
         cache_key, cached = self._cache_lookup(question, extra_facts, True)
         if cached:
             yield {"type": "token", "token": cached["answer"]}
-            yield {"type": "done", "contexts": cached["contexts"], "cached": True}
+            yield {"type": "done", "contexts": cached["contexts"],
+                   "citations": cached.get("citations", []),
+                   "insufficient": cached.get("insufficient", False), "cached": True}
             return
         contexts = self._retrieve(question, history)
         if not contexts:
@@ -799,15 +815,25 @@ class KnowledgeBase:
         answer = "".join(parts)
         self._save_turn(question, answer)
         unique_contexts = self._dedup_contexts(contexts)
+        from services.kb_citation import append_citations, build_citations, is_insufficient
+        insufficient = is_insufficient(answer)
+        citations = [] if insufficient else build_citations(contexts)
+        if citations:
+            block = append_citations('', citations)
+            if block:
+                yield {"type": "token", "token": block}
+                answer = answer + block
         try:
             q_emb = get_embedding_func()([question])[0]
         except Exception:
             q_emb = None
-        entry = {"answer": answer, "contexts": unique_contexts, "timestamp": time.time()}
+        entry = {"answer": answer, "contexts": unique_contexts,
+                 "citations": citations, "insufficient": insufficient, "timestamp": time.time()}
         if q_emb:
             entry['q_emb'] = q_emb
         _answer_cache[cache_key] = entry
-        yield {"type": "done", "contexts": unique_contexts, "cached": False}
+        yield {"type": "done", "contexts": unique_contexts,
+               "citations": citations, "insufficient": insufficient, "cached": False}
 
     def list_documents(self) -> List[Dict]:
         try:

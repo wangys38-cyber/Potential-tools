@@ -12,6 +12,10 @@
 import logging
 
 from services.ai.knowledge_base import get_knowledge_base
+from services.health_score import health_label, health_score
+from services.snapshot_contract import (
+    ContractError, assert_kb_doc, assert_snapshot, assert_stored_text,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -27,60 +31,12 @@ def _cell(value):
 
 
 def _health_score(snap):
-    """与前端 static/js/project_assistant.js 完全一致的健康度算法，返回 (score, 明细)。"""
-    stats = snap.get('stats', {}) or {}
-    total = stats.get('total', 0) or 0
-    unresolved = stats.get('unresolved', 0) or 0
-    bc = stats.get('bc_unresolved', 0) or 0
-    fail_n = stats.get('fail', 0) or 0
-    pass_n = stats.get('pass', 0) or 0
-
-    score = 100
-    bc_penalty = min(bc * 5, 40)
-    score -= bc_penalty
-
-    rate_penalty = 0
-    if total > 0:
-        unresolved_rate = unresolved / total
-        if unresolved_rate > 0.3:
-            rate_penalty = min((unresolved_rate - 0.3) * 50, 20)
-            score -= rate_penalty
-
-    fail_penalty = 0
-    total_modules = fail_n + pass_n
-    if total_modules > 0:
-        fail_rate = fail_n / total_modules
-        if fail_rate > 0.2:
-            fail_penalty = min((fail_rate - 0.2) * 50, 25)
-            score -= fail_penalty
-
-    # 未解决 Blocker 数量：直接取全量 unresolved_bc（与前端 top_list 口径核对过，结果一致）
-    blocker_count = sum(
-        1 for it in (snap.get('unresolved_bc') or [])
-        if str(it.get('sev') or '').strip().lower() == 'blocker'
-        and str(it.get('status') or '') not in ('Resolved', 'Closed')
-    )
-    blocker_penalty = min(blocker_count * 3, 15)
-    score -= blocker_penalty
-
-    score = max(0, min(100, round(score)))
-    return score, {
-        'total': total, 'unresolved': unresolved, 'bc': bc,
-        'fail': fail_n, 'pass': pass_n,
-        'bc_penalty': bc_penalty,
-        'rate_penalty': round(rate_penalty),
-        'fail_penalty': round(fail_penalty),
-        'blocker_count': blocker_count,
-        'blocker_penalty': blocker_penalty,
-    }
+    """健康度算法唯一实现在 services/health_score.py，这里保留旧名字兼容调用方。"""
+    return health_score(snap)
 
 
 def _health_label(score):
-    if score >= 80:
-        return '健康'
-    if score >= 60:
-        return '关注'
-    return '风险'
+    return health_label(score)
 
 
 def format_snapshot_for_kb(snap):
@@ -195,36 +151,119 @@ def format_snapshot_for_kb(snap):
     return '\n'.join(lines)
 
 
-def sync_to_knowledge_base(snap, user_id=1):
-    """把快照写入知识库；同一项目固定 doc_id，重复同步即覆盖为最新状态。"""
+def _kb_metadata(snap, key, name):
+    """写入知识库的 metadata（沿用历史字段，兼容已存在的文档检索）。"""
+    return {
+        'category': '项目状态',
+        'tags': '项目状态,' + key + ',自动同步',
+        'source': 'project_assistant',
+        'project_key': key,
+        'project_name': name,
+        'synced_at': snap.get('generated_at', ''),
+    }
+
+
+def _strip_chunk_prefix(chunk):
+    """去掉知识库给每个切片加的 `【文档：X】【分类：Y】` 前缀。"""
+    text = chunk or ''
+    if text.startswith('【文档：'):
+        nl = text.find('\n')
+        if nl != -1:
+            return text[nl + 1:]
+    return text
+
+
+def _read_doc(kb, doc_id):
+    """按 doc_id 读回知识库里已存的全文（用于回读校验与回滚）。"""
     try:
-        key = snap.get('project_key', '')
-        name = snap.get('project_name', '') or key
-        if not key:
-            return False
+        data = kb.collection.get(where={'doc_id': doc_id})
+    except Exception as e:
+        logger.warning('回读知识库文档失败: %s（%s）', doc_id, e)
+        return ''
+    docs = (data or {}).get('documents') or []
+    return '\n'.join(_strip_chunk_prefix(c) for c in docs)
 
-        doc_id = 'project_status_' + key
-        title = '项目状态 - ' + name + '（' + key + '）'
-        content = format_snapshot_for_kb(snap)
 
-        kb = get_knowledge_base(user_id)
-        # 先删除旧文档（如果存在），确保知识库里只有最新一份
+def _restore(kb, doc_id, title, old_text, metadata):
+    """回滚：把覆盖前的旧内容写回，避免一次失败把知识库文档清空。"""
+    if not (old_text or '').strip():
+        logger.warning('回滚跳过：%s 没有可用的旧内容', doc_id)
+        return False
+    try:
         try:
             kb.delete_document(doc_id)
         except Exception:
             pass
-        success = kb.add_document(doc_id, title, content, metadata={
-            'category': '项目状态',
-            'tags': '项目状态,' + key + ',自动同步',
-            'source': 'project_assistant',
-            'project_key': key,
-            'project_name': name,
-            'synced_at': snap.get('generated_at', ''),
-        })
+        ok = kb.add_document(doc_id, title, old_text, metadata=metadata)
+        if ok:
+            logger.warning('已回滚知识库文档到覆盖前的内容: %s', doc_id)
+        else:
+            logger.error('回滚失败，知识库文档可能缺失: %s', doc_id)
+        return ok
+    except Exception as e:
+        logger.error('回滚异常: %s（%s）', doc_id, e)
+        return False
 
-        if success:
-            logger.info('项目状态已同步到知识库: %s（%s）', doc_id, snap.get('generated_at', ''))
-        return success
+
+def sync_to_knowledge_base(snap, user_id=1):
+    """校验 -> 写入 -> 回读 -> 失败回滚。
+
+    任何一步不达标都返回 False 并留 ERROR 日志，不再出现"写入成功但内容是空的"。
+    """
+    try:
+        key = str(snap.get('project_key') or '').strip()
+        name = str(snap.get('project_name', '') or '').strip() or key
+        if not key:
+            logger.warning('同步知识库跳过：快照缺少 project_key')
+            return False
+
+        doc_id = 'project_status_' + key
+        title = '项目状态 - ' + name + '（' + key + '）'
+
+        # 1) 快照契约：字段缺失或勾稽不平，不写库
+        try:
+            assert_snapshot(snap, target='项目快照 %s' % key)
+        except ContractError as e:
+            logger.error('快照未通过契约校验，拒绝写入知识库：%s', e)
+            return False
+
+        score, _detail = _health_score(snap)
+        content = format_snapshot_for_kb(snap)
+
+        # 2) 文档结构：小节、关键数字、None 残留
+        try:
+            assert_kb_doc(content, snap, score, target='知识库文档 %s' % doc_id)
+        except ContractError as e:
+            logger.error('生成的文档未通过结构校验，拒绝写入知识库：%s', e)
+            return False
+
+        kb = get_knowledge_base(user_id)
+        metadata = _kb_metadata(snap, key, name)
+
+        # 3) 覆盖前留底，失败时回滚
+        old_text = _read_doc(kb, doc_id)
+
+        try:
+            kb.delete_document(doc_id)
+        except Exception:
+            pass
+        success = kb.add_document(doc_id, title, content, metadata=metadata)
+        if not success:
+            logger.error('知识库写入失败：%s', doc_id)
+            _restore(kb, doc_id, title, old_text, metadata)
+            return False
+
+        # 4) 写后回读：确认关键数字真的落到了库里
+        stored = _read_doc(kb, doc_id)
+        try:
+            assert_stored_text(stored, snap, score, target='知识库回读 %s' % doc_id)
+        except ContractError as e:
+            logger.error('知识库回读校验失败：%s', e)
+            _restore(kb, doc_id, title, old_text, metadata)
+            return False
+
+        logger.info('项目状态已同步到知识库: %s（%s）', doc_id, snap.get('generated_at', ''))
+        return True
     except Exception as e:
         logger.warning('同步到知识库失败: %s', e, exc_info=True)
         return False

@@ -1,5 +1,61 @@
 # Potential-tools 更新日志
 
+## v10.0.0 — 2026-11-05
+
+### 阶段十：可信交付（数据契约 / 无人值守 / 证据链 / 工程基线）
+
+#### P1 数据契约与产物校验
+- 新增 `services/snapshot_contract.py`：快照结构检查、勾稽检查、文档与报告断言入口
+- 快照唯一落盘入口 `_save_snapshot` 接入契约校验，不合格直接 `ContractError` 拒绝落盘
+- 知识库 `add_document` 改为写后回读校验，不一致回滚到覆盖前内容
+- 日报/周报生成后跑六段式结构断言（含表格分隔行、无 `None` 单元格）
+
+#### P2 无人值守可靠性
+- 新增 `services/scheduler_reliability.py`：失败分类（fatal / retryable）、指数退避重试（最多 3 次尝试）、幂等键、失败告警
+- 任务执行落 `attempts` / `retry_history` / `alert_channels`，重试耗尽后飞书+邮件各告警一次
+- 新增 `GET /api/scheduler/health` 与页面"任务健康看板"（成功率、连续失败、最近产物、下次执行、快照年龄）
+- 数据新鲜度门禁：`fresh / refreshed / degraded` 三态，超 26h 先刷新、失败则降级并在正文标注数据时间
+- 保留 `CATCHUP_GRACE_SECONDS=180` 宽限窗口，重启不补发历史任务
+
+#### P3 证据链与可追溯
+- 新增 `services/health_score.py`：健康度单一实现，状态同步与页面共用同一口径
+- 新增 `services/kb_citation.py`：知识库问答强制附"引用来源"（文档标题 + 数据时间 + 可点回 `doc_id`），依据不足明确拒答；拒答识别从 4 个固定短语扩到 11 个标记
+- 新增 `services/agent_trace.py`：工具名 / 入参摘要 / 出参摘要 / 耗时 / 成败 / 错误摘要写入 `agent_execution_steps.trace`，导出时渲染为"调用留痕"行；敏感值脱敏
+- 新增 `services/snapshot_history.py`：每日快照归档到 `data/project_cache/history/<KEY>/<YYYY-MM-DD>.json`，保留 30 天，支持与上周同日对比
+- 新增三个接口：`GET /api/project/history`、`/api/project/history/day`、`/api/project/history/compare`（参数 `project_key`，`day` 可选）
+- 项目状态文档头部固定携带数据时间与判定口径；日报/周报抬头带快照时间戳
+
+#### P4 工程基线
+- 新增 `pytest.ini` 与回归集 90 条：契约 22、调度可靠性 23、证据链/版本 45
+- 新增 `.github/workflows/ci.yml`（lint + test）与 `deploy-railway.yml`（测试通过才部署）
+- 新增 `version.py` 作为版本单一来源，页面/邮件/日志统一读 `version_label()`
+- `services/project_assistant.py` 按域拆分：`pa_snapshot` / `pa_report` / `pa_alert` / `pa_common` / `pa_config`，主模块 3044 → 1503 行，路由层调用方式不变，拆分前后 6 份报告逐字节一致
+- `routes/analysis.py` 按域拆分：2361 行 → 54 行入口 + `analysis_common`（共享头与 11 个模块级辅助函数）+ `analysis_test_report`(7 路由) / `analysis_excel`(18) / `analysis_cr`(8) / `analysis_edart`(4)；endpoint 名不变，拆分前后路由表 38 条 rule+endpoint+methods 逐字节一致，`test_client` 抽样各域状态码均符合预期
+- 新增 `scripts/scan_secrets.py` 与 `.githooks/pre-commit`：密钥/内部域名扫描 + 暂存 `.py` 语法检查，命中即阻断
+
+#### 修复
+- `db.agent_v2.update_step` 对 dict 形式的 `trace` 未做 JSON 编码，会抛 `sqlite3.ProgrammingError`，已修
+- `kb_citation.is_insufficient` 漏判"知识库中没有…，无法提供"类软拒答，导致引用块被挂在拒答上，已修
+- `kb_citation.is_insufficient` 改为只看开头两句：正文小节的"暂无数据/变化趋势没有足够依据"属局部免责，此前会误判整篇有效回答为拒答（抽样中 EKSANTOS Blocker 问答被误判、引用被清空），已修
+- `kb_citation.build_citations` 只读嵌套 `metadata`，在线检索返回的是扁平字段（`title`/`doc_id`/`category`），导致 `citations` 恒为空，已改为两种结构都兼容
+- 知识库答案缓存命中时只回 `answer`/`contexts`，丢掉 `citations`/`insufficient`，造成"答案里有引用块、接口字段为空"，已修
+- `pa_alert` 老化预警依赖的 `analyze_issue_aging` 在全仓库不存在，改为缺失时静默跳过该分支，其余预警照常
+
+#### 技术统计
+- 新增文件：`version.py`、`pytest.ini`、`services/{snapshot_contract,scheduler_reliability,health_score,kb_citation,agent_trace,snapshot_history,pa_snapshot,pa_report,pa_alert,pa_common,pa_config}.py`、`routes/{analysis_common,analysis_test_report,analysis_excel,analysis_cr,analysis_edart}.py`、`scripts/scan_secrets.py`、`.githooks/pre-commit`、`tests/*`、`.github/workflows/ci.yml`
+- 版本号：9.x → 10.0.0
+
+## v9.x — 历史版本（据 git 提交记录补记）
+
+> 说明：v8.0.0 在仓库内无对应 CHANGELOG 段落，以下按提交信息汇总，不臆造细节。
+
+- **v9.3.3** — 日报新增管理决策摘要（Decision Needed）小节
+- **v9.3.2** — 修复 AI 回答状态显示为 New；收敛功能性问题关键词避免筛选为空；Key Issues 与功能性问题 TOP5 表格化；修复定时任务执行次数不更新、老化预警恒为 0
+- **v9.3.1** — 修复竞品分析邮件内容为空
+- **v9.3** — 新增定时任务系统、飞书机器人通知、5 种新任务类型、数据刷新
+- **v9.1** — 项目状态自动同步知识库、牛马笔记排序优化、健康度详情弹窗
+- **v9.0** — 健康度卡片圆形化、全局深色主题、导航栏贴顶、项目状态助手结构优化
+
 ## v7.0.0 — 2026-08-25
 
 ### 阶段七：体验深化与可访问性

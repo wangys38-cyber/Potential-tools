@@ -181,3 +181,13 @@ def get_stats():
         return jsonify({'status': 'success', 'data': stats})
     except Exception as e:
         return jsonify({'status': 'error', 'error': str(e)}), 200
+
+
+@bp.route('/health', methods=['GET'])
+def get_health():
+    """任务健康看板：成功率、连续失败、最近产物时间、数据新鲜度"""
+    try:
+        health = sched.get_task_health()
+        return jsonify({'status': 'success', 'data': health})
+    except Exception as e:
+        return jsonify({'status': 'error', 'error': str(e)}), 200

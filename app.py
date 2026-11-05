@@ -100,8 +100,8 @@ def _get_static_version():
 
 _STATIC_VERSION = _get_static_version()
 
-# 应用版本号
-APP_VERSION = '9.0.0'
+# 应用版本号：唯一来源见 version.py（P4 版本治理）
+from version import APP_VERSION
 _app_start_time = __import__('time').time()
 
 logging.basicConfig(
@@ -212,10 +212,13 @@ os.makedirs(app.config['PDF_FOLDER'], exist_ok=True)
 def inject_user():
     # 快速检查 session，避免无谓的字典构造
     csrf_token = security.generate_csrf_token()
+    from version import version_label
+    base = dict(VERSION_LABEL=version_label('v'), VERSION_SHORT=version_label(''))
     if not session.get('user_id'):
-        return dict(current_user=None, is_logged_in=False, STATIC_VERSION=_STATIC_VERSION,
+        return dict(base, current_user=None, is_logged_in=False, STATIC_VERSION=_STATIC_VERSION,
                     APP_VERSION=APP_VERSION, csrf_token=csrf_token)
     return dict(
+        base,
         current_user={
             'id': session.get('user_id'),
             'name': session.get('user_name', ''),

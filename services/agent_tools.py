@@ -5,6 +5,7 @@ Potential-tools 9.0 - Agent 工具注册
 """
 import logging
 from services.agent_engine import Tool, tool_registry
+from version import version_label
 
 logger = logging.getLogger(__name__)
 
@@ -676,7 +677,7 @@ def register_builtin_tools():
     <div style="margin-top: 8px;">如有疑问，请联系项目团队或回复本邮件。</div>
   </div>
   <div style="margin-top: 16px; padding-top: 12px; border-top: 1px solid #e9ecef; font-size: 11px; color: #adb5bd; text-align: center;">
-    Potential Tools v9.0 · 让研发更高效 · 本邮件由系统自动发送，请勿直接回复
+    Potential Tools {version_label()} · 让研发更高效 · 本邮件由系统自动发送，请勿直接回复
   </div>
 </div>'''
             

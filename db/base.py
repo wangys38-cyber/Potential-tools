@@ -865,12 +865,19 @@ def init_db():
                 reasoning TEXT DEFAULT '',
                 error_message TEXT DEFAULT '',
                 duration_ms INTEGER DEFAULT 0,
+                trace TEXT DEFAULT '',
                 needs_confirmation INTEGER DEFAULT 0,
                 confirmed INTEGER DEFAULT 0,
                 created_at REAL DEFAULT 0,
                 completed_at REAL DEFAULT 0
             )
         """.format(_PK_TYPE=_PK_TYPE)))
+
+        # v10.0 P3: 工具调用留痕（工具名/入参摘要/出参摘要/耗时/成败）
+        try:
+            conn.execute(text("ALTER TABLE agent_execution_steps ADD COLUMN trace TEXT DEFAULT ''"))
+        except Exception:
+            pass  # 列已存在
 
         # 工作流定义
         conn.execute(text("""

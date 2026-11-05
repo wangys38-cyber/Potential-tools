@@ -1,12 +1,19 @@
 """
-V9.2 自动化定时任务调度器
+V10.0 自动化定时任务调度器（P2 无人值守可靠性）
 支持定时生成日报/周报、自动发送邮件
+- 失败分类 + 指数退避重试（最多 2 次），配置/鉴权类错误不重试
+- 日报/周报推送幂等（同一天同一通道不重复）
+- 最终失败告警（飞书/邮件：错误摘要 + 最近成功时间 + 连续失败次数）
+- 数据新鲜度门禁（快照超过 26h 先刷新，失败降级并在正文标注数据时间）
+- 启动补发仍受 CATCHUP_GRACE_SECONDS 宽限窗口约束，不做全量补发
 """
 import json
 import os
 import time
 import threading
 from datetime import datetime, timedelta
+
+from services import scheduler_reliability as reliability
 
 # 定时任务配置文件路径
 SCHEDULER_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "scheduler")
@@ -42,6 +49,11 @@ FREQ_INTERVAL = "interval"
 # 超过窗口仍未执行，说明服务器刚启动或长时间关停，视为错过本次计划，
 # 不补发（避免"服务器一打开就发送"），直接推进到下一个周期。
 CATCHUP_GRACE_SECONDS = 180
+
+# 数据新鲜度门禁（小时）：日报/周报生成前，快照年龄超过该值就先强制刷新一次。
+# 取 26 小时：覆盖"每天 07:00 生成、快照每日刷新一次"的节奏，
+# 又不会因为一次刷新失败就把日报彻底卡死。
+SNAPSHOT_MAX_AGE_HOURS = 26
 
 
 def _send_scheduler_email(to_emails, subject, html_content):
@@ -321,8 +333,32 @@ def _calculate_next_run(task):
     return None
 
 
-def _execute_task(task):
-    """执行定时任务"""
+def _ensure_fresh_snapshot(project_key, max_age_hours=None):
+    """数据新鲜度门禁：快照太旧就先拉一次；拉失败则降级复用旧快照并标注。
+
+    返回 (snap, state, age_hours)，state ∈ fresh / refreshed / degraded。
+    """
+    from services import project_assistant as pa
+
+    limit = SNAPSHOT_MAX_AGE_HOURS if max_age_hours is None else max_age_hours
+    snap = pa.load_snapshot(project_key)
+    age = pa.snapshot_age_hours(snap) if snap else None
+    if snap and age is not None and age <= limit:
+        return snap, 'fresh', age
+    try:
+        fresh = pa.build_project_snapshot(project_key, force=True)
+        if not fresh:
+            raise RuntimeError('数据刷新返回空快照')
+        return fresh, 'refreshed', pa.snapshot_age_hours(fresh)
+    except Exception as e:
+        if snap:
+            print(f"[Scheduler] 数据刷新失败，降级使用旧快照（{age}h）: {e}")
+            return snap, 'degraded', age
+        raise
+
+
+def _execute_task_once(task):
+    """执行一次定时任务（不含日志落盘与统计结算），供重试包装器调用。"""
     from services import project_assistant as pa
     
     result = {
@@ -337,6 +373,13 @@ def _execute_task(task):
     
     try:
         if task["type"] == TASK_TYPE_DAILY_REPORT:
+            # 数据新鲜度门禁：快照太旧先刷新，刷新失败则降级并标注
+            snap, fresh_state, snap_age = _ensure_fresh_snapshot(task["project_key"])
+            result["freshness"] = fresh_state
+            result["snapshot_age_hours"] = snap_age
+            result["snapshot_generated_at"] = (snap or {}).get("generated_at")
+            if fresh_state == "degraded":
+                result["message"] += f"⚠️ 数据刷新失败，使用 {snap_age}h 前的旧快照；"
             # 生成日报
             report, err = pa.generate_daily_report(task["project_key"])
             if err:
@@ -345,9 +388,16 @@ def _execute_task(task):
             note, err = pa.save_daily_report_to_notes(task["project_key"])
             if err:
                 raise Exception(err)
-            result["message"] = f"日报已生成并保存: {note.get('title', '')}"
+            result["message"] += f"日报已生成并保存: {note.get('title', '')}"
             
         elif task["type"] == TASK_TYPE_WEEKLY_REPORT:
+            # 数据新鲜度门禁（与日报同口径）
+            snap, fresh_state, snap_age = _ensure_fresh_snapshot(task["project_key"])
+            result["freshness"] = fresh_state
+            result["snapshot_age_hours"] = snap_age
+            result["snapshot_generated_at"] = (snap or {}).get("generated_at")
+            if fresh_state == "degraded":
+                result["message"] += f"⚠️ 数据刷新失败，使用 {snap_age}h 前的旧快照；"
             # 生成周报
             report, err = pa.generate_weekly_report(task["project_key"])
             if err:
@@ -355,7 +405,7 @@ def _execute_task(task):
             note, err = pa.save_weekly_report_to_notes(task["project_key"])
             if err:
                 raise Exception(err)
-            result["message"] = f"周报已生成并保存: {note.get('title', '')}"
+            result["message"] += f"周报已生成并保存: {note.get('title', '')}"
             
         elif task["type"] == TASK_TYPE_AGING_REPORT:
             # 生成老化报告
@@ -710,12 +760,24 @@ def _execute_task(task):
                 </div>
                 """
                 
-                # 发送邮件
-                success, msg = _send_scheduler_email(task["email_recipients"], subject, html_email)
-                if success:
-                    result["message"] += f"，邮件已发送给: {', '.join(task['email_recipients'])}"
-                else:
-                    result["message"] += f"，{msg}"
+                # 发送邮件（日报/周报按"同一天同一类型"幂等，避免重复发送）
+                idem_key = None
+                skip_send = False
+                if task["type"] in (TASK_TYPE_DAILY_REPORT, TASK_TYPE_WEEKLY_REPORT):
+                    idem_key = reliability.daily_key(task["type"], task["project_key"], channel="email")
+                    if reliability.is_claimed(idem_key):
+                        skip_send = True
+                        result["email_deduped"] = True
+                        result["message"] += "，今日该报告已发送过，跳过重复邮件"
+                if not skip_send:
+                    success, msg = _send_scheduler_email(task["email_recipients"], subject, html_email)
+                    if success:
+                        result["email_sent"] = True
+                        result["message"] += f"，邮件已发送给: {', '.join(task['email_recipients'])}"
+                        if idem_key:
+                            reliability.claim(idem_key, task["id"], "email")
+                    else:
+                        result["message"] += f"，{msg}"
             except Exception as email_err:
                 result["message"] += f"，邮件发送失败: {str(email_err)}"
         
@@ -772,14 +834,25 @@ def _execute_task(task):
                 
                 feishu_content = "\n".join(feishu_lines)
                 
-                feishu_success, feishu_msg = _send_feishu_notification(
-                    f"【定时任务通知】{task.get('name', task['type'])}",
-                    feishu_content
-                )
-                if feishu_success:
-                    result["message"] += "，飞书通知已发送"
-                else:
-                    result["message"] += f"，{feishu_msg}"
+                feishu_idem = None
+                feishu_skip = False
+                if task["type"] in (TASK_TYPE_DAILY_REPORT, TASK_TYPE_WEEKLY_REPORT):
+                    feishu_idem = reliability.daily_key(task["type"], task["project_key"], channel="feishu")
+                    if reliability.is_claimed(feishu_idem):
+                        feishu_skip = True
+                        result["feishu_deduped"] = True
+                        result["message"] += "，今日该报告已推送过飞书，跳过重复通知"
+                if not feishu_skip:
+                    feishu_success, feishu_msg = _send_feishu_notification(
+                        f"【定时任务通知】{task.get('name', task['type'])}",
+                        feishu_content
+                    )
+                    if feishu_success:
+                        result["message"] += "，飞书通知已发送"
+                        if feishu_idem:
+                            reliability.claim(feishu_idem, task["id"], "feishu")
+                    else:
+                        result["message"] += f"，{feishu_msg}"
             except Exception as feishu_err:
                 result["message"] += f"，飞书通知失败: {str(feishu_err)}"
         
@@ -788,26 +861,113 @@ def _execute_task(task):
         
     except Exception as e:
         result["status"] = "failed"
+        result["error"] = str(e)
+        result["error_type"] = type(e).__name__
         result["message"] = f"执行失败: {str(e)}"
         result["finished_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    
-    # 保存日志
+
+    return result
+
+
+def _alert_failure(task, result, consecutive_failures, last_success):
+    """最终失败时的告警：飞书 + 邮件（有收件人时），并记录发送结果。"""
+    import html as _html
+
+    subject = reliability.failure_alert_subject(task, result)
+    text = reliability.failure_alert_text(task, result, consecutive_failures, last_success)
+    channels = []
+
+    try:
+        ok, msg = _send_feishu_notification(subject, text)
+        channels.append("feishu:" + ("ok" if ok else msg))
+    except Exception as e:
+        channels.append(f"feishu:error {e}")
+
+    recipients = task.get("email_recipients") or []
+    if recipients:
+        try:
+            body = ('<pre style="font-family:Consolas,monospace;white-space:pre-wrap;'
+                    'font-size:13px;line-height:1.6">%s</pre>' % _html.escape(text))
+            ok, msg = _send_scheduler_email(recipients, subject, body)
+            channels.append("email:" + ("ok" if ok else msg))
+        except Exception as e:
+            channels.append(f"email:error {e}")
+
+    result["alert_channels"] = channels
+    result["alerted_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    if not any(c.endswith(":ok") for c in channels):
+        print(f"[Scheduler] 失败告警未送达: {channels}")
+
+
+def _execute_task(task):
+    """执行定时任务：带指数退避重试、失败告警、日志与统计结算。
+
+    重试只作用于任务执行体本身。日报/周报的邮件与飞书推送发生在执行体
+    成功之后的末尾，执行体抛错时会整段跳过，因此重试不会产生重复发送；
+    发送侧另有幂等键兜底。
+    """
+    result = None
+    retry_history = []
+    max_attempts = reliability.MAX_RETRIES + 1
+
+    for attempt in range(max_attempts):
+        result = _execute_task_once(task)
+        result["attempts"] = attempt + 1
+        if result.get("status") == "success":
+            break
+
+        err_text = result.get("error") or result.get("message") or ""
+        category = reliability.classify_failure(err_text)
+        result["failure_category"] = category
+        retry_history.append({
+            "attempt": attempt + 1,
+            "category": category,
+            "error": str(err_text)[:300],
+        })
+
+        if category != "retryable" or attempt >= reliability.MAX_RETRIES:
+            break
+
+        delay = reliability.retry_delay(attempt)
+        print(f"[Scheduler] {task.get('name')} 第 {attempt + 1} 次失败（{category}），{delay}s 后重试")
+        result["status"] = "retrying"
+        if delay > 0:
+            time.sleep(delay)
+
+    result["retry_history"] = retry_history
+
+    # 最终失败：连续失败次数与最近成功时间从任务档案取（本任务上一次结算后的值）
+    consecutive = int(task.get("consecutive_fail_count", 0) or 0) + 1
+    last_success = task.get("last_success_at")
+    if result.get("status") != "success":
+        try:
+            _alert_failure(task, result, consecutive, last_success)
+        except Exception as e:
+            result["message"] += f"，失败告警异常: {e}"
+
     _save_log(result)
-    
+
     # 更新任务统计
     tasks = _load_tasks()
     for t in tasks:
         if t["id"] == task["id"]:
             t["last_run"] = result["started_at"]
             t["run_count"] = t.get("run_count", 0) + 1
-            if result["status"] == "success":
+            if result.get("status") == "success":
                 t["success_count"] = t.get("success_count", 0) + 1
+                t["consecutive_fail_count"] = 0
+                t["last_success_at"] = result.get("finished_at") or result["started_at"]
+                t["last_product_at"] = result.get("finished_at") or result["started_at"]
             else:
                 t["fail_count"] = t.get("fail_count", 0) + 1
+                t["consecutive_fail_count"] = t.get("consecutive_fail_count", 0) + 1
+                t["last_error"] = (result.get("error") or result.get("message") or "")[:300]
+            if result.get("snapshot_age_hours") is not None:
+                t["snapshot_age_hours"] = result["snapshot_age_hours"]
             t["next_run"] = _calculate_next_run(t)
             break
     _save_tasks(tasks)
-    
+
     return result
 
 
@@ -883,6 +1043,21 @@ def stop_scheduler():
     _scheduler_running = False
     print("[Scheduler] 定时任务调度器已停止")
     return True
+
+
+def get_task_health():
+    """任务健康看板数据：成功率 / 连续失败 / 最近产物时间 / 数据新鲜度。"""
+    from services import project_assistant as pa
+
+    tasks = _load_tasks()
+    logs = _load_logs()
+    for t in tasks:
+        try:
+            snap = pa.load_snapshot(t.get("project_key"))
+            t["snapshot_age_hours"] = pa.snapshot_age_hours(snap) if snap else None
+        except Exception:
+            t["snapshot_age_hours"] = None
+    return reliability.health_summary(tasks, logs, stale_hours=SNAPSHOT_MAX_AGE_HOURS)
 
 
 def get_scheduler_status():

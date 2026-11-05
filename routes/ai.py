@@ -21,6 +21,7 @@ from db import report as report_db
 from services.ai import report_generator, report_pusher
 from services.ai import data_pipeline
 from db import pipeline as pipeline_db
+from services import agent_trace
 
 logger = logging.getLogger(__name__)
 
@@ -1153,6 +1154,7 @@ def execute_agent_task():
 
                 # 创建步骤记录
                 step_id = agent_v2.create_step(execution_id, i, tool_name, tool_input, reasoning)
+                step_started_at = time.time()
 
                 try:
                     # 查找并执行工具
@@ -1176,7 +1178,13 @@ def execute_agent_task():
                             state = _CONFIRM_STATE.pop(execution_id, {})
                             confirmed = bool(state.get('confirmed'))
                             if not confirmed:
-                                agent_v2.update_step(step_id, status='skipped', tool_output='用户未确认，已跳过')
+                                agent_v2.update_step(
+                                    step_id, status='skipped', tool_output='用户未确认，已跳过',
+                                    duration_ms=int((time.time() - step_started_at) * 1000),
+                                    trace=agent_trace.trace_json(
+                                        tool_name=tool_name, tool_input=resolved_input,
+                                        tool_output='用户未确认，已跳过',
+                                        started_at=step_started_at, skipped=True))
                                 yield f"data: {json.dumps({'type': 'step_failed', 'step_index': i, 'tool_name': tool_name, 'error': '用户未确认，已跳过'})}\n\n"
                                 continue
 
@@ -1185,18 +1193,33 @@ def execute_agent_task():
                             result = ctx.data.get('image_text') or ''
                         else:
                             result = tool.handler(resolved_input, ctx)
-                        agent_v2.update_step(step_id, status='completed', tool_output=result)
+                        agent_v2.update_step(
+                            step_id, status='completed', tool_output=result,
+                            duration_ms=int((time.time() - step_started_at) * 1000),
+                            trace=agent_trace.trace_json(
+                                tool_name=tool_name, tool_input=resolved_input,
+                                tool_output=result, started_at=step_started_at))
                         completed += 1
 
                         # 发送步骤完成事件
                         yield f"data: {json.dumps({'type': 'step_completed', 'step_index': i, 'tool_name': tool_name, 'result': result})}\n\n"
                     else:
                         error_msg = f'工具 {tool_name} 不存在'
-                        agent_v2.update_step(step_id, status='failed', error_message=error_msg)
+                        agent_v2.update_step(
+                            step_id, status='failed', error_message=error_msg,
+                            duration_ms=int((time.time() - step_started_at) * 1000),
+                            trace=agent_trace.trace_json(
+                                tool_name=tool_name, tool_input=tool_input,
+                                started_at=step_started_at, error=error_msg))
                         yield f"data: {json.dumps({'type': 'step_failed', 'step_index': i, 'tool_name': tool_name, 'error': error_msg})}\n\n"
                 except Exception as e:
                     error_msg = f'{type(e).__name__}: {str(e)}'
-                    agent_v2.update_step(step_id, status='failed', error_message=error_msg)
+                    agent_v2.update_step(
+                        step_id, status='failed', error_message=error_msg,
+                        duration_ms=int((time.time() - step_started_at) * 1000),
+                        trace=agent_trace.trace_json(
+                            tool_name=tool_name, tool_input=tool_input,
+                            started_at=step_started_at, error=error_msg))
                     yield f"data: {json.dumps({'type': 'step_failed', 'step_index': i, 'tool_name': tool_name, 'error': error_msg})}\n\n"
 
                 agent_v2.update_execution(execution_id, completed_steps=completed)
@@ -1784,6 +1807,8 @@ def export_agent_execution(execution_id):
             md_lines.append(f"- **推理**: {step.get('reasoning', '')}")
         if step.get('error_message'):
             md_lines.append(f"- **错误**: {step.get('error_message', '')}")
+        if step.get('trace'):
+            md_lines.append(f"- **调用留痕**: {agent_trace.trace_line(step.get('trace'))}")
         if step.get('tool_output'):
             md_lines.append(f"- **输出**:")
             md_lines.append(f"```json")

@@ -133,12 +133,12 @@ def create_step(execution_id: int, step_index: int, tool_name: str,
 def update_step(step_id: int, **kwargs):
     """更新执行步骤"""
     allowed_fields = ['status', 'tool_output', 'error_message', 'duration_ms',
-                      'needs_confirmation', 'confirmed', 'completed_at']
+                      'trace', 'needs_confirmation', 'confirmed', 'completed_at']
     updates = []
     params = {'id': step_id}
     for field, value in kwargs.items():
         if field in allowed_fields:
-            if field in ['tool_output'] and isinstance(value, dict):
+            if field in ['tool_output', 'trace'] and isinstance(value, dict):
                 value = json.dumps(value, ensure_ascii=False)
             updates.append(f"{field} = :{field}")
             params[field] = value
@@ -164,7 +164,7 @@ def get_steps(execution_id: int) -> list:
     steps = []
     for r in results:
         step = dict(r._mapping)
-        for field in ['tool_input', 'tool_output']:
+        for field in ['tool_input', 'tool_output', 'trace']:
             if step.get(field):
                 try:
                     step[field] = json.loads(step[field])

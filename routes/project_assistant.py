@@ -652,4 +652,65 @@ def create_project_blueprint():
             logger.error('预警检查失败: %s', traceback.format_exc())
             return jsonify({'status': 'error', 'error': f'预警检查失败: {e}'}), 200
 
+    @bp.route('/api/project/history', methods=['GET'])
+    @login_required_or_guest
+    def project_history_api():
+        """快照历史列表（P3）：可用日期 + 每天的健康度。"""
+        project_key = (request.args.get('project_key') or request.args.get('project') or '').strip()
+        if not project_key:
+            return jsonify({'status': 'error', 'error': '请输入 Project Key'}), 400
+        try:
+            from services import snapshot_history as sh
+            from services.health_score import health_snapshot
+            items = sh.list_history(project_key)
+            for it in items:
+                snap = sh.load_day(project_key, it['day']) or {}
+                it['metrics'] = health_snapshot(snap) if snap else None
+                it.pop('path', None)
+            return jsonify({'status': 'success', 'data': {'project_key': project_key,
+                                                          'retention_days': sh.RETENTION_DAYS,
+                                                          'history': items}})
+        except Exception as e:
+            logger.error('历史快照查询失败: %s', traceback.format_exc())
+            return jsonify({'status': 'error', 'error': f'历史查询失败: {e}'}), 200
+
+    @bp.route('/api/project/history/day', methods=['GET'])
+    @login_required_or_guest
+    def project_history_day_api():
+        """还原某天快照指标（验收：任取历史某天可还原当天指标与健康度）。"""
+        project_key = (request.args.get('project_key') or '').strip()
+        day = (request.args.get('day') or '').strip()
+        if not project_key or not day:
+            return jsonify({'status': 'error', 'error': '需要 project_key 与 day'}), 400
+        try:
+            from services import snapshot_history as sh
+            from services.health_score import health_snapshot
+            snap = sh.load_day(project_key, day)
+            if not snap:
+                return jsonify({'status': 'error', 'error': f'{project_key} 在 {day} 没有归档'}), 404
+            return jsonify({'status': 'success', 'data': {
+                'project_key': project_key, 'day': day,
+                'generated_at': snap.get('generated_at', ''),
+                'metrics': health_snapshot(snap),
+            }})
+        except Exception as e:
+            logger.error('历史快照还原失败: %s', traceback.format_exc())
+            return jsonify({'status': 'error', 'error': f'历史还原失败: {e}'}), 200
+
+    @bp.route('/api/project/history/compare', methods=['GET'])
+    @login_required_or_guest
+    def project_history_compare_api():
+        """当前 vs 上周同日对比（P3）。"""
+        project_key = (request.args.get('project_key') or '').strip()
+        day = (request.args.get('day') or '').strip() or None
+        if not project_key:
+            return jsonify({'status': 'error', 'error': '请输入 Project Key'}), 400
+        try:
+            from services import snapshot_history as sh
+            result = sh.compare_with_last_week(project_key, today=day)
+            return jsonify({'status': 'success', 'data': result})
+        except Exception as e:
+            logger.error('周对比失败: %s', traceback.format_exc())
+            return jsonify({'status': 'error', 'error': f'周对比失败: {e}'}), 200
+
     return bp

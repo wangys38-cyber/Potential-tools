@@ -453,7 +453,9 @@ def ask():
         return jsonify({
             "status": "success",
             "answer": result['answer'],
-            "contexts": result['contexts']
+            "contexts": result['contexts'],
+            "citations": result.get('citations', []),
+            "insufficient": result.get('insufficient', False)
         })
     except Exception as e:
         logger.error(f"问答失败: {e}")
@@ -544,7 +546,9 @@ def ask_stream_route():
                     yield sse({"type": "token", "token": msg})
                 elif ev.get("type") == "done":
                     final_contexts = ev.get("contexts", [])
-                    yield sse({"type": "done", "contexts": final_contexts})
+                    yield sse({"type": "done", "contexts": final_contexts,
+                               "citations": ev.get("citations", []),
+                               "insufficient": ev.get("insufficient", False)})
             save_chat_history(user_id, question, "".join(final_answer_parts))
         except Exception as e:
             logger.error(f"流式问答失败: {e}")

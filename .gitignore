@@ -9,6 +9,11 @@ config_oauth.json
 test_*.py
 test_*.xlsx
 test_output*
+# 回归测试目录例外：tests/ 下的用例需要进仓库（10.0 P4），运行结果不跟踪
+!tests/
+!tests/test_*.py
+/tests/_last_run.txt
+/tests/_last_run_scheduler.txt
 create_*.py
 rebuild_exe.py
 simple_build.py

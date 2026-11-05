@@ -1,0 +1,885 @@
+# -*- coding: utf-8 -*-
+"""项目报告域（V10.0 P4 拆分自 services/project_assistant.py）。
+
+职责：日报/周报生成、SVG 趋势图、报告写入牛马笔记。
+行为不变；原来 `services.project_assistant` 的同名函数从这里重新导出。
+"""
+import os
+import json
+import re
+import time
+import logging
+import datetime
+
+from services.pa_snapshot import load_snapshot
+from services.pa_common import _is_functional_issue, _is_ios_module
+from services.pa_config import (
+    get_project_dev_stage, get_project_milestones, _datetime_str_to_date,
+)
+from services.snapshot_contract import assert_report_structure
+
+logger = logging.getLogger(__name__)
+
+# 日报 / 周报的结构契约：六段固定，顺序固定（路线图 10.0 · P1）
+DAILY_REPORT_SECTIONS = (
+    '### 1. EXECUTIVE SUMMARY',
+    '### 2. KEY ISSUES',
+    '### 3. ACTION ITEMS & DECISIONS NEEDED',
+    '### 4. MILESTONE READINESS',
+    '### 5. QUALITY METRICS & TRENDS',
+    '### 6. APPENDIX',
+)
+WEEKLY_REPORT_SECTIONS = (
+    '## 一、基础信息',
+    '## 二、本周进展总结',
+    '## 三、模块状态概览',
+    '## 四、每日趋势与BUG曲线',
+    '## 五、下周计划',
+    '## 六、风险与建议',
+)
+
+
+# ============================ 项目日报生成 ============================
+def _generate_svg_line_chart(dates, series_data, title="", width=600, height=250):
+    """生成精致的数据卡片图表（邮件100%兼容）"""
+    if not dates or not series_data:
+        return ""
+    
+    all_values = []
+    for s in series_data:
+        all_values.extend(s["data"])
+    max_val = max(all_values) if all_values else 1
+    if max_val == 0:
+        max_val = 1
+    
+    n_days = len(dates)
+    
+    html = []
+    html.append('<div style="background:#1f2937;border-radius:10px;padding:16px;margin:12px 0;border:1px solid #374151;">')
+    
+    # 标题
+    html.append(f'<div style="font-size:13px;font-weight:600;color:#f9fafb;margin-bottom:12px;">{title}</div>')
+    
+    # 数据网格
+    html.append('<table style="width:100%;border-collapse:collapse;">')
+    
+    # 表头
+    html.append('<tr style="border-bottom:1px solid #374151;">')
+    html.append('<td style="padding:6px 4px;font-size:11px;color:#9CA3AF;width:50px;">日期</td>')
+    for s in series_data:
+        name = s.get("name", "")
+        color = s.get("color", "#8B5CF6")
+        html.append(f'<td style="padding:6px 8px;font-size:11px;color:{color};font-weight:500;">{name}</td>')
+    html.append('</tr>')
+    
+    # 数据行
+    for day_idx in range(n_days):
+        date = dates[day_idx]
+        short_date = date[5:] if len(date) >= 10 else date
+        
+        bg_color = "#1f2937" if day_idx % 2 == 0 else "#111827"
+        html.append(f'<tr style="background:{bg_color};">')
+        html.append(f'<td style="padding:8px 4px;font-size:12px;color:#D1D5DB;">{short_date}</td>')
+        
+        for s in series_data:
+            color = s.get("color", "#8B5CF6")
+            val = s["data"][day_idx]
+            
+            bar_width = int(50 * val / max_val)
+            if bar_width < 2 and val > 0:
+                bar_width = 2
+            
+            html.append('<td style="padding:8px;">')
+            html.append('<table style="border-collapse:collapse;"><tr>')
+            html.append(f'<td style="background:{color};height:8px;width:{bar_width}px;border-radius:2px;"></td>')
+            html.append(f'<td style="padding-left:6px;font-size:12px;font-weight:600;color:#f9fafb;">{val}</td>')
+            html.append('</tr></table>')
+            html.append('</td>')
+        
+        html.append('</tr>')
+    
+    html.append('</table>')
+    html.append('</div>')
+    
+    return "".join(html)
+
+
+def generate_daily_report(project_key, reporter=""):
+    """基于项目状态快照生成项目日报，返回Markdown格式的日报内容"""
+    import datetime
+    snap = load_snapshot(project_key)
+    if not snap:
+        return None, "项目状态尚未生成，请先生成项目状态"
+
+    today = datetime.datetime.now().strftime("%Y-%m-%d")
+    # 正文数据时间一律取快照的 generated_at，保证"报告数据时间 == 快照时间"
+    snap_data_time = snap.get("generated_at") or snap.get("built_ts") or today
+    project_name = snap.get("project_name") or project_key
+    stats = snap.get("stats", {})
+    modules = snap.get("modules", [])
+    unresolved_bc = snap.get("unresolved_bc", [])
+    daily_stats = snap.get("daily_stats", [])
+
+    # 统计数据
+    total = stats.get("total", 0)
+    unresolved = stats.get("unresolved", 0)
+    bc_count = stats.get("bc_unresolved", 0)
+    fail_modules = stats.get("fail", 0)
+    pass_modules = stats.get("pass", 0)
+    resolve_rate = round((total - unresolved) / max(total, 1) * 100, 1)
+    total_modules = fail_modules + pass_modules
+    pass_rate = round(pass_modules / max(total_modules, 1) * 100, 1)
+    fail_rate = round(fail_modules / max(total_modules, 1) * 100, 1)
+
+    # 统计Blocker数量
+    blocker_count = 0
+    blocker_list = []
+    for m in modules:
+        top_list = m.get("top_list", [])
+        for it in top_list:
+            if it.get("sev") == "blocker" and it.get("status") not in ["Resolved", "Closed"]:
+                blocker_count += 1
+                blocker_list.append(it)
+
+    # 计算健康度评分
+    score = 100
+    bc_penalty = min(bc_count * 5, 40)
+    score -= bc_penalty
+    if total > 0:
+        unresolved_rate = unresolved / total
+        if unresolved_rate > 0.3:
+            rate_penalty = min((unresolved_rate - 0.3) * 50, 20)
+            score -= rate_penalty
+    if total_modules > 0:
+        fail_rate_calc = fail_modules / total_modules
+        if fail_rate_calc > 0.2:
+            fail_penalty = min((fail_rate_calc - 0.2) * 50, 25)
+            score -= fail_penalty
+    blocker_penalty = min(blocker_count * 3, 15)
+    score -= blocker_penalty
+    score = max(0, round(score))
+
+    # 健康度状态
+    if score >= 80:
+        health_status = "正常"
+        health_color = "绿色"
+    elif score >= 60:
+        health_status = "有风险"
+        health_color = "黄色"
+    else:
+        health_status = "阻塞"
+        health_color = "红色"
+
+    # 今日新增/解决
+    today_new = 0
+    today_resolved = 0
+    if daily_stats and len(daily_stats) > 0:
+        latest = daily_stats[-1]
+        today_new = latest.get("new_count", 0)
+        today_resolved = latest.get("resolved_count", 0)
+
+    # FAIL模块列表
+    fail_module_list = [m for m in modules if m.get("fail")]
+
+    # 筛选功能性 Blocker 问题
+    functional_blockers = [
+        it for it in unresolved_bc 
+        if it.get('sev') == 'blocker' 
+        and _is_functional_issue(it.get('title', ''), it.get('module', ''))
+    ]
+
+    # 整体进度
+    overall_progress = round((resolve_rate + pass_rate) / 2, 1)
+
+    # 计算每日趋势与未解决BUG变化（最近7天）
+    recent_daily = daily_stats[-7:] if daily_stats else []
+    trend_data = []
+
+    if recent_daily:
+        daily_unresolved = [0] * len(recent_daily)
+        daily_unresolved[-1] = unresolved
+
+        for i in range(len(recent_daily) - 2, -1, -1):
+            next_day = recent_daily[i + 1]
+            daily_unresolved[i] = daily_unresolved[i + 1] - next_day.get("new_count", 0) + next_day.get("resolved_count", 0)
+            daily_unresolved[i] = max(0, daily_unresolved[i])
+
+        for i, d in enumerate(recent_daily):
+            day_new = d.get("new_count", 0)
+            day_resolved = d.get("resolved_count", 0)
+            day_date = d.get("date", "")
+            net = day_new - day_resolved
+            trend_data.append({
+                "date": day_date,
+                "new": day_new,
+                "resolved": day_resolved,
+                "net": net,
+                "unresolved": daily_unresolved[i],
+            })
+
+    # ==================== 构建日报（AIW Daily Executive Report 格式） ====================
+    NA = "Not Available"
+    dev_stage = get_project_dev_stage(project_key) or ""
+    dev_milestone = dev_stage or "Active Milestone"
+
+    # 健康度 / 风险趋势
+    health = "Green" if score >= 80 else ("Yellow" if score >= 60 else "Red")
+    risk_trend = "Stable"
+    trend_detail = "Insufficient daily data for trend comparison."
+    _net7 = None
+    _added7 = 0
+    _resolved7 = 0
+    if len(trend_data) >= 2:
+        diff = trend_data[-1]["unresolved"] - trend_data[0]["unresolved"]
+        added = sum(d["new"] for d in trend_data)
+        resolved = sum(d["resolved"] for d in trend_data)
+        _net7 = diff
+        _added7 = added
+        _resolved7 = resolved
+        if diff > 0:
+            risk_trend = "Worsening"
+            trend_detail = f"Open unresolved rose by {diff} over the last 7 days (added {added}, resolved {resolved}); new inflow outpaces closure."
+        elif diff < 0:
+            risk_trend = "Improving"
+            trend_detail = f"Open unresolved decreased by {abs(diff)} over the last 7 days (added {added}, resolved {resolved}); closure outpaces new inflow."
+        else:
+            risk_trend = "Stable"
+            trend_detail = f"Open unresolved held flat over the last 7 days (added {added}, resolved {resolved})."
+    elif daily_stats and len(daily_stats) >= 2:
+        last = daily_stats[-1]
+        prev = daily_stats[-2]
+        net = (last.get("new_count", 0) - last.get("resolved_count", 0)) - (prev.get("new_count", 0) - prev.get("resolved_count", 0))
+        risk_trend = "Worsening" if net > 0 else ("Improving" if net < 0 else "Stable")
+        trend_detail = f"Latest day net change vs prior day: {net:+d}."
+
+    critical_count = sum(1 for it in unresolved_bc if (it.get('sev') or '').lower() in ('critical', 'c'))
+
+    # 模块级聚合：开放 Blocker / Critical / 未解决 BC（真实字段）
+    mod_b_total = sum(m.get('b', 0) for m in modules)
+    mod_c_total = sum(m.get('c', 0) for m in modules)
+    mods_with_blockers = sum(1 for m in modules if m.get('b', 0) > 0)
+    fail_by_bc = sorted(fail_module_list, key=lambda x: -x.get('bc', 0))
+
+    def _short_name(_e):
+        if not _e:
+            return NA
+        _l = str(_e).split('@')[0]
+        _l = _l.replace('zhouhaismart_', '').replace('_tmp', '').replace('_', ' ')
+        _l = _l.strip()
+        return _l or str(_e)
+
+    def _one_line(_t):
+        _s = str(_t)
+        for _sep in ['。(5/5)', '。（5/5）', '(5/5)', '（5/5）']:
+            _i = _s.find(_sep)
+            if _i > 0:
+                return _s[:_i].strip()
+        return _s
+
+    # 最需关注（Top，带模块与状态）
+    attention = []
+    for it in blocker_list[:4]:
+        attention.append(f"{it.get('id', '')} — {_one_line(it.get('title', ''))[:90]} ({it.get('module', '')}, {it.get('status', '')})")
+    for it in functional_blockers[:2]:
+        if it.get('id') and it.get('id') not in [b.get('id') for b in blocker_list]:
+            attention.append(f"{it.get('id', '')} — {_one_line(it.get('title', ''))[:90]} ({it.get('module', '')}, {it.get('status', '')})")
+    if fail_by_bc and not attention:
+        tf = fail_by_bc[0]
+        attention.append(f"{tf.get('module', '')} module: {tf.get('bc', 0)} unresolved BC ({tf.get('b', 0)} Blocker / {tf.get('c', 0)} Critical).")
+    if not attention:
+        attention.append("No open Blocker or functional issue in scope this window.")
+
+    # Schedule / Quality / SLT impact（更具体）
+    if blocker_count > 0 or functional_blockers:
+        schedule_impact = (f"{len(blocker_list)} active Blocker(s) across {mods_with_blockers} module(s) are compressing the "
+                           f"{dev_milestone} integration buffer; advancement is contingent on priority closure.")
+    elif fail_rate > 0.3:
+        schedule_impact = f"{fail_modules} module(s) in FAIL compress the {dev_milestone} readiness window."
+    else:
+        schedule_impact = f"On track against the {dev_milestone} baseline; no schedule buffer compression detected."
+
+    quality_impact = (f"{blocker_count} Blocker / {critical_count} Critical / {bc_count} unresolved BC in scope; "
+                      f"resolve rate {resolve_rate}% (target ≥80%), module pass {pass_rate}% ({pass_modules}/{total_modules}); "
+                      f"{fail_modules} module(s) in FAIL.")
+    if fail_by_bc:
+        quality_impact += (" Top FAIL modules by open BC: " + ", ".join(m.get('module', '') for m in fail_by_bc[:3]) + ".")
+
+    mgmt_actions = []
+    if blocker_count > 5:
+        mgmt_actions.append(f"Escalate resources to clear {blocker_count} accumulated Blocker(s).")
+    if fail_rate > 0.4:
+        mgmt_actions.append(f"Approve a focused quality sprint to lift module pass rate ({fail_modules} modules in FAIL).")
+    if functional_blockers and len(functional_blockers) > 3:
+        mgmt_actions.append("Uplift functional-issue priority to protect core experience.")
+    slt_needed = "; ".join(mgmt_actions) if mgmt_actions else "None — project on track; no executive intervention required this window."
+
+    if health == "Red":
+        assessment = (f"Conclusion first: {project_name} readiness is critically threatened by {blocker_count} active Blocker(s) and {critical_count} Critical issue(s), "
+                      f"demanding immediate escalation and scope governance before {dev_milestone} can be qualified.")
+    elif health == "Yellow":
+        assessment = (f"Conclusion first: {project_name} is at risk; {blocker_count} Blocker(s) and {critical_count} Critical issue(s) must be prioritized to protect the {dev_milestone} window.")
+    else:
+        assessment = (f"Conclusion first: {project_name} is healthy and on track; {blocker_count} Blocker(s) remaining are within normal closure cadence for {dev_milestone}.")
+
+    lines = []
+    # Header
+    lines.append(f"## AIW Daily Executive Report — {project_name}")
+    lines.append(f"Program Manager: {reporter or 'Wang Yongshuo'} | Date: {today} | Reporting Window: Past 48 Hours")
+    lines.append(f"Data snapshot: {snap_data_time} | Report generated: {today}")
+    lines.append("")
+    lines.append("---")
+    lines.append("")
+
+    # 1. Executive Summary
+    lines.append("### 1. EXECUTIVE SUMMARY")
+    lines.append("")
+    lines.append(f"- **Project Health:** {health} (score {score}/100)")
+    if _net7 is not None:
+        lines.append(f"- **Risk Trend:** {risk_trend} — open unresolved {_net7:+d} over the last 7 days")
+    else:
+        lines.append(f"- **Risk Trend:** {risk_trend}")
+    lines.append(f"- **Volume & Quality Snapshot:** {total} issues tracked; {unresolved} open ({round(unresolved / max(total, 1) * 100, 1)}%); {bc_count} unresolved BC; resolve rate {resolve_rate}% (target ≥80%); module pass {pass_rate}% ({pass_modules}/{total_modules}); {fail_modules} module(s) in FAIL.")
+    lines.append(f"- **Most Critical Attention (Top {min(len(attention), 4)}):**")
+    for i, a in enumerate(attention[:4], 1):
+        lines.append(f"  {i}. {a}")
+    lines.append(f"- **Schedule Impact:** {schedule_impact}")
+    lines.append(f"- **Quality Impact:** {quality_impact}")
+    lines.append(f"- **SLT Support Needed:** {slt_needed}")
+    lines.append(f"- **Executive Assessment:** {assessment}")
+    lines.append("")
+    lines.append("---")
+    lines.append("")
+
+    # 2. Key Issues
+    lines.append("### 2. KEY ISSUES")
+    lines.append("")
+    key_rows = []
+    for it in blocker_list[:4]:
+        if not any(r['ref'] == it.get('id') for r in key_rows):
+            key_rows.append(dict(prio="P1", issue=_one_line(it.get('title', '')),
+                                 sched="Compresses milestone integration margin; requires priority closure.",
+                                 qual=f"Blocker — {it.get('module', NA)}; blocks core function delivery.",
+                                 ms=dev_milestone, owner=_short_name(it.get('developer')), ref=it.get('id') or "-"))
+    for it in functional_blockers[:3]:
+        if not any(r['ref'] == it.get('id') for r in key_rows):
+            key_rows.append(dict(prio="P1", issue=_one_line(it.get('title', '')),
+                                 sched="Blocking functional qualification.",
+                                 qual=f"Functional Blocker — {it.get('module', NA)}; user-facing failure, high severity.",
+                                 ms=dev_milestone, owner=_short_name(it.get('developer')), ref=it.get('id') or "-"))
+    if fail_by_bc and not key_rows:
+        tf = fail_by_bc[0]
+        key_rows.append(dict(prio="P2", issue=f"{tf.get('module', '')} module: {tf.get('bc', 0)} unresolved BC.",
+                             sched="Module-level risk to the next milestone window.",
+                             qual=f"Module FAIL ({tf.get('b', 0)} Blocker / {tf.get('c', 0)} Critical / {tf.get('unresolved', 0)} open).",
+                             ms=dev_milestone, owner=NA, ref="-"))
+    lines.append("| Priority | Key Issue | Schedule Impact | Quality Impact | Primary Milestone | Owner | Reference ID |")
+    lines.append("|---|---|---|---|---|---|---|")
+    for r in key_rows[:7]:
+        lines.append(f"| {r['prio']} | {r['issue']} | {r['sched']} | {r['qual']} | {r['ms']} | {r['owner']} | {r['ref']} |")
+    lines.append("")
+    lines.append("---")
+    lines.append("")
+
+    # 3. Action Items & Decisions Needed
+    lines.append("### 3. ACTION ITEMS & DECISIONS NEEDED")
+    lines.append("")
+    lines.append("**ACTION ITEMS**")
+    lines.append("")
+    actions = []
+    for it in blocker_list[:3]:
+        actions.append(dict(prio="P1", act=f"Close {it.get('id', '')} — {_one_line(it.get('title', ''))[:60]} ({it.get('module', '')}, Blocker/{it.get('status', '')}) and verify.",
+                            owner=_short_name(it.get('developer')), due=NA,
+                            outcome="Blocker closed; core function restored.", ms=dev_milestone))
+    if functional_blockers:
+        actions.append(dict(prio="P1", act="Resolve user-facing functional blocker(s) before the release gate.",
+                            owner=NA, due=NA, outcome="Functional experience meets release criteria.", ms=dev_milestone))
+    for tf in fail_by_bc[:2]:
+        actions.append(dict(prio="P2", act=f"Run a focused sprint on {tf.get('module', '')} to cut {tf.get('open_bc_count', tf.get('bc', 0))} unresolved BC.",
+                            owner=NA, due=NA, outcome=f"{tf.get('module', '')} returns to PASS.", ms=dev_milestone))
+    if bc_count > 20:
+        actions.append(dict(prio="P2", act="Clear technical debt; reduce the unresolved BC backlog.",
+                            owner=NA, due=NA, outcome="Quality debt brought under control.", ms=dev_milestone))
+    if not actions:
+        actions.append(dict(prio="P2", act="Continue on-track execution and maintain current quality.",
+                            owner=NA, due=NA, outcome="Milestone stays on baseline.", ms=dev_milestone))
+    lines.append("| Priority | Follow-up Action | Owner | Due Date | Expected Outcome | Primary Milestone |")
+    lines.append("|---|---|---|---|---|---|")
+    for a in actions[:6]:
+        lines.append(f"| {a['prio']} | {a['act']} | {a['owner']} | {a['due']} | {a['outcome']} | {a['ms']} |")
+    lines.append("")
+    lines.append("**DECISIONS NEEDED**")
+    lines.append("")
+    dec_rows = []
+    if blocker_count > 5:
+        dec_rows.append(dict(dec="Escalate resources to clear the Blocker backlog.",
+                             why=f"{blocker_count} open Blockers across {mods_with_blockers} module(s) exceed current closure capacity.",
+                             owner=NA, by=NA, impact="Milestone entrance criteria blocked."))
+    if fail_rate > 0.4:
+        dec_rows.append(dict(dec="Approve a focused quality sprint for FAIL modules.",
+                             why=f"Module pass rate {pass_rate}% ({fail_modules} FAIL) below tolerance.",
+                             owner=NA, by=NA, impact="Readiness degraded; schedule slip risk."))
+    if functional_blockers and len(functional_blockers) > 3:
+        dec_rows.append(dict(dec="Approve priority uplift for functional blockers.",
+                             why="Core experience at risk; functional flow blocked.",
+                             owner=NA, by=NA, impact="Release gate blocked."))
+    if score < 60:
+        dec_rows.append(dict(dec="Re-baseline the milestone or delivery date.",
+                             why=f"Health score {score}/100 below threshold.",
+                             owner=NA, by=NA, impact="Milestone slip; governance review required."))
+    if not dec_rows:
+        dec_rows.append(dict(dec="No executive decision required this window.",
+                             why="Project on track.", owner=NA, by=NA, impact="None."))
+    lines.append("| Decision Required | Why Needed | Decision Owner | Required By | Impact if Delayed |")
+    lines.append("|---|---|---|---|---|")
+    for d in dec_rows[:5]:
+        lines.append(f"| {d['dec']} | {d['why']} | {d['owner']} | {d['by']} | {d['impact']} |")
+    lines.append("")
+    lines.append("---")
+    lines.append("")
+
+    # 4. Milestone Readiness
+    lines.append("### 4. MILESTONE READINESS")
+    lines.append("")
+    lines.append("| Milestone | Planned Date | Actual Date | Schedule Gap | Gap / Risk Reason |")
+    lines.append("|---|---|---|---|---|")
+    _milestones = get_project_milestones(project_key)
+    if not _milestones:
+        _milestones = [{"name": st, "planned": "", "actual": ""}
+                       for st in ["SQR3a", "SQR3b", "SQR4", "CF/SQR5", "RRR"]]
+    dev_upper = dev_stage.upper()
+    _cur_ms = None
+    for _m in _milestones:
+        _st = _m["name"]
+        _planned = _m["planned"] or NA
+        _actual = _m["actual"] or NA
+        _gap = "NA"
+        try:
+            if _m["planned"] and _m["actual"]:
+                _pd = _datetime_str_to_date(_m["planned"])
+                _ad = _datetime_str_to_date(_m["actual"])
+                if _pd and _ad:
+                    _gap = f"{(_ad - _pd).days:+d}d"
+        except Exception:
+            pass
+        _st_upper = _st.upper()
+        _is_current = (_st_upper in dev_upper or dev_upper.startswith(_st_upper)
+                       or (_st_upper.split('/')[0] in dev_upper))
+        if _is_current:
+            _cur_ms = _st
+        _reason = "Current active milestone." if _is_current else NA
+        lines.append(f"| {_st} | {_planned} | {_actual} | {_gap} | {_reason} |")
+    lines.append("")
+    if _cur_ms:
+        _ms_note = (f"Current active milestone is {_cur_ms}; it is running behind plan by the gap above and is the primary "
+                    f"quality sign-off gate. Closure of open Blockers/Critical issues is the critical path.")
+    else:
+        _ms_note = f"{dev_milestone} is the primary readiness gate for quality sign-off."
+    lines.append(f"- **Milestone Assessment:** {_ms_note}")
+    lines.append("")
+    lines.append("---")
+    lines.append("")
+
+    # 5. Quality Metrics & Trends
+    lines.append("### 5. QUALITY METRICS & TRENDS")
+    lines.append("")
+    lines.append("| Metric | Previous | Current | Change | Readiness Expectation | Quality Gap | Trend |")
+    lines.append("|---|---|---|---|---|---|---|")
+    qrows = [
+        ("Blocker (open)", NA, blocker_count, NA, "0", f"Open in {mods_with_blockers} module(s)", NA),
+        ("Critical (open)", NA, critical_count, NA, "Not Defined", "Not Assessed", NA),
+        ("Unresolved BC", NA, bc_count, (f"{_net7:+d}" if _net7 is not None else NA), "Decreasing", "7-day net open BC change", risk_trend),
+        ("Resolve Rate %", NA, resolve_rate, NA, "≥80", f"{'Below' if resolve_rate < 80 else 'At/above'} target", NA),
+        ("Module Pass %", NA, pass_rate, NA, "≥80", f"{fail_modules} module(s) in FAIL", NA),
+        ("Today Added / Resolved", NA, f"{today_new} / {today_resolved}", NA, "Resolved ≥ Added", f"Net {today_resolved - today_new:+d}", risk_trend),
+        ("7-Day Added / Resolved", NA, (f"{_added7} / {_resolved7}" if _net7 is not None else NA), (f"{_net7:+d}" if _net7 is not None else NA), "Net ≤ 0", "New inflow vs closure", risk_trend),
+        ("Reopen", NA, NA, NA, "Not Defined", "Not Available", NA),
+        ("Stale Critical Issues", NA, NA, NA, "Not Defined", "Not Available", NA),
+    ]
+    for q in qrows:
+        lines.append(f"| {q[0]} | {q[1]} | {q[2]} | {q[3]} | {q[4]} | {q[5]} | {q[6]} |")
+    lines.append("")
+    most_gap = (blocker_list[0].get('title') or NA) if blocker_list else ("No blocker reported." if blocker_count == 0 else NA)
+    lines.append(f"- **Overall Quality Trend:** {risk_trend}")
+    lines.append(f"- **Most Important Quality Gap:** {most_gap}")
+    lines.append(f"- **Trend Explanation:** {trend_detail}")
+    lines.append("")
+    lines.append("---")
+    lines.append("")
+
+    # 6. Appendix
+    lines.append("### 6. APPENDIX")
+    lines.append("")
+    if daily_stats:
+        _last_date = daily_stats[-1].get('date', 'n/a')
+    else:
+        _last_date = 'n/a'
+    lines.append(f"- **Data Source Traceability:** Extracted from the project status snapshot for {project_key} generated at {snap_data_time}. {total} issues tracked ({unresolved} open) across {total_modules} modules; {today_new} added / {today_resolved} resolved on the latest day ({_last_date}).")
+    if fail_by_bc:
+        lines.append("**FAIL Modules (by open BC):**")
+        lines.append("")
+        lines.append("| Module | Open BC | Blocker | Critical | Open | Total |")
+        lines.append("|---|---|---|---|---|---|")
+        for m in fail_by_bc[:12]:
+            lines.append(f"| {m.get('module', '')} | {m.get('bc', 0)} | {m.get('b', 0)} | {m.get('c', 0)} | {m.get('unresolved', 0)} | {m.get('total', 0)} |")
+    lines.append("")
+    lines.append("- **Focal Area Defect Mapping (by module):**")
+    for m in modules:
+        tl = m.get("top_list") or []
+        ids = [it.get('id') for it in tl[:3] if it.get('id')]
+        if ids:
+            lines.append(f"  - {m.get('module', '')}: {', '.join(ids)}")
+    blocker_ids = [it.get('id') for it in blocker_list if it.get('id')]
+    lines.append(f"- **Blocker & Critical Accounting:** {len(blocker_ids)} unique open Blocker(s) {blocker_ids}; {critical_count} open Critical issue(s) (deduplicated by issue).")
+    lines.append("- **Reopen Traceability:** Not Available (reopen history not captured in the status snapshot).")
+    lines.append("- **Stale Defect Traceability:** Not Available (stale-tracking data not captured in the status snapshot).")
+    lines.append("")
+    lines.append("---")
+    lines.append("")
+    lines.append(f"*Auto-generated by Potential Tools; data as of {snap_data_time} (snapshot) · report generated {today}.*")
+    lines.append("")
+
+    # 结构契约：缺段/乱序/表格断开直接抛错，不发出半成品日报
+    _md = "\n".join(lines)
+    assert_report_structure(_md, DAILY_REPORT_SECTIONS, target='日报 %s' % project_key)
+    return _md, None
+
+
+def save_daily_report_to_notes(project_key, reporter="", user_id=1):
+    """生成项目日报并保存到牛马笔记"""
+    import datetime
+    report, err = generate_daily_report(project_key, reporter)
+    if err:
+        return None, err
+
+    note_uid = "daily-report-" + project_key + "-" + datetime.datetime.now().strftime("%Y%m%d")
+    project_name = (load_snapshot(project_key) or {}).get("project_name") or project_key
+    title = "【项目日报】" + project_name + " - " + datetime.datetime.now().strftime("%Y-%m-%d")
+
+    try:
+        from db import notes as notes_db
+        existing = notes_db.get_note_by_uid(user_id, note_uid)
+        if existing:
+            notes_db.update_note(user_id, note_uid, content=report)
+            note = notes_db.get_note_by_uid(user_id, note_uid)
+        else:
+            note = notes_db.create_note(
+                user_id=user_id,
+                note_uid=note_uid,
+                title=title,
+                content=report,
+                category="项目日报",
+                tags=["项目日报", project_key],
+                pinned=True,
+            )
+    except Exception as e:
+        return None, "保存到牛马笔记失败: " + str(e)
+
+    # 日报落库后，把当天项目状态同步一份到智能知识库（与拉数据时共用同一份文档，覆盖更新）
+    try:
+        from services.project_status_sync import sync_project_status_to_kb
+        sync_project_status_to_kb(project_key, user_id=user_id)
+    except Exception as e:
+        logger.warning('日报保存后同步知识库失败（不影响主流程）: %s', e)
+
+    return note, None
+
+
+
+
+def generate_weekly_report(project_key, reporter=""):
+    """基于项目状态快照生成项目周报，返回Markdown格式的周报内容"""
+    import datetime
+    snap = load_snapshot(project_key)
+    if not snap:
+        return None, "项目状态尚未生成，请先生成项目状态"
+
+    today = datetime.datetime.now()
+    today_str = today.strftime("%Y-%m-%d")
+    project_name = snap.get("project_name") or project_key
+    stats = snap.get("stats", {})
+    modules = snap.get("modules", [])
+    unresolved_bc = snap.get("unresolved_bc", [])
+    daily_stats = snap.get("daily_stats", [])
+
+    # 统计数据
+    total = stats.get("total", 0)
+    unresolved = stats.get("unresolved", 0)
+    bc_count = stats.get("bc_unresolved", 0)
+    fail_modules = stats.get("fail", 0)
+    pass_modules = stats.get("pass", 0)
+    resolve_rate = round((total - unresolved) / max(total, 1) * 100, 1)
+    total_modules = fail_modules + pass_modules
+    pass_rate = round(pass_modules / max(total_modules, 1) * 100, 1)
+
+    # 统计Blocker和Critical数量
+    blocker_count = 0
+    critical_count = 0
+    for m in modules:
+        top_list = m.get("top_list", [])
+        for it in top_list:
+            if it.get("status") not in ["Resolved", "Closed"]:
+                if it.get("sev") == "blocker":
+                    blocker_count += 1
+                elif it.get("sev") == "critical":
+                    critical_count += 1
+
+    # 计算健康度评分
+    score = 100
+    bc_penalty = min(bc_count * 5, 40)
+    score -= bc_penalty
+    if total > 0:
+        unresolved_rate = unresolved / total
+        if unresolved_rate > 0.3:
+            rate_penalty = min((unresolved_rate - 0.3) * 50, 20)
+            score -= rate_penalty
+    if total_modules > 0:
+        fail_rate_calc = fail_modules / total_modules
+        if fail_rate_calc > 0.2:
+            fail_penalty = min((fail_rate_calc - 0.2) * 50, 25)
+            score -= fail_penalty
+    blocker_penalty = min(blocker_count * 3, 15)
+    score -= blocker_penalty
+    score = max(0, round(score))
+
+    if score >= 80:
+        health_status = "正常"
+    elif score >= 60:
+        health_status = "有风险"
+    else:
+        health_status = "阻塞"
+
+    # 本周趋势（最近7天）
+    week_data = daily_stats[-7:] if daily_stats and len(daily_stats) >= 7 else daily_stats
+    week_new = sum(d.get("new_count", 0) for d in week_data) if week_data else 0
+    week_resolved = sum(d.get("resolved_count", 0) for d in week_data) if week_data else 0
+    net_change = week_resolved - week_new
+
+    # FAIL模块列表（按BC数量排序）
+    fail_module_list = [m for m in modules if m.get("fail")]
+    fail_module_list.sort(key=lambda x: -x.get("bc", 0))
+
+    # 问题老化分析
+    all_unresolved = []
+    for m in modules:
+        top = m.get("top_list", [])
+        for it in top:
+            if it.get("status") not in ["Resolved", "Closed"]:
+                all_unresolved.append(it)
+    new_status_count = sum(1 for it in all_unresolved if it.get("status") == "New")
+    in_progress_count = sum(1 for it in all_unresolved if it.get("status") in ["In Progress", "Open", "Reopened"])
+
+    # 生成周报内容
+    lines = []
+    
+    # 标题
+    lines.append("# 项目周报")
+    lines.append("")
+    lines.append(f"**{project_name}** | 第{today.isocalendar()[1]}周")
+    lines.append("")
+    snap_data_time = snap.get("generated_at") or snap.get("built_ts") or today_str
+    lines.append(f"> 数据来源：项目状态快照 · 快照时间 {snap_data_time} · 报告生成于 {today_str}")
+    lines.append("")
+    
+    lines.append("---")
+    lines.append("")
+    
+    # 一、基础信息
+    lines.append("## 一、基础信息")
+    lines.append("")
+    lines.append("| 项目 | 内容 |")
+    lines.append("|------|------|")
+    lines.append(f"| 项目名称 | {project_name} |")
+    lines.append(f"| 报告周期 | 第 {today.isocalendar()[1]} 周 |")
+    lines.append(f"| 汇报人 | {reporter or '自动生成'} |")
+    lines.append(f"| 生成时间 | {today.strftime('%Y-%m-%d %H:%M')} |")
+    lines.append(f"| 整体状态 | {health_status}（{score}分） |")
+    lines.append("")
+    
+    # 关键指标
+    lines.append("### 本周关键指标")
+    lines.append("")
+    lines.append("| 指标 | 数值 | 说明 |")
+    lines.append("|------|------|------|")
+    lines.append(f"| CR总数 | {total} | 累计问题数 |")
+    lines.append(f"| 未解决CR | {unresolved} | 待处理问题 |")
+    lines.append(f"| 解决率 | {resolve_rate}% | 已解决占比 |")
+    lines.append(f"| 未解决BC | {bc_count} | Blocker+Critical |")
+    lines.append(f"| Blocker | {blocker_count} | 阻塞性问题 |")
+    lines.append(f"| Critical | {critical_count} | 严重问题 |")
+    lines.append(f"| 模块状态 | {fail_modules}FAIL / {pass_modules}PASS | 共{total_modules}个模块 |")
+    lines.append("")
+    
+    lines.append("---")
+    lines.append("")
+    
+    # 二、本周进展总结
+    lines.append("## 二、本周进展总结")
+    lines.append("")
+    lines.append(f"- **本周新增**：{week_new} 条CR")
+    lines.append(f"- **本周解决**：{week_resolved} 条CR")
+    if net_change > 0:
+        lines.append(f"- **净减少**：{net_change} 条（解决速度 > 新增速度，趋势向好）")
+    elif net_change < 0:
+        lines.append(f"- **净增加**：{abs(net_change)} 条（新增速度 > 解决速度，需要关注）")
+    else:
+        lines.append("- **基本持平**：新增和解决数量相当")
+    lines.append(f"- **问题老化**：{new_status_count} 个新问题，{in_progress_count} 个进行中")
+    lines.append("")
+    
+    lines.append("---")
+    lines.append("")
+    
+    # 三、模块状态概览
+    lines.append("## 三、模块状态概览")
+    lines.append("")
+    
+    if fail_module_list:
+        lines.append("### FAIL模块 Top 10")
+        lines.append("")
+        lines.append("| 排名 | 模块 | 未解决BC | Blocker | Critical | 未解决总数 |")
+        lines.append("|------|------|----------|---------|----------|------------|")
+        top_fail = fail_module_list[:10]
+        for i, m in enumerate(top_fail, 1):
+            lines.append(f"| {i} | {m.get('module','')} | {m.get('bc',0)} | {m.get('b',0)} | {m.get('c',0)} | {m.get('unresolved',0)} |")
+        lines.append("")
+    else:
+        lines.append("所有模块状态正常（PASS）")
+        lines.append("")
+    
+    lines.append("---")
+    lines.append("")
+    
+    # 四、每日趋势与BUG曲线
+    lines.append("## 四、每日趋势与BUG曲线")
+    lines.append("")
+    
+    # 计算趋势数据
+    recent_daily = daily_stats[-7:] if daily_stats else []
+    trend_data = []
+    if recent_daily:
+        daily_unresolved = [0] * len(recent_daily)
+        daily_unresolved[-1] = unresolved
+        for i in range(len(recent_daily) - 2, -1, -1):
+            next_day = recent_daily[i + 1]
+            daily_unresolved[i] = daily_unresolved[i + 1] - next_day.get("new_count", 0) + next_day.get("resolved_count", 0)
+            daily_unresolved[i] = max(0, daily_unresolved[i])
+        for i, d in enumerate(recent_daily):
+            trend_data.append({
+                "date": d.get("date", ""),
+                "new": d.get("new_count", 0),
+                "resolved": d.get("resolved_count", 0),
+                "unresolved": daily_unresolved[i],
+            })
+    
+    if trend_data:
+        # SVG折线图
+        chart_dates = [d["date"] for d in trend_data]
+        chart_new = [d["new"] for d in trend_data]
+        chart_resolved = [d["resolved"] for d in trend_data]
+        chart_unresolved = [d["unresolved"] for d in trend_data]
+        
+        # 图表已去掉，直接显示数据
+        lines.append("")
+        
+        # 图表已去掉
+        lines.append("")
+        
+        # 趋势分析
+        if len(trend_data) >= 2:
+            first_unresolved = trend_data[0]["unresolved"]
+            last_unresolved = trend_data[-1]["unresolved"]
+            diff = last_unresolved - first_unresolved
+            if diff < 0:
+                trend_analysis = f"**趋势向好**：本周未解决BUG减少 {abs(diff)} 条"
+            elif diff > 0:
+                trend_analysis = f"**需关注**：本周未解决BUG增加 {diff} 条"
+            else:
+                trend_analysis = "**持平**：本周未解决BUG数量保持稳定"
+            lines.append(f"**趋势分析**：{trend_analysis}")
+            lines.append("")
+    else:
+        lines.append("暂无每日趋势数据")
+        lines.append("")
+    
+    lines.append("---")
+    lines.append("")
+    
+    # 五、下周计划
+    lines.append("## 五、下周计划")
+    lines.append("")
+    lines.append(f"- **优先处理**：{min(blocker_count, 10)} 条 Blocker 阻塞性问题")
+    lines.append(f"- **重点关注**：{min(bc_count, 20)} 条 BC（Blocker+Critical）严重问题")
+    lines.append(f"- **模块攻坚**：{len(fail_module_list)} 个 FAIL 模块需要重点跟进")
+    lines.append("- **目标**：降低未解决CR数量，提升模块通过率")
+    lines.append("")
+    
+    lines.append("---")
+    lines.append("")
+    
+    # 六、风险与建议
+    lines.append("## 六、风险与建议")
+    lines.append("")
+    
+    risks = []
+    if blocker_count > 0:
+        risks.append(f"**阻塞风险**：存在 {blocker_count} 个 Blocker 级问题，可能影响项目进度")
+    if bc_count > 30:
+        risks.append(f"**严重问题过多**：未解决BC达 {bc_count} 个，质量风险较高")
+    if fail_rate := fail_modules / max(total_modules, 1) > 0.3:
+        risks.append(f"**模块健康度差**：FAIL模块占比 {round(fail_rate*100,1)}%，超过30%预警线")
+    if unresolved_rate := unresolved / max(total, 1) > 0.3:
+        risks.append(f"**未解决率过高**：未解决CR占比 {round(unresolved_rate*100,1)}%，需要加快处理速度")
+    
+    if risks:
+        for r in risks:
+            lines.append(f"- {r}")
+    else:
+        lines.append("- 当前无重大风险")
+    lines.append("")
+    
+    lines.append("---")
+    lines.append("")
+    snap_data_time = snap.get("generated_at") or snap.get("built_ts") or today_str
+    lines.append(f"*本报告由 Potential Tools 自动生成，数据截止 {snap_data_time}（快照）；报告生成于 {today_str}*")
+    lines.append("")
+
+    _md = "\n".join(lines)
+    assert_report_structure(_md, WEEKLY_REPORT_SECTIONS, target='周报 %s' % project_key)
+    return _md, None
+
+
+
+def save_weekly_report_to_notes(project_key, reporter="", user_id=1):
+    """生成项目周报并保存到牛马笔记"""
+    import datetime
+    report, err = generate_weekly_report(project_key, reporter)
+    if err:
+        return None, err
+    
+    today = datetime.datetime.now()
+    week_num = today.isocalendar()[1]
+    note_uid = "weekly-report-" + project_key + "-" + today.strftime("%Y%m%d")
+    project_name = (load_snapshot(project_key) or {}).get("project_name") or project_key
+    title = "【项目周报】" + project_name + " - 第" + str(week_num) + "周"
+    
+    try:
+        from db import notes as notes_db
+        existing = notes_db.get_note_by_uid(user_id, note_uid)
+        if existing:
+            notes_db.update_note(user_id, note_uid, content=report)
+            note = notes_db.get_note_by_uid(user_id, note_uid)
+        else:
+            note = notes_db.create_note(
+                user_id=user_id,
+                note_uid=note_uid,
+                title=title,
+                content=report,
+                category="项目周报",
+                tags=["项目周报", project_key],
+                pinned=True,
+            )
+        return note, None
+    except Exception as e:
+        return None, "保存到牛马笔记失败: " + str(e)
+
+

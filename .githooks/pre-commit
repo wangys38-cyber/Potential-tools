@@ -1,0 +1,21 @@
+#!/bin/sh
+# V10.0 P4 提交前门禁：密钥 / 内部域名扫描 + 语法检查。
+# 安装：git config core.hooksPath .githooks
+# 跳过（仅限明确知情）：git commit --no-verify
+set -e
+
+REPO_ROOT=$(git rev-parse --show-toplevel)
+
+PY="$REPO_ROOT/.venv/Scripts/python.exe"
+[ -x "$PY" ] || PY="python"
+
+echo "[pre-commit] 密钥与内部域名扫描（暂存文件）..."
+"$PY" "$REPO_ROOT/scripts/scan_secrets.py"
+
+echo "[pre-commit] Python 语法检查（暂存 .py 文件）..."
+FILES=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.py$' || true)
+if [ -n "$FILES" ]; then
+  "$PY" -m py_compile $FILES
+fi
+
+echo "[pre-commit] 通过"

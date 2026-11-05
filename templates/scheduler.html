@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>定时任务管理 - V9.2</title>
+    <title>定时任务管理 - {{ APP_VERSION }}</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
@@ -158,7 +158,7 @@
 </head>
 <body>
     <div class="header">
-        <h1>⏰ 定时任务管理 <span style="font-size:12px;color:#8B5CF6;">V9.2</span></h1>
+        <h1>⏰ 定时任务管理 <span style="font-size:12px;color:#8B5CF6;">v{{ APP_VERSION }}</span></h1>
         <a href="/" class="back-btn">← 返回首页</a>
     </div>
     
@@ -179,6 +179,17 @@
             <div class="stat-card">
                 <div class="label">今日执行次数</div>
                 <div class="value" id="todayRuns" style="font-size:24px;">0</div>
+            </div>
+        </div>
+        
+        <!-- 任务健康看板（S2 无人值守可靠性） -->
+        <div class="chart-card" style="background:#1A1D24;border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:20px;margin-bottom:24px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+                <h3 style="font-size:16px;font-weight:600;color:#E5E7EB;">🩺 任务健康看板</h3>
+                <div id="healthSummary" style="font-size:12px;color:#9CA3AF;">加载中...</div>
+            </div>
+            <div id="healthPanel">
+                <div class="empty-state"><div>加载中...</div></div>
             </div>
         </div>
         
@@ -341,8 +352,81 @@
                 
                 // 渲染任务列表
                 renderTasks(tasksData.data.tasks);
+                loadHealth();
             } catch (e) {
                 console.error('加载失败:', e);
+            }
+        }
+        
+        function esc(s) {
+            return String(s == null ? '' : s)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+        
+        function rateColor(rate) {
+            if (rate == null) return '#6B7280';
+            if (rate >= 90) return '#10B981';
+            if (rate >= 70) return '#F59E0B';
+            return '#EF4444';
+        }
+        
+        function freshnessCell(age, stale) {
+            if (age == null) return '<span style="color:#6B7280;">无快照</span>';
+            const txt = Number(age).toFixed(1) + 'h';
+            if (stale) return '<span style="color:#F59E0B;">⚠ ' + txt + '（超阈值）</span>';
+            return '<span style="color:#10B981;">' + txt + '</span>';
+        }
+        
+        async function loadHealth() {
+            const panel = document.getElementById('healthPanel');
+            const summary = document.getElementById('healthSummary');
+            try {
+                const res = await fetch(API_BASE + '/health');
+                const data = await res.json();
+                if (data.status !== 'success') throw new Error(data.error || '加载失败');
+                const d = data.data || {};
+                const tasks = d.tasks || [];
+                summary.textContent = `${d.enabled || 0}/${d.total || 0} 已启用 · ${d.unhealthy || 0} 项异常`;
+                summary.style.color = (d.unhealthy || 0) > 0 ? '#F59E0B' : '#9CA3AF';
+                if (!tasks.length) {
+                    panel.innerHTML = '<div class="empty-state"><div>暂无定时任务</div></div>';
+                    return;
+                }
+                const th = 'padding:10px 12px;text-align:left;color:#9CA3AF;font-weight:500;white-space:nowrap;';
+                const td = 'padding:10px 12px;border-top:1px solid rgba(255,255,255,0.05);';
+                panel.innerHTML = `
+                    <table style="width:100%;border-collapse:collapse;font-size:13px;">
+                        <thead><tr>
+                            <th style="${th}">任务</th>
+                            <th style="${th}">成功率</th>
+                            <th style="${th}">连续失败</th>
+                            <th style="${th}">最近产物</th>
+                            <th style="${th}">下次执行</th>
+                            <th style="${th}">数据新鲜度</th>
+                        </tr></thead>
+                        <tbody>
+                        ${tasks.map(t => `
+                            <tr>
+                                <td style="${td}color:#E5E7EB;">${esc(t.name)}
+                                    <div style="font-size:11px;color:#6B7280;">${esc(t.project_key)} · ${esc(t.type)}</div>
+                                </td>
+                                <td style="${td}color:${rateColor(t.success_rate)};font-weight:600;">${t.success_rate == null ? '—' : t.success_rate + '%'}
+                                    <div style="font-size:11px;color:#6B7280;font-weight:400;">${t.success_count || 0}/${t.run_count || 0}</div>
+                                </td>
+                                <td style="${td}">${t.consecutive_failures > 0
+                                    ? `<span style="background:rgba(239,68,68,0.15);color:#F87171;padding:2px 8px;border-radius:999px;font-size:12px;">${t.consecutive_failures} 次</span>`
+                                    : '<span style="color:#10B981;">正常</span>'}</td>
+                                <td style="${td}color:#9CA3AF;">${esc(t.last_success || '—')}</td>
+                                <td style="${td}color:${t.overdue ? '#F59E0B' : '#9CA3AF'};">${esc(t.next_run || '—')}${t.overdue ? '（逾期）' : ''}</td>
+                                <td style="${td}">${freshnessCell(t.snapshot_age_hours, t.data_stale)}</td>
+                            </tr>
+                        `).join('')}
+                        </tbody>
+                    </table>`;
+            } catch (e) {
+                console.error('健康看板加载失败:', e);
+                panel.innerHTML = '<div class="empty-state"><div>健康数据加载失败</div></div>';
             }
         }
         
