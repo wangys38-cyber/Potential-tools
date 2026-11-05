@@ -47,6 +47,8 @@ data/project_cache/
 
 # CR 根因分析日志证据缓存
 data/rca_cache/
+# 知识库项目状态历史版本归档（每日一份，不入库）
+data/kb_archive/
 
 data/data_sources.json
 
@@ -88,6 +90,9 @@ start_server.bat
 /_*.json
 /_*.js
 /test[0-9]*.txt
+
+# 临时脚本归档目录（根目录的 _*.py 已统一移入）
+/scratch/
 
 # 项目助手历史迭代版本（当前仅引用 project_assistant.js）
 /static/js/project_assistant_v*.js

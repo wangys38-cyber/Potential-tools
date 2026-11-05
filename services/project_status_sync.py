@@ -9,7 +9,9 @@
 1. build_project_snapshot() 强制/到期重新拉取数据之后（见 services/project_assistant.py）
 2. 每日日报保存之后（见 save_daily_report_to_notes）
 """
+import datetime
 import logging
+import os
 
 from services.ai.knowledge_base import get_knowledge_base
 from services.health_score import health_label, health_score
@@ -18,6 +20,13 @@ from services.snapshot_contract import (
 )
 
 logger = logging.getLogger(__name__)
+
+# 历史版本归档：知识库文档本身仍是"固定 doc_id 覆盖"，覆盖前把上一版正文
+# 落一份纯文本到 data/kb_archive/<doc_id>/<YYYY-MM-DD>.md，既能回溯又不会二次污染检索。
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ARCHIVE_DIR = os.path.join(BASE_DIR, 'data', 'kb_archive')
+ARCHIVE_KEEP_DAYS = 90
+
 
 # 文档内列表展示上限（知识库文档不宜过长，避免切片过多）
 FAIL_MODULE_LIMIT = 40
@@ -184,6 +193,53 @@ def _read_doc(kb, doc_id):
     return '\n'.join(_strip_chunk_prefix(c) for c in docs)
 
 
+def _archive_previous(doc_id, text, keep_days=ARCHIVE_KEEP_DAYS):
+    """覆盖前把旧正文落一份到 data/kb_archive/<doc_id>/<日期>.md，并清理过期归档。
+
+    同一天多次同步只保留当天最后一份（覆盖写），避免一天堆出几十份。
+    返回归档文件路径；没有可归档内容时返回 None。
+    """
+    if not (text or '').strip():
+        return None
+    try:
+        folder = os.path.join(ARCHIVE_DIR, doc_id)
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, datetime.date.today().strftime('%Y-%m-%d') + '.md')
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(text)
+        _purge_archive(folder, keep_days)
+        return path
+    except Exception as e:
+        logger.warning('知识库历史归档失败: %s（%s）', doc_id, e)
+        return None
+
+
+def _purge_archive(folder, keep_days):
+    """按文件名日期删除超过保留期的归档。"""
+    cutoff = datetime.date.today() - datetime.timedelta(days=keep_days)
+    for name in os.listdir(folder):
+        if not name.endswith('.md'):
+            continue
+        try:
+            day = datetime.datetime.strptime(name[:-3], '%Y-%m-%d').date()
+        except ValueError:
+            continue
+        if day < cutoff:
+            try:
+                os.remove(os.path.join(folder, name))
+            except OSError as e:
+                logger.warning('清理过期归档失败: %s（%s）', name, e)
+
+
+def list_archived(doc_id, limit=30):
+    """列出某文档的历史归档（按日期倒序），供回溯查看。"""
+    folder = os.path.join(ARCHIVE_DIR, doc_id)
+    if not os.path.isdir(folder):
+        return []
+    names = sorted((n for n in os.listdir(folder) if n.endswith('.md')), reverse=True)
+    return [{'date': n[:-3], 'path': os.path.join(folder, n)} for n in names[:limit]]
+
+
 def _restore(kb, doc_id, title, old_text, metadata):
     """回滚：把覆盖前的旧内容写回，避免一次失败把知识库文档清空。"""
     if not (old_text or '').strip():
@@ -240,8 +296,11 @@ def sync_to_knowledge_base(snap, user_id=1):
         kb = get_knowledge_base(user_id)
         metadata = _kb_metadata(snap, key, name)
 
-        # 3) 覆盖前留底，失败时回滚
+        # 3) 覆盖前留底：先读旧正文、归档历史版本，再覆盖（失败时用同一份副本回滚）
         old_text = _read_doc(kb, doc_id)
+        archived = _archive_previous(doc_id, old_text)
+        if archived:
+            logger.info('已归档知识库历史版本: %s', archived)
 
         try:
             kb.delete_document(doc_id)

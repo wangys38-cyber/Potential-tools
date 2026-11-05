@@ -65,6 +65,19 @@
 #### 技术统计
 - 回归集 90 → **96 条**，全绿；本地四门禁 `ALL_PASS`
 
+### v10.0.0 收尾（第三轮，同日）
+
+#### 修复
+- `query_unresolved_bc` / `query_module_status` 统计恒为 0：真实快照里严重度是 `blocker` / `critical`（早期实现按 `B` / `C` 短码匹配），模块判定是 `fail` 布尔（早期实现按 `status` 文本匹配）。新增 `_sev_key()` / `_module_failed()` 归一化，兼容两种写法。真实会话复验：Blocker 16 / Critical 67 / 总数 83，FAIL 26 / PASS 72，与快照一致
+- 牛马笔记预览宽表格被挤在 720px 内：`.nb-preview-pane table` 改为块级 + 横向滚动，单元格不折行（实测 7 列日报表 scrollWidth 2572 / clientWidth 519，可横向滚动，表头与列宽正常）
+
+#### 新增
+- 知识库按日保留历史版本：覆盖写 `project_status_<KEY>` 之前，把上一版正文归档到 `data/kb_archive/<doc_id>/<YYYY-MM-DD>.md`（同日多次同步只留一份），保留 90 天自动清理；`list_archived()` 供回溯。归档落纯文本，不进向量库，不影响检索排序
+- `tests/test_kb_archive.py`（5 条）、`tests/test_agent_tools_severity.py`（5 条）
+
+#### 工程
+- 根目录 46 个 `_*.py` 临时脚本移入 `scratch/` 并加入 `.gitignore`；远程 `codex/test-report-pdf-format`（内容已被 v10.0 取代）打 `archive/test-report-pdf-format-20260813` tag 后删除分支；git 代理写入仓库级 local 配置，命令不再需要 `-c http.proxy=...`
+
 
 #### 技术统计
 - 新增文件：`version.py`、`pytest.ini`、`services/{snapshot_contract,scheduler_reliability,health_score,kb_citation,agent_trace,snapshot_history,pa_snapshot,pa_report,pa_alert,pa_common,pa_config}.py`、`routes/{analysis_common,analysis_test_report,analysis_excel,analysis_cr,analysis_edart}.py`、`scripts/scan_secrets.py`、`.githooks/pre-commit`、`tests/*`、`.github/workflows/ci.yml`

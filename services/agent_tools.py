@@ -10,6 +10,25 @@ from version import version_label
 logger = logging.getLogger(__name__)
 
 
+def _module_failed(module):
+    """模块是否 FAIL：快照用 fail 布尔判定，兼容旧结构的 status 文本。"""
+    if isinstance(module, dict):
+        if module.get('fail') is not None:
+            return bool(module.get('fail'))
+        return str(module.get('status') or '').upper() == 'FAIL'
+    return False
+
+
+def _sev_key(item):
+    """问题严重度归一：blocker / critical / 其它。兼容 B、C 短码与大小写差异。"""
+    raw = str((item or {}).get('sev') or (item or {}).get('severity') or '').strip().lower()
+    if raw in ('b', 'blk', 'blocker'):
+        return 'blocker'
+    if raw in ('c', 'crt', 'critical'):
+        return 'critical'
+    return raw
+
+
 def _normalize_cr_params(project_key, params):
     """eDart CR Checklist 项目（EKARCEAULT）建单参数规范化，防止建错类型/优先级。
     返回处理后的 params（原地修改并返回）。"""
@@ -880,20 +899,21 @@ def register_builtin_tools():
         modules = snap.get('modules', [])
         if not modules:
             return {'error': '没有模块数据'}
-        # 按状态筛选
+        # 按状态筛选（模块的判定字段是 fail 布尔，兼容旧结构的 status 文本）
         status_filter = params.get('status', 'all')
         if status_filter == 'fail':
-            filtered = [m for m in modules if m.get('status') == 'FAIL']
+            filtered = [m for m in modules if _module_failed(m)]
         elif status_filter == 'pass':
-            filtered = [m for m in modules if m.get('status') == 'PASS']
+            filtered = [m for m in modules if not _module_failed(m)]
         else:
             filtered = modules
         # 按未解决BC数量排序
         filtered.sort(key=lambda x: x.get('b', 0) + x.get('c', 0), reverse=True)
+        fail_n = len([m for m in modules if _module_failed(m)])
         return {
             'total_modules': len(modules),
-            'fail_count': len([m for m in modules if m.get('status') == 'FAIL']),
-            'pass_count': len([m for m in modules if m.get('status') == 'PASS']),
+            'fail_count': fail_n,
+            'pass_count': len(modules) - fail_n,
             'modules': filtered[:15]
         }
 
@@ -923,18 +943,18 @@ def register_builtin_tools():
             for m in modules:
                 top_list = m.get('top_list', [])
                 unresolved_bc.extend(top_list)
-        # 按优先级排序
+        # 按优先级排序（严重度字段为 blocker/critical，兼容旧的 B/C 短码）
         severity = params.get('severity', 'all')
         if severity == 'blocker':
-            filtered = [b for b in unresolved_bc if b.get('sev') == 'B']
+            filtered = [b for b in unresolved_bc if _sev_key(b) == 'blocker']
         elif severity == 'critical':
-            filtered = [b for b in unresolved_bc if b.get('sev') == 'C']
+            filtered = [b for b in unresolved_bc if _sev_key(b) == 'critical']
         else:
             filtered = unresolved_bc
         return {
             'total': len(unresolved_bc),
-            'blocker_count': len([b for b in unresolved_bc if b.get('sev') == 'B']),
-            'critical_count': len([b for b in unresolved_bc if b.get('sev') == 'C']),
+            'blocker_count': len([b for b in unresolved_bc if _sev_key(b) == 'blocker']),
+            'critical_count': len([b for b in unresolved_bc if _sev_key(b) == 'critical']),
             'items': filtered[:20]
         }
 
