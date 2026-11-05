@@ -68,7 +68,9 @@
 ### v10.0.0 收尾（第三轮，同日）
 
 #### 修复
-- `query_unresolved_bc` / `query_module_status` 统计恒为 0：真实快照里严重度是 `blocker` / `critical`（早期实现按 `B` / `C` 短码匹配），模块判定是 `fail` 布尔（早期实现按 `status` 文本匹配）。新增 `_sev_key()` / `_module_failed()` 归一化，兼容两种写法。真实会话复验：Blocker 16 / Critical 67 / 总数 83，FAIL 26 / PASS 72，与快照一致
+- `query_unresolved_bc` / `query_module_status` 统计恒为 0：真实快照里严重度是 `blocker` / `critical`（早期按 `B` / `C` 短码匹配），模块判定是 `fail` 布尔（早期按 `status` 文本匹配）。新增 `_sev_key()` / `_module_failed()` 归一化，两种写法都兼容。真实会话复验：Blocker 16 / Critical 67 / 总数 83，FAIL 26 / PASS 72，与快照一致
+- Agent 执行记录导出 Markdown 一直 500：接口调用 `agent_v2.get_execution_steps()`（不存在，实际是 `get_steps()`）；同时 `trace` 从库里取回是 JSON 字符串，`trace_line()` 按 dict 读会抛异常。改为先 `parse_trace()` 再做留痕行。实测执行 33 导出 200 / 6402 字节 / 3 条留痕，含工具名、OK、耗时、入参出参摘要
+- 牛马笔记预览宽表格被挤在 720px 内：`.nb-preview-pane table` 改为块级 + 横向滚动，单元格不折行（实测 7 列日报表 scrollWidth 2572 / clientWidth 519，可横向滚动，表头与列宽正常）
 - 牛马笔记预览宽表格被挤在 720px 内：`.nb-preview-pane table` 改为块级 + 横向滚动，单元格不折行（实测 7 列日报表 scrollWidth 2572 / clientWidth 519，可横向滚动，表头与列宽正常）
 
 #### 新增

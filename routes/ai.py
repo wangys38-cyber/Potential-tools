@@ -1779,7 +1779,7 @@ def export_agent_execution(execution_id):
     if not execution:
         return jsonify({'status': 'error', 'error': '执行记录不存在'}), 404
 
-    steps = agent_v2.get_execution_steps(execution_id)
+    steps = agent_v2.get_steps(execution_id)
 
     # 生成Markdown
     md_lines = [
@@ -1808,7 +1808,10 @@ def export_agent_execution(execution_id):
         if step.get('error_message'):
             md_lines.append(f"- **错误**: {step.get('error_message', '')}")
         if step.get('trace'):
-            md_lines.append(f"- **调用留痕**: {agent_trace.trace_line(step.get('trace'))}")
+            trace = agent_trace.parse_trace(step.get('trace'))
+            trace_text = agent_trace.trace_line(trace)
+            if trace_text:
+                md_lines.append(f"- **调用留痕**: {trace_text}")
         if step.get('tool_output'):
             md_lines.append(f"- **输出**:")
             md_lines.append(f"```json")
