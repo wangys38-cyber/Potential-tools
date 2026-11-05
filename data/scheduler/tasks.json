@@ -54,10 +54,10 @@
     "feishu_notify": true,
     "enabled": true,
     "created_at": "2026-09-29 23:40:51",
-    "last_run": "2026-11-05 10:34:37",
-    "next_run": "2026-11-05 16:34:39",
-    "run_count": 54,
-    "success_count": 54,
+    "last_run": "2026-11-05 16:34:43",
+    "next_run": "2026-11-05 22:34:44",
+    "run_count": 55,
+    "success_count": 55,
     "fail_count": 0
   },
   {
@@ -92,10 +92,10 @@
     "feishu_notify": true,
     "enabled": true,
     "created_at": "2026-09-29 23:58:45",
-    "last_run": "2026-11-05 10:34:38",
-    "next_run": "2026-11-05 16:40:20",
-    "run_count": 71,
-    "success_count": 63,
+    "last_run": "2026-11-05 16:40:43",
+    "next_run": "2026-11-05 22:46:34",
+    "run_count": 72,
+    "success_count": 64,
     "fail_count": 8
   }
 ]
