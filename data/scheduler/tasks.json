@@ -54,11 +54,14 @@
     "feishu_notify": true,
     "enabled": true,
     "created_at": "2026-09-29 23:40:51",
-    "last_run": "2026-11-05 16:34:43",
-    "next_run": "2026-11-05 22:34:44",
-    "run_count": 55,
-    "success_count": 55,
-    "fail_count": 0
+    "last_run": "2026-11-05 22:35:13",
+    "next_run": "2026-11-06 04:35:14",
+    "run_count": 56,
+    "success_count": 56,
+    "fail_count": 0,
+    "consecutive_fail_count": 0,
+    "last_success_at": "2026-11-05 22:35:14",
+    "last_product_at": "2026-11-05 22:35:14"
   },
   {
     "id": "task_1790696502794",

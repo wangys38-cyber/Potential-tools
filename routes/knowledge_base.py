@@ -243,6 +243,63 @@ def index():
     return render_template('knowledge_base.html')
 
 
+@kb_bp.route('/api/archive', methods=['GET'])
+def list_archive_versions():
+    """列出某个文档的历史版本；不传 doc_id 时列出所有有归档的文档。"""
+    import re
+    from services import project_status_sync as sync
+
+    doc_id = (request.args.get('doc_id') or '').strip()
+    try:
+        if doc_id:
+            if not re.match(r'^[A-Za-z0-9_\-]+$', doc_id):
+                return jsonify({"status": "error", "error": "doc_id 非法"}), 400
+            versions = sync.list_archived(doc_id)
+            return jsonify({"status": "success", "doc_id": doc_id, "versions": versions})
+
+        base = sync.ARCHIVE_DIR
+        docs = []
+        if os.path.isdir(base):
+            for name in sorted(os.listdir(base)):
+                if not re.match(r'^[A-Za-z0-9_\-]+$', name):
+                    continue
+                versions = sync.list_archived(name)
+                if versions:
+                    docs.append({"doc_id": name, "count": len(versions), "latest": versions[0]["date"]})
+        return jsonify({"status": "success", "documents": docs})
+    except Exception as e:
+        logger.error(f"列出历史版本失败: {e}")
+        return jsonify({"status": "error", "error": str(e)}), 500
+
+
+@kb_bp.route('/api/archive/<doc_id>/<date>', methods=['GET'])
+def read_archive_version(doc_id, date):
+    """读取某天的历史版本正文。"""
+    import re
+    from services import project_status_sync as sync
+
+    if not re.match(r'^[A-Za-z0-9_\-]+$', doc_id) or not re.match(r'^\d{4}-\d{2}-\d{2}$', date):
+        return jsonify({"status": "error", "error": "参数非法"}), 400
+    try:
+        datetime.strptime(date, '%Y-%m-%d')
+    except ValueError:
+        return jsonify({"status": "error", "error": "日期非法"}), 400
+
+    base = os.path.abspath(sync.ARCHIVE_DIR)
+    path = os.path.abspath(os.path.join(base, doc_id, date + '.md'))
+    # 防目录穿越：解析后的绝对路径必须仍在归档目录内
+    if not path.startswith(base + os.sep) or not os.path.isfile(path):
+        return jsonify({"status": "error", "error": "历史版本不存在"}), 404
+    try:
+        with open(path, 'r', encoding='utf-8') as f:
+            content = f.read()
+        return jsonify({"status": "success", "doc_id": doc_id, "date": date,
+                        "size": len(content), "content": content})
+    except Exception as e:
+        logger.error(f"读取历史版本失败: {e}")
+        return jsonify({"status": "error", "error": str(e)}), 500
+
+
 @kb_bp.route('/api/documents', methods=['GET'])
 def list_documents():
     """列出所有文档（含版本/标签）"""

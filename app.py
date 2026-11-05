@@ -334,7 +334,37 @@ def internal_server_error(error):
 
 @app.errorhandler(Exception)
 def handle_exception(error):
-    """捕获所有未处理异常，返回 JSON（不泄露内部错误详情）"""
+    """捕获所有未处理异常，返回 JSON（不泄露内部错误详情）
+
+    HTTPException（404/405/400 等）保留原有语义，不能一律包成 500：
+    路径写错、方法不允许这类客户端错误被报成"服务器内部错误"会误导排障，
+    也会让调用方把不该重试的请求反复重试。
+    """
+    from werkzeug.exceptions import HTTPException
+    if isinstance(error, HTTPException):
+        code = error.code or 500
+        if code >= 500:
+            logger.error(f"未处理异常: {traceback.format_exc()}")
+        wants_json = (
+            request.path.startswith('/api/')
+            or request.accept_mimetypes.best == 'application/json'
+        )
+        message = {404: '请求的资源不存在', 405: '该路径不支持此请求方法'}.get(code) \
+            or error.description or error.name
+        if not wants_json and code in (404, 405):
+            return (
+                '<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8">'
+                '<title>%d</title><body style="font-family:system-ui;padding:60px 24px">'
+                '<h1 style="font-size:28px;margin:0 0 8px">%d</h1>'
+                '<p style="color:#666">%s</p></body></html>'
+                % (code, code, message),
+                code,
+                {'Content-Type': 'text/html; charset=utf-8'},
+            )
+        return jsonify({
+            'error': message,
+            'status_code': code,
+        }), code
     logger.error(f"未处理异常: {traceback.format_exc()}")
     # 安全：生产环境不返回详细错误信息，仅记录日志
     return jsonify({'error': '服务器内部错误，请稍后重试'}), 500

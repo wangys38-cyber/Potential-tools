@@ -71,7 +71,6 @@
 - `query_unresolved_bc` / `query_module_status` 统计恒为 0：真实快照里严重度是 `blocker` / `critical`（早期按 `B` / `C` 短码匹配），模块判定是 `fail` 布尔（早期按 `status` 文本匹配）。新增 `_sev_key()` / `_module_failed()` 归一化，两种写法都兼容。真实会话复验：Blocker 16 / Critical 67 / 总数 83，FAIL 26 / PASS 72，与快照一致
 - Agent 执行记录导出 Markdown 一直 500：接口调用 `agent_v2.get_execution_steps()`（不存在，实际是 `get_steps()`）；同时 `trace` 从库里取回是 JSON 字符串，`trace_line()` 按 dict 读会抛异常。改为先 `parse_trace()` 再做留痕行。实测执行 33 导出 200 / 6402 字节 / 3 条留痕，含工具名、OK、耗时、入参出参摘要
 - 牛马笔记预览宽表格被挤在 720px 内：`.nb-preview-pane table` 改为块级 + 横向滚动，单元格不折行（实测 7 列日报表 scrollWidth 2572 / clientWidth 519，可横向滚动，表头与列宽正常）
-- 牛马笔记预览宽表格被挤在 720px 内：`.nb-preview-pane table` 改为块级 + 横向滚动，单元格不折行（实测 7 列日报表 scrollWidth 2572 / clientWidth 519，可横向滚动，表头与列宽正常）
 
 #### 新增
 - 知识库按日保留历史版本：覆盖写 `project_status_<KEY>` 之前，把上一版正文归档到 `data/kb_archive/<doc_id>/<YYYY-MM-DD>.md`（同日多次同步只留一份），保留 90 天自动清理；`list_archived()` 供回溯。归档落纯文本，不进向量库，不影响检索排序
@@ -79,6 +78,24 @@
 
 #### 工程
 - 根目录 46 个 `_*.py` 临时脚本移入 `scratch/` 并加入 `.gitignore`；远程 `codex/test-report-pdf-format`（内容已被 v10.0 取代）打 `archive/test-report-pdf-format-20260813` tag 后删除分支；git 代理写入仓库级 local 配置，命令不再需要 `-c http.proxy=...`
+
+### v10.0.0 收尾（第四轮，同日）
+
+#### 修复
+- 全局异常处理把 404/405 吞成 500：`handle_exception` 对 `HTTPException` 一律返回"服务器内部错误"。改为保留原状态码，`/api/*` 与 JSON 偏好返回 JSON，其余返回极简 HTML 404 页。实测 `/api/nope-xyz` → 404 `{"error":"请求的资源不存在"}`（中文文案），`POST /api/ai/agent/executions/33/export` → 405，未知页面 → 404 HTML
+- DataSourceManager 单例初始化顺序错误：`__new__` 先 `_load()`、`__init__` 才建 `_sources`，启动必报 `加载数据源配置失败: 'DataSourceManager' object has no attribute '_sources'`，`data/data_sources.json` 里的配置从未加载进来；且 `__init__` 每次构造都会重置 `_sources`。改为 `__new__` 里先建容器再读盘、`__init__` 仅在缺失时初始化。实测启动后 `SOURCES={'ds_1790162693_0': '公司jira'} COUNT=1`，与配置文件一致
+- 导出 Markdown 的创建时间是裸 epoch（`1793887063.3651083`）：新增 `_format_ts()`，输出 `2026-11-05 21:57`；字符串/空值原样保留
+- 归档历史无入口：知识库文档行新增"历史"按钮与只读弹窗（日期列表 + 正文预览），后端补 `GET /knowledge-base/api/archive`（按 doc_id 列版本，可列全部有归档的文档）与 `GET /knowledge-base/api/archive/<doc_id>/<date>`（参数白名单 + 目录穿越校验 + 日历合法性）
+
+#### 新增
+- `tests/test_platform_hardening.py`（5 条）：404 语义、导出时间格式、数据源单例加载、归档列表/读取/非法参数
+
+#### 已知问题（未在本轮处理）
+- 启动日志出现 `注册插件路由失败 custom-dashboard: View function mapping is overwriting an existing endpoint function`，且"已加载 3 个插件"打印两次 —— 插件被重复注册，尚未定位到重复加载入口
+- GitHub Actions 真实结果仍取不到：private 仓库匿名 API 404、无 `GITHUB_TOKEN` / `gh` CLI，MCP 只有 PR 级 `get_check_runs`（当前无 PR）；CI 结论以本地四门禁复刻为准
+
+#### 技术统计
+- 回归集 109 → **114 条**，全绿；本地四门禁 `ALL_PASS`
 
 
 #### 技术统计

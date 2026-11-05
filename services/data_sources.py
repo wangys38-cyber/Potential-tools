@@ -70,12 +70,17 @@ class DataSourceManager:
 
     def __new__(cls):
         if cls._instance is None:
-            cls._instance = super().__new__(cls)
-            cls._instance._load()
+            instance = super().__new__(cls)
+            # 先建容器再读盘：_load() 依赖 _sources，顺序反了会静默丢掉已保存的配置
+            instance._sources = {}
+            instance._load()
+            cls._instance = instance
         return cls._instance
 
     def __init__(self):
-        self._sources: Dict[str, DataSource] = {}
+        # 单例：__init__ 会被反复调用，不能重置已加载的配置
+        if not hasattr(self, '_sources'):
+            self._sources = {}
 
     def _load(self):
         """从文件加载数据源配置"""

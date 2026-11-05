@@ -1771,6 +1771,21 @@ def get_agent_metrics_summary():
 
 # ==================== 对话导出与分享 ====================
 
+def _format_ts(value):
+    """把 epoch 秒格式化成可读本地时间；已是字符串/空值原样返回。"""
+    if not value:
+        return ''
+    try:
+        ts = float(value)
+    except (TypeError, ValueError):
+        return str(value)
+    try:
+        import datetime
+        return datetime.datetime.fromtimestamp(ts).strftime('%Y-%m-%d %H:%M')
+    except (OverflowError, OSError, ValueError):
+        return str(value)
+
+
 @bp.route('/agent/executions/<int:execution_id>/export', methods=['GET'])
 def export_agent_execution(execution_id):
     """导出Agent执行记录为Markdown"""
@@ -1788,7 +1803,7 @@ def export_agent_execution(execution_id):
         f"**任务**: {execution.get('task', '')}",
         f"**状态**: {execution.get('status', '')}",
         f"**Agent角色**: {execution.get('agent_role', '')}",
-        f"**创建时间**: {execution.get('created_at', '')}",
+        f"**创建时间**: {_format_ts(execution.get('created_at'))}",
         f"**总步骤**: {execution.get('total_steps', 0)}",
         f"**已完成**: {execution.get('completed_steps', 0)}",
         f"",
