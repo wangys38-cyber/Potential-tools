@@ -19,6 +19,10 @@ from services import scheduler
 from services import scheduler_reliability as reliability
 from services import project_assistant as pa
 
+_ORIG_LOAD_SNAPSHOT = pa.load_snapshot
+_ORIG_SNAPSHOT_AGE = pa.snapshot_age_hours
+_ORIG_BUILD_SNAPSHOT = pa.build_project_snapshot
+
 _TMP = tempfile.mkdtemp(prefix='s2_sched_')
 
 
@@ -266,10 +270,28 @@ def test_idempotency_expires_after_ttl():
 # ---------------------------------------------------------------- 新鲜度门禁
 
 def _patch_snapshot(snap, age, build=None):
+    """临时替换快照读取函数；用 contextlib 恢复，避免污染后续用例。"""
     pa.load_snapshot = lambda key: snap
     pa.snapshot_age_hours = lambda s: age
     if build is not None:
         pa.build_project_snapshot = build
+
+
+class _snapshot_patch:
+    """with _snapshot_patch(...) 结束后把三个函数还原成真实实现。"""
+
+    def __init__(self, snap, age, build=None):
+        self.args = (snap, age, build)
+
+    def __enter__(self):
+        _patch_snapshot(*self.args)
+        return self
+
+    def __exit__(self, *exc):
+        pa.load_snapshot = _ORIG_LOAD_SNAPSHOT
+        pa.snapshot_age_hours = _ORIG_SNAPSHOT_AGE
+        pa.build_project_snapshot = _ORIG_BUILD_SNAPSHOT
+        return False
 
 
 def test_freshness_gate_reuses_fresh_snapshot():
@@ -279,8 +301,8 @@ def test_freshness_gate_reuses_fresh_snapshot():
         called['n'] += 1
         return {}
 
-    _patch_snapshot({'generated_at': '2026-11-05 06:00', 'built_ts': time.time()}, 1.0, build)
-    snap, state, age = scheduler._ensure_fresh_snapshot('EKSANTOS')
+    with _snapshot_patch({'generated_at': '2026-11-05 06:00', 'built_ts': time.time()}, 1.0, build):
+        snap, state, age = scheduler._ensure_fresh_snapshot('EKSANTOS')
     assert state == 'fresh' and age == 1.0
     assert called['n'] == 0, '快照新鲜时不应重新拉取'
 
@@ -289,8 +311,8 @@ def test_freshness_gate_refreshes_stale_snapshot():
     def build(key, **kw):
         return {'generated_at': '2026-11-05 07:00', 'built_ts': time.time()}
 
-    _patch_snapshot({'generated_at': '2026-11-03 06:00', 'built_ts': time.time() - 48 * 3600}, 48.0, build)
-    snap, state, age = scheduler._ensure_fresh_snapshot('EKSANTOS')
+    with _snapshot_patch({'generated_at': '2026-11-03 06:00', 'built_ts': time.time() - 48 * 3600}, 48.0, build):
+        snap, state, age = scheduler._ensure_fresh_snapshot('EKSANTOS')
     assert state == 'refreshed', state
     assert snap['generated_at'] == '2026-11-05 07:00'
 
@@ -300,8 +322,8 @@ def test_freshness_gate_degrades_when_refresh_fails():
         raise RuntimeError('Connection timed out')
 
     old = {'generated_at': '2026-11-03 06:00', 'built_ts': time.time() - 48 * 3600}
-    _patch_snapshot(old, 48.0, build)
-    snap, state, age = scheduler._ensure_fresh_snapshot('EKSANTOS')
+    with _snapshot_patch(old, 48.0, build):
+        snap, state, age = scheduler._ensure_fresh_snapshot('EKSANTOS')
     assert state == 'degraded', state
     assert snap == old and age == 48.0
 
@@ -310,14 +332,12 @@ def test_freshness_gate_raises_without_any_snapshot():
     def build(key, **kw):
         raise RuntimeError('no data')
 
-    pa.load_snapshot = lambda key: None
-    pa.snapshot_age_hours = lambda s: None
-    pa.build_project_snapshot = build
-    try:
-        scheduler._ensure_fresh_snapshot('EKSANTOS')
-        raised = False
-    except Exception:
-        raised = True
+    with _snapshot_patch(None, None, build):
+        try:
+            scheduler._ensure_fresh_snapshot('EKSANTOS')
+            raised = False
+        except Exception:
+            raised = True
     assert raised, '没有快照且刷新失败时必须抛错'
 
 
@@ -365,17 +385,14 @@ def test_scheduler_loop_skips_overdue_beyond_grace():
 # ---------------------------------------------------------------- 报告数据时间
 
 def test_daily_report_data_time_matches_snapshot():
-    pa.load_snapshot = _real_load_snapshot
+    pa.load_snapshot = _ORIG_LOAD_SNAPSHOT
     md, err = pa.generate_daily_report('EKSANTOS', reporter='Wang Yongshuo')
     assert md and err is None, err
-    snap = _real_load_snapshot('EKSANTOS')
+    snap = _ORIG_LOAD_SNAPSHOT('EKSANTOS')
     stamp = snap.get('generated_at')
     assert stamp, '快照缺 generated_at'
     assert 'generated at %s' % stamp in md, '正文数据时间与快照不一致'
     assert 'data as of %s (snapshot)' % stamp in md, '页脚数据时间与快照不一致'
-
-
-_real_load_snapshot = pa.load_snapshot
 
 
 # ---------------------------------------------------------------- runner

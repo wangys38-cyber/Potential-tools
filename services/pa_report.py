@@ -839,7 +839,6 @@ def generate_weekly_report(project_key, reporter=""):
     
     lines.append("---")
     lines.append("")
-    snap_data_time = snap.get("generated_at") or snap.get("built_ts") or today_str
     lines.append(f"*本报告由 Potential Tools 自动生成，数据截止 {snap_data_time}（快照）；报告生成于 {today_str}*")
     lines.append("")
 

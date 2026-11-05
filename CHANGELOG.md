@@ -53,6 +53,19 @@
 #### 技术统计
 - 改动文件：`services/ai/knowledge_base.py`（`_context_epoch` + 时效 boost + 规则 15/16）、`services/pa_snapshot.py`（`analyze_issue_aging` 及配套）、`services/project_assistant.py`（导出）、`.github/workflows/ci.yml`（版本门禁口径）
 
+### v10.0.0 收尾（第二轮，同日）
+
+#### 修复
+- `generate_weekly_report` 结尾重复定义 `snap_data_time`（与抬头同一取值），删除重复赋值
+- `tests/test_scheduler_reliability.py` 新鲜度用例改为 `with _snapshot_patch(...)` 上下文管理，用例结束还原 `load_snapshot / snapshot_age_hours / build_project_snapshot`，不再依赖执行顺序；真实快照引用改为导入时捕获的 `_ORIG_LOAD_SNAPSHOT`，不再写在文件末尾
+- 新增 `tests/test_aging_analysis.py`（4 条）：空 key、无快照、缺 CSV 三条错误分支 + 7/14/30 天分桶与 1 小时缓存的成功路径
+- 新增 `tests/test_report_render.py`（2 条）：日报/周报 markdown 经 python-markdown（邮件同款渲染器）必须产出 `<table>`，并校验表格前有空行、表头未缩进（历史上表格退化成管道符文本的坑）
+- 新增 `requirements-dev.txt`（`-r requirements.txt` + `pytest==9.2.0`），CI 两个 job 统一改用该文件安装，去掉单独的 `pip install pytest`
+
+#### 技术统计
+- 回归集 90 → **96 条**，全绿；本地四门禁 `ALL_PASS`
+
+
 #### 技术统计
 - 新增文件：`version.py`、`pytest.ini`、`services/{snapshot_contract,scheduler_reliability,health_score,kb_citation,agent_trace,snapshot_history,pa_snapshot,pa_report,pa_alert,pa_common,pa_config}.py`、`routes/{analysis_common,analysis_test_report,analysis_excel,analysis_cr,analysis_edart}.py`、`scripts/scan_secrets.py`、`.githooks/pre-commit`、`tests/*`、`.github/workflows/ci.yml`
 - 版本号：9.x → 10.0.0
