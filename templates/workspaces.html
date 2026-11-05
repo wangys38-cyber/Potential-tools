@@ -6,63 +6,63 @@
     <title>团队协作 - Potential Tools 9.0</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f5f7; color: #1d1d1f; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0b0d14; color: #eef0f5; }
         .container { max-width: 1000px; margin: 0 auto; padding: 20px; }
         .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
         .header h1 { font-size: 24px; font-weight: 700; }
-        .header p { color: #86868b; font-size: 13px; margin-top: 4px; }
+        .header p { color: #a3a9b8; font-size: 13px; margin-top: 4px; }
         .btn { padding: 10px 20px; border-radius: 980px; border: none; font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.2s; }
-        .btn-primary { background: #0071e3; color: #fff; }
-        .btn-primary:hover { background: #0077ed; }
-        .btn-secondary { background: #e8e8ed; color: #1d1d1f; }
-        .btn-secondary:hover { background: #dcdce0; }
+        .btn-primary { background: #eef0f5; color: #0b0d14; }
+        .btn-primary:hover { background: #ffffff; }
+        .btn-secondary { background: #1a1e28; color: #eef0f5; }
+        .btn-secondary:hover { background: #232733; }
         .btn-sm { padding: 6px 14px; font-size: 12px; }
         .workspace-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
-        .workspace-card { background: #fff; border-radius: 16px; padding: 20px; box-shadow: 0 2px 12px rgba(0,0,0,0.06); cursor: pointer; transition: all 0.2s; border: 2px solid transparent; }
-        .workspace-card:hover { transform: translateY(-2px); box-shadow: 0 4px 20px rgba(0,0,0,0.1); }
-        .workspace-card.active { border-color: #0071e3; }
+        .workspace-card { background: #11141c; border-radius: 16px; padding: 20px; box-shadow: 0 2px 12px rgba(0,0,0,0.45); cursor: pointer; transition: all 0.2s; border: 2px solid transparent; }
+        .workspace-card:hover { transform: translateY(-2px); box-shadow: 0 4px 20px rgba(0,0,0,0.5); }
+        .workspace-card.active { border-color: #8b7cf6; }
         .ws-name { font-size: 18px; font-weight: 600; margin-bottom: 6px; }
-        .ws-desc { font-size: 13px; color: #86868b; margin-bottom: 12px; min-height: 36px; }
-        .ws-meta { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #86868b; }
+        .ws-desc { font-size: 13px; color: #a3a9b8; margin-bottom: 12px; min-height: 36px; }
+        .ws-meta { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: #a3a9b8; }
         .ws-members { display: flex; }
-        .member-avatar { width: 24px; height: 24px; border-radius: 50%; background: #0071e3; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 600; margin-left: -6px; border: 2px solid #fff; }
+        .member-avatar { width: 24px; height: 24px; border-radius: 50%; background: #8b7cf6; color: #0b0d14; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 600; margin-left: -6px; border: 2px solid #11141c; }
         .member-avatar:first-child { margin-left: 0; }
-        .detail-panel { background: #fff; border-radius: 16px; padding: 24px; box-shadow: 0 2px 12px rgba(0,0,0,0.06); margin-top: 24px; display: none; }
+        .detail-panel { background: #11141c; border-radius: 16px; padding: 24px; box-shadow: 0 2px 12px rgba(0,0,0,0.45); margin-top: 24px; display: none; }
         .detail-panel.active { display: block; }
-        .detail-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; padding-bottom: 16px; border-bottom: 1px solid #e8e8ed; }
+        .detail-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; padding-bottom: 16px; border-bottom: 1px solid #1a1e28; }
         .detail-header h2 { font-size: 20px; }
-        .section-title { font-size: 15px; font-weight: 600; margin: 20px 0 12px; color: #424245; }
+        .section-title { font-size: 15px; font-weight: 600; margin: 20px 0 12px; color: #a3a9b8; }
         .member-list { display: flex; flex-direction: column; gap: 8px; }
-        .member-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: #fafafa; border-radius: 10px; }
+        .member-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: #14171f; border-radius: 10px; }
         .member-info { display: flex; align-items: center; gap: 10px; }
         .member-name { font-weight: 500; font-size: 14px; }
         .role-badge { font-size: 11px; padding: 2px 8px; border-radius: 980px; font-weight: 500; }
-        .role-owner { background: #fff3cd; color: #856404; }
-        .role-admin { background: #d1ecf1; color: #0c5460; }
-        .role-editor { background: #d4edda; color: #155724; }
-        .role-viewer { background: #e2e3e5; color: #383d41; }
+        .role-owner { background: rgba(255,159,10,0.16); color: #ff9f0a; }
+        .role-admin { background: rgba(80,190,220,0.16); color: #4fc1dd; }
+        .role-editor { background: rgba(76,195,138,0.16); color: #4cc38a; }
+        .role-viewer { background: #1a1e28; color: #a3a9b8; }
         .comment-list { display: flex; flex-direction: column; gap: 12px; }
-        .comment-item { padding: 12px 16px; background: #fafafa; border-radius: 10px; border-left: 3px solid #0071e3; }
+        .comment-item { padding: 12px 16px; background: #14171f; border-radius: 10px; border-left: 3px solid #8b7cf6; }
         .comment-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
         .comment-user { font-weight: 600; font-size: 13px; }
-        .comment-time { font-size: 11px; color: #86868b; }
-        .comment-content { font-size: 14px; color: #424245; }
+        .comment-time { font-size: 11px; color: #a3a9b8; }
+        .comment-content { font-size: 14px; color: #a3a9b8; }
         .comment-input { display: flex; gap: 10px; margin-top: 16px; }
-        .comment-input input { flex: 1; padding: 10px 14px; border: 1px solid #d2d2d7; border-radius: 980px; font-size: 14px; }
-        .comment-input input:focus { outline: none; border-color: #0071e3; }
+        .comment-input input { flex: 1; padding: 10px 14px; border: 1px solid #1a1e28; background: #0b0d14; color: #eef0f5; border-radius: 980px; font-size: 14px; }
+        .comment-input input:focus { outline: none; border-color: #8b7cf6; }
         .modal-overlay { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 1000; justify-content: center; align-items: center; }
         .modal-overlay.active { display: flex; }
-        .modal { background: #fff; border-radius: 16px; padding: 24px; width: 90%; max-width: 400px; }
+        .modal { background: #11141c; border-radius: 16px; padding: 24px; width: 90%; max-width: 400px; }
         .modal h2 { font-size: 20px; margin-bottom: 16px; }
         .form-group { margin-bottom: 16px; }
-        .form-group label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; color: #424245; }
-        .form-group input, .form-group textarea { width: 100%; padding: 10px 12px; border: 1px solid #d2d2d7; border-radius: 8px; font-size: 14px; font-family: inherit; }
+        .form-group label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 6px; color: #a3a9b8; }
+        .form-group input, .form-group textarea { width: 100%; padding: 10px 12px; border: 1px solid #1a1e28; background: #0b0d14; color: #eef0f5; border-radius: 8px; font-size: 14px; font-family: inherit; }
         .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
-        .empty-state { text-align: center; padding: 60px 20px; color: #86868b; grid-column: 1 / -1; }
+        .empty-state { text-align: center; padding: 60px 20px; color: #a3a9b8; grid-column: 1 / -1; }
         .empty-state .icon { font-size: 48px; margin-bottom: 16px; }
         .toast { position: fixed; top: 20px; right: 20px; padding: 12px 20px; border-radius: 8px; color: #fff; font-size: 14px; z-index: 2000; }
-        .toast-success { background: #34c759; }
-        .toast-error { background: #ff3b30; }
+        .toast-success { background: #2fa46a; }
+        .toast-error { background: #e5484d; }
     </style>
     <meta name="theme-color" content="#0D0E12">
     <meta name="msapplication-TileColor" content="#0D0E12">
@@ -72,13 +72,13 @@
 </head>
 <body>
     <!-- 顶部导航栏 -->
-    <div style="position:sticky;top:0;z-index:100;background:rgba(255,255,255,0.95);backdrop-filter:blur(10px);border-bottom:1px solid #e8e8ed;padding:10px 20px;display:flex;align-items:center;gap:16px;">
-        <a href="/" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:#0071e3;font-size:14px;font-weight:500;">
+    <div style="position:sticky;top:0;z-index:100;background:rgba(11,13,20,0.92);backdrop-filter:blur(10px);border-bottom:1px solid #1a1e28;padding:10px 20px;display:flex;align-items:center;gap:16px;">
+        <a href="/" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:#8b7cf6;font-size:14px;font-weight:500;">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
             返回首页
         </a>
-        <div style="width:1px;height:20px;background:#e8e8ed;"></div>
-        <span style="font-size:15px;font-weight:600;color:#1d1d1f;">团队协作空间</span>
+        <div style="width:1px;height:20px;background:#1a1e28;"></div>
+        <span style="font-size:15px;font-weight:600;color:#eef0f5;">团队协作空间</span>
     </div>
 
     <div class="container">
@@ -158,7 +158,7 @@
                                 ${ws.members.slice(0, 4).map((m, i) => `
                                     <div class="member-avatar" style="background: hsl(${i * 60}, 70%, 50%);" title="${m.username}">${m.username.charAt(0).toUpperCase()}</div>
                                 `).join('')}
-                                ${ws.members.length > 4 ? `<div class="member-avatar" style="background:#86868b;">+${ws.members.length - 4}</div>` : ''}
+                                ${ws.members.length > 4 ? `<div class="member-avatar" style="background:#a3a9b8;">+${ws.members.length - 4}</div>` : ''}
                             </div>
                             <span>${ws.member_count} 人</span>
                         </div>
@@ -200,10 +200,10 @@
             document.getElementById('memberList').innerHTML = members.map(m => `
                 <div class="member-item">
                     <div class="member-info">
-                        <div class="member-avatar" style="background: #0071e3; width:32px; height:32px; font-size:12px;">${m.username.charAt(0).toUpperCase()}</div>
+                        <div class="member-avatar" style="background: #8b7cf6; width:32px; height:32px; font-size:12px;">${m.username.charAt(0).toUpperCase()}</div>
                         <div>
                             <div class="member-name">${m.username}</div>
-                            <div style="font-size:11px;color:#86868b;">加入于 ${new Date(m.joined_at * 1000).toLocaleDateString()}</div>
+                            <div style="font-size:11px;color:#a3a9b8;">加入于 ${new Date(m.joined_at * 1000).toLocaleDateString()}</div>
                         </div>
                     </div>
                     <span class="role-badge role-${m.role}">${roleNames[m.role] || m.role}</span>
@@ -218,7 +218,7 @@
                 const comments = await resp.json();
                 const list = document.getElementById('commentList');
                 if (comments.length === 0) {
-                    list.innerHTML = '<p style="color:#86868b;font-size:13px;text-align:center;padding:20px;">暂无评论，来发起第一条讨论吧</p>';
+                    list.innerHTML = '<p style="color:#a3a9b8;font-size:13px;text-align:center;padding:20px;">暂无评论，来发起第一条讨论吧</p>';
                     return;
                 }
                 list.innerHTML = comments.map(c => `

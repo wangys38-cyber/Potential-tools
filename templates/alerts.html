@@ -6,52 +6,52 @@
     <title>智能预警 - Potential Tools 9.0</title>
     <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f5f5f7; color: #1d1d1f; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0b0d14; color: #eef0f5; }
         .container { max-width: 1100px; margin: 0 auto; padding: 20px; }
         .header { margin-bottom: 24px; }
         .header h1 { font-size: 24px; font-weight: 700; }
-        .header p { color: #86868b; font-size: 13px; margin-top: 4px; }
+        .header p { color: #a3a9b8; font-size: 13px; margin-top: 4px; }
         .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 24px; }
-        .stat-card { background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.04); }
+        .stat-card { background: #11141c; border-radius: 12px; padding: 16px; box-shadow: 0 1px 0 rgba(255,255,255,0.05), 0 8px 24px rgba(0,0,0,0.4); }
         .stat-card .stat-value { font-size: 32px; font-weight: 700; }
-        .stat-card .stat-label { font-size: 12px; color: #86868b; margin-top: 4px; }
-        .stat-critical .stat-value { color: #ff3b30; }
-        .stat-warning .stat-value { color: #ff9500; }
-        .stat-active .stat-value { color: #0071e3; }
+        .stat-card .stat-label { font-size: 12px; color: #a3a9b8; margin-top: 4px; }
+        .stat-critical .stat-value { color: #e5484d; }
+        .stat-warning .stat-value { color: #ff9f0a; }
+        .stat-active .stat-value { color: #8b7cf6; }
         .main-grid { display: grid; grid-template-columns: 1fr 350px; gap: 16px; }
-        .panel { background: #fff; border-radius: 16px; padding: 20px; box-shadow: 0 2px 12px rgba(0,0,0,0.06); }
+        .panel { background: #11141c; border-radius: 16px; padding: 20px; box-shadow: 0 2px 12px rgba(0,0,0,0.45); }
         .panel-title { font-size: 16px; font-weight: 600; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; }
         .alert-list { display: flex; flex-direction: column; gap: 10px; }
-        .alert-item { padding: 14px 16px; border-radius: 10px; border-left: 4px solid; background: #fafafa; }
-        .alert-critical { border-left-color: #ff3b30; background: #fff5f5; }
-        .alert-warning { border-left-color: #ff9500; background: #fffbf5; }
-        .alert-info { border-left-color: #0071e3; background: #f5f9ff; }
+        .alert-item { padding: 14px 16px; border-radius: 10px; border-left: 4px solid; background: #14171f; }
+        .alert-critical { border-left-color: #e5484d; background: rgba(229,72,77,0.10); }
+        .alert-warning { border-left-color: #ff9f0a; background: rgba(255,159,10,0.10); }
+        .alert-info { border-left-color: #8b7cf6; background: rgba(139,124,246,0.10); }
         .alert-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
         .alert-title { font-weight: 600; font-size: 14px; }
         .alert-severity { font-size: 10px; padding: 2px 8px; border-radius: 980px; font-weight: 600; text-transform: uppercase; }
-        .severity-critical { background: #ff3b30; color: #fff; }
-        .severity-warning { background: #ff9500; color: #fff; }
-        .severity-info { background: #0071e3; color: #fff; }
-        .alert-message { font-size: 13px; color: #424245; margin-bottom: 8px; }
-        .alert-meta { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #86868b; }
+        .severity-critical { background: #e5484d; color: #fff; }
+        .severity-warning { background: #ff9f0a; color: #0b0d14; }
+        .severity-info { background: #8b7cf6; color: #0b0d14; }
+        .alert-message { font-size: 13px; color: #a3a9b8; margin-bottom: 8px; }
+        .alert-meta { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #a3a9b8; }
         .alert-actions { display: flex; gap: 6px; }
         .btn { padding: 6px 14px; border-radius: 980px; border: none; font-size: 12px; font-weight: 500; cursor: pointer; transition: all 0.2s; }
-        .btn-primary { background: #0071e3; color: #fff; }
-        .btn-primary:hover { background: #0077ed; }
-        .btn-secondary { background: #e8e8ed; color: #1d1d1f; }
-        .btn-secondary:hover { background: #dcdce0; }
-        .btn-success { background: #34c759; color: #fff; }
+        .btn-primary { background: #eef0f5; color: #0b0d14; }
+        .btn-primary:hover { background: #ffffff; }
+        .btn-secondary { background: #1a1e28; color: #eef0f5; }
+        .btn-secondary:hover { background: #232733; }
+        .btn-success { background: #2fa46a; color: #fff; }
         .tool-section { margin-bottom: 20px; }
-        .tool-section h3 { font-size: 14px; font-weight: 600; margin-bottom: 10px; color: #424245; }
-        .tool-input { width: 100%; padding: 8px 12px; border: 1px solid #d2d2d7; border-radius: 8px; font-size: 13px; margin-bottom: 8px; font-family: monospace; }
-        .tool-input:focus { outline: none; border-color: #0071e3; }
-        .tool-result { background: #f5f5f7; border-radius: 8px; padding: 12px; font-size: 12px; font-family: monospace; max-height: 200px; overflow-y: auto; margin-top: 8px; white-space: pre-wrap; }
-        .empty-state { text-align: center; padding: 40px 20px; color: #86868b; }
+        .tool-section h3 { font-size: 14px; font-weight: 600; margin-bottom: 10px; color: #a3a9b8; }
+        .tool-input { width: 100%; padding: 8px 12px; border: 1px solid #1a1e28; background: #0b0d14; color: #eef0f5; border-radius: 8px; font-size: 13px; margin-bottom: 8px; font-family: monospace; }
+        .tool-input:focus { outline: none; border-color: #8b7cf6; }
+        .tool-result { background: #0d0f16; border-radius: 8px; padding: 12px; font-size: 12px; font-family: monospace; max-height: 200px; overflow-y: auto; margin-top: 8px; white-space: pre-wrap; }
+        .empty-state { text-align: center; padding: 40px 20px; color: #a3a9b8; }
         .empty-state .icon { font-size: 40px; margin-bottom: 12px; }
         .status-badge { font-size: 10px; padding: 2px 8px; border-radius: 980px; font-weight: 500; }
-        .status-active { background: #ffe5e5; color: #ff3b30; }
-        .status-acknowledged { background: #fff3cd; color: #856404; }
-        .status-resolved { background: #d4edda; color: #155724; }
+        .status-active { background: rgba(229,72,77,0.16); color: #e5484d; }
+        .status-acknowledged { background: rgba(255,159,10,0.16); color: #ff9f0a; }
+        .status-resolved { background: rgba(76,195,138,0.16); color: #4cc38a; }
     </style>
     <meta name="theme-color" content="#0D0E12">
     <meta name="msapplication-TileColor" content="#0D0E12">
@@ -61,13 +61,13 @@
 </head>
 <body>
     <!-- 顶部导航栏 -->
-    <div style="position:sticky;top:0;z-index:100;background:rgba(255,255,255,0.95);backdrop-filter:blur(10px);border-bottom:1px solid #e8e8ed;padding:10px 20px;display:flex;align-items:center;gap:16px;">
-        <a href="/" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:#0071e3;font-size:14px;font-weight:500;">
+    <div style="position:sticky;top:0;z-index:100;background:rgba(11,13,20,0.92);backdrop-filter:blur(10px);border-bottom:1px solid #1a1e28;padding:10px 20px;display:flex;align-items:center;gap:16px;">
+        <a href="/" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:#8b7cf6;font-size:14px;font-weight:500;">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
             返回首页
         </a>
-        <div style="width:1px;height:20px;background:#e8e8ed;"></div>
-        <span style="font-size:15px;font-weight:600;color:#1d1d1f;">智能预警中心</span>
+        <div style="width:1px;height:20px;background:#1a1e28;"></div>
+        <span style="font-size:15px;font-weight:600;color:#eef0f5;">智能预警中心</span>
     </div>
 
     <div class="container">
@@ -82,7 +82,7 @@
             <div class="panel">
                 <div class="panel-title">
                     <span>预警列表</span>
-                    <select id="statusFilter" onchange="loadAlerts()" style="padding:6px 12px;border-radius:8px;border:1px solid #d2d2d7;font-size:12px;">
+                    <select id="statusFilter" onchange="loadAlerts()" style="padding:6px 12px;border-radius:8px;border:1px solid #1a1e28;font-size:12px;">
                         <option value="">全部状态</option>
                         <option value="active">活跃</option>
                         <option value="acknowledged">已确认</option>

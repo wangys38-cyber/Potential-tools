@@ -28,6 +28,14 @@
 - `static/css/de-ai.css`：移除遗留浅色主题的 `body` 线性渐变强制规则，避免与统一深色冲突
 - 验证：Playwright 截图确认 agent/workflow/knowledge-base/notes 深色无 emoji、无 `undefined`；pytest 114 条 + compileall/secrets/version 四门禁全绿
 
+### 三轮：主题控制器默认 dark + 独立工具页深色归一（全站深色收尾）
+
+- `static/js/page/_navbar.js`：主题默认由 `"auto"`（跟随系统，无头 Linux 判浅）改为 `"dark"`，catch 分支同样兜底 `"dark"`，覆盖 multi-monitor/plugins/notes/excel-weekly 等加载 `_navbar` 的页
+- `static/js/components.js`：`ToolboxTheme` 默认与末尾立即执行的主题 IIFE 均由 `"auto"` 改为 `"dark"`，覆盖 dashboard/excel-analysis 等加载 components.js 的页——实测两页 dataTheme=dark、body `#1c1c1e`
+- 独立工具页深色归一：`templates/data_sources.html` / `alerts.html` / `workspaces.html` 三页为完全自包含（无共享设计系统、自带内联浅色 CSS）的独立页，以颜色映射脚本整体转换为 Ink 深色 ramp——页面 `#0b0d14`、卡片 `#11141c`、raised `#1a1e28`、发丝线 `#1a1e28`、主按钮米白底深字、accent `#8b7cf6`、语义色（正 `#4cc38a` / 负 `#e5484d`）降饱和、类型/角色徽章用低饱和 tinted 底
+- 实测（Playwright 计算色）：dashboard / multi-monitor / excel-analysis / plugins body `#1c1c1e`；data-sources / alerts / workspaces body `#0b0d14`、主按钮 `#eef0f5` 底深字、卡片 `#11141c`——7 个遗留浅色页全部归一深色
+- 验证：Playwright 全站主题探针 + 计算色 + 截图确认；pytest 114 条全绿
+
 > UI 重构方法论与部分代码处理参照 **unslop by Damir Sokolovsky (@heydamir)，CC BY 4.0**。
 
 ## v10.0.0 — 2026-11-05
