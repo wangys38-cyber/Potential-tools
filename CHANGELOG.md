@@ -68,6 +68,13 @@
 - **模板内联层动效收口**：`project_assistant.html` 内联 `<style>` 中剩余 22 处 `translateY(-Npx)` 悬停位移清零（FAB 的 `translateY(-3px) scale(1.05)`、BC 列表项 `translateX(4px)`、模块箭头发光一并移除），主按钮 hover 由纯白改 `#d6dbe4`
 - 验证：`/excel-analysis` 上传区横条消失、toast 单条落右下；`/project-assistant` 占位符与卡片同主面、详情按钮中性；17 路由计算色探针 `err=[]`、`gradN` 仅剩首页中性遮罩与健康度语义环、`glowN=0`；pytest 114 条 + compileall/version/secrets 四门禁 `ALL_PASS`
 
+### 七轮：第三套 toast 归一 + 首页首屏陈述
+
+- **第三套 toast 收口**：`ux-enhancements.css` 里还留着一份旧实现（`.toast-container{top:20px;right:20px}`、`.toast{background:#fff;border-left:4px solid #000}` + 四色 4px 左彩边）。容器改右下 `24/24`、`align-items:flex-end`、`max-width:380px`、`pointer-events:none`；`.toast` 改 `#11141c` 面 + 单发丝线（取消 4px 彩边）+ `0 8px 24px rgba(0,0,0,.32)` + `pointer-events:auto`；info 边色 `#5ac8fa→#8fb3d9`。至此三套 toast（`ui-polish.js`、`components.js` `ToolboxToast`、`ux-enhancements.css`）几何与配色一致
+- **首页首屏陈述**：首屏原为「导航 → 4 张卡片 → 工具索引」，卡片与工具区之间一段无内容空带，且无一句说明产品做什么。在卡片上方补 `h1 34px/600`「把研发流程收进一个工作台」+ 副标题「项目状态、CR 风险、图表与知识检索，一屏看完」（沿用此前版本已存在的表述，未新增功能描述）
+- **`md2pdf.css` / `excel_analysis.css` 浅色规则核验**：两文件仍各有 3～4 处 `background:#fff` 与 4～18 处浅色渐变（`.header`、`.upload-area`、`.summary-card`、`.btn-organize` 等），均为早期浅色主题基调；元素级亮色扫描（`lum>170` 且面积 `>4000px²`）在 `/excel-analysis`、`/md2pdf`、`/project-assistant`、`/` 只命中屏外 `a.skip-link` 与 `md2pdf` 米白主按钮（设计内），确认这些值在深色路由下不产生可见亮块，本轮不改写以免破坏 dark 覆盖层级
+- 验证：首页 toast 右下单条、首屏有标题与副标题；`/dashboard` 图表与卡片无回归；`/dashboard`、`/` 探活 `err=[]`
+
 
 > UI 重构方法论与部分代码处理参照 **unslop by Damir Sokolovsky (@heydamir)，CC BY 4.0**。
 
