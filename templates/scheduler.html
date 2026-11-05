@@ -8,14 +8,13 @@
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
             font-family: 'Segoe UI Variable Text','Segoe UI Variable Display','Segoe UI',-apple-system,BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            background: #0D0E12;
-            color: #E5E7EB;
+            background: #0b0d14;
+            color: #eef0f5;
             min-height: 100vh;
         }
         .header {
             background: rgba(26, 29, 36, 0.95);
-            backdrop-filter: blur(10px);
-            border-bottom: 1px solid rgba(255,255,255,0.08);
+            border-bottom: 1px solid rgba(238,240,245,0.08);
             padding: 16px 32px;
             display: flex;
             justify-content: space-between;
@@ -23,15 +22,15 @@
         }
         .header h1 { font-size: 20px; font-weight: 600; }
         .header .back-btn {
-            color: #9CA3AF;
+            color: #a3a9b8;
             text-decoration: none;
             font-size: 14px;
             padding: 8px 16px;
             border-radius: 8px;
-            background: rgba(255,255,255,0.05);
+            background: rgba(238,240,245,0.05);
             transition: all 0.2s;
         }
-        .header .back-btn:hover { background: rgba(255,255,255,0.1); color: #fff; }
+        .header .back-btn:hover { background: rgba(238,240,245,0.1); color: #fff; }
         .container { max-width: 1400px; margin: 0 auto; padding: 24px 32px; }
         .stats-bar {
             display: grid;
@@ -40,15 +39,15 @@
             margin-bottom: 24px;
         }
         .stat-card {
-            background: #1A1D24;
-            border: 1px solid rgba(255,255,255,0.08);
+            background: #11141c;
+            border: 1px solid rgba(238,240,245,0.08);
             border-radius: 12px;
             padding: 20px;
         }
-        .stat-card .label { font-size: 13px; color: #9CA3AF; margin-bottom: 8px; }
-        .stat-card .value { font-size: 28px; font-weight: 700; }
-        .stat-card .value.running { color: #10B981; }
-        .stat-card .value.stopped { color: #EF4444; }
+        .stat-card .label { font-size: 13px; color: #a3a9b8; margin-bottom: 8px; }
+        .stat-card .value { font-size: 28px; font-weight: 600; }
+        .stat-card .value.running { color: #4cc38a; }
+        .stat-card .value.stopped { color: #e5484d; }
         .toolbar {
             display: flex;
             justify-content: space-between;
@@ -64,16 +63,16 @@
             font-weight: 500;
             transition: all 0.2s;
         }
-        .btn-primary { background: linear-gradient(135deg, #8B5CF6, #6366F1); color: white; }
-        .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(139,92,246,0.4); }
-        .btn-success { background: #10B981; color: white; }
-        .btn-danger { background: #EF4444; color: white; }
-        .btn-secondary { background: rgba(255,255,255,0.1); color: #E5E7EB; }
+        .btn-primary { background: #eef0f5; color: #0b0d14; }
+        .btn-primary:hover { background: #d6dbe4; }
+        .btn-success { background: #1a1e28; color: #4cc38a; border: 1px solid rgba(238,240,245,.10); }
+        .btn-danger { background: #1a1e28; color: #e5484d; border: 1px solid rgba(238,240,245,.10); }
+        .btn-secondary { background: #1a1e28; color: #eef0f5; border: 1px solid rgba(238,240,245,.10); }
         .btn-sm { padding: 6px 12px; font-size: 12px; }
         .task-list { display: flex; flex-direction: column; gap: 12px; }
         .task-card {
-            background: #1A1D24;
-            border: 1px solid rgba(255,255,255,0.08);
+            background: #11141c;
+            border: 1px solid rgba(238,240,245,0.08);
             border-radius: 12px;
             padding: 20px;
             display: flex;
@@ -81,11 +80,11 @@
             align-items: center;
             transition: all 0.2s;
         }
-        .task-card:hover { border-color: rgba(139,92,246,0.3); }
+        .task-card:hover { border-color: rgba(238,240,245,.16); }
         .task-card.disabled { opacity: 0.5; }
         .task-info { flex: 1; }
         .task-name { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
-        .task-meta { display: flex; gap: 16px; font-size: 13px; color: #9CA3AF; }
+        .task-meta { display: flex; gap: 16px; font-size: 13px; color: #a3a9b8; }
         .task-meta span { display: flex; align-items: center; gap: 4px; }
         .badge {
             padding: 2px 8px;
@@ -93,12 +92,12 @@
             font-size: 11px;
             font-weight: 600;
         }
-        .badge-daily { background: rgba(59,130,246,0.2); color: #60A5FA; }
-        .badge-weekly { background: rgba(16,185,129,0.2); color: #34D399; }
-        .badge-hourly { background: rgba(245,158,11,0.2); color: #FBBF24; }
-        .badge-interval { background: rgba(239,68,68,0.2); color: #F87171; }
-        .badge-enabled { background: rgba(16,185,129,0.2); color: #34D399; }
-        .badge-disabled { background: rgba(156,163,175,0.2); color: #9CA3AF; }
+        .badge-daily { background: rgba(238,240,245,.06); color: #8fb3d9; }
+        .badge-weekly { background: rgba(238,240,245,.06); color: #4cc38a; }
+        .badge-hourly { background: rgba(238,240,245,.06); color: #d9a05b; }
+        .badge-interval { background: rgba(238,240,245,.06); color: #e5484d; }
+        .badge-enabled { background: rgba(238,240,245,.06); color: #4cc38a; }
+        .badge-disabled { background: rgba(238,240,245,.06); color: #a3a9b8; }
         .task-actions { display: flex; gap: 8px; }
         .modal-overlay {
             display: none;
@@ -112,8 +111,8 @@
         }
         .modal-overlay.active { display: flex; }
         .modal {
-            background: #1A1D24;
-            border: 1px solid rgba(255,255,255,0.1);
+            background: #11141c;
+            border: 1px solid rgba(238,240,245,0.1);
             border-radius: 16px;
             padding: 32px;
             width: 500px;
@@ -122,43 +121,43 @@
         }
         .modal h2 { font-size: 20px; margin-bottom: 24px; }
         .form-group { margin-bottom: 16px; }
-        .form-group label { display: block; font-size: 13px; color: #9CA3AF; margin-bottom: 6px; }
+        .form-group label { display: block; font-size: 13px; color: #a3a9b8; margin-bottom: 6px; }
         .form-group input, .form-group select {
             width: 100%;
             padding: 10px 12px;
-            background: #0D0E12;
-            border: 1px solid rgba(255,255,255,0.1);
+            background: #0b0d14;
+            border: 1px solid rgba(238,240,245,0.1);
             border-radius: 8px;
-            color: #E5E7EB;
+            color: #eef0f5;
             font-size: 14px;
         }
         .form-group input:focus, .form-group select:focus {
             outline: none;
-            border-color: #8B5CF6;
+            border-color: rgba(238,240,245,.24);
         }
         .form-actions { display: flex; gap: 12px; justify-content: flex-end; margin-top: 24px; }
         .logs-list { max-height: 400px; overflow-y: auto; }
         .log-item {
             padding: 12px;
-            border-bottom: 1px solid rgba(255,255,255,0.05);
+            border-bottom: 1px solid rgba(238,240,245,0.05);
             font-size: 13px;
         }
-        .log-item .log-time { color: #6B7280; font-size: 11px; }
+        .log-item .log-time { color: #7a8296; font-size: 11px; }
         .log-item .log-status { font-weight: 600; }
-        .log-item .log-status.success { color: #10B981; }
-        .log-item .log-status.failed { color: #EF4444; }
+        .log-item .log-status.success { color: #4cc38a; }
+        .log-item .log-status.failed { color: #e5484d; }
         .empty-state {
             text-align: center;
             padding: 60px 20px;
-            color: #6B7280;
+            color: #7a8296;
         }
         .empty-state .icon { font-size: 48px; margin-bottom: 16px; }
     </style>
-    <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+    <script src="/static/vendor/chart.umd.min.js"></script>
 </head>
 <body>
     <div class="header">
-        <h1>⏰ 定时任务管理 <span style="font-size:12px;color:#8B5CF6;">v{{ APP_VERSION }}</span></h1>
+        <h1>定时任务管理 <span style="font-size:12px;color:#7a8296;">v{{ APP_VERSION }}</span></h1>
         <a href="/" class="back-btn">← 返回首页</a>
     </div>
     
@@ -174,7 +173,7 @@
             </div>
             <div class="stat-card">
                 <div class="label">已启用任务</div>
-                <div class="value" id="enabledTasks" style="color:#10B981;font-size:24px;">0</div>
+                <div class="value" id="enabledTasks" style="color:#eef0f5;font-size:24px;">0</div>
             </div>
             <div class="stat-card">
                 <div class="label">今日执行次数</div>
@@ -183,10 +182,10 @@
         </div>
         
         <!-- 任务健康看板（S2 无人值守可靠性） -->
-        <div class="chart-card" style="background:#1A1D24;border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:20px;margin-bottom:24px;">
+        <div class="chart-card" style="background:#11141c;border:1px solid rgba(238,240,245,0.08);border-radius:12px;padding:20px;margin-bottom:24px;">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
-                <h3 style="font-size:16px;font-weight:600;color:#E5E7EB;">任务健康看板</h3>
-                <div id="healthSummary" style="font-size:12px;color:#9CA3AF;">加载中...</div>
+                <h3 style="font-size:16px;font-weight:600;color:#eef0f5;">任务健康看板</h3>
+                <div id="healthSummary" style="font-size:12px;color:#a3a9b8;">加载中...</div>
             </div>
             <div id="healthPanel">
                 <div class="empty-state"><div>加载中...</div></div>
@@ -194,28 +193,28 @@
         </div>
         
         <!-- 执行趋势折线图 -->
-        <div class="chart-card" style="background:#1A1D24;border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:20px;margin-bottom:24px;">
+        <div class="chart-card" style="background:#11141c;border:1px solid rgba(238,240,245,0.08);border-radius:12px;padding:20px;margin-bottom:24px;">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
-                <h3 style="font-size:16px;font-weight:600;color:#E5E7EB;">执行趋势（日报/周报）</h3>
+                <h3 style="font-size:16px;font-weight:600;color:#eef0f5;">执行趋势（日报/周报）</h3>
                 <div style="display:flex;gap:8px;">
                     <button class="btn btn-sm btn-secondary" onclick="loadChart(7)">近7天</button>
                     <button class="btn btn-sm btn-secondary" onclick="loadChart(30)">近30天</button>
                 </div>
             </div>
-            <div id="trendChart" style="width:100%;height:300px;"></div>
+            <div style="position:relative;height:300px;"><canvas id="trendChart"></canvas></div>
         </div>
         
         <div class="toolbar">
             <div>
-                <button class="btn btn-success btn-sm" onclick="startScheduler()" id="startBtn">▶ 启动调度器</button>
-                <button class="btn btn-danger btn-sm" onclick="stopScheduler()" id="stopBtn">■ 停止调度器</button>
+                <button class="btn btn-success btn-sm" onclick="startScheduler()" id="startBtn"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg> 启动调度器</button>
+                <button class="btn btn-danger btn-sm" onclick="stopScheduler()" id="stopBtn"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="1"/></svg> 停止调度器</button>
             </div>
-            <button class="btn btn-primary" onclick="openCreateModal()">+ 新建定时任务</button>
+            <button class="btn btn-primary" onclick="openCreateModal()">新建定时任务</button>
         </div>
         
         <div class="task-list" id="taskList">
             <div class="empty-state">
-                <div class="icon"></div>
+                <div class="icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#5b6373" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></div>
                 <div>暂无定时任务，点击上方按钮创建</div>
             </div>
         </div>
@@ -297,7 +296,7 @@
                     <input type="checkbox" id="feishuNotify" checked style="width:auto;">
                     同时发送飞书通知
                 </label>
-                <div style="font-size:12px;color:#9CA3AF;margin-top:4px;">
+                <div style="font-size:12px;color:#a3a9b8;margin-top:4px;">
                     需要先在系统设置中配置飞书机器人Webhook
                 </div>
             </div>
@@ -365,17 +364,17 @@
         }
         
         function rateColor(rate) {
-            if (rate == null) return '#6B7280';
-            if (rate >= 90) return '#10B981';
-            if (rate >= 70) return '#F59E0B';
-            return '#EF4444';
+            if (rate == null) return '#7a8296';
+            if (rate >= 90) return '#4cc38a';
+            if (rate >= 70) return '#d9a05b';
+            return '#e5484d';
         }
         
         function freshnessCell(age, stale) {
-            if (age == null) return '<span style="color:#6B7280;">无快照</span>';
+            if (age == null) return '<span style="color:#7a8296;">无快照</span>';
             const txt = Number(age).toFixed(1) + 'h';
-            if (stale) return '<span style="color:#F59E0B;">' + txt + '（超阈值）</span>';
-            return '<span style="color:#10B981;">' + txt + '</span>';
+            if (stale) return '<span style="color:#d9a05b;">' + txt + '（超阈值）</span>';
+            return '<span style="color:#4cc38a;">' + txt + '</span>';
         }
         
         async function loadHealth() {
@@ -388,13 +387,13 @@
                 const d = data.data || {};
                 const tasks = d.tasks || [];
                 summary.textContent = `${d.enabled || 0}/${d.total || 0} 已启用 · ${d.unhealthy || 0} 项异常`;
-                summary.style.color = (d.unhealthy || 0) > 0 ? '#F59E0B' : '#9CA3AF';
+                summary.style.color = (d.unhealthy || 0) > 0 ? '#d9a05b' : '#a3a9b8';
                 if (!tasks.length) {
                     panel.innerHTML = '<div class="empty-state"><div>暂无定时任务</div></div>';
                     return;
                 }
-                const th = 'padding:10px 12px;text-align:left;color:#9CA3AF;font-weight:500;white-space:nowrap;';
-                const td = 'padding:10px 12px;border-top:1px solid rgba(255,255,255,0.05);';
+                const th = 'padding:10px 12px;text-align:left;color:#a3a9b8;font-weight:500;white-space:nowrap;';
+                const td = 'padding:10px 12px;border-top:1px solid rgba(238,240,245,0.05);';
                 panel.innerHTML = `
                     <table style="width:100%;border-collapse:collapse;font-size:13px;">
                         <thead><tr>
@@ -408,17 +407,17 @@
                         <tbody>
                         ${tasks.map(t => `
                             <tr>
-                                <td style="${td}color:#E5E7EB;">${esc(t.name)}
-                                    <div style="font-size:11px;color:#6B7280;">${esc(t.project_key)} · ${esc(t.type)}</div>
+                                <td style="${td}color:#eef0f5;">${esc(t.name)}
+                                    <div style="font-size:11px;color:#7a8296;">${esc(t.project_key)} · ${esc(t.type)}</div>
                                 </td>
                                 <td style="${td}color:${rateColor(t.success_rate)};font-weight:600;">${t.success_rate == null ? '—' : t.success_rate + '%'}
-                                    <div style="font-size:11px;color:#6B7280;font-weight:400;">${t.success_count || 0}/${t.run_count || 0}</div>
+                                    <div style="font-size:11px;color:#7a8296;font-weight:400;">${t.success_count || 0}/${t.run_count || 0}</div>
                                 </td>
                                 <td style="${td}">${t.consecutive_failures > 0
-                                    ? `<span style="background:rgba(239,68,68,0.15);color:#F87171;padding:2px 8px;border-radius:999px;font-size:12px;">${t.consecutive_failures} 次</span>`
-                                    : '<span style="color:#10B981;">正常</span>'}</td>
-                                <td style="${td}color:#9CA3AF;">${esc(t.last_success || '—')}</td>
-                                <td style="${td}color:${t.overdue ? '#F59E0B' : '#9CA3AF'};">${esc(t.next_run || '—')}${t.overdue ? '（逾期）' : ''}</td>
+                                    ? `<span style="background:rgba(239,68,68,0.15);color:#e5484d;padding:2px 8px;border-radius:999px;font-size:12px;">${t.consecutive_failures} 次</span>`
+                                    : '<span style="color:#4cc38a;">正常</span>'}</td>
+                                <td style="${td}color:#a3a9b8;">${esc(t.last_success || '—')}</td>
+                                <td style="${td}color:${t.overdue ? '#d9a05b' : '#a3a9b8'};">${esc(t.next_run || '—')}${t.overdue ? '（逾期）' : ''}</td>
                                 <td style="${td}">${freshnessCell(t.snapshot_age_hours, t.data_stale)}</td>
                             </tr>
                         `).join('')}
@@ -433,7 +432,7 @@
         function renderTasks(tasks) {
             const list = document.getElementById('taskList');
             if (!tasks || tasks.length === 0) {
-                list.innerHTML = '<div class="empty-state"><div class="icon"></div><div>暂无定时任务，点击上方按钮创建</div></div>';
+                list.innerHTML = '<div class="empty-state"><div class="icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#5b6373" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></div><div>暂无定时任务，点击上方按钮创建</div></div>';
                 return;
             }
             
@@ -645,100 +644,62 @@
             try {
                 const res = await fetch(API_BASE + '/stats?days=' + days);
                 const data = await res.json();
-                if (data.status === 'success' && data.data) {
-                    if (!trendChart) {
-                        trendChart = echarts.init(document.getElementById('trendChart'), 'dark');
-                    }
-                    const option = {
-                        backgroundColor: 'transparent',
-                        tooltip: {
-                            trigger: 'axis',
-                            backgroundColor: 'rgba(26,29,36,0.95)',
-                            borderColor: 'rgba(139,92,246,0.3)',
-                            textStyle: { color: '#E5E7EB' }
+                if (data.status !== 'success' || !data.data) return;
+                const canvas = document.getElementById('trendChart');
+                if (!trendChart) {
+                    Chart.defaults.font.family = "'Segoe UI Variable Text','Segoe UI',-apple-system,'PingFang SC','Microsoft YaHei',sans-serif";
+                    Chart.defaults.font.size = 11;
+                    Chart.defaults.color = '#7a8296';
+                    const ctx = canvas.getContext('2d');
+                    trendChart = new Chart(ctx, {
+                        type: 'line',
+                        data: {
+                            labels: data.data.dates,
+                            datasets: [
+                                { label: '日报', data: data.data.daily_report, borderColor: '#8b7cf6', backgroundColor: 'rgba(139,124,246,.10)', borderWidth: 2, tension: 0.3, pointRadius: 0, fill: true },
+                                { label: '周报', data: data.data.weekly_report, borderColor: '#8fb3d9', backgroundColor: 'transparent', borderWidth: 1.5, tension: 0.3, pointRadius: 0, fill: false },
+                                { label: '成功', data: data.data.success, borderColor: '#4cc38a', backgroundColor: 'transparent', borderWidth: 1.5, borderDash: [4, 4], tension: 0.3, pointRadius: 0, fill: false },
+                                { label: '失败', data: data.data.failed, borderColor: '#e5484d', backgroundColor: 'transparent', borderWidth: 1.5, borderDash: [4, 4], tension: 0.3, pointRadius: 0, fill: false }
+                            ]
                         },
-                        legend: {
-                            data: ['日报', '周报', '成功', '失败'],
-                            textStyle: { color: '#9CA3AF' },
-                            top: 0
-                        },
-                        grid: {
-                            left: '3%',
-                            right: '4%',
-                            bottom: '3%',
-                            top: '15%',
-                            containLabel: true
-                        },
-                        xAxis: {
-                            type: 'category',
-                            boundaryGap: false,
-                            data: data.data.dates,
-                            axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
-                            axisLabel: { color: '#9CA3AF', fontSize: 11 }
-                        },
-                        yAxis: {
-                            type: 'value',
-                            axisLine: { lineStyle: { color: 'rgba(255,255,255,0.1)' } },
-                            axisLabel: { color: '#9CA3AF' },
-                            splitLine: { lineStyle: { color: 'rgba(255,255,255,0.05)' } }
-                        },
-                        series: [
-                            {
-                                name: '日报',
-                                type: 'line',
-                                smooth: true,
-                                data: data.data.daily_report,
-                                lineStyle: { color: '#8B5CF6', width: 2 },
-                                itemStyle: { color: '#8B5CF6' },
-                                areaStyle: {
-                                    color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                                        { offset: 0, color: 'rgba(139,92,246,0.3)' },
-                                        { offset: 1, color: 'rgba(139,92,246,0)' }
-                                    ])
+                        options: {
+                            responsive: true,
+                            maintainAspectRatio: false,
+                            interaction: { mode: 'index', intersect: false },
+                            plugins: {
+                                legend: { position: 'top', align: 'start', labels: { boxWidth: 8, boxHeight: 8, usePointStyle: true, padding: 16 } },
+                                tooltip: {
+                                    backgroundColor: '#11141c',
+                                    borderColor: 'rgba(238,240,245,.10)',
+                                    borderWidth: 1,
+                                    titleColor: '#eef0f5',
+                                    bodyColor: '#a3a9b8',
+                                    padding: 10,
+                                    displayColors: true
                                 }
                             },
-                            {
-                                name: '周报',
-                                type: 'line',
-                                smooth: true,
-                                data: data.data.weekly_report,
-                                lineStyle: { color: '#06B6D4', width: 2 },
-                                itemStyle: { color: '#06B6D4' },
-                                areaStyle: {
-                                    color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-                                        { offset: 0, color: 'rgba(6,182,212,0.3)' },
-                                        { offset: 1, color: 'rgba(6,182,212,0)' }
-                                    ])
-                                }
-                            },
-                            {
-                                name: '成功',
-                                type: 'line',
-                                smooth: true,
-                                data: data.data.success,
-                                lineStyle: { color: '#10B981', width: 2, type: 'dashed' },
-                                itemStyle: { color: '#10B981' }
-                            },
-                            {
-                                name: '失败',
-                                type: 'line',
-                                smooth: true,
-                                data: data.data.failed,
-                                lineStyle: { color: '#EF4444', width: 2, type: 'dashed' },
-                                itemStyle: { color: '#EF4444' }
+                            scales: {
+                                x: { grid: { color: 'rgba(238,240,245,.05)' }, border: { color: 'rgba(238,240,245,.10)' }, ticks: { color: '#7a8296' } },
+                                y: { grid: { color: 'rgba(238,240,245,.05)' }, border: { color: 'rgba(238,240,245,.10)' }, ticks: { color: '#7a8296' } }
                             }
-                        ]
-                    };
-                    trendChart.setOption(option);
+                        }
+                    });
+                } else {
+                    trendChart.data.labels = data.data.dates;
+                    trendChart.data.datasets[0].data = data.data.daily_report;
+                    trendChart.data.datasets[1].data = data.data.weekly_report;
+                    trendChart.data.datasets[2].data = data.data.success;
+                    trendChart.data.datasets[3].data = data.data.failed;
+                    trendChart.update();
                 }
             } catch (e) {
                 console.error('加载图表失败:', e);
             }
         }
-        
+
         // 初始加载图表
         loadChart(30);
-        
+
         // 窗口大小变化时重绘图表
         window.addEventListener('resize', function() {
             if (trendChart) trendChart.resize();

@@ -191,7 +191,7 @@
         --linear-surface-3: #18191a;
         --linear-hairline: #23252a;
         --linear-hairline-strong: #34343a;
-        --linear-primary: #5e6ad2;
+        --linear-primary: #8b7cf6;
         --linear-primary-hover: #828fff;
         --linear-primary-focus: #5e69d1;
         --linear-ink: #f7f8f8;
@@ -554,7 +554,7 @@
 
     <div id="hero-section" class="relative overflow-hidden pt-20 pb-10">
       <!-- 背景大字母 -->
-      <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-[280px] font-semibold tracking-[-14px] whitespace-nowrap pointer-events-none select-none" style="color:rgba(238,240,245,.045);">POTENTIAL</div>
+      <div class="absolute bottom-[-48px] left-1/2 -translate-x-1/2 text-[280px] font-semibold tracking-[-14px] whitespace-nowrap pointer-events-none select-none" style="color:rgba(238,240,245,.045);">POTENTIAL</div>
       <!-- 暗色遮罩，确保前景卡片视觉纯净 -->
       <div class="absolute inset-0 bg-gradient-to-b from-transparent via-black/20 to-transparent pointer-events-none"></div>
       <!-- 首屏说明 -->
@@ -569,7 +569,7 @@
         </div>
       </div>
       <!-- 更多工具 -->
-      <div class="relative z-[2] max-w-[900px] mx-auto px-5 text-center pb-32" id="heroMoreTools">
+      <div class="relative z-[2] max-w-[820px] mx-auto px-5 pb-28" id="heroMoreTools">
         <div class="text-[12px] font-medium mb-6" style="color:#7a8296;">全部工具</div>
         <div class="flex flex-wrap justify-center gap-2" id="heroMoreList"></div>
       </div>
@@ -1097,7 +1097,7 @@
       var progressOffset = circumference - (t.progress / 100) * circumference;
       var miniRing = '<svg width="52" height="52" viewBox="0 0 52 52" style="transform:rotate(-90deg);">' +
         '<circle cx="26" cy="26" r="22" fill="none" stroke="rgba(238,240,245,0.08)" stroke-width="3"/>' +
-        '<circle cx="26" cy="26" r="22" fill="none" stroke="#8b7cf6" stroke-width="3" stroke-linecap="round" stroke-dasharray="' + circumference + '" stroke-dashoffset="' + progressOffset + '" style="transition:stroke-dashoffset 1s cubic-bezier(0.22,1,0.36,1);"/>' +
+        '<circle cx="26" cy="26" r="22" fill="none" stroke="#a3a9b8" stroke-width="3" stroke-linecap="round" stroke-dasharray="' + circumference + '" stroke-dashoffset="' + progressOffset + '" style="transition:stroke-dashoffset 1s cubic-bezier(0.22,1,0.36,1);"/>' +
         '</svg>';
       
       // 内容 - 左右布局
@@ -1111,7 +1111,7 @@
           '<div style="flex:1;min-width:0;">' +
             // 标题行
             '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">' +
-              '<span style="font-size:18px;font-weight:600;color:#eef0f5;font-family:Inter,sans-serif;">' + t.name + '</span>' +
+              '<span style="font-size:17px;font-weight:600;color:#eef0f5;font-family:inherit;letter-spacing:-0.2px;white-space:nowrap;">' + t.name + '</span>' +
               // 迷你进度环
               '<div style="position:relative;width:52px;height:52px;">' + miniRing +
                 '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:500;color:#a3a9b8;font-family:var(--pt-font-mono);font-variant-numeric:tabular-nums;">' + t.progress + '%</div>' +
@@ -1195,28 +1195,30 @@
       moreList.style.display = 'flex';
       moreList.style.flexDirection = 'column';
       moreList.style.gap = '28px';
-      moreList.style.alignItems = 'center';
+      moreList.style.alignItems = 'stretch';
 
       // 分组颜色 - Linear风格，统一使用薰衣草蓝作为强调
       var groupStyle = {
-        'V{{ VERSION_SHORT }}新功能': { dot: '#5e6ad2', label: 'V9.0 新功能' },
-        '研发效能': { dot: '#5e6ad2', label: '研发效能' },
-        'AI助手': { dot: '#5e6ad2', label: 'AI 助手' },
-        '数据分析': { dot: '#5e6ad2', label: '数据分析' },
-        '团队协作': { dot: '#5e6ad2', label: '团队协作' }
+        'V{{ VERSION_SHORT }}新功能': { label: 'V9.0 新功能' },
+        '研发效能': { label: '研发效能' },
+        'AI助手': { label: 'AI 助手' },
+        '数据分析': { label: '数据分析' },
+        '团队协作': { label: '团队协作' }
       };
 
       Object.keys(groups).forEach(function(groupName) {
-        var gs = groupStyle[groupName] || { dot: '#5e6ad2', label: groupName };
+        var gs = groupStyle[groupName] || { dot: '#7a8296', label: groupName };
         var groupDiv = document.createElement('div');
         groupDiv.style.width = '100%';
         groupDiv.style.maxWidth = '760px';
+        groupDiv.style.margin = '0 auto';
 
         // 分组标题 - Linear eyebrow风格
         var titleWrap = document.createElement('div');
         titleWrap.style.display = 'flex';
         titleWrap.style.alignItems = 'center';
-        titleWrap.style.justifyContent = 'center';
+        titleWrap.style.justifyContent = 'flex-start';
+        titleWrap.style.paddingLeft = '2px';
         titleWrap.style.gap = '8px';
         titleWrap.style.marginBottom = '12px';
 
@@ -1224,25 +1226,24 @@
         dot.style.width = '4px';
         dot.style.height = '4px';
         dot.style.borderRadius = '50%';
-        dot.style.background = gs.dot;
+        dot.style.background = '#7a8296';
         titleWrap.appendChild(dot);
 
         var title = document.createElement('span');
-        title.style.fontSize = '11px';
+        title.style.fontSize = '12px';
         title.style.fontWeight = '500';
-        title.style.color = '#62666d';  // Linear ink-tertiary
-        title.style.letterSpacing = '0.4px';  // Linear eyebrow tracking
-        title.style.textTransform = 'uppercase';
+        title.style.color = '#7a8296';
+        title.style.letterSpacing = '0';
+        title.style.textTransform = 'none';
         title.textContent = gs.label;
         titleWrap.appendChild(title);
 
         groupDiv.appendChild(titleWrap);
 
         var toolsDiv = document.createElement('div');
-        toolsDiv.style.display = 'flex';
-        toolsDiv.style.flexWrap = 'wrap';
-        toolsDiv.style.justifyContent = 'center';
-        toolsDiv.style.gap = '6px';
+        toolsDiv.style.display = 'grid';
+        toolsDiv.style.gridTemplateColumns = 'repeat(auto-fill, minmax(150px, 1fr))';
+        toolsDiv.style.gap = '4px 12px';
 
         groups[groupName].forEach(function(t) {
           var link = document.createElement('a');
@@ -1257,21 +1258,21 @@
           link.style.textDecoration = 'none';
           link.style.border = '1px solid transparent';
           link.style.background = 'transparent';
-          link.style.color = '#8a8f98';  // Linear ink-subtle
-          link.style.transition = 'all 0.15s cubic-bezier(0.4, 0, 0.2, 1)';
+          link.style.color = '#a3a9b8';
+          link.style.transition = 'color 0.16s ease, background-color 0.16s ease';
           link.style.cursor = 'pointer';
-          link.style.fontFamily = 'Inter, sans-serif';
+          link.style.fontFamily = 'inherit';
+          link.style.textAlign = 'left';
 
           link.onmouseenter = function() {
-            this.style.background = '#141516';  // Linear surface-2
-            this.style.color = '#f7f8f8';  // Linear ink
-            this.style.borderColor = '#23252a';  // Linear hairline
+            this.style.background = '#1a1e28';
+            this.style.color = '#eef0f5';
+            this.style.borderColor = 'rgba(238,240,245,.10)';
           };
           link.onmouseleave = function() {
-            this.style.background = gs.bg;
-            this.style.color = gs.color;
-            this.style.borderColor = gs.border;
-            this.style.transform = 'translateY(0)';
+            this.style.background = 'transparent';
+            this.style.color = '#a3a9b8';
+            this.style.borderColor = 'transparent';
           };
 
           toolsDiv.appendChild(link);

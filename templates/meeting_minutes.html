@@ -28,28 +28,28 @@
             <div class="mode-title">选择音频输入方式</div>
             <div class="mode-tabs">
                 <div class="mode-tab active" onclick="switchMode('system')" id="modeSystem">
-                    <span class="mode-tab-icon"></span>
+                    <span class="mode-tab-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:#a3a9b8;flex:0 0 18px"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></span>
                     <div>
                         <div>系统音频捕获</div>
                         <div style="font-size:12px;opacity:0.7;">捕获在线会议/系统声音</div>
                     </div>
                 </div>
                 <div class="mode-tab" onclick="switchMode('file')" id="modeFile">
-                    <span class="mode-tab-icon"></span>
+                    <span class="mode-tab-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:#a3a9b8;flex:0 0 18px"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></span>
                     <div>
                         <div>音频文件上传</div>
                         <div style="font-size:12px;opacity:0.7;">上传录音文件识别</div>
                     </div>
                 </div>
                 <div class="mode-tab" onclick="switchMode('mic')" id="modeMic">
-                    <span class="mode-tab-icon"></span>
+                    <span class="mode-tab-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:#a3a9b8;flex:0 0 18px"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>
                     <div>
                         <div>实时语音转写</div>
                         <div style="font-size:12px;opacity:0.7;">麦克风实时捕捉声音转文字</div>
                     </div>
                 </div>
                 <div class="mode-tab" onclick="switchMode('paste')" id="modePaste">
-                    <span class="mode-tab-icon"></span>
+                    <span class="mode-tab-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color:#a3a9b8;flex:0 0 18px"><rect x="5" y="5" width="14" height="16" rx="2"/><path d="M9 5V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v1M8 11h8M8 15h5"/></svg></span>
                     <div>
                         <div>粘贴转写文本</div>
                         <div style="font-size:12px;opacity:0.7;">Teams/腾讯会议转录文本直接粘贴</div>
@@ -140,7 +140,7 @@
         <!-- 文件上传模式 -->
         <div id="fileMode" style="display:none;">
             <div class="upload-zone" id="uploadZone" onclick="document.getElementById('audioFileInput').click()">
-                <div class="upload-icon"></div>
+                <div class="upload-icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#7a8296" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg></div>
                 <div class="upload-text">点击或拖拽音频文件到此处</div>
                 <div class="upload-hint">支持 MP3, WAV, M4A, AAC, FLAC, OGG, WEBM 格式，最大 100MB</div>
                 <input type="file" id="audioFileInput" accept=".mp3,.wav,.m4a,.aac,.flac,.ogg,.wma,.webm" style="display:none;" onchange="handleFileSelect(event)">
@@ -278,7 +278,7 @@
                 </div>
                 <div class="transcript-content" id="transcriptArea">
                     <div class="empty-state">
-                        <div class="empty-state-icon"></div>
+                        <div class="empty-state-icon"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#5b6373" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></div>
                         <div class="empty-state-text">选择音频输入方式开始<br>系统音频 / 文件上传 / 麦克风 / 粘贴文本</div>
                     </div>
                 </div>
@@ -300,7 +300,7 @@
                 </div>
                 <div class="minutes-content" id="minutesArea">
                     <div class="empty-state">
-                        <div class="empty-state-icon" style="opacity:0.5;"></div>
+                        <div class="empty-state-icon" style="opacity:1;"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#5b6373" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg></div>
                         <div class="empty-state-text">转写完成后点击"生成纪要"<br>AI将自动整理会议纪要</div>
                     </div>
                 </div>

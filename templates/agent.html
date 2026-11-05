@@ -557,7 +557,7 @@
         input[type="checkbox"] {
             width: 16px;
             height: 16px;
-            accent-color: #8b5cf6;
+            accent-color: #8b7cf6;
             cursor: pointer;
         }
     </style>
@@ -931,7 +931,7 @@
                         <div class="memory-item-text">${m.content}</div>
                         <div class="memory-item-meta">使用 ${m.usage_count || 0} 次</div>
                     </div>
-                    <button class="memory-delete-btn" onclick="deleteMemory('${m.id}')"></button>
+                    <button class="memory-delete-btn" onclick="deleteMemory('${m.id}')" aria-label="删除"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button>
                 </div>
             `).join('');
         }

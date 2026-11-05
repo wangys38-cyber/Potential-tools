@@ -8,7 +8,7 @@
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { 
             font-family: 'Inter', 'Segoe UI Variable Text','Segoe UI Variable Display','Segoe UI',-apple-system,BlinkMacSystemFont, sans-serif;
-            background: #0a0a0f; 
+            background: #0b0d14; 
             overflow: hidden;
             color: #fff;
         }
@@ -105,9 +105,9 @@
             color: #fff;
         }
         .btn.primary {
-            background: #5e6ad2;
-            border-color: #5e6ad2;
-            color: #fff;
+            background: #eef0f5;
+            border-color: #eef0f5;
+            color: #0b0d14;
         }
         .btn.primary:hover {
             background: #828fff;
@@ -128,23 +128,23 @@
         <p>鼠标拖拽旋转，滚轮缩放，悬停节点查看详情</p>
         <div class="legend">
             <div class="legend-item">
-                <div class="legend-dot" style="background: #5e6ad2;"></div>
+                <div class="legend-dot" style="background: #8b7cf6;"></div>
                 <span>核心工具</span>
             </div>
             <div class="legend-item">
-                <div class="legend-dot" style="background: #8b5cf6;"></div>
+                <div class="legend-dot" style="background: #8fb3d9;"></div>
                 <span>数据分析</span>
             </div>
             <div class="legend-item">
-                <div class="legend-dot" style="background: #ec4899;"></div>
+                <div class="legend-dot" style="background: #d9a05b;"></div>
                 <span>AI 助手</span>
             </div>
             <div class="legend-item">
-                <div class="legend-dot" style="background: #10b981;"></div>
+                <div class="legend-dot" style="background: #4cc38a;"></div>
                 <span>效率工具</span>
             </div>
             <div class="legend-item">
-                <div class="legend-dot" style="background: #06b6d4;"></div>
+                <div class="legend-dot" style="background: #7a8296;"></div>
                 <span>知识管理</span>
             </div>
         </div>
@@ -160,8 +160,8 @@
     <script>
         // ========== 基础设置 ==========
         const scene = new THREE.Scene();
-        scene.background = new THREE.Color(0x0a0a0f);
-        scene.fog = new THREE.Fog(0x0a0a0f, 15, 40);
+        scene.background = new THREE.Color(0x0b0d14);
+        scene.fog = new THREE.Fog(0x0b0d14, 15, 40);
 
         const camera = new THREE.PerspectiveCamera(
             60, window.innerWidth / window.innerHeight, 0.1, 1000
@@ -216,10 +216,10 @@
         ];
 
         const categoryColors = {
-            core: 0x5e6ad2,
-            data: 0x8b5cf6,
-            ai: 0xec4899,
-            efficiency: 0x10b981,
+            core: 0x8b7cf6,
+            data: 0x8fb3d9,
+            ai: 0xd9a05b,
+            efficiency: 0x4cc38a,
             knowledge: 0x06b6d4
         };
 

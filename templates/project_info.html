@@ -43,7 +43,7 @@
                 <input type="text" class="search-box" placeholder="搜索项目..." oninput="filterProjects(this.value)">
                 <div class="project-items" id="projectItems">
                     <div class="empty-state">
-                        <div class="icon"></div>
+                        <div class="icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#5b6373" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>
                         <h3>暂无项目</h3>
                         <p>点击"新建项目"开始创建</p>
                     </div>
@@ -52,7 +52,7 @@
 
             <div class="project-form" id="projectForm">
                 <div class="empty-state" id="formEmpty">
-                    <div class="icon"></div>
+                    <div class="icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#5b6373" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>
                     <h3>请选择或新建一个项目</h3>
                     <p>在左侧选择一个项目查看详情，或点击"新建项目"开始创建</p>
                 </div>
@@ -375,7 +375,7 @@
             if (projects.length === 0) {
                 container.innerHTML = `
                     <div class="empty-state">
-                        <div class="icon"></div>
+                        <div class="icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#5b6373" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>
                         <h3>暂无项目</h3>
                         <p>点击"新建项目"开始创建</p>
                     </div>
@@ -394,7 +394,7 @@
             if (filtered.length === 0) {
                 container.innerHTML = `
                     <div class="empty-state">
-                        <div class="icon"></div>
+                        <div class="icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#5b6373" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></div>
                         <h3>未找到项目</h3>
                         <p>尝试其他关键词</p>
                     </div>
@@ -922,7 +922,7 @@
             container.innerHTML = features.map((f, i) => `
                 <span class="feature-tag">
                     ${escapeHtml(f)}
-                    <span class="remove" onclick="removeFeature(${i})"></span>
+                    <span class="remove" onclick="removeFeature(${i})" aria-label="移除"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></span>
                 </span>
             `).join('');
         }

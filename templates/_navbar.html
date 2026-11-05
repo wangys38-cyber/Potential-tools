@@ -112,7 +112,8 @@ body .grid-4 {
   border-color: rgba(255, 255, 255, 0.25) !important;
 }
 #ptNavBar .pt-nav-avatar {
-  background: linear-gradient(135deg, #8b5cf6, #6366f1) !important;
+  background: #1a1e28 !important;
+  border: 1px solid rgba(238,240,245,.10) !important;
 }
 
 /* 全局浮窗暗黑化 - 使用属性选择器提高优先级 */
@@ -256,6 +257,53 @@ button, [class*="btn"], [class*="button"] {
               border-color 160ms cubic-bezier(0.22,1,0.36,1),
               transform 160ms cubic-bezier(0.22,1,0.36,1) !important;
 }
+
+/* ===== unslop · 空态与上传区层级（Ink，全站单源） ===== */
+body .empty-state { padding: 48px 24px !important; }
+body .empty-state h3,
+body .empty-state .empty-title {
+  font-size: 15px !important; line-height: 22px !important; font-weight: 600 !important;
+  color: #eef0f5 !important; margin: 0 0 6px !important; letter-spacing: 0 !important;
+}
+body .empty-state p { font-size: 13px !important; line-height: 20px !important; color: #7a8296 !important; margin: 0 !important; }
+body .empty-state .icon svg, body .empty-state-icon svg, body .upload-icon svg,
+body .upload-zone-icon svg, body .expired-icon svg, body .ai-welcome-icon svg,
+body .mode-tab-icon svg, body .upload-card-icon svg { stroke: #7a8296 !important; opacity: 1 !important; }
+body .empty-state .icon, body .empty-state-icon, body .upload-icon,
+body .upload-zone-icon, body .expired-icon, body .ai-welcome-icon { opacity: 1 !important; }
+body .upload-card h3, body .upload-zone h3, body .upload-card .upload-text,
+body .upload-container h3 { font-size: 15px !important; line-height: 22px !important; font-weight: 600 !important; color: #eef0f5 !important; }
+body .upload-card p, body .upload-hint, body .upload-zone .upload-hint,
+body .upload-container p { font-size: 12px !important; line-height: 18px !important; color: #7a8296 !important; }
+
+/* ===== unslop · 工具按钮语义分级 ===== */
+body .tool-btn.primary {
+  background: #eef0f5 !important; color: #0b0d14 !important;
+  border: 1px solid rgba(11,13,20,.12) !important; box-shadow: none !important;
+}
+body .tool-btn.primary:hover { background: #d6dbe4 !important; border-color: rgba(11,13,20,.18) !important; }
+body .tool-btn.info, body .tool-btn.warning, body .tool-btn.success {
+  background: #1a1e28 !important; color: #eef0f5 !important;
+  border: 1px solid rgba(238,240,245,.10) !important; box-shadow: none !important;
+}
+body .tool-btn.info:hover, body .tool-btn.warning:hover, body .tool-btn.success:hover {
+  background: #242935 !important; border-color: rgba(238,240,245,.16) !important;
+}
+body .tool-btn.danger {
+  background: #1a1e28 !important; color: #e5484d !important;
+  border: 1px solid rgba(229,72,77,.22) !important; box-shadow: none !important;
+}
+body .tool-btn.danger:hover { background: rgba(229,72,77,.10) !important; border-color: rgba(229,72,77,.32) !important; }
+
+/* ===== unslop · 用户资料弹窗内联浅色收口 ===== */
+body #ptUserModal [style*="background:#f9f9f9"], body #ptUserModal [style*="background: #f9f9f9"] {
+  background: #11141c !important; color: #7a8296 !important; border-color: rgba(238,240,245,.10) !important;
+}
+body #ptUserModal [style*="background:#000"], body #ptUserModal [style*="background: #000"] {
+  background: #eef0f5 !important; color: #0b0d14 !important;
+}
+body #ptUserModal [style*="color:#666"], body #ptUserModal [style*="color: #666"] { color: #7a8296 !important; }
+body #ptUserModal [style*="border:1px solid rgba(255,255,255,0.15)"] { border-color: rgba(238,240,245,.10) !important; }
 </style>
 <!-- 页面过渡动画 - 防止白屏，提升丝滑度 -->
 <link rel="stylesheet" href="/static/css/page-transition.css?v={{ STATIC_VERSION }}">

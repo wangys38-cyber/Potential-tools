@@ -75,6 +75,22 @@
 - **`md2pdf.css` / `excel_analysis.css` 浅色规则核验**：两文件仍各有 3～4 处 `background:#fff` 与 4～18 处浅色渐变（`.header`、`.upload-area`、`.summary-card`、`.btn-organize` 等），均为早期浅色主题基调；元素级亮色扫描（`lum>170` 且面积 `>4000px²`）在 `/excel-analysis`、`/md2pdf`、`/project-assistant`、`/` 只命中屏外 `a.skip-link` 与 `md2pdf` 米白主按钮（设计内），确认这些值在深色路由下不产生可见亮块，本轮不改写以免破坏 dark 覆盖层级
 - 验证：首页 toast 右下单条、首屏有标题与副标题；`/dashboard` 图表与卡片无回归；`/dashboard`、`/` 探活 `err=[]`
 
+### 八轮：全站链接色根因 + 工具页层级与图表修复 + 空图标位补齐
+
+- **全站链接色根因**：首页与各长尾页的链接计算色偏亮紫（`rgb(169,157,251)`），来源是 `design-system.css` 的 `[data-theme="dark"] a{color:var(--ds-link)!important}` 与 `mobile.css` 同类强制规则。先去 `!important`、把 `--ds-link` 定为次级文字 `#a3a9b8`、`a:hover` 用 `--ds-text`；`mobile.css` 同步。实测 `#heroMoreList a` = `rgb(163,169,184)`
+- **首页首屏与工具索引**：巨型字标由 `absolute top-1/2` 垂直居中改为贴底 `bottom:-48px`，不再压住工具链接；工具索引 13 条收敛——分组标题 12px/500/`#7a8296`、分组点由 `#5e6ad2` 改 `#7a8296`、`toolsDiv` 改 `grid repeat(auto-fill,minmax(150px,1fr))` + `gap 4px 12px`、链接 `font-family:inherit` + 左对齐 + `#a3a9b8`、hover `#1a1e28/#eef0f5`
+- **移动端小字**：390px 宽 `<11px` 文本由 20/7/17 处清零——`.tool-badge`（`page/index.css`）改 11px 安静文字、`.ai-footer-hint` 10px→11px、`/dashboard` 入口卡 9 条、`page/dashboard.css` 追加组件级覆盖（根因：`[data-theme="dark"] div,p,span{color:inherit}` 让 `<a>` 内文本继承链接色）；`_mob_probe.py` 五路由 390/768 全 `over=0`、无亮块、`err=[]`
+- **`.pt-nav-login` 白底按钮**：计算色仍 `rgb(26,26,26)`，根因两条 `mobile.css` `!important` 与 `design-system.css` 的 `background:0 0!important`；改为透明底 + `#eef0f5!important` + 圆角 9 + hover 中性面
+- **模板深色收口**：`workflow_editor.html` 首屏样式块整段重写为 Ink（点阵画布改中性 `radial-gradient`）；`scheduler.html` 整体重写；`agent_chat.html`（发送/上传按钮补内联 SVG、头像填缩写、角色图标改 8px 圆点）；`multi_monitor.html`（首屏布局与中性面收敛、13 处 `backdrop-filter` 清除、最后 4 处蓝调转中性）；`knowledge_base.html` 生效层（L233 覆盖块 + L342 段）全量收口；`agent.html` / `alerts.html` / `data_sources.html` / `workspaces.html` 同步
+- **模板语法修复**：早期 emoji 清理脚本误伤 Jinja，`share.html`、`share_expired.html`、`weekly_report.html` 共 10 处损坏；修复后 `templates 51 / bad 0`
+- **空图标位补齐**：12 个模板的空 `<div class="icon">` 位补线性 SVG（文件 / 上传 / 文件夹 / 收件箱 / 日历 / 时钟 / 对话 / 关闭 / 奖杯，统一 1.4 描边 + `#7a8296`），`merit.html` 补齐 `#achIcon` 常量；复核 13 文件残留 0
+- **`/project-info` 层级**：工具栏白底按钮根因是 `de-ai.css` 的 `.tool-btn{background:#1a1a1a!important}` 与页面 `--accent` 紫底规则叠加；在 `_navbar.html` 追加语义分级（primary 米白 `#eef0f5` + `#0b0d14` 字、info/warning/success `#1a1e28` + 发丝线、danger `#1a1e28` + `#e5484d` 字）；空态/上传区统一 `h3 15px/600`、正文 13px、图标描边 `#7a8296`、`opacity:1`
+- **`/scheduler` 图表空白**：`loadChart()` 对 `document.getElementById('trendChart')` 调 `getContext('2d')`，而模板里该节点是 `<div>` → TypeError 被 `catch` 吞掉；改为 `position:relative;height:300px` 容器 + `<canvas>`，Chart.js 由 CDN 改本地 `/static/vendor/chart.umd.min.js`，四数据集（日报 `#8b7cf6` / 周报 `#8fb3d9` / 成功 `#4cc38a` 虚线 / 失败 `#e5484d` 虚线）、`pointRadius:0`、`tension:.3`、grid `rgba(238,240,245,.05)`；实测 canvas `1294×300` 正常绘制。全仓 canvas 审计：`ALL_CANVAS_OK`
+- **`/3d/network`、`/3d/scatter`**：路由为带斜杠形式（`app.py` `/3d/scatter`、`/3d/network`），两页背景 `#0a0a0f` 统一为 Ink page `#0b0d14`
+- **用户资料弹窗**：`#ptUserModal` 内联浅色（`#f9f9f9` 面 / `#666` 字 / `#000` 按钮 / 浅边）在 `_navbar.html` 内以 `body #ptUserModal` 前缀收口为 Ink，避免全局误伤
+- **`app.py`**：404 / 405 内联错误页改深色（此前为白底黑字）
+- 验证：17 路由 Playwright 计算色探针 `err=[]`、`glowN=0`、渐变仅剩语义项（首页底部中性遮罩、`#paHealthCircle` conic 环、workflow 点阵、multi-monitor 网格）；`/project-info` 按钮与空态计算值符合预期；`/scheduler`、`/project-info`、`/test-report`、`/3d/network` 截图目视确认；pytest 114 条 + compileall/version/secrets 四门禁 `ALL_PASS`
+
 
 > UI 重构方法论与部分代码处理参照 **unslop by Damir Sokolovsky (@heydamir)，CC BY 4.0**。
 

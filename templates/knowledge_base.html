@@ -49,7 +49,7 @@
         }
         .kb-btn:hover { background: rgba(255,255,255,.7); color: #111827; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,0,0,.08); }
         .kb-btn-primary {
-            background: rgba(99,102,241,.8); color: #fff; border-color: transparent;
+            background: #eef0f5; color: #0b0d14; border-color: transparent;
             backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
         }
         .kb-btn-primary:hover { background: rgba(79,70,229,.9); color: #fff; }
@@ -93,12 +93,12 @@
             color: #111827 !important;
         }
         .kb-msg.ai .kb-bubble a {
-            color: #4f46e5 !important;
+            color: #cfc8ff !important;
         }
         .kb-msg.user .kb-bubble {
-            background: linear-gradient(135deg, #6366f1, #8b5cf6);
-            color: #fff; border-top-right-radius: 6px;
-            box-shadow: 0 4px 16px rgba(99,102,241,.3);
+            background: #1a1e28;
+            color: #eef0f5; border-top-right-radius: 6px;
+            box-shadow: none;
         }
         .kb-bubble h3 { margin: 8px 0 4px; font-size: 14px; }
         .kb-bubble h2 { margin: 6px 0 3px; font-size: 15px; }
@@ -117,19 +117,19 @@
         }
         .kb-fb-btn {
             font-size: 12px; padding: 3px 10px; border: 1px solid rgba(255,255,255,.5); border-radius: 12px;
-            background: rgba(255,255,255,.4); backdrop-filter: blur(8px); cursor: pointer; color: #9ca3af; transition: all .15s;
+            background: rgba(255,255,255,.4); backdrop-filter: blur(8px); cursor: pointer; color: #7a8296; transition: all .15s;
         }
         .kb-fb-btn:hover { color: #111827; background: rgba(255,255,255,.7); }
-        .kb-fb-btn.active-up { color: #10b981; border-color: #10b981; }
+        .kb-fb-btn.active-up { color: #4cc38a; border-color: rgba(76,195,138,.5); }
         .kb-fb-btn.active-down { color: #ef4444; border-color: #ef4444; }
 
         .kb-context {
             margin-top: 8px; padding: 10px 12px; background: rgba(255,255,255,.4);
             backdrop-filter: blur(8px);
-            border-left: 2px solid rgba(99,102,241,.5); border-radius: 0 10px 10px 0;
-            font-size: 12px; color: #6b7280;
+            border-left: 1px solid rgba(238,240,245,.10); border-radius: 0 10px 10px 0;
+            font-size: 12px; color: #7a8296;
         }
-        .kb-context-title { font-weight: 600; color: #6366f1; margin-bottom: 3px; }
+        .kb-context-title { font-weight: 600; color: #a3a9b8; margin-bottom: 3px; }
 
         /* 输入区 */
         .kb-inputbar {
@@ -145,7 +145,7 @@
             background: rgba(255,255,255,.5); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
             box-shadow: 0 4px 16px rgba(0,0,0,.06);
         }
-        .kb-input:focus { border-color: rgba(99,102,241,.5); box-shadow: 0 0 0 4px rgba(99,102,241,.12), 0 4px 16px rgba(0,0,0,.08); background: rgba(255,255,255,.7); }
+        .kb-input:focus { border-color: rgba(238,240,245,.24); box-shadow: none; background: #1a1e28; }
         .kb-mic {
             padding: 13px 15px; background: rgba(255,255,255,.5); backdrop-filter: blur(20px);
             border: 1px solid rgba(255,255,255,.5); border-radius: 18px;
@@ -155,15 +155,15 @@
         .kb-mic.recording { background: #ef4444; border-color: #ef4444; animation: pulse 1.2s infinite; }
         @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .6; } }
         .kb-send {
-            padding: 13px 28px; background: linear-gradient(135deg, #6366f1, #8b5cf6); color: #fff; border: none;
+            padding: 13px 28px; background: #eef0f5; color: #0b0d14; border: none;
             border-radius: 18px; font-size: 14px; font-weight: 600; cursor: pointer; transition: all .2s;
-            box-shadow: 0 4px 16px rgba(99,102,241,.3);
+            box-shadow: none;
         }
-        .kb-send:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(99,102,241,.4); }
+        .kb-send:hover { transform: none; box-shadow: none; }
         .kb-send:disabled { opacity: .5; cursor: not-allowed; transform: none; }
 
         .kb-empty {
-            text-align: center; padding: 80px 20px; color: #9ca3af;
+            text-align: center; padding: 80px 20px; color: #7a8296;
         }
         .kb-empty .icon { font-size: 56px; margin-bottom: 12px; filter: drop-shadow(0 4px 12px rgba(0,0,0,.1)); }
         .kb-empty .title { font-size: 18px; font-weight: 600; color: #1e1b4b; margin-bottom: 4px; }
@@ -207,24 +207,24 @@
         }
         .kb-doc-info { flex: 1; min-width: 0; }
         .kb-doc-title { font-size: 12.5px; font-weight: 600; margin-bottom: 2px; color: #1e1b4b; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .kb-doc-meta { font-size: 10px; color: #9ca3af; display: flex; gap: 6px; align-items: center; }
+        .kb-doc-meta { font-size: 10px; color: #7a8296; display: flex; gap: 6px; align-items: center; }
         .kb-cat-tag { font-size: 10px; padding: 2px 8px; border-radius: 6px; font-weight: 500; }
         .kb-delete { color: #ef4444; cursor: pointer; margin-left: auto; opacity: 0; transition: opacity .15s; font-size: 12px; }
         .kb-doc-item:hover .kb-delete { opacity: .8; }
-        .kb-history { color: #6366f1; cursor: pointer; opacity: 0; transition: opacity .15s; font-size: 12px; margin-left: 8px; }
+        .kb-history { color: #a3a9b8; cursor: pointer; opacity: 0; transition: opacity .15s; font-size: 12px; margin-left: 8px; }
         .kb-doc-item:hover .kb-history { opacity: .85; }
         .kb-hist-modal { position: fixed; inset: 0; background: rgba(15,17,26,.45); display: none; align-items: center; justify-content: center; z-index: 1000; }
         .kb-hist-modal.open { display: flex; }
         .kb-hist-card { width: min(720px, 92vw); max-height: 78vh; background: #fff; border-radius: 16px; box-shadow: 0 24px 64px rgba(0,0,0,.18); display: flex; flex-direction: column; overflow: hidden; }
         .kb-hist-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid #f0f0f3; }
         .kb-hist-head h3 { margin: 0; font-size: 15px; color: #1e1b4b; }
-        .kb-hist-close { cursor: pointer; color: #9ca3af; font-size: 18px; line-height: 1; }
+        .kb-hist-close { cursor: pointer; color: #7a8296; font-size: 18px; line-height: 1; }
         .kb-hist-body { display: flex; min-height: 0; flex: 1; }
         .kb-hist-list { width: 180px; border-right: 1px solid #f0f0f3; overflow-y: auto; padding: 8px; }
         .kb-hist-date { padding: 8px 10px; border-radius: 8px; font-size: 12.5px; color: #374151; cursor: pointer; }
-        .kb-hist-date:hover, .kb-hist-date.active { background: #f5f3ff; color: #4f46e5; }
+        .kb-hist-date:hover, .kb-hist-date.active { background: #242935; color: #eef0f5; }
         .kb-hist-content { flex: 1; overflow: auto; padding: 16px 20px; font-size: 12px; line-height: 1.7; white-space: pre-wrap; color: #374151; font-family: "SF Mono", Menlo, Consolas, monospace; }
-        .kb-hist-empty { padding: 32px; color: #9ca3af; font-size: 13px; text-align: center; width: 100%; }
+        .kb-hist-empty { padding: 32px; color: #7a8296; font-size: 13px; text-align: center; width: 100%; }
         .kb-upload-area {
             padding: 16px; border-top: 1px solid rgba(255,255,255,.4);
         }
@@ -239,37 +239,37 @@
             border-radius: 9px; color: #a3a9b8; backdrop-filter: none;
             transition: color 160ms cubic-bezier(0.22,1,0.36,1), background-color 160ms cubic-bezier(0.22,1,0.36,1), border-color 160ms cubic-bezier(0.22,1,0.36,1);
         }
-        .kb-btn:hover { background: #191d26; color: #eef0f5; box-shadow: none; transform: none; }
+        .kb-btn:hover { background: #242935; color: #eef0f5; box-shadow: none; transform: none; }
         .kb-btn-primary { background: #eef0f5; color: #0b0d14; border-color: #eef0f5; }
-        .kb-btn-primary:hover { background: #ffffff; color: #0b0d14; }
+        .kb-btn-primary:hover { background: #d6dbe4; color: #0b0d14; }
         .kb-avatar { background: #1a1e28; border-color: rgba(238,240,245,0.08); box-shadow: none; color: #a3a9b8; }
         .kb-msg.ai .kb-bubble {
             background: #11141c; border: 1px solid rgba(238,240,245,0.08);
             box-shadow: none; color: #eef0f5 !important;
         }
         .kb-msg.ai .kb-bubble * { color: #eef0f5 !important; }
-        .kb-msg.ai .kb-bubble a { color: #9a8cff !important; }
+        .kb-msg.ai .kb-bubble a { color: #cfc8ff !important; }
         .kb-msg.user .kb-bubble {
-            background: #1a1e28; border: 1px solid rgba(139,124,246,0.4); color: #eef0f5;
+            background: #1a1e28; border: 1px solid rgba(238,240,245,0.10); color: #eef0f5;
             box-shadow: none;
         }
         .kb-bubble code { background: rgba(238,240,245,0.08); color: #eef0f5; }
         .kb-fb-btn { background: #1a1e28; border-color: rgba(238,240,245,0.08); color: #7a8296; backdrop-filter: none; }
-        .kb-fb-btn:hover { color: #eef0f5; background: #191d26; }
-        .kb-context { background: #11141c; border-left-color: #8b7cf6; color: #a3a9b8; backdrop-filter: none; }
-        .kb-context-title { color: #9a8cff; }
+        .kb-fb-btn:hover { color: #eef0f5; background: #242935; }
+        .kb-context { background: #11141c; border-left: 1px solid rgba(238,240,245,0.08); color: #a3a9b8; backdrop-filter: none; }
+        .kb-context-title { color: #a3a9b8; }
         .kb-inputbar { border-top-color: rgba(238,240,245,0.08); }
         .kb-input, .kb-mic {
             background: #1a1e28; border: 1px solid rgba(238,240,245,0.08); color: #eef0f5;
             backdrop-filter: none; box-shadow: none;
         }
-        .kb-input:focus { border-color: #8b7cf6; box-shadow: 0 0 0 3px rgba(139,124,246,0.35); background: #1a1e28; }
+        .kb-input:focus { border-color: rgba(238,240,245,0.24); box-shadow: 0 0 0 2px rgba(238,240,245,0.08); background: #1a1e28; }
         .kb-input::placeholder { color: #7a8296; }
         .kb-send {
             background: #eef0f5; color: #0b0d14; border: none; border-radius: 12px; font-weight: 500;
             box-shadow: none; transition: background-color 160ms cubic-bezier(0.22,1,0.36,1);
         }
-        .kb-send:hover { background: #ffffff; box-shadow: none; transform: translateY(-1px); }
+        .kb-send:hover { background: #d6dbe4; box-shadow: none; transform: none; }
         .kb-empty { color: #7a8296; }
         .kb-empty .title { color: #eef0f5; font-weight: 600; }
         .kb-empty .icon { filter: none; }
@@ -277,7 +277,7 @@
         .kb-drawer-header { border-bottom-color: rgba(238,240,245,0.08); }
         .kb-drawer-header h3 { color: #eef0f5; font-weight: 600; }
         .kb-doc-item { background: #11141c; border-color: rgba(238,240,245,0.08); box-shadow: none; backdrop-filter: none; }
-        .kb-doc-item:hover { background: #191d26; box-shadow: none; transform: none; }
+        .kb-doc-item:hover { background: #242935; box-shadow: none; transform: none; }
         .kb-doc-icon { box-shadow: none; border: 1px solid rgba(238,240,245,0.08); }
         .kb-doc-title { color: #eef0f5; font-weight: 500; }
         .kb-doc-meta { color: #7a8296; }
@@ -287,7 +287,7 @@
         .kb-hist-close { color: #7a8296; }
         .kb-hist-list { border-right-color: rgba(238,240,245,0.08); }
         .kb-hist-date { color: #a3a9b8; }
-        .kb-hist-date:hover, .kb-hist-date.active { background: #1a1e28; color: #9a8cff; }
+        .kb-hist-date:hover, .kb-hist-date.active { background: #242935; color: #eef0f5; }
         .kb-hist-content { color: #c9cfdc; }
         .kb-upload-area { border-top-color: rgba(238,240,245,0.08); }
         .kb-cursor { color: #9a8cff; }
@@ -341,26 +341,26 @@
 
 <style>
 /* 流式输出光标 */
-.kb-cursor { display:inline-block; color:#6366f1; animation: kb-blink 0.8s steps(2) infinite; margin-left:1px; font-weight:normal; }
+.kb-cursor { display:inline-block; color:#8b7cf6; animation: kb-blink 0.8s steps(2) infinite; margin-left:1px; font-weight:normal; }
 @keyframes kb-blink { 0%,50%{opacity:1;} 51%,100%{opacity:0;} }
 .kb-stream-content { line-height:1.7; word-break:break-word; }
 
 /* 加载进度条 */
 .kb-loading-wrap { padding: 8px 0; }
-.kb-loading-status { font-size: 13px; color: #6b7280; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
-.kb-loading-spinner { width: 16px; height: 16px; border: 2px solid rgba(99,102,241,.2); border-top-color: #6366f1; border-radius: 50%; animation: kb-spin 0.8s linear infinite; flex-shrink: 0; }
+.kb-loading-status { font-size: 13px; color: #7a8296; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
+.kb-loading-spinner { width: 16px; height: 16px; border: 2px solid rgba(139,124,246,.2); border-top-color: #8b7cf6; border-radius: 50%; animation: kb-spin 0.8s linear infinite; flex-shrink: 0; }
 @keyframes kb-spin { to { transform: rotate(360deg); } }
-.kb-loading-bar { width: 100%; height: 6px; background: rgba(99,102,241,.1); border-radius: 3px; overflow: hidden; }
-.kb-loading-bar-inner { height: 100%; background: linear-gradient(90deg, #6366f1, #8b5cf6); border-radius: 3px; animation: kb-progress 2s ease-in-out infinite; width: 40%; }
+.kb-loading-bar { width: 100%; height: 6px; background: rgba(139,124,246,.10); border-radius: 3px; overflow: hidden; }
+.kb-loading-bar-inner { height: 100%; background: #8b7cf6; border-radius: 3px; animation: kb-progress 2s ease-in-out infinite; width: 40%; }
 @keyframes kb-progress { 0% { width: 10%; margin-left: 0; } 50% { width: 60%; margin-left: 20%; } 100% { width: 10%; margin-left: 90%; } }
-.kb-loading-steps { margin-top: 10px; font-size: 11px; color: #9ca3af; }
+.kb-loading-steps { margin-top: 10px; font-size: 11px; color: #7a8296; }
 .kb-loading-step { padding: 2px 0; display: flex; align-items: center; gap: 6px; }
-.kb-loading-step.done { color: #10b981; }
-.kb-loading-step.active { color: #6366f1; font-weight: 500; }
-.kb-loading-step .dot { width: 6px; height: 6px; border-radius: 50%; background: #d1d5db; flex-shrink: 0; }
-.kb-loading-step.done .dot { background: #10b981; }
-.kb-loading-step.active .dot { background: #6366f1; animation: kb-pulse 1s ease-in-out infinite; }
-@keyframes kb-pulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .5; transform: scale(1.3); } }
+.kb-loading-step.done { color: #4cc38a; }
+.kb-loading-step.active { color: #eef0f5; font-weight: 500; }
+.kb-loading-step .dot { width: 6px; height: 6px; border-radius: 50%; background: #242935; flex-shrink: 0; }
+.kb-loading-step.done .dot { background: #4cc38a; }
+.kb-loading-step.active .dot { background: #8b7cf6; animation: kb-pulse 1s ease-in-out infinite; }
+@keyframes kb-pulse { 0%,100% { opacity: 1; } 50% { opacity: .55; } }
 
 /* 豆包风格：首次进入输入框居中 */
 body.kb-centered .kb-fullpage { justify-content: flex-start; }
@@ -394,7 +394,7 @@ body.kb-centered .kb-send { padding: 16px 28px; }
                 <button class="kb-btn kb-btn-primary" style="flex:1;font-size:11px;padding:5px;" onclick="bindCloud()">确认绑定</button>
                 <button class="kb-btn" style="font-size:11px;padding:5px;" onclick="document.getElementById('cloudForm').style.display='none'">取消</button>
             </div>
-            <a href="https://help.jianguoyun.com/?p=2064" target="_blank" style="font-size:10px;color:#6366f1;display:block;margin-top:4px;">如何获取应用密码？</a>
+            <a href="https://help.jianguoyun.com/?p=2064" target="_blank" style="font-size:11px;color:#a3a9b8;display:block;margin-top:4px;">如何获取应用密码？</a>
         </div>
     </div>
     <div class="kb-drawer-body">
@@ -405,12 +405,12 @@ body.kb-centered .kb-send { padding: 16px 28px; }
         <div id="searchResults" style="display:none;"></div>
     </div>
     <div class="kb-upload-area">
-        <div style="background:rgba(99,102,241,.06);border:1px solid rgba(99,102,241,.15);border-radius:12px;padding:8px 10px;margin-bottom:8px;font-size:11px;color:#6366f1;">
+        <div style="background:#1a1e28;border:1px solid rgba(238,240,245,.08);border-radius:12px;padding:8px 10px;margin-bottom:8px;font-size:11px;color:#a3a9b8;">
             <div style="font-weight:600;margin-bottom:2px;">本地文件夹导入</div>
-            <div id="inboxPath" style="color:#9ca3af;word-break:break-all;font-size:10px;margin-bottom:4px;">加载中...</div>
+            <div id="inboxPath" style="color:#7a8296;word-break:break-all;font-size:11px;margin-bottom:4px;">加载中...</div>
             <button class="kb-btn kb-btn-primary" style="width:100%;padding:6px;font-size:11px;" onclick="scanFolder()">扫描并导入</button>
         </div>
-        <label style="display:block;padding:12px;background:rgba(255,255,255,.4);backdrop-filter:blur(12px);border:1.5px dashed rgba(99,102,241,.3);border-radius:14px;text-align:center;cursor:pointer;font-size:12px;color:#6366f1;transition:all .2s;" for="fileInput">
+        <label style="display:block;padding:12px;background:#1a1e28;border:1.5px dashed rgba(238,240,245,.16);border-radius:14px;text-align:center;cursor:pointer;font-size:12px;color:#a3a9b8;transition:background-color .16s ease,border-color .16s ease;" for="fileInput">
             上传文件（TXT/PDF/Word/Excel/CSV/图片）
         </label>
         <input type="file" id="fileInput" accept=".txt,.md,.pdf,.docx,.xlsx,.xls,.csv,.png,.jpg,.jpeg" style="display:none" onchange="uploadFile(this)">
@@ -987,10 +987,10 @@ function handleSearch(val) {
                 document.getElementById('docList').style.display = 'none';
                 const sr = document.getElementById('searchResults');
                 sr.style.display = '';
-                sr.innerHTML = '<div style="font-size:11px;color:#9ca3af;margin-bottom:4px;">' + data.count + '条结果</div>' +
+                sr.innerHTML = '<div style="font-size:11px;color:#7a8296;margin-bottom:4px;">' + data.count + '条结果</div>' +
                     data.results.map(r => `<div style="padding:6px 8px;margin-bottom:2px;background:#f9fafb;border-radius:4px;font-size:12px;">
                         <div style="font-weight:600;">${r.title}</div>
-                        <div style="color:#6b7280;font-size:11px;">${r.content.substring(0,120)}...</div>
+                        <div style="color:#a3a9b8;font-size:11px;">${r.content.substring(0,120)}...</div>
                     </div>`).join('');
             }
         } catch (e) {}

@@ -9,8 +9,8 @@
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body {
             font-family: 'Segoe UI Variable Text','Segoe UI Variable Display','Segoe UI',-apple-system,BlinkMacSystemFont, 'Segoe UI', 'Inter', sans-serif;
-            background: #0A0E1A;
-            color: #E2E8F0;
+            background: #0b0d14;
+            color: #eef0f5;
             height: 100vh;
             overflow: hidden;
         }
@@ -21,43 +21,40 @@
         /* 侧边栏 */
         .sidebar {
             width: 280px;
-            background: rgba(15, 23, 42, 0.6);
-            border-right: 1px solid rgba(255,255,255,0.06);
+            background: rgba(11,13,20,0.6);
+            border-right: 1px solid rgba(238,240,245,0.06);
             display: flex;
             flex-direction: column;
             backdrop-filter: blur(10px);
         }
         .sidebar-header {
             padding: 20px;
-            border-bottom: 1px solid rgba(255,255,255,0.06);
+            border-bottom: 1px solid rgba(238,240,245,0.06);
         }
         .sidebar-title {
             font-size: 18px;
-            font-weight: 700;
-            background: linear-gradient(135deg, #818CF8, #C084FC);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
+            font-weight: 600;
+            color: #eef0f5;
         }
         .sidebar-subtitle {
             font-size: 12px;
-            color: #64748B;
+            color: #7a8296;
             margin-top: 4px;
         }
         .new-chat-btn {
             margin: 16px;
             padding: 10px 16px;
-            background: linear-gradient(135deg, #6366F1, #8B5CF6);
+            background: #eef0f5;
             border: none;
-            border-radius: 10px;
-            color: white;
+            border-radius: 9px;
+            color: #0b0d14;
             font-size: 14px;
             font-weight: 600;
             cursor: pointer;
             transition: all 0.2s;
         }
         .new-chat-btn:hover {
-            transform: translateY(-1px);
-            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
+            box-shadow: 0 4px 12px rgba(0,0,0,.32);
         }
         .history-list {
             flex: 1;
@@ -71,18 +68,18 @@
             margin-bottom: 4px;
             transition: all 0.15s;
             font-size: 13px;
-            color: #94A3B8;
+            color: #a3a9b8;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
         }
         .history-item:hover {
-            background: rgba(255,255,255,0.05);
-            color: #E2E8F0;
+            background: rgba(238,240,245,0.05);
+            color: #eef0f5;
         }
         .history-item.active {
-            background: rgba(99, 102, 241, 0.15);
-            color: #A5B4FC;
+            background: rgba(238,240,245,.08);
+            color: #cfc8ff;
         }
         /* 主内容区 */
         .main-content {
@@ -92,11 +89,11 @@
         }
         .chat-header {
             padding: 16px 24px;
-            border-bottom: 1px solid rgba(255,255,255,0.06);
+            border-bottom: 1px solid rgba(238,240,245,0.06);
             display: flex;
             align-items: center;
             justify-content: space-between;
-            background: rgba(15, 23, 42, 0.4);
+            background: rgba(11,13,20,0.4);
             backdrop-filter: blur(10px);
         }
         .chat-header-left {
@@ -109,19 +106,19 @@
             align-items: center;
             gap: 6px;
             padding: 6px 12px;
-            background: rgba(255,255,255,0.05);
-            border: 1px solid rgba(255,255,255,0.1);
+            background: rgba(238,240,245,0.05);
+            border: 1px solid rgba(238,240,245,0.1);
             border-radius: 6px;
             font-size: 13px;
-            color: #94A3B8;
+            color: #a3a9b8;
             cursor: pointer;
             text-decoration: none;
             transition: all 0.2s;
         }
         .back-home-btn:hover {
-            background: rgba(255,255,255,0.1);
-            color: #E2E8F0;
-            border-color: rgba(255,255,255,0.2);
+            background: rgba(238,240,245,0.1);
+            color: #eef0f5;
+            border-color: rgba(238,240,245,0.2);
         }
         .agent-role-selector {
             position: relative;
@@ -131,24 +128,24 @@
             align-items: center;
             gap: 6px;
             padding: 6px 12px;
-            background: rgba(99, 102, 241, 0.1);
-            border: 1px solid rgba(99, 102, 241, 0.3);
+            background: rgba(238,240,245,.06);
+            border: 1px solid rgba(238,240,245,.12);
             border-radius: 6px;
             font-size: 13px;
-            color: #A5B4FC;
+            color: #cfc8ff;
             cursor: pointer;
             transition: all 0.2s;
         }
         .agent-role-btn:hover {
-            background: rgba(99, 102, 241, 0.2);
+            background: rgba(238,240,245,.10);
         }
         .agent-role-dropdown {
             position: absolute;
             top: 100%;
             left: 0;
             margin-top: 4px;
-            background: #1E293B;
-            border: 1px solid rgba(255,255,255,0.1);
+            background: #11141c;
+            border: 1px solid rgba(238,240,245,0.1);
             border-radius: 8px;
             padding: 4px;
             min-width: 200px;
@@ -169,10 +166,10 @@
             transition: all 0.15s;
         }
         .role-option:hover {
-            background: rgba(255,255,255,0.05);
+            background: rgba(238,240,245,0.05);
         }
         .role-option.selected {
-            background: rgba(99, 102, 241, 0.15);
+            background: rgba(238,240,245,.08);
         }
         .role-option .role-icon {
             font-size: 16px;
@@ -183,11 +180,11 @@
         .role-option .role-name {
             font-size: 13px;
             font-weight: 500;
-            color: #E2E8F0;
+            color: #eef0f5;
         }
         .role-option .role-desc {
             font-size: 11px;
-            color: #64748B;
+            color: #7a8296;
         }
         .chat-title {
             font-size: 16px;
@@ -198,13 +195,13 @@
             align-items: center;
             gap: 8px;
             font-size: 13px;
-            color: #64748B;
+            color: #7a8296;
         }
         .status-dot {
             width: 8px;
             height: 8px;
             border-radius: 50%;
-            background: #22C55E;
+            background: #4cc38a;
             animation: pulse 2s infinite;
         }
         @keyframes pulse {
@@ -230,13 +227,14 @@
             margin-left: auto;
         }
         .message.user .message-bubble {
-            background: linear-gradient(135deg, #6366F1, #8B5CF6);
-            color: white;
-            border-radius: 18px 18px 4px 18px;
+            background: #1a1e28;
+            color: #eef0f5;
+            border: 1px solid rgba(238,240,245,.08);
+            border-radius: 12px 12px 4px 12px;
         }
         .message.agent .message-bubble {
-            background: rgba(30, 41, 59, 0.8);
-            border: 1px solid rgba(255,255,255,0.06);
+            background: rgba(17,20,28,0.8);
+            border: 1px solid rgba(238,240,245,0.06);
             border-radius: 18px 18px 18px 4px;
         }
         .message-bubble {
@@ -246,7 +244,7 @@
         }
         .message-meta {
             font-size: 11px;
-            color: #475569;
+            color: #242935;
             margin-top: 6px;
             padding: 0 4px;
         }
@@ -255,8 +253,8 @@
         }
         /* 思考过程 */
         .thinking-block {
-            background: rgba(99, 102, 241, 0.08);
-            border: 1px solid rgba(99, 102, 241, 0.2);
+            background: rgba(238,240,245,.05);
+            border: 1px solid rgba(238,240,245,.10);
             border-radius: 12px;
             padding: 12px 16px;
             margin-bottom: 12px;
@@ -266,13 +264,13 @@
             align-items: center;
             gap: 8px;
             font-size: 12px;
-            color: #A5B4FC;
+            color: #cfc8ff;
             font-weight: 600;
             margin-bottom: 8px;
         }
         .thinking-content {
             font-size: 13px;
-            color: #94A3B8;
+            color: #a3a9b8;
             line-height: 1.5;
         }
         /* 执行步骤 */
@@ -284,20 +282,20 @@
             align-items: flex-start;
             gap: 12px;
             padding: 10px 12px;
-            background: rgba(15, 23, 42, 0.6);
+            background: rgba(11,13,20,0.6);
             border-radius: 8px;
             margin-bottom: 6px;
-            border-left: 3px solid #334155;
+            border-left: 3px solid #1a1e28;
         }
         .step-item.running {
-            border-left-color: #6366F1;
-            background: rgba(99, 102, 241, 0.08);
+            border-left-color: #8b7cf6;
+            background: rgba(238,240,245,.05);
         }
         .step-item.completed {
-            border-left-color: #22C55E;
+            border-left-color: #4cc38a;
         }
         .step-item.failed {
-            border-left-color: #EF4444;
+            border-left-color: #e5484d;
         }
         .step-icon {
             width: 20px;
@@ -311,11 +309,11 @@
             margin-top: 1px;
         }
         .step-item.pending .step-icon {
-            background: #334155;
-            color: #64748B;
+            background: #1a1e28;
+            color: #7a8296;
         }
         .step-item.running .step-icon {
-            background: #6366F1;
+            background: #8b7cf6;
             color: white;
             animation: spin 1s linear infinite;
         }
@@ -324,11 +322,11 @@
             to { transform: rotate(360deg); }
         }
         .step-item.completed .step-icon {
-            background: #22C55E;
+            background: #4cc38a;
             color: white;
         }
         .step-item.failed .step-icon {
-            background: #EF4444;
+            background: #e5484d;
             color: white;
         }
         .step-info {
@@ -338,24 +336,24 @@
         .step-tool {
             font-size: 13px;
             font-weight: 600;
-            color: #E2E8F0;
+            color: #eef0f5;
         }
         .step-reasoning {
             font-size: 12px;
-            color: #64748B;
+            color: #7a8296;
             margin-top: 2px;
         }
         .step-result {
             font-size: 12px;
-            color: #94A3B8;
+            color: #a3a9b8;
             margin-top: 8px;
             max-height: 400px;
             overflow-y: auto;
         }
         /* 结果卡片样式 */
         .result-card {
-            background: rgba(15, 23, 42, 0.6);
-            border: 1px solid rgba(255,255,255,0.08);
+            background: rgba(11,13,20,0.6);
+            border: 1px solid rgba(238,240,245,0.08);
             border-radius: 8px;
             padding: 12px;
             margin-top: 4px;
@@ -366,12 +364,12 @@
             align-items: center;
             margin-bottom: 10px;
             padding-bottom: 8px;
-            border-bottom: 1px solid rgba(255,255,255,0.06);
+            border-bottom: 1px solid rgba(238,240,245,0.06);
         }
         .result-card-title {
             font-size: 13px;
             font-weight: 600;
-            color: #E2E8F0;
+            color: #eef0f5;
         }
         .risk-badge, .trend-badge {
             font-size: 11px;
@@ -387,18 +385,18 @@
         .stat-item {
             text-align: center;
             padding: 6px;
-            background: rgba(255,255,255,0.03);
+            background: rgba(238,240,245,0.03);
             border-radius: 6px;
         }
         .stat-value {
             font-size: 18px;
-            font-weight: 700;
-            color: #E2E8F0;
+            font-weight: 600;
+            color: #eef0f5;
             line-height: 1.2;
         }
         .stat-label {
             font-size: 10px;
-            color: #64748B;
+            color: #7a8296;
             margin-top: 2px;
         }
         /* BC列表 */
@@ -412,19 +410,19 @@
             align-items: center;
             gap: 8px;
             padding: 6px 8px;
-            background: rgba(255,255,255,0.03);
+            background: rgba(238,240,245,0.03);
             border-radius: 6px;
             font-size: 11px;
         }
         .bc-id {
             font-family: monospace;
-            color: #A5B4FC;
+            color: #cfc8ff;
             font-weight: 600;
             white-space: nowrap;
         }
         .bc-title {
             flex: 1;
-            color: #CBD5E1;
+            color: #d6dbe4;
             overflow: hidden;
             text-overflow: ellipsis;
             white-space: nowrap;
@@ -437,7 +435,7 @@
         }
         .bc-more {
             font-size: 11px;
-            color: #64748B;
+            color: #7a8296;
             text-align: center;
             padding: 4px;
         }
@@ -449,18 +447,18 @@
         }
         .risk-level {
             font-size: 14px;
-            font-weight: 700;
+            font-weight: 600;
             margin-bottom: 4px;
         }
         .risk-factor {
             font-size: 11px;
-            color: #CBD5E1;
+            color: #d6dbe4;
             padding-left: 4px;
         }
         .risk-recommendation {
             margin-top: 8px;
             padding: 8px;
-            background: rgba(99, 102, 241, 0.1);
+            background: rgba(238,240,245,.06);
             border-radius: 6px;
             font-size: 11px;
             color: #C7D2FE;
@@ -477,7 +475,7 @@
             align-items: center;
             gap: 8px;
             padding: 6px 8px;
-            background: rgba(255,255,255,0.03);
+            background: rgba(238,240,245,0.03);
             border-radius: 6px;
             font-size: 11px;
         }
@@ -487,27 +485,27 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            background: rgba(99, 102, 241, 0.2);
-            color: #A5B4FC;
+            background: rgba(238,240,245,.10);
+            color: #cfc8ff;
             border-radius: 50%;
-            font-weight: 700;
+            font-weight: 600;
             font-size: 10px;
         }
         .kb-title, .project-name {
             flex: 1;
-            color: #CBD5E1;
+            color: #d6dbe4;
         }
         .kb-score, .project-status {
-            color: #34D399;
+            color: #4cc38a;
             font-weight: 600;
         }
         /* 文本/错误/警告/成功结果 */
         .formatted-result-text {
             padding: 8px 10px;
-            background: rgba(255,255,255,0.03);
+            background: rgba(238,240,245,0.03);
             border-radius: 6px;
             font-size: 12px;
-            color: #CBD5E1;
+            color: #d6dbe4;
             line-height: 1.5;
             white-space: pre-wrap;
         }
@@ -517,7 +515,7 @@
             border: 1px solid rgba(248, 113, 113, 0.2);
             border-radius: 6px;
             font-size: 12px;
-            color: #FCA5A5;
+            color: #e5484d;
         }
         .formatted-result-warning {
             padding: 8px 10px;
@@ -537,17 +535,17 @@
         }
         .formatted-result-report {
             padding: 8px 10px;
-            background: rgba(167, 139, 250, 0.1);
-            border: 1px solid rgba(167, 139, 250, 0.2);
-            border-radius: 6px;
+            background: #1a1e28;
+            border: 1px solid rgba(238,240,245,.08);
+            border-radius: 9px;
             font-size: 12px;
-            color: #C4B5FD;
+            color: #cfc8ff;
         }
         /* 输入区域 */
         .input-area {
             padding: 20px 24px;
-            border-top: 1px solid rgba(255,255,255,0.06);
-            background: rgba(15, 23, 42, 0.4);
+            border-top: 1px solid rgba(238,240,245,0.06);
+            background: rgba(11,13,20,0.4);
         }
         .input-wrapper {
             display: flex;
@@ -556,11 +554,11 @@
         }
         .input-box {
             flex: 1;
-            background: rgba(30, 41, 59, 0.8);
-            border: 1px solid rgba(255,255,255,0.1);
+            background: rgba(17,20,28,0.8);
+            border: 1px solid rgba(238,240,245,0.1);
             border-radius: 12px;
             padding: 12px 16px;
-            color: #E2E8F0;
+            color: #eef0f5;
             font-size: 14px;
             resize: none;
             outline: none;
@@ -568,19 +566,19 @@
             font-family: inherit;
         }
         .input-box:focus {
-            border-color: #6366F1;
-            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
+            border-color: #8b7cf6;
+            box-shadow: 0 0 0 3px rgba(238,240,245,.06);
         }
         .input-box::placeholder {
-            color: #475569;
+            color: #7a8296;
         }
         .send-btn {
             width: 44px;
             height: 44px;
-            background: linear-gradient(135deg, #6366F1, #8B5CF6);
+            background: #eef0f5;
             border: none;
-            border-radius: 12px;
-            color: white;
+            border-radius: 9px;
+            color: #0b0d14;
             font-size: 18px;
             cursor: pointer;
             transition: all 0.2s;
@@ -589,8 +587,7 @@
             justify-content: center;
         }
         .send-btn:hover {
-            transform: translateY(-1px);
-            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
+            box-shadow: 0 4px 12px rgba(0,0,0,.32);
         }
         .send-btn:disabled {
             opacity: 0.5;
@@ -610,8 +607,8 @@
             bottom: 100%;
             left: 0;
             margin-bottom: 4px;
-            background: #1E293B;
-            border: 1px solid rgba(255,255,255,0.1);
+            background: #11141c;
+            border: 1px solid rgba(238,240,245,0.1);
             border-radius: 8px;
             padding: 4px;
             min-width: 180px;
@@ -626,30 +623,30 @@
             padding: 8px 10px;
             border-radius: 6px;
             font-size: 13px;
-            color: #E2E8F0;
+            color: #eef0f5;
             cursor: pointer;
             transition: all 0.15s;
         }
         .mention-option:hover {
-            background: rgba(99, 102, 241, 0.15);
+            background: rgba(238,240,245,.08);
         }
         .quick-cmd {
             padding: 6px 12px;
-            background: rgba(99, 102, 241, 0.1);
-            border: 1px solid rgba(99, 102, 241, 0.2);
+            background: rgba(238,240,245,.06);
+            border: 1px solid rgba(238,240,245,.10);
             border-radius: 16px;
             font-size: 12px;
-            color: #A5B4FC;
+            color: #cfc8ff;
             cursor: pointer;
             transition: all 0.15s;
         }
         .quick-cmd:hover {
-            background: rgba(99, 102, 241, 0.2);
+            background: rgba(238,240,245,.10);
         }
         /* 多Agent协作状态 */
         .multi-agent-panel {
             padding: 16px;
-            border-top: 1px solid rgba(255,255,255,0.06);
+            border-top: 1px solid rgba(238,240,245,0.06);
         }
         .agent-status-item {
             display: flex;
@@ -658,11 +655,11 @@
             padding: 8px 10px;
             border-radius: 8px;
             margin-bottom: 6px;
-            background: rgba(255,255,255,0.02);
+            background: rgba(238,240,245,0.02);
         }
         .agent-status-item.active {
-            background: rgba(99, 102, 241, 0.1);
-            border: 1px solid rgba(99, 102, 241, 0.2);
+            background: rgba(238,240,245,.06);
+            border: 1px solid rgba(238,240,245,.10);
         }
         .agent-avatar {
             width: 28px;
@@ -671,20 +668,23 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 14px;
-            background: rgba(99, 102, 241, 0.15);
+            font-size: 11px;
+            color: #a3a9b8;
+            background: #1a1e28;
+            border: 1px solid rgba(238,240,245,.08);
         }
         .agent-info { flex: 1; min-width: 0; }
-        .agent-name { font-size: 12px; font-weight: 500; color: #E2E8F0; }
-        .agent-status-text { font-size: 11px; color: #64748B; }
+        .role-icon { width: 8px; height: 8px; border-radius: 50%; background: #7a8296; display: inline-block; flex: 0 0 8px; }
+        .agent-name { font-size: 12px; font-weight: 500; color: #eef0f5; }
+        .agent-status-text { font-size: 11px; color: #7a8296; }
         .agent-status-dot {
             width: 8px;
             height: 8px;
             border-radius: 50%;
-            background: #475569;
+            background: #242935;
         }
-        .agent-status-dot.active { background: #10B981; animation: pulse 1.5s infinite; }
-        .agent-status-dot.thinking { background: #F59E0B; animation: pulse 1s infinite; }
+        .agent-status-dot.active { background: #4cc38a; animation: pulse 1.5s infinite; }
+        .agent-status-dot.thinking { background: #d9a05b; animation: pulse 1s infinite; }
         @keyframes pulse {
             0%, 100% { opacity: 1; }
             50% { opacity: 0.4; }
@@ -700,23 +700,23 @@
         .message-bubble:hover .message-actions { opacity: 1; }
         .msg-action-btn {
             padding: 4px 8px;
-            background: rgba(255,255,255,0.05);
-            border: 1px solid rgba(255,255,255,0.1);
+            background: rgba(238,240,245,0.05);
+            border: 1px solid rgba(238,240,245,0.1);
             border-radius: 4px;
             font-size: 11px;
-            color: #94A3B8;
+            color: #a3a9b8;
             cursor: pointer;
             transition: all 0.15s;
         }
-        .msg-action-btn:hover { background: rgba(255,255,255,0.1); color: #E2E8F0; }
+        .msg-action-btn:hover { background: rgba(238,240,245,0.1); color: #eef0f5; }
         /* 工具列表 */
         .tools-panel {
             padding: 16px;
-            border-top: 1px solid rgba(255,255,255,0.06);
+            border-top: 1px solid rgba(238,240,245,0.06);
         }
         .tools-title {
             font-size: 12px;
-            color: #64748B;
+            color: #7a8296;
             font-weight: 600;
             margin-bottom: 10px;
             text-transform: uppercase;
@@ -725,10 +725,10 @@
         .tool-tag {
             display: inline-block;
             padding: 4px 8px;
-            background: rgba(255,255,255,0.04);
+            background: rgba(238,240,245,0.04);
             border-radius: 6px;
             font-size: 11px;
-            color: #94A3B8;
+            color: #a3a9b8;
             margin: 2px;
         }
         /* 确认弹窗 */
@@ -746,8 +746,8 @@
             backdrop-filter: blur(4px);
         }
         .confirm-modal {
-            background: #1E293B;
-            border: 1px solid rgba(255,255,255,0.1);
+            background: #11141c;
+            border: 1px solid rgba(238,240,245,0.1);
             border-radius: 16px;
             padding: 24px;
             max-width: 480px;
@@ -760,7 +760,7 @@
         }
         .confirm-content {
             font-size: 14px;
-            color: #94A3B8;
+            color: #a3a9b8;
             line-height: 1.6;
             margin-bottom: 20px;
         }
@@ -779,18 +779,18 @@
             transition: all 0.15s;
         }
         .confirm-btn.cancel {
-            background: rgba(255,255,255,0.1);
-            color: #94A3B8;
+            background: rgba(238,240,245,0.1);
+            color: #a3a9b8;
         }
         .confirm-btn.cancel:hover {
-            background: rgba(255,255,255,0.15);
+            background: rgba(238,240,245,0.15);
         }
         .confirm-btn.confirm {
-            background: linear-gradient(135deg, #6366F1, #8B5CF6);
-            color: white;
+            background: #eef0f5;
+            color: #0b0d14;
         }
         .confirm-btn.confirm:hover {
-            box-shadow: 0 4px 12px rgba(99, 102, 241, 0.4);
+            box-shadow: 0 4px 12px rgba(0,0,0,.32);
         }
         /* 滚动条 */
         ::-webkit-scrollbar {
@@ -800,11 +800,11 @@
             background: transparent;
         }
         ::-webkit-scrollbar-thumb {
-            background: rgba(255,255,255,0.1);
+            background: rgba(238,240,245,0.1);
             border-radius: 3px;
         }
         ::-webkit-scrollbar-thumb:hover {
-            background: rgba(255,255,255,0.2);
+            background: rgba(238,240,245,0.2);
         }
     </style>
 </head>
@@ -824,7 +824,7 @@
                 <div class="tools-title">多Agent协作</div>
                 <div id="multiAgentList">
                     <div class="agent-status-item">
-                        <div class="agent-avatar"></div>
+                        <div class="agent-avatar">协</div>
                         <div class="agent-info">
                             <div class="agent-name">协调者</div>
                             <div class="agent-status-text">等待任务</div>
@@ -832,7 +832,7 @@
                         <div class="agent-status-dot" id="agent-coordinator"></div>
                     </div>
                     <div class="agent-status-item">
-                        <div class="agent-avatar"></div>
+                        <div class="agent-avatar">项</div>
                         <div class="agent-info">
                             <div class="agent-name">项目管理专家</div>
                             <div class="agent-status-text">空闲</div>
@@ -840,7 +840,7 @@
                         <div class="agent-status-dot" id="agent-pm"></div>
                     </div>
                     <div class="agent-status-item">
-                        <div class="agent-avatar"></div>
+                        <div class="agent-avatar">CR</div>
                         <div class="agent-info">
                             <div class="agent-name">CR分析专家</div>
                             <div class="agent-status-text">空闲</div>
@@ -848,7 +848,7 @@
                         <div class="agent-status-dot" id="agent-cr"></div>
                     </div>
                     <div class="agent-status-item">
-                        <div class="agent-avatar"></div>
+                        <div class="agent-avatar">数</div>
                         <div class="agent-info">
                             <div class="agent-name">数据工程师</div>
                             <div class="agent-status-text">空闲</div>
@@ -856,7 +856,7 @@
                         <div class="agent-status-dot" id="agent-data"></div>
                     </div>
                     <div class="agent-status-item">
-                        <div class="agent-avatar"></div>
+                        <div class="agent-avatar">报</div>
                         <div class="agent-info">
                             <div class="agent-name">报告专家</div>
                             <div class="agent-status-text">空闲</div>
@@ -952,7 +952,7 @@
                 <div class="message agent">
                     <div class="message-bubble">
                         <div style="font-size: 16px; font-weight: 600; margin-bottom: 8px;">你好！我是AI Agent助手</div>
-                        <div style="color: #94A3B8; margin-bottom: 12px;">我可以帮你自动执行各种任务，包括：</div>
+                        <div style="color: #a3a9b8; margin-bottom: 12px;">我可以帮你自动执行各种任务，包括：</div>
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
                             <div style="font-size: 13px;">查询项目状态</div>
                             <div style="font-size: 13px;">生成状态报告</div>
@@ -961,7 +961,7 @@
                             <div style="font-size: 13px;">发送邮件通知</div>
                             <div style="font-size: 13px;">知识库检索</div>
                         </div>
-                        <div style="color: #64748B; margin-top: 12px; font-size: 12px;">试试下面的快捷指令，或者直接输入你的需求：</div>
+                        <div style="color: #7a8296; margin-top: 12px; font-size: 12px;">试试下面的快捷指令，或者直接输入你的需求：</div>
                     </div>
                 </div>
             </div>
@@ -986,14 +986,14 @@
                         </div>
                     </div>
                     <div class="input-actions" style="display:flex;align-items:center;gap:10px;padding:4px 12px;">
-                        <label style="cursor:pointer;display:flex;align-items:center;gap:5px;font-size:12px;color:#94A3B8;user-select:none;">
-                            <span style="font-size:14px;"></span> 上传图片
+                        <label style="cursor:pointer;display:flex;align-items:center;gap:5px;font-size:12px;color:#a3a9b8;user-select:none;">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg> 上传图片
                             <input type="file" id="imageFileInput" accept="image/*" style="display:none;" onchange="onImagePicked(event)">
                         </label>
                         <img id="imagePreview" src="" alt="" style="display:none;height:38px;width:auto;border-radius:6px;border:1px solid rgba(139,92,246,.45);">
-                        <span id="attachHint" style="font-size:12px;color:#94A3B8;"></span>
+                        <span id="attachHint" style="font-size:12px;color:#a3a9b8;"></span>
                     </div>
-                    <button class="send-btn" id="sendBtn" onclick="sendMessage()"></button>
+                    <button class="send-btn" id="sendBtn" onclick="sendMessage()" aria-label="发送"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="M13 6l6 6-6 6"/></svg></button>
                 </div>
             </div>
         </div>
@@ -1115,7 +1115,7 @@
         // 显示提示消息
         function showToast(message) {
             const toast = document.createElement('div');
-            toast.style.cssText = 'position:fixed;top:20px;right:20px;padding:12px 20px;background:#1E293B;border:1px solid rgba(99,102,241,0.3);border-radius:8px;font-size:14px;color:#E2E8F0;z-index:9999;box-shadow:0 10px 40px rgba(0,0,0,0.5);animation:slideIn 0.3s ease;';
+            toast.style.cssText = 'position:fixed;top:20px;right:20px;padding:12px 20px;background:#11141c;border:1px solid rgba(238,240,245,.12);border-radius:8px;font-size:14px;color:#eef0f5;z-index:9999;box-shadow:0 10px 40px rgba(0,0,0,0.5);animation:slideIn 0.3s ease;';
             toast.textContent = message;
             document.body.appendChild(toast);
             setTimeout(() => toast.remove(), 2000);
@@ -1159,8 +1159,8 @@
 
         // 格式化项目状态
         function formatProjectStatus(data) {
-            const riskColor = data.risk_level === 'High-risk' ? '#F87171' :
-                              data.risk_level === 'Mid-risk' ? '#FBBF24' : '#34D399';
+            const riskColor = data.risk_level === 'High-risk' ? '#e5484d' :
+                              data.risk_level === 'Mid-risk' ? '#d9a05b' : '#4cc38a';
             return `
                 <div class="result-card">
                     <div class="result-card-header">
@@ -1173,19 +1173,19 @@
                             <div class="stat-label">总CR数</div>
                         </div>
                         <div class="stat-item">
-                            <div class="stat-value" style="color:#FBBF24">${data.unresolved || 0}</div>
+                            <div class="stat-value" style="color:#d9a05b">${data.unresolved || 0}</div>
                             <div class="stat-label">未解决</div>
                         </div>
                         <div class="stat-item">
-                            <div class="stat-value" style="color:#F87171">${data.unresolved_bc || 0}</div>
+                            <div class="stat-value" style="color:#e5484d">${data.unresolved_bc || 0}</div>
                             <div class="stat-label">BC级未解决</div>
                         </div>
                         <div class="stat-item">
-                            <div class="stat-value" style="color:#F87171">${data.fail_modules || 0}</div>
+                            <div class="stat-value" style="color:#e5484d">${data.fail_modules || 0}</div>
                             <div class="stat-label">FAIL模块</div>
                         </div>
                         <div class="stat-item">
-                            <div class="stat-value" style="color:#34D399">${data.pass_modules || 0}</div>
+                            <div class="stat-value" style="color:#4cc38a">${data.pass_modules || 0}</div>
                             <div class="stat-label">PASS模块</div>
                         </div>
                     </div>
@@ -1207,7 +1207,7 @@
                             <div class="bc-item">
                                 <span class="bc-id">${escapeHtml(item.id || '')}</span>
                                 <span class="bc-title">${escapeHtml(item.title || '').substring(0, 50)}</span>
-                                <span class="bc-sev" style="background:#F8717120;color:#F87171">${escapeHtml(item.sev || '')}</span>
+                                <span class="bc-sev" style="background:#e5484d20;color:#e5484d">${escapeHtml(item.sev || '')}</span>
                             </div>
                         `).join('')}
                         ${items.length > 3 ? `<div class="bc-more">...还有 ${items.length - 3} 个BC级问题</div>` : ''}
@@ -1225,7 +1225,7 @@
                 <div class="result-card">
                     <div class="result-card-header">
                         <span class="result-card-title">CR趋势分析</span>
-                        <span class="trend-badge" style="color:${data.trend === 'up' ? '#F87171' : '#34D399'}">
+                        <span class="trend-badge" style="color:${data.trend === 'up' ? '#e5484d' : '#4cc38a'}">
                             ${data.trend === 'up' ? '↑ 上升' : data.trend === 'down' ? '↓ 下降' : '→ 平稳'}
                         </span>
                     </div>
@@ -1249,8 +1249,8 @@
 
         // 格式化风险评估
         function formatRiskAssessment(data) {
-            const riskColor = data.risk_level === 'High-risk' || data.risk_level === '高风险' ? '#F87171' :
-                              data.risk_level === 'Mid-risk' || data.risk_level === '中风险' ? '#FBBF24' : '#34D399';
+            const riskColor = data.risk_level === 'High-risk' || data.risk_level === '高风险' ? '#e5484d' :
+                              data.risk_level === 'Mid-risk' || data.risk_level === '中风险' ? '#d9a05b' : '#4cc38a';
             return `
                 <div class="result-card">
                     <div class="result-card-header">
@@ -1383,7 +1383,7 @@
                 <div class="message agent">
                     <div class="message-bubble">
                         <div style="font-size: 16px; font-weight: 600; margin-bottom: 8px;">你好！我是AI Agent助手</div>
-                        <div style="color: #94A3B8; margin-bottom: 12px;">我可以帮你自动执行各种任务，包括：</div>
+                        <div style="color: #a3a9b8; margin-bottom: 12px;">我可以帮你自动执行各种任务，包括：</div>
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
                             <div style="font-size: 13px;">查询项目状态</div>
                             <div style="font-size: 13px;">生成状态报告</div>
@@ -1636,7 +1636,7 @@
                         if (event.error) {
                             const errorEl = document.createElement('div');
                             errorEl.className = 'step-result';
-                            errorEl.style.color = '#FCA5A5';
+                            errorEl.style.color = '#e5484d';
                             errorEl.textContent = event.error;
                             failedSteps[event.step_index].querySelector('.step-info').appendChild(errorEl);
                         }
@@ -1654,9 +1654,9 @@
                     const resultDiv = document.createElement('div');
                     resultDiv.style.marginTop = '16px';
                     resultDiv.style.paddingTop = '16px';
-                    resultDiv.style.borderTop = '1px solid rgba(255,255,255,0.1)';
+                    resultDiv.style.borderTop = '1px solid rgba(238,240,245,0.1)';
                     if (event.result && event.result.format === 'markdown') {
-                        resultDiv.innerHTML = `<div style="font-size: 13px; color: #64748B; margin-bottom: 8px;">生成报告（${event.result.length}字）</div>`;
+                        resultDiv.innerHTML = `<div style="font-size: 13px; color: #7a8296; margin-bottom: 8px;">生成报告（${event.result.length}字）</div>`;
                     } else {
                         resultDiv.innerHTML = `<div style="font-size: 14px; line-height: 1.6;">${formatResult(event.result)}</div>`;
                     }
@@ -1679,7 +1679,7 @@
                 case 'execution_failed':
                     updateStatus('失败', 'error');
                     const errorDiv = document.createElement('div');
-                    errorDiv.style.color = '#FCA5A5';
+                    errorDiv.style.color = '#e5484d';
                     errorDiv.style.marginTop = '12px';
                     errorDiv.textContent = `${event.error || '执行失败'}`;
                     bubbleEl.appendChild(errorDiv);
@@ -1813,18 +1813,18 @@
             switch (type) {
                 case 'idle':
                 case 'completed':
-                    dot.style.background = '#22C55E';
+                    dot.style.background = '#4cc38a';
                     break;
                 case 'thinking':
                 case 'planning':
                 case 'executing':
-                    dot.style.background = '#6366F1';
+                    dot.style.background = '#8b7cf6';
                     break;
                 case 'waiting':
-                    dot.style.background = '#F59E0B';
+                    dot.style.background = '#d9a05b';
                     break;
                 case 'error':
-                    dot.style.background = '#EF4444';
+                    dot.style.background = '#e5484d';
                     break;
             }
         }

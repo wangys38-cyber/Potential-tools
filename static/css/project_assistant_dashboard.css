@@ -27,7 +27,7 @@ html, body {
   --pa-shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.3) !important;
   
   /* 强调色 */
-  --pa-accent: #8B5CF6 !important;
+  --pa-accent: #8b7cf6 !important;
   --pa-red: #F43F5E !important;
   --pa-orange: #F59E0B !important;
   --pa-green: #10B981 !important;
@@ -338,7 +338,7 @@ html, body {
   -webkit-backdrop-filter: none !important;
   border-radius: 8px !important;
   color: rgba(255, 255, 255, 0.6) !important;
-  font-size: 10px !important;
+  font-size: 11px !important;
   font-weight: 500 !important;
   font-family: 'Inter', -apple-system, sans-serif !important;
   transition: all 0.2s ease !important;

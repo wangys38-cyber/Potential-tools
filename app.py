@@ -354,9 +354,11 @@ def handle_exception(error):
         if not wants_json and code in (404, 405):
             return (
                 '<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8">'
-                '<title>%d</title><body style="font-family:system-ui;padding:60px 24px">'
-                '<h1 style="font-size:28px;margin:0 0 8px">%d</h1>'
-                '<p style="color:#666">%s</p></body></html>'
+                '<meta name="color-scheme" content="dark">'
+                '<title>%d</title><body style="font-family:system-ui;padding:60px 24px;'
+                'background:#0b0d14;color:#eef0f5;min-height:100vh;margin:0">'
+                '<h1 style="font-size:28px;margin:0 0 8px;font-weight:600">%d</h1>'
+                '<p style="color:#a3a9b8;margin:0">%s</p></body></html>'
                 % (code, code, message),
                 code,
                 {'Content-Type': 'text/html; charset=utf-8'},

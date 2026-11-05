@@ -8,7 +8,7 @@
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { 
             font-family: 'Inter', 'Segoe UI Variable Text','Segoe UI Variable Display','Segoe UI',-apple-system,BlinkMacSystemFont, sans-serif;
-            background: #0a0a0f; 
+            background: #0b0d14; 
             overflow: hidden;
             color: #fff;
         }
@@ -51,7 +51,7 @@
         .stat-value {
             font-size: 20px;
             font-weight: 600;
-            color: #5e6ad2;
+            color: #eef0f5;
         }
         .stat-label {
             font-size: 11px;
@@ -88,9 +88,9 @@
             color: #fff;
         }
         .btn.primary {
-            background: #5e6ad2;
-            border-color: #5e6ad2;
-            color: #fff;
+            background: #eef0f5;
+            border-color: #eef0f5;
+            color: #0b0d14;
         }
         .btn.primary:hover {
             background: #828fff;
@@ -130,8 +130,8 @@
     <script>
         // ========== 基础设置 ==========
         const scene = new THREE.Scene();
-        scene.background = new THREE.Color(0x0a0a0f);
-        scene.fog = new THREE.Fog(0x0a0a0f, 20, 50);
+        scene.background = new THREE.Color(0x0b0d14);
+        scene.fog = new THREE.Fog(0x0b0d14, 20, 50);
 
         const camera = new THREE.PerspectiveCamera(
             75, window.innerWidth / window.innerHeight, 0.1, 1000
@@ -148,11 +148,11 @@
         const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
         scene.add(ambientLight);
 
-        const pointLight1 = new THREE.PointLight(0x5e6ad2, 1, 50);
+        const pointLight1 = new THREE.PointLight(0x8b7cf6, 1, 50);
         pointLight1.position.set(10, 10, 10);
         scene.add(pointLight1);
 
-        const pointLight2 = new THREE.PointLight(0xec4899, 0.5, 50);
+        const pointLight2 = new THREE.PointLight(0xd9a05b, 0.5, 50);
         pointLight2.position.set(-10, 5, -10);
         scene.add(pointLight2);
 
@@ -192,9 +192,9 @@
                 positions[i * 3 + 2] = centerZ + (Math.random() - 0.5) * 4;
 
                 // 根据簇着色
-                if (cluster === 0) color.setHex(0x5e6ad2);
-                else if (cluster === 1) color.setHex(0xec4899);
-                else color.setHex(0x10b981);
+                if (cluster === 0) color.setHex(0x8b7cf6);
+                else if (cluster === 1) color.setHex(0xd9a05b);
+                else color.setHex(0x4cc38a);
 
                 colors[i * 3] = color.r;
                 colors[i * 3 + 1] = color.g;

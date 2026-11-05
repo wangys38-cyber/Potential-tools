@@ -24,16 +24,13 @@
         <div class="share-title" id="shareTitle">{{ workspace.title }}</div>
         <div class="share-meta">
             <div class="share-meta-item">
-                <span></span>
                 <span>分享 <code id="shareCode">{{ share_code }}</code></span>
             </div>
             <div class="share-meta-item">
-                <span>?/span>
                 <span id="toolType">{{ workspace.tool_type or '通用' }}</span>
             </div>
             <div class="share-meta-item">
-                <span>/span>
-                <span id="permType">{{ '可编 if workspace.permission == 'edit' else '仅查 }}</span>
+                <span id="permType">{{ '可编辑' if workspace.permission == 'edit' else '仅查看' }}</span>
             </div>
         </div>
         <div class="share-actions">
@@ -73,14 +70,14 @@
 <div class="pt-comments-panel" id="commentsPanel">
     <div class="pt-comments-header">
         <div class="pt-comments-title"> 评论</div>
-        <button class="pt-comments-close" onclick="PTCollab.toggleComments()">?/button>
+        <button class="pt-comments-close" onclick="PTCollab.toggleComments()" aria-label="关闭"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13"/></svg></button>
     </div>
     <div class="pt-comments-list" id="commentsList">
         <div class="pt-comments-empty">暂无评论，来发表第一条吧</div>
     </div>
     <div class="pt-comments-input-area">
         <textarea class="pt-comments-input" id="commentInput" placeholder="输入评论..." rows="1"></textarea>
-        <button class="pt-comments-send" id="commentSendBtn" onclick="PTCollab.sendComment()">发?/button>
+        <button class="pt-comments-send" id="commentSendBtn" onclick="PTCollab.sendComment()">发送</button>
     </div>
 </div>
 

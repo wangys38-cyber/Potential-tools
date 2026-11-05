@@ -688,7 +688,7 @@
             { type: 'bar', label: '每日解决', data: cd.res, backgroundColor: 'rgba(249, 115, 22, 0.45)',
               borderRadius: 3, order: 2, maxBarThickness: 10, borderSkipped: false },
             { type: 'line', label: '累计未解决', data: cd.cum,
-              borderColor: '#818CF8', 
+              borderColor: '#8b7cf6', 
               backgroundColor: function(context) {
                 var chart = context.chart;
                 var ctx = chart.ctx;
@@ -701,7 +701,7 @@
               tension: .4,
               pointRadius: dense ? 0 : 2.5, 
               pointHoverRadius: 5, 
-              pointBackgroundColor: '#818CF8',
+              pointBackgroundColor: '#8b7cf6',
               pointBorderColor: '#fff',
               pointBorderWidth: 1.5,
               borderWidth: 2.5, 
