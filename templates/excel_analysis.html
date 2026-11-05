@@ -59,7 +59,7 @@
                 <input type="file" id="fileInput" accept=".xlsx,.xls,.csv">
             </div>
             <div style="text-align:center;margin-top:12px;">
-                <button type="button" class="btn btn-secondary btn-sm" onclick="edartOpen()">🔗 从 eDart / Jira 直连拉取（免手动导出 CSV）</button>
+                <button type="button" class="btn btn-secondary btn-sm" onclick="edartOpen()">从 eDart / Jira 直连拉取（免手动导出 CSV）</button>
             </div>
 
             <div class="file-info" id="fileInfo">
@@ -308,12 +308,12 @@
                     </button>
                 </div>
                 <div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;padding:12px;background:var(--ds-bg-secondary);border-radius:10px;">
-                    <span style="font-size:13px;font-weight:500;color:var(--ds-text);align-self:center;">🔄 一键流转:</span>
-                    <button class="btn btn-secondary" onclick="pushToTrend()" style="padding:6px 14px;font-size:12px;">📊 导入趋势看板</button>
-                    <button class="btn btn-secondary" onclick="pushToEmail()" style="padding:6px 14px;font-size:12px;">📧 生成邮件</button>
-                    <button class="btn btn-secondary" onclick="pushToTasks()" style="padding:6px 14px;font-size:12px;">✅ 创建任务</button>
-                    <button class="btn btn-primary" onclick="pushFullWorkflow()" style="padding:6px 14px;font-size:12px;">⚡ 完整工作流</button>
-                    <button class="btn btn-secondary" onclick="syncStatusNote(this)" style="padding:6px 14px;font-size:12px;">📝 同步状态笔记</button>
+                    <span style="font-size:13px;font-weight:500;color:var(--ds-text);align-self:center;">一键流转:</span>
+                    <button class="btn btn-secondary" onclick="pushToTrend()" style="padding:6px 14px;font-size:12px;">导入趋势看板</button>
+                    <button class="btn btn-secondary" onclick="pushToEmail()" style="padding:6px 14px;font-size:12px;">生成邮件</button>
+                    <button class="btn btn-secondary" onclick="pushToTasks()" style="padding:6px 14px;font-size:12px;">创建任务</button>
+                    <button class="btn btn-primary" onclick="pushFullWorkflow()" style="padding:6px 14px;font-size:12px;">完整工作流</button>
+                    <button class="btn btn-secondary" onclick="syncStatusNote(this)" style="padding:6px 14px;font-size:12px;">同步状态笔记</button>
                 </div>
                 <div id="enhancedAIContent" style="min-height:60px;margin-bottom:16px;">
                     <div style="text-align:center;padding:20px;color:var(--ds-text-tertiary);font-size:13px;">
@@ -322,7 +322,7 @@
                     </div>
                 </div>
                 <div style="border-top:1px solid var(--ds-border-light);padding-top:16px;">
-                    <div style="font-size:13px;font-weight:500;margin-bottom:10px;color:var(--ds-text);">📌 根因分类（v4.0）</div>
+                    <div style="font-size:13px;font-weight:500;margin-bottom:10px;color:var(--ds-text);">根因分类（v4.0）</div>
                 </div>
                 <div id="aiContent" style="min-height: 60px;">
                     <div style="text-align: center; padding: 20px;">
@@ -577,7 +577,7 @@ function syncStatusNote(btn) {
 <div id="edartModal" class="edart-mask" style="display:none;">
   <div class="edart-dialog">
     <div class="edart-head">
-      <span>🔗 eDart / Jira 直连拉取</span>
+      <span>eDart / Jira 直连拉取</span>
       <button type="button" class="edart-x" onclick="edartClose()">&times;</button>
     </div>
     <div class="edart-body">

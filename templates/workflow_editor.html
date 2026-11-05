@@ -78,13 +78,13 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
             <span>←</span>
             <span>返回主页</span>
         </a>
-        <h1>🔄 工作流编辑器</h1>
+        <h1>工作流编辑器</h1>
     </div>
     <div class="actions">
-        <button class="btn btn-secondary" onclick="loadTemplates()">📋 模板</button>
-        <button class="btn btn-secondary" onclick="clearCanvas()">🗑️ 清空</button>
+        <button class="btn btn-secondary" onclick="loadTemplates()">模板</button>
+        <button class="btn btn-secondary" onclick="clearCanvas()">清空</button>
         <button class="btn btn-success" onclick="runWorkflow()">▶️ 运行</button>
-        <button class="btn btn-primary" onclick="saveWorkflow()">💾 保存</button>
+        <button class="btn btn-primary" onclick="saveWorkflow()">保存</button>
     </div>
 </div>
 
@@ -115,15 +115,15 @@ body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-
         <div class="templates-section">
             <h3>快速模板</h3>
             <div class="template-item" onclick="loadTemplate('daily_project_inspection')">
-                <div class="t-name">📊 每日项目巡检</div>
+                <div class="t-name">每日项目巡检</div>
                 <div class="t-desc">自动检查项目状态并发送报告</div>
             </div>
             <div class="template-item" onclick="loadTemplate('weekly_report_generation')">
-                <div class="t-name">📝 周报自动生成</div>
+                <div class="t-name">周报自动生成</div>
                 <div class="t-desc">每周自动生成项目周报</div>
             </div>
             <div class="template-item" onclick="loadTemplate('risk_alert')">
-                <div class="t-name">⚠️ 风险预警</div>
+                <div class="t-name">风险预警</div>
                 <div class="t-desc">监控风险并发送告警</div>
             </div>
         </div>
@@ -361,7 +361,7 @@ function renderProperties() {
 
     html += `
         <div class="form-group" style="margin-top: 24px;">
-            <button class="btn btn-secondary" style="width: 100%; background: #7f1d1d;" onclick="deleteSelectedNode()">🗑️ 删除节点</button>
+            <button class="btn btn-secondary" style="width: 100%; background: #7f1d1d;" onclick="deleteSelectedNode()">删除节点</button>
         </div>
     `;
     content.innerHTML = html;

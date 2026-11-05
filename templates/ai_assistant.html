@@ -45,11 +45,11 @@
             </div>
             <div class="ai-actions">
                 <div class="mode-toggle">
-                    <button class="mode-btn active" id="chatModeBtn" onclick="switchMode('chat')">💬 对话</button>
-                    <button class="mode-btn" id="queryModeBtn" onclick="switchMode('query')">📊 数据查询</button>
+                    <button class="mode-btn active" id="chatModeBtn" onclick="switchMode('chat')">对话</button>
+                    <button class="mode-btn" id="queryModeBtn" onclick="switchMode('query')">数据查询</button>
                 </div>
-                <button class="btn btn-secondary btn-sm" onclick="toggleConfigPanel()">⚙️ 配置</button>
-                <button class="btn btn-secondary btn-sm" onclick="clearConversation()">🗑️ 清空</button>
+                <button class="btn btn-secondary btn-sm" onclick="toggleConfigPanel()">配置</button>
+                <button class="btn btn-secondary btn-sm" onclick="clearConversation()">清空</button>
             </div>
         </div>
 
@@ -103,10 +103,10 @@
                 <h3>欢迎使用 AI 智能助手</h3>
                 <p>我可以帮你分析 Bug 数据、生成报告、解释趋势、提供改进建议。</p>
                 <div class="ai-quick-actions">
-                    <button class="quick-action" onclick="sendQuickMessage('分析最近的 CR 数据，找出主要问题')">📊 分析 CR 数据</button>
-                    <button class="quick-action" onclick="sendQuickMessage('生成一份本周研发效率报告')">📝 生成周报</button>
-                    <button class="quick-action" onclick="sendQuickMessage('解释 Bug 趋势变化的原因')">📈 解释趋势</button>
-                    <button class="quick-action" onclick="sendQuickMessage('给出代码质量改进建议')">💡 改进建议</button>
+                    <button class="quick-action" onclick="sendQuickMessage('分析最近的 CR 数据，找出主要问题')">分析 CR 数据</button>
+                    <button class="quick-action" onclick="sendQuickMessage('生成一份本周研发效率报告')">生成周报</button>
+                    <button class="quick-action" onclick="sendQuickMessage('解释 Bug 趋势变化的原因')">解释趋势</button>
+                    <button class="quick-action" onclick="sendQuickMessage('给出代码质量改进建议')">改进建议</button>
                 </div>
             </div>
         </div>
@@ -115,21 +115,21 @@
         <div class="ai-query-result" id="queryResult" style="display:none;">
             <div class="query-sql">
                 <div class="query-sql-header">
-                    <span>📝 生成的 SQL</span>
+                    <span>生成的 SQL</span>
                     <button class="btn btn-secondary btn-sm" onclick="copySql()">复制</button>
                 </div>
                 <pre id="querySql"></pre>
             </div>
             <div class="query-table-wrap">
                 <div class="query-table-header">
-                    <span>📋 查询结果 (<span id="queryRowCount">0</span> 行)</span>
+                    <span>查询结果 (<span id="queryRowCount">0</span> 行)</span>
                 </div>
                 <div class="query-table-scroll">
                     <table class="query-table" id="queryTable"></table>
                 </div>
             </div>
             <div class="query-explanation">
-                <div class="query-explanation-header">💡 AI 解释</div>
+                <div class="query-explanation-header">AI 解释</div>
                 <div id="queryExplanation"></div>
             </div>
         </div>

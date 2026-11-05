@@ -185,7 +185,7 @@
         <!-- 任务健康看板（S2 无人值守可靠性） -->
         <div class="chart-card" style="background:#1A1D24;border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:20px;margin-bottom:24px;">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
-                <h3 style="font-size:16px;font-weight:600;color:#E5E7EB;">🩺 任务健康看板</h3>
+                <h3 style="font-size:16px;font-weight:600;color:#E5E7EB;">任务健康看板</h3>
                 <div id="healthSummary" style="font-size:12px;color:#9CA3AF;">加载中...</div>
             </div>
             <div id="healthPanel">
@@ -196,7 +196,7 @@
         <!-- 执行趋势折线图 -->
         <div class="chart-card" style="background:#1A1D24;border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:20px;margin-bottom:24px;">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
-                <h3 style="font-size:16px;font-weight:600;color:#E5E7EB;">📈 执行趋势（日报/周报）</h3>
+                <h3 style="font-size:16px;font-weight:600;color:#E5E7EB;">执行趋势（日报/周报）</h3>
                 <div style="display:flex;gap:8px;">
                     <button class="btn btn-sm btn-secondary" onclick="loadChart(7)">近7天</button>
                     <button class="btn btn-sm btn-secondary" onclick="loadChart(30)">近30天</button>
@@ -374,7 +374,7 @@
         function freshnessCell(age, stale) {
             if (age == null) return '<span style="color:#6B7280;">无快照</span>';
             const txt = Number(age).toFixed(1) + 'h';
-            if (stale) return '<span style="color:#F59E0B;">⚠ ' + txt + '（超阈值）</span>';
+            if (stale) return '<span style="color:#F59E0B;">' + txt + '（超阈值）</span>';
             return '<span style="color:#10B981;">' + txt + '</span>';
         }
         
@@ -460,13 +460,13 @@
                             <span class="badge ${task.enabled ? 'badge-enabled' : 'badge-disabled'}">${task.enabled ? '已启用' : '已禁用'}</span>
                         </div>
                         <div class="task-meta">
-                            <span>📌 ${typeNames[task.type] || task.type}</span>
-                            <span>📁 ${task.project_key}</span>
+                            <span>${typeNames[task.type] || task.type}</span>
+                            <span>${task.project_key}</span>
                             <span>⏰ ${task.freq === 'daily' || task.freq === 'weekly' ? task.time : (task.freq === 'interval' ? task.interval_minutes + '分钟' : '每小时')}</span>
                             <span>▶ 执行${task.run_count || 0}次</span>
-                            <span>✅ 成功${task.success_count || 0}次</span>
-                            <span>❌ 失败${task.fail_count || 0}次</span>
-                            <span>🕐 下次: ${task.next_run || '-'}</span>
+                            <span>成功${task.success_count || 0}次</span>
+                            <span>失败${task.fail_count || 0}次</span>
+                            <span>下次: ${task.next_run || '-'}</span>
                         </div>
                     </div>
                     <div class="task-actions">

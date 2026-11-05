@@ -15,6 +15,7 @@
 - `notes.html`：v6-premium 浅色→深色覆盖（跟随页面主题而非系统）
 - `project_assistant.html`：快捷提问/BC 弹窗/FAB 的 emoji→文字或线性 SVG；`.pa-stat` 渐变条→语义纯色；`.pa-btn`→米白；新增克制覆盖块
 - `_navbar.html`：追加全站长尾页统一深色收敛（标题实色、去渐变文字/大写宽距/glow、具名过渡）
+- P2 协作页与全站长尾：批量去除全部模板 UI chrome 的装饰性 emoji（按钮/标题/导航图标前缀清零）；`agent.html` 独立导航去除 🤖🧠🚀⚡ 等 emoji、主按钮紫渐变改米白底深字
 - 验证：五主屏 Playwright 截图确认深色中性化；pytest 114 条全绿
 
 > UI 重构方法论与部分代码处理参照 **unslop by Damir Sokolovsky (@heydamir)，CC BY 4.0**。

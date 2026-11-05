@@ -171,7 +171,7 @@
     <div class="container">
         <!-- 配置卡片 -->
         <div class="card">
-            <h2>⚙️ 配置</h2>
+            <h2>配置</h2>
             <div class="form-row">
                 <div class="form-group">
                     <label>项目 Key</label>
@@ -214,13 +214,13 @@
 
         <!-- CR 数据概览 -->
         <div class="card" id="crDataCard" style="display: none;">
-            <h2>📊 CR 数据概览</h2>
+            <h2>CR 数据概览</h2>
             <div class="info-grid" id="crDataGrid"></div>
         </div>
 
         <!-- 预览卡片 -->
         <div class="card" id="previewCard" style="display: none;">
-            <h2>📝 周报内容预览</h2>
+            <h2>周报内容预览</h2>
             <div id="previewStatus" style="margin-bottom: 12px;"></div>
             <div class="preview-box" id="previewBox"></div>
         </div>
@@ -317,7 +317,7 @@
 
                         // 显示预览
                         document.getElementById('previewCard').style.display = 'block';
-                        document.getElementById('previewStatus').innerHTML = `<span class="status-badge status-success">✓ 周标签：${data.week_label}</span>`;
+                        document.getElementById('previewStatus').innerHTML = `<span class="status-badge status-success">周标签：${data.week_label}</span>`;
                         const rows = data.rows || [];
                         const content = rows.map(([cell, text]) => `${cell}: ${text}`).join('\n');
                         document.getElementById('previewBox').textContent = content;

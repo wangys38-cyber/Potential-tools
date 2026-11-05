@@ -66,13 +66,13 @@
             返回首页
         </a>
         <div style="width:1px;height:20px;background:#e8e8ed;"></div>
-        <span style="font-size:15px;font-weight:600;color:#1d1d1f;">🔗 数据源管理</span>
+        <span style="font-size:15px;font-weight:600;color:#1d1d1f;">数据源管理</span>
     </div>
 
     <div class="container">
         <div class="header">
             <div>
-                <h1>🔗 数据源管理</h1>
+                <h1>数据源管理</h1>
                 <p>Potential Tools 9.0 · 统一管理 Jira / Git / CI/CD 数据源</p>
             </div>
             <button class="btn btn-primary" onclick="openAddModal()">+ 添加数据源</button>
@@ -94,10 +94,10 @@
             <div class="form-group">
                 <label>数据源类型</label>
                 <select id="dsType" onchange="onTypeChange()">
-                    <option value="jira">🐛 Jira / eDart</option>
-                    <option value="git">📦 Git</option>
-                    <option value="cicd">🔄 CI/CD</option>
-                    <option value="generic">🔧 通用</option>
+                    <option value="jira">Jira / eDart</option>
+                    <option value="git">Git</option>
+                    <option value="cicd">CI/CD</option>
+                    <option value="generic">通用</option>
                 </select>
             </div>
             <div id="jiraConfig" class="ds-config">
@@ -202,10 +202,10 @@
                             </div>
                         </div>
                         <div class="source-actions">
-                            <button class="btn btn-secondary btn-sm" onclick="testSource('${s.id}')">🔌 测试</button>
-                            <button class="btn btn-secondary btn-sm" onclick="syncSource('${s.id}')">🔄 同步</button>
-                            <button class="btn btn-secondary btn-sm" onclick="editSource('${s.id}')">✏️ 编辑</button>
-                            <button class="btn btn-danger btn-sm" onclick="deleteSource('${s.id}')">🗑️ 删除</button>
+                            <button class="btn btn-secondary btn-sm" onclick="testSource('${s.id}')">测试</button>
+                            <button class="btn btn-secondary btn-sm" onclick="syncSource('${s.id}')">同步</button>
+                            <button class="btn btn-secondary btn-sm" onclick="editSource('${s.id}')">编辑</button>
+                            <button class="btn btn-danger btn-sm" onclick="deleteSource('${s.id}')">删除</button>
                         </div>
                     </div>
                 `).join('');

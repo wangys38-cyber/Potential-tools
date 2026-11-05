@@ -813,7 +813,7 @@
         <!-- 侧边栏 -->
         <div class="sidebar">
             <div class="sidebar-header">
-                <div class="sidebar-title">⚡ AI Agent</div>
+                <div class="sidebar-title">AI Agent</div>
                 <div class="sidebar-subtitle">智能任务执行助手</div>
             </div>
             <button class="new-chat-btn" onclick="newChat()">+ 新建对话</button>
@@ -821,7 +821,7 @@
                 <!-- 历史记录动态生成 -->
             </div>
             <div class="multi-agent-panel">
-                <div class="tools-title">🤖 多Agent协作</div>
+                <div class="tools-title">多Agent协作</div>
                 <div id="multiAgentList">
                     <div class="agent-status-item">
                         <div class="agent-avatar">🎯</div>
@@ -848,7 +848,7 @@
                         <div class="agent-status-dot" id="agent-cr"></div>
                     </div>
                     <div class="agent-status-item">
-                        <div class="agent-avatar">⚙️</div>
+                        <div class="agent-avatar">️</div>
                         <div class="agent-info">
                             <div class="agent-name">数据工程师</div>
                             <div class="agent-status-text">空闲</div>
@@ -917,7 +917,7 @@
                                 </div>
                             </div>
                             <div class="role-option" data-role="data_engineer" onclick="selectAgentRole('data_engineer')">
-                                <span class="role-icon">⚙️</span>
+                                <span class="role-icon">️</span>
                                 <div class="role-info">
                                     <div class="role-name">数据工程师</div>
                                     <div class="role-desc">数据清洗、管道构建、报表生成</div>
@@ -951,15 +951,15 @@
                 <!-- 欢迎消息 -->
                 <div class="message agent">
                     <div class="message-bubble">
-                        <div style="font-size: 16px; font-weight: 600; margin-bottom: 8px;">👋 你好！我是AI Agent助手</div>
+                        <div style="font-size: 16px; font-weight: 600; margin-bottom: 8px;">你好！我是AI Agent助手</div>
                         <div style="color: #94A3B8; margin-bottom: 12px;">我可以帮你自动执行各种任务，包括：</div>
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-                            <div style="font-size: 13px;">📊 查询项目状态</div>
-                            <div style="font-size: 13px;">📝 生成状态报告</div>
-                            <div style="font-size: 13px;">🔍 分析CR趋势</div>
-                            <div style="font-size: 13px;">⚠️ 评估项目风险</div>
-                            <div style="font-size: 13px;">📧 发送邮件通知</div>
-                            <div style="font-size: 13px;">📚 知识库检索</div>
+                            <div style="font-size: 13px;">查询项目状态</div>
+                            <div style="font-size: 13px;">生成状态报告</div>
+                            <div style="font-size: 13px;">分析CR趋势</div>
+                            <div style="font-size: 13px;">评估项目风险</div>
+                            <div style="font-size: 13px;">发送邮件通知</div>
+                            <div style="font-size: 13px;">知识库检索</div>
                         </div>
                         <div style="color: #64748B; margin-top: 12px; font-size: 12px;">试试下面的快捷指令，或者直接输入你的需求：</div>
                     </div>
@@ -968,26 +968,26 @@
 
             <div class="input-area">
                 <div class="quick-commands">
-                    <div class="quick-cmd" onclick="useQuickCmd('检查Santos项目状态并生成报告')">📊 检查Santos项目状态</div>
-                    <div class="quick-cmd" onclick="useQuickCmd('分析当前项目的CR趋势')">📈 分析CR趋势</div>
-                    <div class="quick-cmd" onclick="useQuickCmd('评估项目风险等级')">⚠️ 风险评估</div>
-                    <div class="quick-cmd" onclick="useQuickCmd('列出所有已同步的项目')">📋 列出所有项目</div>
+                    <div class="quick-cmd" onclick="useQuickCmd('检查Santos项目状态并生成报告')">检查Santos项目状态</div>
+                    <div class="quick-cmd" onclick="useQuickCmd('分析当前项目的CR趋势')">分析CR趋势</div>
+                    <div class="quick-cmd" onclick="useQuickCmd('评估项目风险等级')">风险评估</div>
+                    <div class="quick-cmd" onclick="useQuickCmd('列出所有已同步的项目')">列出所有项目</div>
                 </div>
                 <div class="input-wrapper">
                     <div style="position: relative;">
                         <textarea class="input-box" id="messageInput" placeholder="输入任务需求，或用 @ 提及Agent（如：@CR分析专家 分析趋势）..." rows="1" onkeydown="handleKeyDown(event)" oninput="handleMentionInput(event)"></textarea>
                         <div class="mention-dropdown" id="mentionDropdown">
-                            <div class="mention-option" onclick="insertMention('项目管理专家')">📊 项目管理专家</div>
-                            <div class="mention-option" onclick="insertMention('CR分析专家')">🔍 CR分析专家</div>
-                            <div class="mention-option" onclick="insertMention('数据工程师')">⚙️ 数据工程师</div>
-                            <div class="mention-option" onclick="insertMention('报告专家')">📝 报告专家</div>
-                            <div class="mention-option" onclick="insertMention('多Agent')">👥 多Agent协作</div>
-                            <div class="mention-option" onclick="insertMention('通用助手')">🤖 通用助手</div>
+                            <div class="mention-option" onclick="insertMention('项目管理专家')">项目管理专家</div>
+                            <div class="mention-option" onclick="insertMention('CR分析专家')">CR分析专家</div>
+                            <div class="mention-option" onclick="insertMention('数据工程师')">数据工程师</div>
+                            <div class="mention-option" onclick="insertMention('报告专家')">报告专家</div>
+                            <div class="mention-option" onclick="insertMention('多Agent')">多Agent协作</div>
+                            <div class="mention-option" onclick="insertMention('通用助手')">通用助手</div>
                         </div>
                     </div>
                     <div class="input-actions" style="display:flex;align-items:center;gap:10px;padding:4px 12px;">
                         <label style="cursor:pointer;display:flex;align-items:center;gap:5px;font-size:12px;color:#94A3B8;user-select:none;">
-                            <span style="font-size:14px;">🖼️</span> 上传图片
+                            <span style="font-size:14px;">️</span> 上传图片
                             <input type="file" id="imageFileInput" accept="image/*" style="display:none;" onchange="onImagePicked(event)">
                         </label>
                         <img id="imagePreview" src="" alt="" style="display:none;height:38px;width:auto;border-radius:6px;border:1px solid rgba(139,92,246,.45);">
@@ -1128,7 +1128,7 @@
                 return `<div class="formatted-result-text">${escapeHtml(result)}</div>`;
             }
             if (result.error) {
-                return `<div class="formatted-result-error">⚠️ ${escapeHtml(result.error)}</div>`;
+                return `<div class="formatted-result-error">${escapeHtml(result.error)}</div>`;
             }
 
             switch (toolName) {
@@ -1142,11 +1142,11 @@
                     return formatRiskAssessment(result);
                 case 'generate_report':
                 case 'generate_weekly_report':
-                    return `<div class="formatted-result-report">📄 ${escapeHtml(result.message || '报告已生成')}</div>`;
+                    return `<div class="formatted-result-report">${escapeHtml(result.message || '报告已生成')}</div>`;
                 case 'send_email':
-                    return `<div class="formatted-result-success">📧 ${escapeHtml(result.message || '邮件已发送')}</div>`;
+                    return `<div class="formatted-result-success">${escapeHtml(result.message || '邮件已发送')}</div>`;
                 case 'create_note':
-                    return `<div class="formatted-result-success">📝 ${escapeHtml(result.message || '笔记已创建')}</div>`;
+                    return `<div class="formatted-result-success">${escapeHtml(result.message || '笔记已创建')}</div>`;
                 case 'knowledge_search':
                     return formatKnowledgeSearch(result);
                 case 'list_projects':
@@ -1164,7 +1164,7 @@
             return `
                 <div class="result-card">
                     <div class="result-card-header">
-                        <span class="result-card-title">📊 ${escapeHtml(data.project || '项目')} 状态概览</span>
+                        <span class="result-card-title">${escapeHtml(data.project || '项目')} 状态概览</span>
                         <span class="risk-badge" style="background:${riskColor}20;color:${riskColor}">${escapeHtml(data.risk_level || '未知')}</span>
                     </div>
                     <div class="result-stats">
@@ -1200,7 +1200,7 @@
             return `
                 <div class="result-card">
                     <div class="result-card-header">
-                        <span class="result-card-title">🔴 未解决BC级CR单 (${data.total || items.length})</span>
+                        <span class="result-card-title">未解决BC级CR单 (${data.total || items.length})</span>
                     </div>
                     <div class="bc-list">
                         ${displayItems.map(item => `
@@ -1219,12 +1219,12 @@
         // 格式化CR趋势
         function formatCRTrend(data) {
             if (data.error) {
-                return `<div class="formatted-result-warning">📈 ${escapeHtml(data.error)}</div>`;
+                return `<div class="formatted-result-warning">${escapeHtml(data.error)}</div>`;
             }
             return `
                 <div class="result-card">
                     <div class="result-card-header">
-                        <span class="result-card-title">📈 CR趋势分析</span>
+                        <span class="result-card-title">CR趋势分析</span>
                         <span class="trend-badge" style="color:${data.trend === 'up' ? '#F87171' : '#34D399'}">
                             ${data.trend === 'up' ? '↑ 上升' : data.trend === 'down' ? '↓ 下降' : '→ 平稳'}
                         </span>
@@ -1254,7 +1254,7 @@
             return `
                 <div class="result-card">
                     <div class="result-card-header">
-                        <span class="result-card-title">⚠️ 项目风险评估</span>
+                        <span class="result-card-title">项目风险评估</span>
                         <span class="risk-badge" style="background:${riskColor}20;color:${riskColor}">风险评分: ${data.risk_score || 0}/100</span>
                     </div>
                     <div class="risk-factors">
@@ -1264,7 +1264,7 @@
                         `).join('')}
                         ${data.recommendation ? `
                             <div class="risk-recommendation">
-                                <strong>💡 建议:</strong> ${escapeHtml(data.recommendation)}
+                                <strong>建议:</strong> ${escapeHtml(data.recommendation)}
                             </div>
                         ` : ''}
                     </div>
@@ -1278,7 +1278,7 @@
             return `
                 <div class="result-card">
                     <div class="result-card-header">
-                        <span class="result-card-title">📚 知识库搜索结果 (${results.length})</span>
+                        <span class="result-card-title">知识库搜索结果 (${results.length})</span>
                     </div>
                     <div class="kb-list">
                         ${results.slice(0, 3).map((doc, i) => `
@@ -1299,7 +1299,7 @@
             return `
                 <div class="result-card">
                     <div class="result-card-header">
-                        <span class="result-card-title">📋 已同步项目 (${projects.length})</span>
+                        <span class="result-card-title">已同步项目 (${projects.length})</span>
                     </div>
                     <div class="project-list">
                         ${projects.map(p => `
@@ -1382,15 +1382,15 @@
             document.getElementById('chatMessages').innerHTML = `
                 <div class="message agent">
                     <div class="message-bubble">
-                        <div style="font-size: 16px; font-weight: 600; margin-bottom: 8px;">👋 你好！我是AI Agent助手</div>
+                        <div style="font-size: 16px; font-weight: 600; margin-bottom: 8px;">你好！我是AI Agent助手</div>
                         <div style="color: #94A3B8; margin-bottom: 12px;">我可以帮你自动执行各种任务，包括：</div>
                         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-                            <div style="font-size: 13px;">📊 查询项目状态</div>
-                            <div style="font-size: 13px;">📝 生成状态报告</div>
-                            <div style="font-size: 13px;">🔍 分析CR趋势</div>
-                            <div style="font-size: 13px;">⚠️ 评估项目风险</div>
-                            <div style="font-size: 13px;">📧 发送邮件通知</div>
-                            <div style="font-size: 13px;">📚 知识库检索</div>
+                            <div style="font-size: 13px;">查询项目状态</div>
+                            <div style="font-size: 13px;">生成状态报告</div>
+                            <div style="font-size: 13px;">分析CR趋势</div>
+                            <div style="font-size: 13px;">评估项目风险</div>
+                            <div style="font-size: 13px;">发送邮件通知</div>
+                            <div style="font-size: 13px;">知识库检索</div>
                         </div>
                     </div>
                 </div>
@@ -1573,7 +1573,7 @@
                         const thinking = document.createElement('div');
                         thinking.className = 'thinking-block';
                         thinking.innerHTML = `
-                            <div class="thinking-header">💭 思考过程</div>
+                            <div class="thinking-header">思考过程</div>
                             <div class="thinking-content"></div>
                         `;
                         bubbleEl.appendChild(thinking);
@@ -1656,7 +1656,7 @@
                     resultDiv.style.paddingTop = '16px';
                     resultDiv.style.borderTop = '1px solid rgba(255,255,255,0.1)';
                     if (event.result && event.result.format === 'markdown') {
-                        resultDiv.innerHTML = `<div style="font-size: 13px; color: #64748B; margin-bottom: 8px;">📄 生成报告（${event.result.length}字）</div>`;
+                        resultDiv.innerHTML = `<div style="font-size: 13px; color: #64748B; margin-bottom: 8px;">生成报告（${event.result.length}字）</div>`;
                     } else {
                         resultDiv.innerHTML = `<div style="font-size: 14px; line-height: 1.6;">${formatResult(event.result)}</div>`;
                     }
@@ -1665,9 +1665,9 @@
                     const actionsDiv = document.createElement('div');
                     actionsDiv.className = 'message-actions';
                     actionsDiv.innerHTML = `
-                        <button class="msg-action-btn" onclick="copyMessage(this)">📋 复制</button>
-                        <button class="msg-action-btn" onclick="exportMessage(this)">📥 导出MD</button>
-                        <button class="msg-action-btn" onclick="regenerateMessage(this)">🔄 重新生成</button>
+                        <button class="msg-action-btn" onclick="copyMessage(this)">复制</button>
+                        <button class="msg-action-btn" onclick="exportMessage(this)">导出MD</button>
+                        <button class="msg-action-btn" onclick="regenerateMessage(this)">重新生成</button>
                     `;
                     bubbleEl.appendChild(actionsDiv);
                     break;

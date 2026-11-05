@@ -101,16 +101,18 @@
             gap: 6px;
         }
         .btn-primary {
-            background: linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%);
-            color: #fff;
-            box-shadow: 0 4px 16px rgba(139, 92, 246, 0.3);
+            background: #eef0f5;
+            color: #0b0d14;
+            box-shadow: none;
         }
         .btn-primary:hover {
             transform: translateY(-1px);
-            box-shadow: 0 6px 20px rgba(139, 92, 246, 0.4);
+            background: #ffffff;
+            box-shadow: none;
         }
         .btn-primary:disabled {
-            background: rgba(139, 92, 246, 0.4);
+            background: rgba(238, 240, 245, 0.4);
+            color: rgba(11, 13, 20, 0.5);
             cursor: not-allowed;
             transform: none;
             box-shadow: none;
@@ -574,10 +576,10 @@
                 返回工作台
             </a>
             <div class="nav-divider"></div>
-            <span class="nav-title">🤖 AI Agent 2.0</span>
+            <span class="nav-title">AI Agent 2.0</span>
         </div>
         <div class="nav-right">
-            <button class="btn btn-secondary" onclick="toggleMemoryPanel()">🧠 记忆管理</button>
+            <button class="btn btn-secondary" onclick="toggleMemoryPanel()">记忆管理</button>
         </div>
     </div>
 
@@ -603,14 +605,14 @@
                     <span class="example-tag" onclick="setExample('在知识库中搜索 CR 分析方法')">🔍 知识库搜索</span>
                     <span class="example-tag save-memory" onclick="saveCurrentAsMemory()">💾 保存为记忆</span>
                 </div>
-                <button class="btn btn-primary" id="runBtn" onclick="runAgent()">🚀 执行任务</button>
+                <button class="btn btn-primary" id="runBtn" onclick="runAgent()">执行任务</button>
             </div>
         </div>
 
         <!-- 记忆管理面板 -->
         <div id="memoryPanel">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
-                <h2>🧠 记忆管理</h2>
+                <h2>记忆管理</h2>
                 <button class="btn btn-secondary" onclick="toggleMemoryPanel()" style="font-size:12px;padding:6px 12px;">✕ 关闭</button>
             </div>
             <div class="memory-filters">
@@ -650,7 +652,7 @@
         <!-- 可用工具区域 -->
         <div class="tools-section">
             <div class="section-title">
-                <span>⚡ 支持的原子能力</span>
+                <span>支持的原子能力</span>
             </div>
             <p class="section-subtitle">Agent 可自主调用以下工具完成复杂任务</p>
             <div class="section-divider"></div>
@@ -778,7 +780,7 @@
                 document.getElementById('stepsContainer').innerHTML = `<p style="color:#f87171;">执行失败: ${e.message}</p>`;
             } finally {
                 btn.disabled = false;
-                btn.innerHTML = '🚀 执行任务';
+                btn.innerHTML = '执行任务';
             }
         }
 
@@ -799,7 +801,7 @@
                             <span class="tool-name">${idx + 1}. ${step.tool_name}</span>
                             <span class="status-badge ${statusClass}">${statusText}</span>
                         </div>
-                        ${step.reasoning ? `<div class="reasoning">💡 ${step.reasoning}</div>` : ''}
+                        ${step.reasoning ? `<div class="reasoning">${step.reasoning}</div>` : ''}
                         ${step.result ? `<div class="result">${formatStepResult(step.result)}</div>` : ''}
                         ${step.error ? `<div class="error">❌ ${step.error}</div>` : ''}
                         ${step.status === 'needs_confirmation' ? `
@@ -812,7 +814,7 @@
                                     </label>
                                 </div>
                                 <div class="confirm-buttons">
-                                    <button class="btn btn-primary" onclick="confirmStep(${idx}, true)">✅ 确认执行</button>
+                                    <button class="btn btn-primary" onclick="confirmStep(${idx}, true)">确认执行</button>
                                     <button class="btn btn-secondary" onclick="confirmStep(${idx}, false)">⏭️ 跳过</button>
                                 </div>
                             </div>
@@ -822,7 +824,7 @@
             });
 
             if (ctx.status === 'completed') {
-                html += `<p style="margin-top:20px;color:#4ade80;font-weight:600;">✅ 任务执行完成！耗时 ${ctx.duration ? ctx.duration.toFixed(1) : '?'} 秒</p>`;
+                html += `<p style="margin-top:20px;color:#4ade80;font-weight:600;">任务执行完成！耗时 ${ctx.duration ? ctx.duration.toFixed(1) : '?'} 秒</p>`;
             } else if (ctx.status === 'failed') {
                 html += `<p style="margin-top:20px;color:#f87171;font-weight:600;">❌ 任务执行失败: ${ctx.error || '未知错误'}</p>`;
             }
