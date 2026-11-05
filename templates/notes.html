@@ -15,6 +15,60 @@
 
 
 <link rel="stylesheet" href="/static/css/page/notes.css?v={{ STATIC_VERSION }}">
+    <style>
+        /* ===== 牛马笔记统一深色（unslop · Ink ramp） ===== */
+        .nb-app { background: #0b0d14 !important; color: #eef0f5; }
+        .nb-sidebar { background: #07080d !important; border-right-color: rgba(238,240,245,0.08) !important; }
+        .nb-sidebar-header { border-bottom-color: rgba(238,240,245,0.08) !important; }
+        .nb-btn-primary { background: #eef0f5 !important; color: #0b0d14 !important; }
+        .nb-btn-primary:hover { background: #ffffff !important; transform: none; }
+        .nb-btn-ghost, .nb-edit-btn, .nb-icon-btn, .nb-sort-select { background: #1a1e28 !important; color: #eef0f5 !important; border-color: rgba(238,240,245,0.08) !important; }
+        .nb-btn-ghost:hover, .nb-edit-btn:hover, .nb-icon-btn:hover { background: #191d26 !important; }
+        .nb-search-input { background: #1a1e28 !important; color: #eef0f5 !important; }
+        .nb-search-input:focus { background: #1a1e28 !important; border-color: #8b7cf6 !important; box-shadow: 0 0 0 3px rgba(139,124,246,0.35) !important; }
+        .nb-search-input::placeholder { color: #7a8296; }
+        .nb-template-menu { background: #11141c !important; border-color: rgba(238,240,245,0.08) !important; box-shadow: none !important; }
+        .nb-template-item { color: #eef0f5 !important; }
+        .nb-template-item:hover { background: #1a1e28 !important; }
+        .nb-category-tag { background: #1a1e28 !important; color: #eef0f5 !important; }
+        .nb-category-tag:hover { background: #191d26 !important; }
+        .nb-category-tag.active { background: #eef0f5 !important; color: #0b0d14 !important; }
+        .nb-note-item:hover { background: #1a1e28 !important; }
+        .nb-note-item.active { background: #191d26 !important; border-color: rgba(139,124,246,0.35) !important; box-shadow: none !important; }
+        .nb-note-title { color: #eef0f5 !important; font-weight: 500 !important; }
+        .nb-note-preview { color: #a3a9b8 !important; }
+        .nb-note-meta { color: #7a8296 !important; }
+        .nb-note-category-tag { background: #1a1e28 !important; color: #a3a9b8 !important; }
+        .nb-editor { background: #0b0d14 !important; }
+        .nb-editor-header, .nb-meta-bar, .nb-toolbar, .nb-editor-footer, .nb-stats-bar { border-color: rgba(238,240,245,0.08) !important; }
+        .nb-title-input { color: #eef0f5 !important; font-weight: 600 !important; }
+        .nb-title-input::placeholder { color: #7a8296; }
+        .nb-category-input, .nb-tags-input { background: #1a1e28 !important; color: #eef0f5 !important; border-color: rgba(238,240,245,0.08) !important; }
+        .nb-category-input:focus, .nb-tags-input:focus { background: #1a1e28 !important; border-color: #8b7cf6 !important; }
+        .nb-tool-btn { color: #a3a9b8 !important; }
+        .nb-tool-btn:hover { background: #1a1e28 !important; color: #eef0f5 !important; }
+        .nb-tool-btn.active { background: #eef0f5 !important; color: #0b0d14 !important; }
+        .nb-tool-sep { background: rgba(238,240,245,0.08) !important; }
+        .nb-edit-pane { border-right-color: rgba(238,240,245,0.08) !important; }
+        .nb-content-textarea { background: #0b0d14 !important; color: #eef0f5 !important; }
+        .nb-content-textarea::placeholder { color: #7a8296; }
+        .nb-preview-pane { background: #11141c !important; }
+        .nb-preview-pane h1, .nb-preview-pane h2, .nb-preview-pane h3 { color: #eef0f5 !important; }
+        .nb-preview-pane h1 { border-bottom-color: rgba(238,240,245,0.08) !important; }
+        .nb-preview-pane p { color: #a3a9b8 !important; }
+        .nb-preview-pane code { background: #1a1e28 !important; color: #eef0f5 !important; }
+        .nb-preview-pane blockquote { background: #1a1e28 !important; border-left-color: #eef0f5 !important; color: #a3a9b8 !important; }
+        .nb-preview-pane th { background: #1a1e28 !important; }
+        .nb-preview-pane td, .nb-preview-pane th { border-color: rgba(238,240,245,0.08) !important; }
+        .nb-preview-pane a { color: #9a8cff !important; }
+        .nb-modal-content { background: #11141c !important; border: 1px solid rgba(238,240,245,0.08) !important; }
+        .nb-modal-content h3 { color: #eef0f5 !important; }
+        .nb-modal-content p { color: #a3a9b8 !important; }
+        .nb-empty-list, .nb-empty-state, .nb-editor-empty { color: #7a8296 !important; }
+        .nb-save-status.saved { color: #4cc38a !important; }
+        .nb-save-status.saving { color: #a3a9b8 !important; }
+        .nb-toolbar { background: #0b0d14 !important; }
+    </style>
     <meta name="theme-color" content="#0D0E12">
     <meta name="msapplication-TileColor" content="#0D0E12">
     <meta name="msapplication-navbutton-color" content="#0D0E12">

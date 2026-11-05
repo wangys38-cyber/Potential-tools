@@ -1126,6 +1126,27 @@
       });
     })();
     </script>
+    <style>
+      /* ===== 项目助手统一克制（unslop · Ink ramp） ===== */
+      .pa-btn {
+        background: #eef0f5 !important;
+        color: #0b0d14 !important;
+        box-shadow: none !important;
+        font-weight: 500 !important;
+        transition: color 160ms cubic-bezier(0.22,1,0.36,1), background-color 160ms cubic-bezier(0.22,1,0.36,1), transform 160ms cubic-bezier(0.22,1,0.36,1) !important;
+      }
+      .pa-btn:hover { background: #ffffff !important; transform: translateY(-1px) !important; box-shadow: none !important; }
+      .pa-btn.ghost { background: transparent !important; color: #a3a9b8 !important; border-color: rgba(238,240,245,0.08) !important; }
+      .pa-btn.ghost:hover { background: #1a1e28 !important; border-color: rgba(238,240,245,0.14) !important; color: #eef0f5 !important; }
+      .pa-stat.red::before { background: #e5484d !important; }
+      .pa-stat.orange::before { background: #d18a2f !important; }
+      .pa-stat.green::before { background: #4cc38a !important; }
+      .pa-stat.accent::before { background: #8b7cf6 !important; }
+      .pa-stat .v { font-weight: 600 !important; }
+      .pa-stat:hover { transform: translateY(-2px) !important; box-shadow: 0 8px 24px rgba(0,0,0,0.4) !important; }
+      .pa-card h3 { font-weight: 600 !important; }
+      .pa-card { background: #11141c !important; box-shadow: none !important; border-color: rgba(238,240,245,0.08) !important; }
+    </style>
 </head>
 <body>
 {% include '_navbar.html' %}
@@ -1422,7 +1443,7 @@
   <div class="pa-modal-overlay" id="paChatModalOverlay">
     <div class="pa-chat-modal" id="paChatModal">
       <div class="pa-chat-modal-header">
-        <h3>💬 就这个项目继续追问</h3>
+        <h3>就这个项目继续追问</h3>
         <button class="pa-chat-modal-close" id="paChatModalClose">×</button>
       </div>
       <div class="pa-chat-modal-body">
@@ -1446,13 +1467,13 @@
         <!-- 快捷问题按钮 -->
         <div class="pa-quick-questions">
           <span class="pa-quick-label">快捷提问：</span>
-          <button class="pa-quick-btn" data-q="整体状态怎么样？">📊 整体状态</button>
-          <button class="pa-quick-btn" data-q="有多少个未解决的Blocker？">🔴 Blocker问题</button>
-          <button class="pa-quick-btn" data-q="健康度评分多少？">💯 健康度</button>
-          <button class="pa-quick-btn" data-q="哪些模块FAIL了？">⚠️ FAIL模块</button>
-          <button class="pa-quick-btn" data-q="哪个模块问题最多？">🏆 问题最多模块</button>
-          <button class="pa-quick-btn" data-q="最近趋势怎么样？">📈 趋势分析</button>
-          <button class="pa-quick-btn" data-q="谁负责的问题最多？">👤 负责人统计</button>
+          <button class="pa-quick-btn" data-q="整体状态怎么样？">整体状态</button>
+          <button class="pa-quick-btn" data-q="有多少个未解决的Blocker？">Blocker问题</button>
+          <button class="pa-quick-btn" data-q="健康度评分多少？">健康度</button>
+          <button class="pa-quick-btn" data-q="哪些模块FAIL了？">FAIL模块</button>
+          <button class="pa-quick-btn" data-q="哪个模块问题最多？">问题最多模块</button>
+          <button class="pa-quick-btn" data-q="最近趋势怎么样？">趋势分析</button>
+          <button class="pa-quick-btn" data-q="谁负责的问题最多？">负责人统计</button>
         </div>
       </div>
       <div class="pa-chat-modal-footer">
@@ -1466,7 +1487,7 @@
 
   <!-- AI问答浮动按钮 -->
   <button class="pa-chat-fab" id="paChatFab" title="打开AI问答">
-    <span class="pa-chat-fab-icon">💬</span>
+    <span class="pa-chat-fab-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></span>
     <span class="pa-chat-fab-text">AI 问答</span>
   </button>
 
@@ -1474,7 +1495,7 @@
   <div class="pa-modal-overlay" id="paBCModalOverlay">
     <div class="pa-bc-modal" id="paBCModal">
       <div class="pa-bc-modal-header">
-        <h3>🔴 未解决 BC 级 CR 单列表</h3>
+        <h3>未解决 BC 级 CR 单列表</h3>
         <button class="pa-bc-modal-close" id="paBCModalClose">×</button>
       </div>
       <div class="pa-bc-modal-body">

@@ -55,7 +55,7 @@
         0%, 100% { transform: translateY(0) rotate(0deg); opacity: 0.6; }
         50% { transform: translateY(-12px) rotate(5deg); opacity: 1; }
       }
-      body { background: linear-gradient(160deg, #1a1a1e 0%, #121216 50%, #0e0e12 100%) !important; min-height: 100vh; }
+      body { background: #0b0d14 !important; min-height: 100vh; }
       #heroCards a { will-change: transform; contain: layout paint; }
       #heroCards { contain: layout; }
     
@@ -557,57 +557,15 @@
       <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-[280px] font-black text-white/[0.008] tracking-[-14px] whitespace-nowrap pointer-events-none select-none">POTENTIAL</div>
       <!-- 暗色遮罩，确保前景卡片视觉纯净 -->
       <div class="absolute inset-0 bg-gradient-to-b from-transparent via-black/20 to-transparent pointer-events-none"></div>
-      <!-- 漂浮元素 -->
-      <div class="absolute inset-0 pointer-events-none overflow-hidden">
-        <!-- 小星星 -->
-        <span class="absolute text-lg text-white/40 animate-float" style="top:12%;left:10%;">✦</span>
-        <span class="absolute text-sm text-white/30 animate-float" style="top:22%;right:12%;animation-delay:0.8s;">✧</span>
-        <span class="absolute text-base text-white/35 animate-float" style="top:58%;left:6%;animation-delay:1.6s;">✦</span>
-        <span class="absolute text-lg text-white/25 animate-float" style="top:68%;right:8%;animation-delay:0.4s;">✧</span>
-        <span class="absolute text-sm text-white/30 animate-float" style="top:35%;left:5%;animation-delay:2.2s;">✦</span>
-        <span class="absolute text-base text-white/25 animate-float" style="top:45%;right:5%;animation-delay:1.2s;">✧</span>
-        <span class="absolute text-xs text-white/20 animate-float" style="top:80%;left:15%;animation-delay:2.8s;">✦</span>
-        <span class="absolute text-sm text-white/30 animate-float" style="top:85%;right:18%;animation-delay:0.6s;">✧</span>
-        <!-- 发光小光点 -->
-        <div class="absolute w-1 h-1 rounded-full bg-white/50 animate-pulse" style="top:18%;left:20%;box-shadow:0 0 8px rgba(255,255,255,0.6);"></div>
-        <div class="absolute w-1.5 h-1.5 rounded-full bg-purple-400/40 animate-pulse" style="top:30%;right:22%;animation-delay:1s;box-shadow:0 0 12px rgba(167,139,250,0.5);"></div>
-        <div class="absolute w-1 h-1 rounded-full bg-blue-400/40 animate-pulse" style="top:65%;left:18%;animation-delay:1.5s;box-shadow:0 0 10px rgba(96,165,250,0.5);"></div>
-        <div class="absolute w-1 h-1 rounded-full bg-pink-400/40 animate-pulse" style="top:75%;right:20%;animation-delay:0.5s;box-shadow:0 0 10px rgba(244,114,182,0.5);"></div>
-        <div class="absolute w-0.5 h-0.5 rounded-full bg-white/40 animate-pulse" style="top:40%;left:8%;animation-delay:2s;"></div>
-        <div class="absolute w-0.5 h-0.5 rounded-full bg-white/30 animate-pulse" style="top:50%;right:7%;animation-delay:1.8s;"></div>
-        <!-- 小气泡 -->
-        <div class="absolute w-2 h-2 rounded-full border border-white/10 bg-white/[0.03] animate-float" style="top:28%;left:15%;animation-delay:1.2s;"></div>
-        <div class="absolute w-3 h-3 rounded-full border border-white/10 bg-white/[0.02] animate-float" style="top:72%;left:25%;animation-delay:2.5s;"></div>
-        <div class="absolute w-2 h-2 rounded-full border border-white/10 bg-white/[0.03] animate-float" style="top:38%;right:18%;animation-delay:0.8s;"></div>
-        <!-- 文字气泡 -->
-        <div class="absolute text-[10px] text-white/35 bg-white/[0.05] border border-white/[0.08] px-2 py-0.5 rounded-lg animate-float" style="top:18%;right:28%;animation-delay:1.5s;">v{{ VERSION_SHORT }}</div>
-        <div class="absolute text-[10px] text-white/35 bg-white/[0.05] border border-white/[0.08] px-2 py-0.5 rounded-lg animate-float" style="top:52%;left:22%;animation-delay:3s;">AI</div>
-        <div class="absolute text-[10px] text-white/30 bg-white/[0.04] border border-white/[0.06] px-1.5 py-0.5 rounded-md animate-float" style="top:82%;right:25%;animation-delay:2.2s;">✨</div>
-      </div>
-      <!-- 标题 -->
-      <div class="relative z-[2] text-center mb-12">
-        <div class="inline-flex items-center gap-2 bg-white/[0.04] border border-white/[0.08] text-white/50 text-[11px] font-medium px-3.5 py-1.5 rounded-full mb-6 backdrop-blur-sm">
-          <span class="w-1.5 h-1.5 rounded-full bg-purple-400 animate-pulse"></span>
-          <span style="letter-spacing:0.08em;">POTENTIAL TOOLS V{{ VERSION_SHORT }}</span>
-        </div>
-        <h1 class="text-[64px] font-bold leading-[1.05] tracking-tight mb-5" style="font-family:Inter,sans-serif;background:linear-gradient(180deg,#FFFFFF 0%,rgba(255,255,255,0.75) 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">选择你的智能助手</h1>
-        <p class="text-white/40 text-[15px] font-light tracking-[0.1em]" style="font-family:Inter,sans-serif;">一站式研发效能平台 · AI 驱动 · 高效随行</p>
-      </div>
       <!-- 卡片容器 -->
       <div class="relative z-[2] flex justify-center items-end pb-16 pt-5">
-        <!-- 背景渐变光晕 -->
-        <div class="absolute inset-0 flex items-center justify-center pointer-events-none overflow-hidden" style="z-index:0;">
-          <div style="position:absolute;width:600px;height:400px;background:radial-gradient(ellipse at center, rgba(139,92,246,0.08) 0%, transparent 70%);filter:blur(40px);"></div>
-          <div style="position:absolute;width:400px;height:300px;background:radial-gradient(ellipse at 30% 50%, rgba(59,130,246,0.06) 0%, transparent 70%);filter:blur(30px);left:10%;"></div>
-          <div style="position:absolute;width:350px;height:250px;background:radial-gradient(ellipse at 70% 50%, rgba(16,185,129,0.05) 0%, transparent 70%);filter:blur(30px);right:10%;"></div>
-        </div>
         <div class="flex items-end justify-center relative" id="heroCards" style="z-index:1;">
           <!-- 由内联 JS 渲染 -->
         </div>
       </div>
       <!-- 更多工具 -->
       <div class="relative z-[2] max-w-[900px] mx-auto px-5 text-center pb-32" id="heroMoreTools">
-        <div class="text-[11px] font-medium text-white/30 tracking-[0.2em] uppercase mb-6">全部工具</div>
+        <div class="text-[13px] font-medium text-white/50 mb-6">全部工具</div>
         <div class="flex flex-wrap justify-center gap-2" id="heroMoreList"></div>
       </div>
     </div>
@@ -644,36 +602,36 @@
     <!-- 关于部分 -->
     <div id="aboutSection" class="relative z-[2] max-w-[900px] mx-auto px-5 py-16">
         <div class="text-center mb-10">
-            <div class="text-[13px] font-semibold text-purple-300/80 tracking-[0.15em] uppercase mb-3">About</div>
-            <h2 class="text-3xl font-bold text-white mb-3">关于 Potential Tools</h2>
-            <p class="text-white/50 text-sm max-w-[600px] mx-auto leading-relaxed">一站式研发效能平台，集成 CR 智能分析、智能知识库、邮件助手、牛马笔记、研发知识图谱等核心工具，助力研发团队高效协作。</p>
+            <div class="text-[13px] font-medium text-purple-300/80 mb-3">About</div>
+            <h2 class="text-3xl font-semibold text-white mb-3">关于 Potential Tools</h2>
+            <p class="text-white/50 text-sm max-w-[600px] mx-auto leading-relaxed">集成 CR 智能分析、智能知识库、邮件助手、牛马笔记、研发知识图谱等核心工具，助力研发团队高效协作。</p>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-3 gap-5 mb-10">
             <!-- 核心功能 -->
-            <div class="bg-white/[0.04] border border-white/[0.08] rounded-xl p-5 hover:bg-white/[0.06] hover:border-purple-500/30 transition-all duration-300">
-                <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-purple-500/30 to-purple-600/20 flex items-center justify-center mb-3">
-                    <span class="text-lg">🚀</span>
+            <div class="bg-white/[0.04] border border-white/[0.08] rounded-xl p-5 hover:bg-white/[0.06] border-white/[0.14] transition-colors duration-200">
+                <div class="w-10 h-10 rounded-lg bg-white/[0.06] border border-white/[0.08] flex items-center justify-center mb-3 text-white/60">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
                 </div>
-                <h3 class="text-white font-semibold text-sm mb-2">核心功能</h3>
+                <h3 class="text-white font-medium text-sm mb-2">核心功能</h3>
                 <p class="text-white/45 text-xs leading-relaxed">CR 智能分析、项目状态日报、智能知识库问答、AI Agent 自主任务执行、邮件助手一键发送。</p>
             </div>
 
             <!-- 技术栈 -->
-            <div class="bg-white/[0.04] border border-white/[0.08] rounded-xl p-5 hover:bg-white/[0.06] hover:border-blue-500/30 transition-all duration-300">
-                <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-blue-500/30 to-blue-600/20 flex items-center justify-center mb-3">
-                    <span class="text-lg">⚙️</span>
+            <div class="bg-white/[0.04] border border-white/[0.08] rounded-xl p-5 hover:bg-white/[0.06] border-white/[0.14] transition-colors duration-200">
+                <div class="w-10 h-10 rounded-lg bg-white/[0.06] border border-white/[0.08] flex items-center justify-center mb-3 text-white/60">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
                 </div>
-                <h3 class="text-white font-semibold text-sm mb-2">技术栈</h3>
+                <h3 class="text-white font-medium text-sm mb-2">技术栈</h3>
                 <p class="text-white/45 text-xs leading-relaxed">Flask + 原生 JavaScript + Tailwind CSS + SQLite + LightRAG 知识库 + 多模型 AI 接入。</p>
             </div>
 
             <!-- 开源协议 -->
-            <div class="bg-white/[0.04] border border-white/[0.08] rounded-xl p-5 hover:bg-white/[0.06] hover:border-emerald-500/30 transition-all duration-300">
-                <div class="w-10 h-10 rounded-lg bg-gradient-to-br from-emerald-500/30 to-emerald-600/20 flex items-center justify-center mb-3">
-                    <span class="text-lg">📦</span>
+            <div class="bg-white/[0.04] border border-white/[0.08] rounded-xl p-5 hover:bg-white/[0.06] border-white/[0.14] transition-colors duration-200">
+                <div class="w-10 h-10 rounded-lg bg-white/[0.06] border border-white/[0.08] flex items-center justify-center mb-3 text-white/60">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
                 </div>
-                <h3 class="text-white font-semibold text-sm mb-2">开源协作</h3>
+                <h3 class="text-white font-medium text-sm mb-2">开源协作</h3>
                 <p class="text-white/45 text-xs leading-relaxed">项目完全开源，欢迎提交 Issue 和 Pull Request。GitHub: wangys38-cyber/Potential-tools。</p>
             </div>
         </div>
@@ -681,7 +639,7 @@
         <!-- 版本信息 -->
         <div class="text-center">
             <div class="inline-flex items-center gap-2 bg-white/[0.04] border border-white/[0.08] rounded-full px-4 py-2">
-                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
                 <span class="text-white/60 text-xs">当前版本 v{{ VERSION_SHORT }} · 服务运行中</span>
             </div>
         </div>
@@ -711,11 +669,11 @@
   // 五个主要工具（按 URL 关键词匹配）
   var MAIN_TOOLS = ['ai-agent', 'project-assistant', 'email-assistant', 'knowledge-base', 'noteNB', 'knowledge-graph'];
   var MAIN_COLORS = [
-    'linear-gradient(160deg, #a78bfa 0%, #8b5cf6 100%)',
-    'linear-gradient(160deg, #f9a8d4 0%, #ec4899 100%)',
-    'linear-gradient(160deg, #60a5fa 0%, #3b82f6 100%)',
-    'linear-gradient(160deg, #86efac 0%, #22c55e 100%)',
-    'linear-gradient(160deg, #a5b4fc 0%, #818cf8 100%)'
+    '#8b7cf6',
+    '#8b7cf6',
+    '#8b7cf6',
+    '#8b7cf6',
+    '#8b7cf6'
   ];
   var CLOUD_SVG = `<svg viewBox="0 0 140 140" xmlns="http://www.w3.org/2000/svg">
   <defs>
@@ -1108,85 +1066,63 @@
       card.href = t.url;
       card.style.display = 'block';
       card.style.padding = '32px';
-      card.style.borderRadius = '20px';
-      card.style.background = 'linear-gradient(135deg, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0.02) 100%)';
-      card.style.border = '1px solid rgba(255,255,255,0.1)';
+      card.style.borderRadius = '16px';
+      card.style.background = '#11141c';
+      card.style.border = '1px solid rgba(238,240,245,0.08)';
       card.style.position = 'relative';
       card.style.cursor = 'pointer';
       card.style.textDecoration = 'none';
-      card.style.transition = 'all 0.4s cubic-bezier(0.4, 0, 0.2, 1)';
+      card.style.transition = 'color 160ms cubic-bezier(0.22,1,0.36,1), background-color 160ms cubic-bezier(0.22,1,0.36,1), border-color 160ms cubic-bezier(0.22,1,0.36,1), transform 160ms cubic-bezier(0.22,1,0.36,1)';
       card.style.overflow = 'hidden';
-      card.style.backdropFilter = 'blur(20px)';
-      card.style.webkitBackdropFilter = 'blur(20px)';
       
-      // 背景发光球
-      var glowOrb = document.createElement('div');
-      glowOrb.style.cssText = 'position:absolute;top:-40px;right:-40px;width:160px;height:160px;background:radial-gradient(circle,' + t.color + '25 0%,transparent 70%);filter:blur(20px);opacity:0.6;transition:all 0.4s;pointer-events:none;';
-      
-      // 顶部渐变线
-      var gradientLine = document.createElement('div');
-      gradientLine.style.cssText = 'position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,' + t.color + '88,transparent);opacity:0;transition:opacity 0.4s;z-index:2;';
-      
-      // 悬停效果
+      // 悬停效果（表面抬升 + 发丝线，无发光）
       card.onmouseenter = function() {
-        this.style.background = 'linear-gradient(135deg, rgba(255,255,255,0.09) 0%, rgba(255,255,255,0.04) 100%)';
-        this.style.borderColor = t.color + '55';
-        this.style.transform = 'translateY(-6px) scale(1.02)';
-        this.style.boxShadow = '0 30px 80px rgba(0,0,0,0.5), 0 0 60px ' + t.color + '20, inset 0 1px 0 rgba(255,255,255,0.1)';
-        glowOrb.style.opacity = '1';
-        glowOrb.style.transform = 'scale(1.2)';
-        gradientLine.style.opacity = '1';
+        this.style.background = '#191d26';
+        this.style.borderColor = 'rgba(238,240,245,0.14)';
+        this.style.transform = 'translateY(-4px)';
       };
       card.onmouseleave = function() {
-        this.style.background = 'linear-gradient(135deg, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0.02) 100%)';
-        this.style.borderColor = 'rgba(255,255,255,0.1)';
-        this.style.transform = 'translateY(0) scale(1)';
-        this.style.boxShadow = 'none';
-        glowOrb.style.opacity = '0.6';
-        glowOrb.style.transform = 'scale(1)';
-        gradientLine.style.opacity = '0';
+        this.style.background = '#11141c';
+        this.style.borderColor = 'rgba(238,240,245,0.08)';
+        this.style.transform = 'translateY(0)';
       };
       
-      // 迷你进度环SVG
+      // 迷你进度环SVG（accent 只用于进度）
       var circumference = 2 * Math.PI * 22;
       var progressOffset = circumference - (t.progress / 100) * circumference;
       var miniRing = '<svg width="52" height="52" viewBox="0 0 52 52" style="transform:rotate(-90deg);">' +
-        '<circle cx="26" cy="26" r="22" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="3"/>' +
-        '<circle cx="26" cy="26" r="22" fill="none" stroke="' + t.color + '" stroke-width="3" stroke-linecap="round" stroke-dasharray="' + circumference + '" stroke-dashoffset="' + progressOffset + '" style="transition:stroke-dashoffset 1s ease;"/>' +
+        '<circle cx="26" cy="26" r="22" fill="none" stroke="rgba(238,240,245,0.08)" stroke-width="3"/>' +
+        '<circle cx="26" cy="26" r="22" fill="none" stroke="#8b7cf6" stroke-width="3" stroke-linecap="round" stroke-dasharray="' + circumference + '" stroke-dashoffset="' + progressOffset + '" style="transition:stroke-dashoffset 1s cubic-bezier(0.22,1,0.36,1);"/>' +
         '</svg>';
       
       // 内容 - 左右布局
       var contentHTML = 
         '<div style="display:flex;gap:24px;position:relative;z-index:1;">' +
-          // 左侧图标区
-          '<div style="flex-shrink:0;position:relative;">' +
-            '<div style="width:72px;height:72px;border-radius:18px;background:linear-gradient(135deg,' + t.color + '30,' + t.color + '10);border:1px solid ' + t.color + '40;display:flex;align-items:center;justify-content:center;color:' + t.color + ';box-shadow:0 12px 32px ' + t.color + '25,inset 0 1px 0 rgba(255,255,255,0.15);position:relative;z-index:1;">' + (icons[t.name] || '') + '</div>' +
-            // 图标背后光晕
-            '<div style="position:absolute;inset:-8px;background:' + t.color + '20;filter:blur(16px);border-radius:24px;opacity:0.5;z-index:0;"></div>' +
+          // 左侧图标区（单色线性图标，muted 色）
+          '<div style="flex-shrink:0;">' +
+            '<div style="width:56px;height:56px;border-radius:14px;background:#1a1e28;border:1px solid rgba(238,240,245,0.08);display:flex;align-items:center;justify-content:center;color:#a3a9b8;position:relative;">' + (icons[t.name] || '') + '</div>' +
           '</div>' +
           // 右侧内容区
           '<div style="flex:1;min-width:0;">' +
             // 标题行
-            '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">' +
-              '<span style="font-size:22px;font-weight:700;color:#fff;font-family:Inter,sans-serif;letter-spacing:-0.02em;text-shadow:0 2px 8px rgba(0,0,0,0.3);">' + t.name + '</span>' +
+            '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">' +
+              '<span style="font-size:18px;font-weight:600;color:#eef0f5;font-family:Inter,sans-serif;">' + t.name + '</span>' +
               // 迷你进度环
               '<div style="position:relative;width:52px;height:52px;">' + miniRing +
-                '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:' + t.color + ';font-family:Inter,sans-serif;">' + t.progress + '%</div>' +
+                '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:500;color:#a3a9b8;font-family:var(--pt-font-mono);font-variant-numeric:tabular-nums;">' + t.progress + '%</div>' +
               '</div>' +
             '</div>' +
             // 描述
-            '<div style="font-size:14px;color:rgba(255,255,255,0.5);font-family:Inter,sans-serif;line-height:1.6;margin-bottom:16px;">' + t.desc + '</div>' +
-            // 数据指标行
-            '<div style="display:flex;align-items:baseline;gap:8px;">' +
-              '<span style="font-size:32px;font-weight:800;color:' + t.color + ';font-family:Inter,sans-serif;letter-spacing:-0.03em;line-height:1;text-shadow:0 0 20px ' + t.color + '40;">' + t.stat + '</span>' +
-              '<span style="font-size:13px;color:rgba(255,255,255,0.4);font-family:Inter,sans-serif;font-weight:500;">' + t.statLabel + '</span>' +
+            '<div style="font-size:14px;color:#a3a9b8;font-family:Inter,sans-serif;line-height:1.6;margin-bottom:20px;">' + t.desc + '</div>' +
+            // 数据指标行（数字用主文字色 + 等宽）
+            '<div style="display:flex;align-items:baseline;gap:10px;">' +
+              '<span style="font-size:32px;font-weight:500;color:#eef0f5;font-family:var(--pt-font-mono);font-variant-numeric:tabular-nums;line-height:1;">' + t.stat + '</span>' +
+              '<span style="font-size:13px;color:#7a8296;font-family:Inter,sans-serif;">' + t.statLabel + '</span>' +
             '</div>' +
           '</div>' +
         '</div>';
       
       card.innerHTML = contentHTML;
-      card.appendChild(glowOrb);
-      card.appendChild(gradientLine);
       
       wrap.appendChild(card);
     });

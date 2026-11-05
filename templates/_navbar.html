@@ -229,6 +229,33 @@ body div[style*="background:#fff"],
 body div[style*="background: #fff"] {
   background: rgba(13, 14, 18, 0.98) !important;
 }
+
+/* ===== unslop · 全站长尾页统一深色收敛（Ink ramp） ===== */
+html, body { background: #0b0d14 !important; color: #eef0f5 !important; }
+h1, h2, h3, h4, .title, .page-title, .hero-title, .section-title, .tool-title,
+[class*="title"], [class*="Title"] {
+  color: #eef0f5 !important;
+  font-weight: 600 !important;
+  text-transform: none !important;
+  letter-spacing: normal !important;
+  background-image: none !important;
+  -webkit-background-clip: initial !important;
+  -webkit-text-fill-color: #eef0f5 !important;
+  text-shadow: none !important;
+}
+[style*="background-clip"], [style*="text-fill-color"],
+[class*="gradient-text"], [class*="text-gradient"], [class*="gradient-title"] {
+  background-image: none !important;
+  color: #eef0f5 !important;
+  -webkit-text-fill-color: #eef0f5 !important;
+  text-shadow: none !important;
+}
+button, [class*="btn"], [class*="button"] {
+  transition: background-color 160ms cubic-bezier(0.22,1,0.36,1),
+              color 160ms cubic-bezier(0.22,1,0.36,1),
+              border-color 160ms cubic-bezier(0.22,1,0.36,1),
+              transform 160ms cubic-bezier(0.22,1,0.36,1) !important;
+}
 </style>
 <!-- 页面过渡动画 - 防止白屏，提升丝滑度 -->
 <link rel="stylesheet" href="/static/css/page-transition.css?v={{ STATIC_VERSION }}">

@@ -1,5 +1,24 @@
 # Potential-tools 更新日志
 
+## v10.1.0 — 2026-11-05
+
+### 阶段十补：全站 UI/UX 去 AI 味重构（unslop 方法论）
+
+依据 unslop（由 Damir Sokolovsky / @heydamir 创作，CC BY 4.0）的九遍方法论对全站 UI 做去 AI 味重构，统一深色 Ink ramp。
+
+- 新增 `static/css/tokens.css`：Ink 色阶（sidebar `#07080d` / page `#0b0d14` / card `#11141c` / raised `#1a1e28`）、三档文字（`#eef0f5/#a3a9b8/#7a8296`）、发丝线（主文字 8%）、唯一 accent `#8b7cf6`、语义色（正 `#4cc38a` / 负 `#e5484d`）、4px 间距栅格、圆角阶梯、字号六档、动效 160/220/400ms + `cubic-bezier(.22,1,.36,1)`、分区刻度线签名
+- `theme.css` 引入 tokens；主按钮/导航由品牌紫渐变改为米白底深字；导航头像渐变收敛为纯 accent
+- `components.css`：历史弹窗分区标题去掉大写 + 宽字距
+- `index.html` hero：删渐变标题/色雾/漂浮✦光点/药丸徽章/卡片渐变/发光球/顶部渐变线；标题 44px 实色、副标题改为"项目状态、CR 风险与知识检索，一屏看完"；hero 卡片改中性面 + 单紫 accent + 线性图标 + 等宽数字；About 区 emoji 换线性 SVG
+- `multi_monitor.html`：📊🔔⚙️ emoji→线性 SVG、📌 移除、主按钮紫渐变→米白
+- `knowledge_base.html`：整组浅色玻璃→深色覆盖；📁💬🎤 emoji→线性 SVG
+- `notes.html`：v6-premium 浅色→深色覆盖（跟随页面主题而非系统）
+- `project_assistant.html`：快捷提问/BC 弹窗/FAB 的 emoji→文字或线性 SVG；`.pa-stat` 渐变条→语义纯色；`.pa-btn`→米白；新增克制覆盖块
+- `_navbar.html`：追加全站长尾页统一深色收敛（标题实色、去渐变文字/大写宽距/glow、具名过渡）
+- 验证：五主屏 Playwright 截图确认深色中性化；pytest 114 条全绿
+
+> UI 重构方法论与部分代码处理参照 **unslop by Damir Sokolovsky (@heydamir)，CC BY 4.0**。
+
 ## v10.0.0 — 2026-11-05
 
 ### 阶段十：可信交付（数据契约 / 无人值守 / 证据链 / 工程基线）

@@ -229,6 +229,73 @@
             padding: 16px; border-top: 1px solid rgba(255,255,255,.4);
         }
     </style>
+    <style>
+        /* ===== 深色主题统一（unslop · Ink ramp） ===== */
+        body { background: #0b0d14 !important; }
+        .kb-topbar { border-bottom-color: rgba(238,240,245,0.08); }
+        .kb-topbar h1 { color: #eef0f5; font-weight: 600; letter-spacing: 0; }
+        .kb-btn {
+            background: #1a1e28; border: 1px solid rgba(238,240,245,0.08);
+            border-radius: 9px; color: #a3a9b8; backdrop-filter: none;
+            transition: color 160ms cubic-bezier(0.22,1,0.36,1), background-color 160ms cubic-bezier(0.22,1,0.36,1), border-color 160ms cubic-bezier(0.22,1,0.36,1);
+        }
+        .kb-btn:hover { background: #191d26; color: #eef0f5; box-shadow: none; transform: none; }
+        .kb-btn-primary { background: #eef0f5; color: #0b0d14; border-color: #eef0f5; }
+        .kb-btn-primary:hover { background: #ffffff; color: #0b0d14; }
+        .kb-avatar { background: #1a1e28; border-color: rgba(238,240,245,0.08); box-shadow: none; color: #a3a9b8; }
+        .kb-msg.ai .kb-bubble {
+            background: #11141c; border: 1px solid rgba(238,240,245,0.08);
+            box-shadow: none; color: #eef0f5 !important;
+        }
+        .kb-msg.ai .kb-bubble * { color: #eef0f5 !important; }
+        .kb-msg.ai .kb-bubble a { color: #9a8cff !important; }
+        .kb-msg.user .kb-bubble {
+            background: #1a1e28; border: 1px solid rgba(139,124,246,0.4); color: #eef0f5;
+            box-shadow: none;
+        }
+        .kb-bubble code { background: rgba(238,240,245,0.08); color: #eef0f5; }
+        .kb-fb-btn { background: #1a1e28; border-color: rgba(238,240,245,0.08); color: #7a8296; backdrop-filter: none; }
+        .kb-fb-btn:hover { color: #eef0f5; background: #191d26; }
+        .kb-context { background: #11141c; border-left-color: #8b7cf6; color: #a3a9b8; backdrop-filter: none; }
+        .kb-context-title { color: #9a8cff; }
+        .kb-inputbar { border-top-color: rgba(238,240,245,0.08); }
+        .kb-input, .kb-mic {
+            background: #1a1e28; border: 1px solid rgba(238,240,245,0.08); color: #eef0f5;
+            backdrop-filter: none; box-shadow: none;
+        }
+        .kb-input:focus { border-color: #8b7cf6; box-shadow: 0 0 0 3px rgba(139,124,246,0.35); background: #1a1e28; }
+        .kb-input::placeholder { color: #7a8296; }
+        .kb-send {
+            background: #eef0f5; color: #0b0d14; border: none; border-radius: 12px; font-weight: 500;
+            box-shadow: none; transition: background-color 160ms cubic-bezier(0.22,1,0.36,1);
+        }
+        .kb-send:hover { background: #ffffff; box-shadow: none; transform: translateY(-1px); }
+        .kb-empty { color: #7a8296; }
+        .kb-empty .title { color: #eef0f5; font-weight: 600; }
+        .kb-empty .icon { filter: none; }
+        .kb-drawer { background: rgba(17,20,28,0.96); box-shadow: 0 20px 60px rgba(0,0,0,0.55); }
+        .kb-drawer-header { border-bottom-color: rgba(238,240,245,0.08); }
+        .kb-drawer-header h3 { color: #eef0f5; font-weight: 600; }
+        .kb-doc-item { background: #11141c; border-color: rgba(238,240,245,0.08); box-shadow: none; backdrop-filter: none; }
+        .kb-doc-item:hover { background: #191d26; box-shadow: none; transform: none; }
+        .kb-doc-icon { box-shadow: none; border: 1px solid rgba(238,240,245,0.08); }
+        .kb-doc-title { color: #eef0f5; font-weight: 500; }
+        .kb-doc-meta { color: #7a8296; }
+        .kb-hist-card { background: #11141c; border: 1px solid rgba(238,240,245,0.08); }
+        .kb-hist-head { border-bottom-color: rgba(238,240,245,0.08); }
+        .kb-hist-head h3 { color: #eef0f5; }
+        .kb-hist-close { color: #7a8296; }
+        .kb-hist-list { border-right-color: rgba(238,240,245,0.08); }
+        .kb-hist-date { color: #a3a9b8; }
+        .kb-hist-date:hover, .kb-hist-date.active { background: #1a1e28; color: #9a8cff; }
+        .kb-hist-content { color: #c9cfdc; }
+        .kb-upload-area { border-top-color: rgba(238,240,245,0.08); }
+        .kb-cursor { color: #9a8cff; }
+        .kb-loading-status, .kb-loading-steps { color: #a3a9b8; }
+        .kb-loading-spinner { border-color: rgba(139,124,246,0.2); border-top-color: #8b7cf6; }
+        .kb-loading-bar { background: rgba(139,124,246,0.1); }
+        .kb-loading-bar-inner { background: #8b7cf6; }
+    </style>
     <meta name="theme-color" content="#0D0E12">
     <meta name="msapplication-TileColor" content="#0D0E12">
     <meta name="msapplication-navbutton-color" content="#0D0E12">
@@ -248,13 +315,13 @@
             <button class="kb-btn" onclick="clearChat()">清空</button>
             <button class="kb-btn" onclick="clearCache()">清缓存</button>
             <button class="kb-btn" onclick="reindexAll()">重建索引</button>
-            <button class="kb-btn kb-btn-primary" onclick="openDrawer()">📁 文档</button>
+            <button class="kb-btn kb-btn-primary" onclick="openDrawer()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></svg> 文档</button>
         </div>
     </div>
 
     <div class="kb-chat" id="chatArea">
         <div class="kb-empty">
-            <div class="icon">💬</div>
+            <div class="icon"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></div>
             <div class="title">智能知识库问答</div>
             <div class="desc">上传文档后在这里提问，AI自动检索关联</div>
         </div>
@@ -266,7 +333,7 @@
         <input type="password" name="fakepasswordremembered" autocomplete="new-password" style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;" tabindex="-1" aria-hidden="true">
         <div class="kb-input-wrap">
             <input type="text" class="kb-input" id="questionInput" name="kb_query_field" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="输入问题，或Ctrl+V粘贴图片..." onkeypress="if(event.key==='Enter')sendQuestion()" onpaste="handlePaste(event)">
-            <button class="kb-mic" id="micBtn" onclick="toggleMic()" title="语音输入">🎤</button>
+            <button class="kb-mic" id="micBtn" onclick="toggleMic()" title="语音输入"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg></button>
             <button class="kb-send" id="sendBtn" onclick="sendQuestion()">发送</button>
         </div>
     </div>
