@@ -191,8 +191,14 @@ class AgentEngine:
                 memory_context = ''
             
             memory_section = f'\n{memory_context}\n' if memory_context else ''
+            image_section = ''
+            if ctx.data.get('image_path'):
+                image_section = ('\n[用户附带了一张图片，路径已存于上下文 image_path]\n'
+                                 '需要结合图片时，请把 analyze_image 作为第一步（tool_input={"image_path": "@attach"}）。'
+                                 '识别文本会写入上下文 image_text；后续步骤的某字段需要填入图片内容时，把该字段值写成 "@image"。\n')
             prompt = f"""你是一个任务规划助手。请将用户的任务拆解为一系列工具调用步骤。
 {memory_section}
+{image_section}
 可用工具：
 {json.dumps(tools_schema, ensure_ascii=False, indent=2)}
 
@@ -208,11 +214,12 @@ class AgentEngine:
 """
             # 调用 AI 服务获取规划
             if hasattr(self.ai_service, 'chat'):
+                from services.ai.base import ChatMessage
                 response = self.ai_service.chat([
-                    {'role': 'system', 'content': '你是一个专业的任务规划助手，只输出JSON格式的步骤列表。'},
-                    {'role': 'user', 'content': prompt}
+                    ChatMessage(role='system', content='你是一个专业的任务规划助手，只输出JSON格式的步骤列表。'),
+                    ChatMessage(role='user', content=prompt)
                 ])
-                text = response if isinstance(response, str) else str(response)
+                text = response.content if hasattr(response, 'content') else (response if isinstance(response, str) else str(response))
             else:
                 text = ''
 
@@ -355,6 +362,17 @@ class AgentEngine:
         ctx.steps = steps
         return steps
 
+    @staticmethod
+    def _resolve_input(tool_input: Dict[str, Any], ctx: ExecutionContext) -> Dict[str, Any]:
+        """解析工具输入中的上下文占位符：'@image' -> 上一步 analyze_image 识别出的文本"""
+        resolved = dict(tool_input or {})
+        text = ctx.data.get('image_text')
+        if text:
+            for k, v in list(resolved.items()):
+                if isinstance(v, str) and v.strip() == '@image':
+                    resolved[k] = text
+        return resolved
+
     def execute_step(self, ctx: ExecutionContext, step_index: int) -> ExecutionStep:
         """执行单个步骤"""
         if step_index >= len(ctx.steps):
@@ -362,6 +380,11 @@ class AgentEngine:
 
         step = ctx.steps[step_index]
         ctx.current_step_index = step_index
+
+        if not (step.tool_name or '').strip():
+            step.status = StepStatus.FAILED.value
+            step.error = "规划步骤未指定工具名（已跳过）"
+            return step
 
         tool = tool_registry.get(step.tool_name)
         if not tool:
@@ -387,7 +410,7 @@ class AgentEngine:
 
         try:
             # 执行工具
-            result = tool.handler(step.tool_input, ctx)
+            result = tool.handler(self._resolve_input(step.tool_input, ctx), ctx)
             step.result = result
             step.status = StepStatus.COMPLETED.value
             step.completed_at = time.time()
@@ -434,10 +457,10 @@ class AgentEngine:
         if confirmed:
             # 用户确认，继续执行（跳过确认检查）
             step.status = StepStatus.RUNNING.value
-            tool = tool_registry.get(step.tool_name)
+            tool = tool_registry.get(step.tool_name) if (step.tool_name or '').strip() else None
             if tool:
                 try:
-                    result = tool.handler(step.tool_input, ctx)
+                    result = tool.handler(self._resolve_input(step.tool_input, ctx), ctx)
                     step.result = result
                     step.status = StepStatus.COMPLETED.value
                 except Exception as e:

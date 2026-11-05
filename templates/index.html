@@ -585,20 +585,21 @@
         <div class="absolute text-[10px] text-white/30 bg-white/[0.04] border border-white/[0.06] px-1.5 py-0.5 rounded-md animate-float" style="top:82%;right:25%;animation-delay:2.2s;">✨</div>
       </div>
       <!-- 标题 -->
-      <div class="relative z-[2] text-center mb-8">
-        <div class="inline-flex items-center gap-1.5 bg-white/[0.06] border border-white/[0.08] text-white/60 text-[11px] font-medium px-3 py-1 rounded-full mb-5">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8l-6.2 4.5 2.4-7.4L2 9.4h7.6z"/></svg>
-          Potential Tools v9.0
+      <div class="relative z-[2] text-center mb-12">
+        <div class="inline-flex items-center gap-2 bg-white/[0.04] border border-white/[0.08] text-white/50 text-[11px] font-medium px-3.5 py-1.5 rounded-full mb-6 backdrop-blur-sm">
+          <span class="w-1.5 h-1.5 rounded-full bg-purple-400 animate-pulse"></span>
+          <span style="letter-spacing:0.08em;">POTENTIAL TOOLS V9.0</span>
         </div>
-        <h1 class="text-[76px] font-black leading-[1.02] tracking-tight mb-6" style="background:linear-gradient(180deg,#FFFFFF 0%,#F0F0F0 50%,#D8D8D8 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;filter:drop-shadow(0 4px 24px rgba(0,0,0,0.6)) drop-shadow(0 0 60px rgba(139,92,246,0.25))">选择你的智能助手</h1>
-        <p class="text-white/60 text-[18px] font-light tracking-[0.15em] mb-2">Pick Your Buddy</p>
-        <p class="text-white/35 text-[14px] tracking-wide">一键直达 · 高效随行</p>
+        <h1 class="text-[64px] font-bold leading-[1.05] tracking-tight mb-5" style="font-family:Inter,sans-serif;background:linear-gradient(180deg,#FFFFFF 0%,rgba(255,255,255,0.75) 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;">选择你的智能助手</h1>
+        <p class="text-white/40 text-[15px] font-light tracking-[0.1em]" style="font-family:Inter,sans-serif;">一站式研发效能平台 · AI 驱动 · 高效随行</p>
       </div>
       <!-- 卡片容器 -->
       <div class="relative z-[2] flex justify-center items-end pb-16 pt-5">
-        <!-- 背景大字母装饰 -->
+        <!-- 背景渐变光晕 -->
         <div class="absolute inset-0 flex items-center justify-center pointer-events-none overflow-hidden" style="z-index:0;">
-          <span style="font-size:280px;font-weight:900;color:rgba(255,255,255,0.03);letter-spacing:-0.05em;font-family:Inter,sans-serif;user-select:none;white-space:nowrap;">POTENTIAL</span>
+          <div style="position:absolute;width:600px;height:400px;background:radial-gradient(ellipse at center, rgba(139,92,246,0.08) 0%, transparent 70%);filter:blur(40px);"></div>
+          <div style="position:absolute;width:400px;height:300px;background:radial-gradient(ellipse at 30% 50%, rgba(59,130,246,0.06) 0%, transparent 70%);filter:blur(30px);left:10%;"></div>
+          <div style="position:absolute;width:350px;height:250px;background:radial-gradient(ellipse at 70% 50%, rgba(16,185,129,0.05) 0%, transparent 70%);filter:blur(30px);right:10%;"></div>
         </div>
         <div class="flex items-end justify-center relative" id="heroCards" style="z-index:1;">
           <!-- 由内联 JS 渲染 -->
@@ -1078,74 +1079,116 @@
     console.log('[renderHeroCards] heroCards元素:', wrap);
     if (!wrap) { console.error('[renderHeroCards] heroCards不存在！'); return; }
 
-    // 直接定义主要工具
+    // 主要工具 - 大尺寸玻璃拟态卡片
     var mainTools = [
-      { name: 'AI Agent', url: '/ai-agent' },
-      { name: '工作流', url: '/workflow-editor' },
-      { name: 'CR 智能分析', url: '/cr-analysis' },
-      { name: '邮件助手', url: '/email-assistant' },
-      { name: '智能知识库', url: '/knowledge-base' },
-      { name: '牛马笔记', url: '/notes' },
-      { name: '研发知识图谱', url: '/knowledge-graph' }
+      { name: 'AI Agent', desc: '自主任务执行 · 多Agent协作 · 工作流编排', url: '/ai-agent', color: '#a78bfa', stat: '14', statLabel: '可用工具', progress: 85 },
+      { name: '工作流', desc: '可视化节点编排 · 5个内置模板 · 定时触发', url: '/workflow-editor', color: '#34d399', stat: '5', statLabel: '内置模板', progress: 60 },
+      { name: '项目助手', desc: 'CR趋势分析 · BC风险监控 · 模块健康度', url: '/project-assistant', color: '#60a5fa', stat: '318', statLabel: '未解决BUG', progress: 45 },
+      { name: '智能知识库', desc: '语义检索问答 · 多文档解析 · 参考来源', url: '/knowledge-base', color: '#fbbf24', stat: '∞', statLabel: '知识容量', progress: 95 }
     ];
 
-    var cardColors = ['#fbbf24', '#10b981', '#c4b5fd', '#f9a8d4', '#93c5fd', '#86efac', '#a5b4fc'];
+    // SVG图标
+    var icons = {
+      'AI Agent': '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>',
+      '工作流': '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/></svg>',
+      '项目助手': '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>',
+      '智能知识库': '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>'
+    };
 
-    // 渲染卡片 - 简化版，确保可见
+    // 渲染 - 大尺寸玻璃拟态
     wrap.innerHTML = '';
-    wrap.style.display = 'flex';
-    wrap.style.justifyContent = 'center';
-    wrap.style.alignItems = 'flex-end';
-    wrap.style.gap = '2px';
+    wrap.style.display = 'grid';
+    wrap.style.gridTemplateColumns = 'repeat(2, 1fr)';
+    wrap.style.gap = '24px';
+    wrap.style.maxWidth = '1000px';
+    wrap.style.margin = '0 auto';
     
     mainTools.forEach(function(t, idx) {
       var card = document.createElement('a');
       card.href = t.url;
       card.style.display = 'block';
-      card.style.width = '160px';
-      card.style.height = '220px';
-      card.style.borderRadius = '28px';
-      var gradients = [
-  'linear-gradient(135deg, #ddd6fe 0%, #c4b5fd 50%, #a78bfa 100%)',
-  'linear-gradient(135deg, #fbcfe8 0%, #f9a8d4 50%, #f472b6 100%)',
-  'linear-gradient(135deg, #bfdbfe 0%, #93c5fd 50%, #60a5fa 100%)',
-  'linear-gradient(135deg, #bbf7d0 0%, #86efac 50%, #4ade80 100%)',
-  'linear-gradient(135deg, #c7d2fe 0%, #a5b4fc 50%, #818cf8 100%)'
-];
-card.style.background = gradients[idx % 5];
+      card.style.padding = '32px';
+      card.style.borderRadius = '20px';
+      card.style.background = 'linear-gradient(135deg, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0.02) 100%)';
+      card.style.border = '1px solid rgba(255,255,255,0.1)';
       card.style.position = 'relative';
       card.style.cursor = 'pointer';
       card.style.textDecoration = 'none';
-      // 更柔和的多层阴影，添加同色系光晕
-var shadowColors = ['rgba(167,139,250,0.15)', 'rgba(244,114,182,0.15)', 'rgba(96,165,250,0.15)', 'rgba(74,222,128,0.15)', 'rgba(129,140,248,0.15)'];
-card.style.boxShadow = '0 25px 60px rgba(0,0,0,0.35), 0 10px 25px rgba(0,0,0,0.2), 0 0 40px ' + shadowColors[idx % 5] + ', inset 0 1px 0 rgba(255,255,255,0.2)';
-      card.style.transition = 'all 0.45s cubic-bezier(0.34, 1.56, 0.64, 1)';
-      // 扇形排列：中间最高，两边依次下沉，带旋转角度
-      var offsets = [28, 8, -32, 8, 28];
-      var rotations = [-8, -4, 0, 4, 8];
-      var zIndexes = [6, 8, 10, 8, 6];
-      card.style.transform = 'translateY(' + offsets[idx] + 'px) rotate(' + rotations[idx] + 'deg)';
-      card.style.zIndex = zIndexes[idx];
-      card.style.transformOrigin = 'center bottom';
+      card.style.transition = 'all 0.4s cubic-bezier(0.4, 0, 0.2, 1)';
+      card.style.overflow = 'hidden';
+      card.style.backdropFilter = 'blur(20px)';
+      card.style.webkitBackdropFilter = 'blur(20px)';
       
-      // 卡片内容
-      var card3dHTML = getCard3DElement(idx % 5, idx === 2);
-      card.innerHTML = 
-        // 顶部高光（模拟光照）
-        '<div style="position:absolute;top:0;left:0;right:0;height:50%;background:linear-gradient(180deg,rgba(255,255,255,0.25) 0%,rgba(255,255,255,0) 100%);border-radius:28px 28px 0 0;pointer-events:none;z-index:5;"></div>' +
-        // 内边框（增加质感）
-        '<div style="position:absolute;inset:0;border-radius:28px;border:1px solid rgba(255,255,255,0.3);box-shadow:inset 0 1px 0 rgba(255,255,255,0.5),inset 0 -1px 0 rgba(0,0,0,0.1);pointer-events:none;z-index:6;"></div>' +
-        // 底部反光（模拟环境光反射）
-        '<div style="position:absolute;bottom:0;left:10%;right:10%;height:30%;background:linear-gradient(0deg,rgba(255,255,255,0.1) 0%,rgba(255,255,255,0) 100%);border-radius:0 0 28px 28px;pointer-events:none;z-index:4;"></div>' +
-        // 标题区域
-        '<div style="position:absolute;top:18px;left:20px;right:20px;z-index:10;">' +
-        '<div style="font-size:11px;font-weight:600;color:rgba(30,41,59,0.65);font-family:Inter,Quicksand,sans-serif;letter-spacing:0.08em;text-transform:uppercase;margin-bottom:4px;">' + (idx === 2 ? 'Featured' : 'Tool') + '</div>' +
-        '<div style="font-size:17px;font-weight:700;color:#1e293b;font-family:Inter,Quicksand,sans-serif;letter-spacing:-0.02em;text-shadow:0 1px 2px rgba(255,255,255,0.4);line-height:1.2;">' + t.name + '</div>' +
-        '</div>' +
-        card3dHTML;
+      // 背景发光球
+      var glowOrb = document.createElement('div');
+      glowOrb.style.cssText = 'position:absolute;top:-40px;right:-40px;width:160px;height:160px;background:radial-gradient(circle,' + t.color + '25 0%,transparent 70%);filter:blur(20px);opacity:0.6;transition:all 0.4s;pointer-events:none;';
+      
+      // 顶部渐变线
+      var gradientLine = document.createElement('div');
+      gradientLine.style.cssText = 'position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,' + t.color + '88,transparent);opacity:0;transition:opacity 0.4s;z-index:2;';
+      
+      // 悬停效果
+      card.onmouseenter = function() {
+        this.style.background = 'linear-gradient(135deg, rgba(255,255,255,0.09) 0%, rgba(255,255,255,0.04) 100%)';
+        this.style.borderColor = t.color + '55';
+        this.style.transform = 'translateY(-6px) scale(1.02)';
+        this.style.boxShadow = '0 30px 80px rgba(0,0,0,0.5), 0 0 60px ' + t.color + '20, inset 0 1px 0 rgba(255,255,255,0.1)';
+        glowOrb.style.opacity = '1';
+        glowOrb.style.transform = 'scale(1.2)';
+        gradientLine.style.opacity = '1';
+      };
+      card.onmouseleave = function() {
+        this.style.background = 'linear-gradient(135deg, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0.02) 100%)';
+        this.style.borderColor = 'rgba(255,255,255,0.1)';
+        this.style.transform = 'translateY(0) scale(1)';
+        this.style.boxShadow = 'none';
+        glowOrb.style.opacity = '0.6';
+        glowOrb.style.transform = 'scale(1)';
+        gradientLine.style.opacity = '0';
+      };
+      
+      // 迷你进度环SVG
+      var circumference = 2 * Math.PI * 22;
+      var progressOffset = circumference - (t.progress / 100) * circumference;
+      var miniRing = '<svg width="52" height="52" viewBox="0 0 52 52" style="transform:rotate(-90deg);">' +
+        '<circle cx="26" cy="26" r="22" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="3"/>' +
+        '<circle cx="26" cy="26" r="22" fill="none" stroke="' + t.color + '" stroke-width="3" stroke-linecap="round" stroke-dasharray="' + circumference + '" stroke-dashoffset="' + progressOffset + '" style="transition:stroke-dashoffset 1s ease;"/>' +
+        '</svg>';
+      
+      // 内容 - 左右布局
+      var contentHTML = 
+        '<div style="display:flex;gap:24px;position:relative;z-index:1;">' +
+          // 左侧图标区
+          '<div style="flex-shrink:0;position:relative;">' +
+            '<div style="width:72px;height:72px;border-radius:18px;background:linear-gradient(135deg,' + t.color + '30,' + t.color + '10);border:1px solid ' + t.color + '40;display:flex;align-items:center;justify-content:center;color:' + t.color + ';box-shadow:0 12px 32px ' + t.color + '25,inset 0 1px 0 rgba(255,255,255,0.15);position:relative;z-index:1;">' + (icons[t.name] || '') + '</div>' +
+            // 图标背后光晕
+            '<div style="position:absolute;inset:-8px;background:' + t.color + '20;filter:blur(16px);border-radius:24px;opacity:0.5;z-index:0;"></div>' +
+          '</div>' +
+          // 右侧内容区
+          '<div style="flex:1;min-width:0;">' +
+            // 标题行
+            '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">' +
+              '<span style="font-size:22px;font-weight:700;color:#fff;font-family:Inter,sans-serif;letter-spacing:-0.02em;text-shadow:0 2px 8px rgba(0,0,0,0.3);">' + t.name + '</span>' +
+              // 迷你进度环
+              '<div style="position:relative;width:52px;height:52px;">' + miniRing +
+                '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:' + t.color + ';font-family:Inter,sans-serif;">' + t.progress + '%</div>' +
+              '</div>' +
+            '</div>' +
+            // 描述
+            '<div style="font-size:14px;color:rgba(255,255,255,0.5);font-family:Inter,sans-serif;line-height:1.6;margin-bottom:16px;">' + t.desc + '</div>' +
+            // 数据指标行
+            '<div style="display:flex;align-items:baseline;gap:8px;">' +
+              '<span style="font-size:32px;font-weight:800;color:' + t.color + ';font-family:Inter,sans-serif;letter-spacing:-0.03em;line-height:1;text-shadow:0 0 20px ' + t.color + '40;">' + t.stat + '</span>' +
+              '<span style="font-size:13px;color:rgba(255,255,255,0.4);font-family:Inter,sans-serif;font-weight:500;">' + t.statLabel + '</span>' +
+            '</div>' +
+          '</div>' +
+        '</div>';
+      
+      card.innerHTML = contentHTML;
+      card.appendChild(glowOrb);
+      card.appendChild(gradientLine);
       
       wrap.appendChild(card);
-      console.log('[renderHeroCards] 已添加卡片:', idx, t.name);
     });
 
     console.log('[renderHeroCards] 卡片渲染完成，共', mainTools.length, '张');
@@ -1213,22 +1256,22 @@ card.style.boxShadow = '0 25px 60px rgba(0,0,0,0.35), 0 10px 25px rgba(0,0,0,0.2
       moreList.style.gap = '28px';
       moreList.style.alignItems = 'center';
 
-      // 分组颜色配置（更柔和的色调）
+      // 分组颜色 - Linear风格，统一使用薰衣草蓝作为强调
       var groupStyle = {
-        'V9.0新功能': { border: 'rgba(168,85,247,0.25)', bg: 'rgba(168,85,247,0.08)', color: 'rgba(196,181,253,0.85)', dot: '#a855f7' },
-        '研发效能': { border: 'rgba(59,130,246,0.2)', bg: 'rgba(59,130,246,0.06)', color: 'rgba(147,197,253,0.8)', dot: '#3b82f6' },
-        'AI助手': { border: 'rgba(16,185,129,0.2)', bg: 'rgba(16,185,129,0.06)', color: 'rgba(110,231,183,0.8)', dot: '#10b981' },
-        '数据分析': { border: 'rgba(245,158,11,0.2)', bg: 'rgba(245,158,11,0.06)', color: 'rgba(252,211,77,0.8)', dot: '#f59e0b' },
-        '团队协作': { border: 'rgba(236,72,153,0.2)', bg: 'rgba(236,72,153,0.06)', color: 'rgba(249,168,212,0.8)', dot: '#ec4899' }
+        'V9.0新功能': { dot: '#5e6ad2', label: 'V9.0 新功能' },
+        '研发效能': { dot: '#5e6ad2', label: '研发效能' },
+        'AI助手': { dot: '#5e6ad2', label: 'AI 助手' },
+        '数据分析': { dot: '#5e6ad2', label: '数据分析' },
+        '团队协作': { dot: '#5e6ad2', label: '团队协作' }
       };
 
       Object.keys(groups).forEach(function(groupName) {
-        var gs = groupStyle[groupName] || { border: 'rgba(255,255,255,0.1)', bg: 'rgba(255,255,255,0.04)', color: 'rgba(255,255,255,0.7)', dot: '#fff' };
+        var gs = groupStyle[groupName] || { dot: '#5e6ad2', label: groupName };
         var groupDiv = document.createElement('div');
         groupDiv.style.width = '100%';
-        groupDiv.style.maxWidth = '850px';
+        groupDiv.style.maxWidth = '760px';
 
-        // 分组标题 - 带小圆点
+        // 分组标题 - Linear eyebrow风格
         var titleWrap = document.createElement('div');
         titleWrap.style.display = 'flex';
         titleWrap.style.alignItems = 'center';
@@ -1237,19 +1280,19 @@ card.style.boxShadow = '0 25px 60px rgba(0,0,0,0.35), 0 10px 25px rgba(0,0,0,0.2
         titleWrap.style.marginBottom = '12px';
 
         var dot = document.createElement('span');
-        dot.style.width = '6px';
-        dot.style.height = '6px';
+        dot.style.width = '4px';
+        dot.style.height = '4px';
         dot.style.borderRadius = '50%';
         dot.style.background = gs.dot;
-        dot.style.opacity = '0.8';
         titleWrap.appendChild(dot);
 
         var title = document.createElement('span');
         title.style.fontSize = '11px';
-        title.style.fontWeight = '600';
-        title.style.color = 'rgba(255,255,255,0.4)';
-        title.style.letterSpacing = '0.12em';
-        title.textContent = groupName;
+        title.style.fontWeight = '500';
+        title.style.color = '#62666d';  // Linear ink-tertiary
+        title.style.letterSpacing = '0.4px';  // Linear eyebrow tracking
+        title.style.textTransform = 'uppercase';
+        title.textContent = gs.label;
         titleWrap.appendChild(title);
 
         groupDiv.appendChild(titleWrap);
@@ -1266,23 +1309,22 @@ card.style.boxShadow = '0 25px 60px rgba(0,0,0,0.35), 0 10px 25px rgba(0,0,0,0.2
           link.textContent = t.name;
           link.style.display = 'inline-flex';
           link.style.alignItems = 'center';
-          link.style.padding = '6px 14px';
-          link.style.borderRadius = '8px';
-          link.style.fontSize = '12.5px';
+          link.style.padding = '5px 12px';
+          link.style.borderRadius = '6px';  // Linear rounded.sm
+          link.style.fontSize = '13px';
           link.style.fontWeight = '400';
           link.style.textDecoration = 'none';
-          link.style.border = '1px solid ' + gs.border;
-          link.style.background = gs.bg;
-          link.style.color = gs.color;
-          link.style.transition = 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)';
+          link.style.border = '1px solid transparent';
+          link.style.background = 'transparent';
+          link.style.color = '#8a8f98';  // Linear ink-subtle
+          link.style.transition = 'all 0.15s cubic-bezier(0.4, 0, 0.2, 1)';
           link.style.cursor = 'pointer';
-          link.style.letterSpacing = '0.01em';
+          link.style.fontFamily = 'Inter, sans-serif';
 
           link.onmouseenter = function() {
-            this.style.background = 'rgba(255,255,255,0.08)';
-            this.style.color = 'rgba(255,255,255,0.95)';
-            this.style.borderColor = 'rgba(255,255,255,0.2)';
-            this.style.transform = 'translateY(-1px)';
+            this.style.background = '#141516';  // Linear surface-2
+            this.style.color = '#f7f8f8';  // Linear ink
+            this.style.borderColor = '#23252a';  // Linear hairline
           };
           link.onmouseleave = function() {
             this.style.background = gs.bg;

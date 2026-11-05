@@ -45,6 +45,48 @@ _embedding_cache = {}  # query->embedding缓存
 CACHE_TTL = 24 * 3600
 MAX_HISTORY_TURNS = 5
 
+# 项目关键词 -> eDart 项目Key（用于按项目范围过滤检索上下文，防止跨项目文档混入）
+# 长关键词在前，避免 'pasha row' 被 'pasha' 抢先命中
+_PROJECT_KEYWORDS = [
+    ('pasha row', 'EKPASHALOC'),
+    ('pashaloc', 'EKPASHALOC'),
+    ('pasha', 'EKPASHA'),
+    ('santos', 'EKSANTOS'),
+    ('harmony', 'EKHARMONY'),
+    ('arceau', 'EKARCEAULT'),
+    ('andes', 'EKANDES'),
+    ('atlas', 'EKATLAS'),
+]
+
+
+def _match_project(text):
+    """从文本（问题或文档标题）中识别所属项目Key；识别不到返回None。"""
+    if not text:
+        return None
+    low = text.lower()
+    for kw, key in _PROJECT_KEYWORDS:
+        if kw in low:
+            return key
+    return None
+
+
+def _filter_contexts_by_project(contexts, question):
+    """若问题点名了某个项目，剔除明显属于其他项目的上下文。
+
+    - 上下文标题识别到与所问项目相同的项目 -> 保留
+    - 上下文标题未识别到任何项目（通用文档/SOP） -> 保留
+    - 上下文标题识别到不同项目 -> 剔除（防止 Santos 回答混入 Harmony 工单）
+    """
+    asked = _match_project(question)
+    if not asked:
+        return contexts
+    kept = [c for c in contexts
+            if _match_project((c.get('metadata') or {}).get('title', '')) in (None, asked)]
+    if kept:
+        return kept
+    logger.warning(f"项目过滤后上下文为空(question={question!r}, asked={asked})，保留原上下文兜底")
+    return contexts
+
 
 def get_embedding_func():
     global _embedding_model
@@ -624,6 +666,8 @@ class KnowledgeBase:
                 if key not in seen:
                     contexts.append(ec)
                     seen.add(key)
+        # 按项目范围过滤，防止跨项目文档（如 Harmony 工单）混入其他项目（如 Santos）的回答
+        contexts = _filter_contexts_by_project(contexts, question)
         return contexts
 
     def _build_prompt(self, question, contexts, extra_facts, history):

@@ -17,7 +17,7 @@ import db
 import rate_limiter
 import ttl_cache
 import async_tasks
-from services.agent_engine import agent_engine, AgentStatus, StepStatus
+from services.agent_engine import agent_engine, AgentStatus, StepStatus, ExecutionStep
 import services.agent_tools  # 触发工具注册
 from services.data_sources import data_source_manager, DataSourceType
 from services.workspaces import workspace_manager, WorkspaceRole
@@ -601,7 +601,7 @@ def agent_list_tools():
 
 @app.route('/api/agent/run', methods=['POST'])
 def agent_run():
-    """运行Agent任务（同步执行，返回完整执行结果）"""
+    """运行Agent任务（同步执行，返回完整执行结果）；支持附带图片（image_data=base64）"""
     data = request.get_json(force=True, silent=True) or {}
     task = data.get('task', '').strip()
     if not task:
@@ -610,10 +610,22 @@ def agent_run():
     # 创建执行上下文
     ctx = agent_engine.create_context(task)
 
+    # 附带图片：解码保存到临时文件，注入上下文
+    if data.get('image_data'):
+        _save_agent_image(ctx, data.get('image_data'), data.get('image_name') or '')
+
     # 任务规划
     steps = agent_engine.plan(ctx)
     if not steps:
         return jsonify({'error': '无法规划任务，请检查任务描述', 'context': ctx.to_dict()}), 400
+
+    # 带图时，把 analyze_image 步骤强制前置，保证先识别图片
+    if ctx.data.get('image_path') and not any(s.tool_name == 'analyze_image' for s in ctx.steps):
+        ctx.steps.insert(0, ExecutionStep(
+            tool_name='analyze_image',
+            tool_input={'image_path': '@attach'},
+            reasoning='识别用户附带的图片'
+        ))
 
     # 执行所有步骤
     def on_step(ctx, step):
@@ -626,20 +638,43 @@ def agent_run():
 
 @app.route('/api/agent/run_async', methods=['POST'])
 def agent_run_async():
-    """异步运行Agent任务，返回task_id，用轮询获取结果"""
+    """异步运行Agent任务，返回task_id，用轮询获取结果；支持附带图片"""
     data = request.get_json(force=True, silent=True) or {}
     task = data.get('task', '').strip()
     if not task:
         return jsonify({'error': '请输入任务描述'}), 400
 
-    def _run_agent(task_desc):
-        ctx = agent_engine.create_context(task_desc)
-        agent_engine.plan(ctx)
-        agent_engine.execute_all(ctx)
-        return ctx.to_dict()
+    ctx = agent_engine.create_context(task)
+    if data.get('image_data'):
+        _save_agent_image(ctx, data.get('image_data'), data.get('image_name') or '')
 
-    task_id = async_tasks.submit_task(_run_agent, task)
+    def _run_agent(_ctx):
+        agent_engine.plan(_ctx)
+        if _ctx.data.get('image_path') and not any(s.tool_name == 'analyze_image' for s in _ctx.steps):
+            _ctx.steps.insert(0, ExecutionStep(
+                tool_name='analyze_image',
+                tool_input={'image_path': '@attach'},
+                reasoning='识别用户附带的图片'
+            ))
+        agent_engine.execute_all(_ctx)
+        return _ctx.to_dict()
+
+    task_id = async_tasks.submit_task(_run_agent, ctx)
     return jsonify({'task_id': task_id, 'status': 'pending'})
+
+
+def _save_agent_image(ctx, image_b64, image_name=''):
+    """解码图片 base64，写入临时文件，并注入 ctx.data（供 analyze_image 工具读取）"""
+    import base64, tempfile, os
+    raw = base64.b64decode(image_b64)
+    ext = os.path.splitext(image_name or '')[1] or '.png'
+    tmpdir = os.path.join(tempfile.gettempdir(), 'potential_agent_imgs')
+    os.makedirs(tmpdir, exist_ok=True)
+    path = os.path.join(tmpdir, 'img_%s%s' % (ctx.agent_id, ext))
+    with open(path, 'wb') as f:
+        f.write(raw)
+    ctx.data['image_path'] = path
+    ctx.data['image_data'] = image_b64
 
 
 @app.route('/api/agent/status/<agent_id>')
@@ -1417,6 +1452,14 @@ if __name__ == '__main__':
         start_scheduler()
     except Exception as e:
         logger.warning(f'项目状态自动刷新启动失败(可忽略): {e}')
+
+    # 启动定时任务调度器（日报/周报/预警等，驱动 data/scheduler/tasks.json）
+    # 必须随服务自动启动，否则日报只能靠手动触发
+    try:
+        from services import scheduler as sched
+        sched.start_scheduler()
+    except Exception as e:
+        logger.warning(f'定时任务调度器启动失败(可忽略): {e}')
 
     # Windows 虚拟环境下 Werkzeug reloader 子进程会丢失 venv 的 site-packages（导致 playwright 等依赖找不到），
     # 因此本地开发保留 debug 错误页但关闭自动重载；生产环境用 WSGI 服务器

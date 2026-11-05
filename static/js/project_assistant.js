@@ -673,9 +673,7 @@
     return { labels: labels, add: add, res: res, cum: cum };
   }
   function renderChart() {
-    var whenChart = (window.PTLoader && window.PTLoader.load)
-      ? window.PTLoader.load('https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js')
-      : (window.Chart ? Promise.resolve() : Promise.reject(new Error('no loader')));
+    var whenChart = _loadChartJS();
     whenChart.then(function () {
       var cv = $('paTrendChart');
       var cd = chartData();
@@ -768,9 +766,7 @@
     var cv = $('paModuleDistChart');
     if (!cv) return;
     
-    var whenChart = (window.PTLoader && window.PTLoader.load)
-      ? window.PTLoader.load('https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js')
-      : (window.Chart ? Promise.resolve() : Promise.reject(new Error('no loader')));
+    var whenChart = _loadChartJS();
     
     whenChart.then(function () {
       // 按未解决数排序，取前8个

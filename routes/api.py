@@ -804,8 +804,15 @@ def create_api_blueprint(base_dir, static_version):
     def download_file(filename):
         from werkzeug.utils import secure_filename
         safe_name = secure_filename(filename)
-        if not safe_name or safe_name != filename:
+        if not safe_name:
             return jsonify({'error': '无效的文件名'}), 400
+        if safe_name != filename:
+            # 文件名含空格等字符时 secure_filename 会改写它；只要不含路径分隔符/穿越，
+            # 就保留原名查找，否则带空格的文件永远下载不了（400）。
+            if os.path.basename(filename) == filename and '..' not in filename:
+                safe_name = filename
+            else:
+                return jsonify({'error': '无效的文件名'}), 400
         filepath = os.path.join(current_app.config['UPLOAD_FOLDER'], safe_name)
         if os.path.exists(filepath):
             is_pdf = safe_name.lower().endswith('.pdf')

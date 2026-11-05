@@ -13,7 +13,7 @@ import requests
 import auth
 import db
 import ai_utils
-from routes.common import MD2PDF_PREVIEW_CSS, render_pdf
+from routes.common import MD2PDF_PREVIEW_CSS, render_pdf, _normalize_mermaid
 
 logger = logging.getLogger(__name__)
 
@@ -725,7 +725,7 @@ Please write the reply:"""
             # 将 ```mermaid 代码块转换为 <div class="mermaid"> 标签
             if has_mermaid:
                 def mermaid_replacer(match):
-                    code = match.group(1).strip()
+                    code = _normalize_mermaid(match.group(1).strip())
                     return f'<div class="mermaid">{code}</div>'
                 markdown_content = _re.sub(
                     r'```mermaid\s*\n(.*?)```',
@@ -744,7 +744,7 @@ Please write the reply:"""
             def html_code_block_replacer_tools(match):
                 code = match.group(1).strip()
                 if _re.match(r'^\s*' + MERMAID_KEYWORDS_HTML, code, _re.IGNORECASE):
-                    return f'<div class="mermaid">{code}</div>'
+                    return f'<div class="mermaid">{_normalize_mermaid(code)}</div>'
                 return match.group(0)
             html_content, count_html = _re.subn(
                 r'<pre><code[^>]*>(.*?)</code></pre>',

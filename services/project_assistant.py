@@ -177,6 +177,121 @@ def structure_modules(all_issues, top_n=5):
     return modules, unresolved_bc
 
 
+# ============================ 标签索引（确定性标签检索，覆盖全量问题） ============================
+import re as _re
+
+def _norm_label_key(s):
+    """归一化标签名：去空白/分隔符并转小写，用于匹配"""
+    return _re.sub(r'[\s_\-./\\]+', '', (s or '').strip().lower())
+
+
+def _split_label_tokens(s):
+    """把标签名按分隔符拆成小写词元，用于相似度"""
+    return [t for t in _re.split(r'[\s_\-./\\:]+', (s or '').lower()) if t]
+
+
+def _issue_sev_level(it):
+    """从问题记录取归一化严重度（兼容 all_issues 的 severity 与 unresolved_bc 的 sev）"""
+    raw = str(it.get('sev') or it.get('severity') or '')
+    return _match_severity_level(raw) or ''
+
+
+def build_label_index(all_issues, cap=300):
+    """从（全量）问题列表构建标签索引，覆盖所有状态，不只未解决 BC。
+
+    返回 dict: label -> {
+        total,             # 该标签下所有问题数
+        unresolved,        # 未解决问题数
+        bc_unresolved,     # 未解决中 Blocker/Critical 数
+        ids,               # 全部问题 ID（最多 cap 个）
+        unresolved_ids,    # 未解决问题 ID（最多 cap 个）
+    }
+    """
+    idx = {}
+    for it in all_issues or []:
+        labels = it.get('labels', '')
+        if isinstance(labels, (list, tuple)):
+            lst = [str(l).strip() for l in labels if str(l).strip()]
+        else:
+            t = str(labels or '').strip()
+            lst = [x.strip() for x in _re.split(r'[,，;；\s]+', t) if x.strip()] if t else []
+        if not lst:
+            continue
+        iid = (it.get('issue_id') or it.get('id') or it.get('key')
+               or it.get('Issue key') or '').strip()
+        status = str(it.get('status') or '')
+        resolved = _is_resolved(status)
+        sev = _issue_sev_level(it)
+        for lb in lst:
+            e = idx.setdefault(lb, {'total': 0, 'unresolved': 0,
+                                    'bc_unresolved': 0, 'ids': [],
+                                    'unresolved_ids': []})
+            e['total'] += 1
+            if iid:
+                e['ids'].append(iid)
+            if not resolved:
+                e['unresolved'] += 1
+                if sev in ('blocker', 'critical'):
+                    e['bc_unresolved'] += 1
+                if iid:
+                    e['unresolved_ids'].append(iid)
+    for e in idx.values():
+        e['ids'] = e['ids'][:cap]
+        e['unresolved_ids'] = e['unresolved_ids'][:cap]
+    return idx
+
+
+def get_label_index(snap):
+    """返回快照的标签索引；旧快照没有时，从未解决 BC 兜底构建（覆盖不全，仅供过渡）。"""
+    li = snap.get('label_index')
+    if li:
+        return li
+    return build_label_index(snap.get('unresolved_bc', []) or [])
+
+
+def find_labels_in_question(q, li):
+    """从问题文本中确定性匹配已知标签（归一化后子串匹配），返回命中的标签名列表。"""
+    if not li:
+        return []
+    qn = _norm_label_key(q)
+    if not qn:
+        return []
+    matches = []
+    for lb in li:
+        ln = _norm_label_key(lb)
+        if ln and ln in qn:
+            matches.append(lb)
+    return matches
+
+
+def extract_label_keywords(q):
+    """从问题文本提取用户显式给出的标签名（含下划线/连字符的候选），用于报"未找到"。"""
+    qs = q or ''
+    toks = _re.findall(r'[A-Za-z0-9][A-Za-z0-9_\-./\\]{1,60}', qs)
+    return [t for t in toks if '_' in t or '-' in t]
+
+
+def close_labels(name, li, limit=8):
+    """对未命中的标签，按词元重合度给出最接近的已知标签建议。"""
+    if not li:
+        return []
+    want = set(_split_label_tokens(name))
+    if not want:
+        return []
+    scored = []
+    for lb in li:
+        have = set(_split_label_tokens(lb))
+        inter = len(want & have)
+        # 归一化子串也算加分（如 blocker 命中 santos_CF_Blocker）
+        bonus = 1 if _norm_label_key(lb) in _norm_label_key(name) \
+                  or _norm_label_key(name) in _norm_label_key(lb) else 0
+        s = inter + bonus
+        if s > 0:
+            scored.append((s, lb))
+    scored.sort(key=lambda x: (-x[0], x[1]))
+    return [lb for _, lb in scored[:limit]]
+
+
 # ============================ 构建快照（拉取 -> 分析） ============================
 def build_project_snapshot(project_text, on_progress=None, force=False):
     """全流程：解析项目 -> 拉全量 CR -> 落 CSV -> CR 分析 -> 组装并缓存快照。"""
@@ -227,7 +342,9 @@ def build_project_snapshot(project_text, on_progress=None, force=False):
     ]
     issues = client.search(jql, fields=essential_fields, page_size=100, on_progress=_prog)
     if not issues:
-        raise RuntimeError(f'项目 {key} 未检索到任何问题单，请检查 JQL 或权限')
+        # 项目有效但未检索到任何问题单（常见于新项目）——属正常空数据，非失败。
+        # 继续走完整分析管线，生成 total=0 的空快照，前端以「无数据」状态展示。
+        logger.info('项目 %s 暂无任何问题单，将生成空快照', key)
 
     _p(82, f'正在转换 {len(issues)} 条数据为标准 CSV...')
     rows = client.issues_to_rows(issues, fmap)
@@ -244,6 +361,8 @@ def build_project_snapshot(project_text, on_progress=None, force=False):
     module_md, stats = build_module_summary(all_issues, project_name=name or key,
                                             date_str=today)
     modules, unresolved_bc = structure_modules(all_issues)
+    # 全量标签索引（覆盖所有状态，供确定性标签检索）
+    label_index = build_label_index(all_issues)
 
     snap = {
         'project_key': key,
@@ -259,6 +378,7 @@ def build_project_snapshot(project_text, on_progress=None, force=False):
         'daily_stats': result.get('daily_stats', []),
         'modules': modules,
         'unresolved_bc': unresolved_bc,
+        'label_index': label_index,
         'module_md': module_md,
     }
     _save_snapshot(snap)
@@ -320,29 +440,17 @@ def build_system_prompt(snap):
                  + snap.get('module_md', ''))
 
     bc = snap.get('unresolved_bc', [])
-    # 提取所有labels（去重，按出现次数排序）
-    label_counts = {}
-    for r in bc:
-        labels = r.get('labels', '')
-        if isinstance(labels, (list, tuple)):
-            label_list = [str(l).strip() for l in labels if str(l).strip()]
-        else:
-            label_text = str(labels or '').strip()
-            if label_text:
-                # 支持逗号、空格、分号分隔
-                import re as _re
-                label_list = [l.strip() for l in _re.split(r'[,，;；\s]+', label_text) if l.strip()]
-            else:
-                label_list = []
-        for lb in label_list:
-            label_counts[lb] = label_counts.get(lb, 0) + 1
-    sorted_labels = sorted(label_counts.items(), key=lambda x: -x[1])
-    if sorted_labels:
-        top_labels = sorted_labels[:50]  # 最多显示50个标签
-        lines.append(f'\n===== 可用 Labels 列表（未解决 BC 中出现，共 {len(sorted_labels)} 个，按出现次数排序）=====')
-        lines.append('；'.join(f'{lb}({cnt})' for lb, cnt in top_labels))
-        if len(sorted_labels) > 50:
-            lines.append(f'（仅显示前50个，完整列表请在 CR 分析页查看）')
+    # 全量标签索引（覆盖所有状态，确定性数据）
+    li = get_label_index(snap)
+    if li:
+        sorted_labels = sorted(li.items(), key=lambda kv: -kv[1]['total'])
+        top_labels = sorted_labels[:60]
+        lines.append(f'\n===== 可用 Labels 列表（全量，共 {len(li)} 个，按出现次数排序；'
+                     '格式：标签名(总数/未解决)）=====')
+        lines.append('；'.join(f'{lb}({e["total"]}/{e["unresolved"]})'
+                              for lb, e in top_labels))
+        if len(sorted_labels) > 60:
+            lines.append(f'（仅显示前60个，完整列表可用 search_by_label 工具精确查询）')
 
     lines.append(f'\n===== 全部未解决 BC 清单（共 {len(bc)} 条；'
                  '格式：[严重度][模块][状态] ID @经办人 {Labels}，为节省token不含标题）=====')
@@ -378,7 +486,11 @@ def build_system_prompt(snap):
         '   - "不包含A"、"除了A"、"去掉A"、"排除A" → 排除（NOT）\n'
         '   - "只要New状态"、"只看XX模块"、"只要某人负责的" → 叠加筛选条件\n'
         '\n【标签查询智能交互（核心）】\n'
-        '7. 当用户提到标签相关查询（"带有XX"、"包含XX标签"、"XX label"、"打了XX标记"等）时：\n'
+        '7. 当用户提到标签相关查询（"带有XX"、"包含XX标签"、"XX label"、"打了XX标记"、"XX_blocker"等）时：\n'
+        '   a0. **⚠️ 严禁用严重度统计冒充标签统计**：标签是标签（Labels 列表里的值，如 santos_CF_Blocker），'
+        '严重度是严重度（Blocker/Critical）。用户问"带XX标签/XX_blocker 的问题"时，只统计**标签**命中，'
+        '绝对不能用"未解决 Blocker 数量"、"未解决 Critical 数量"等严重度数字去回答。标签在列表中不存在时，'
+        '必须如实回答"没有找到该标签"，并给出最接近的标签建议，禁止编造或套用严重度数字。\n'
         '   a. **智能匹配**：从「可用 Labels 列表」中匹配，规则：\n'
         '      - 大小写不敏感、忽略空格/下划线/连字符差异（CF Blocker = CF_BLOCKER = cf-blocker）\n'
         '      - 支持部分匹配（用户说"blocker"能匹配到"CF Blocker"、"Display Blocker"等）\n'
@@ -548,6 +660,10 @@ def generate_stat_answer(snap, question, context=None):
                 all_unresolved.append(it)
     
     # 判断问题类型
+    # 标签查询识别必须优先：避免 "mr0_blocker" 被下面 is_blocker_q 的子串匹配误判成严重度 Blocker
+    label_matches = find_labels_in_question(q, get_label_index(snap))
+    extracted_labels = extract_label_keywords(q)
+    is_label_q = ('标签' in q) or ('label' in q.lower()) or ('标记' in q) or bool(label_matches)
     is_blocker_q = any(kw in q for kw in ['blocker', '阻塞'])
     is_critical_q = any(kw in q for kw in ['critical', '严重'])
     is_bc_q = any(kw in q for kw in [' bc', 'bc数', '未解决bc', 'bc问题'])
@@ -731,6 +847,86 @@ def generate_stat_answer(snap, question, context=None):
             lines.append("暂无足够的历史数据来分析趋势，建议先生成几天的状态数据后再查看。")
             lines.append("")
     
+    # ===== 标签查询（确定性，覆盖所有状态；优先于严重度分支） =====
+    elif is_label_q:
+        li = get_label_index(snap)
+        if not li:
+            lines.append('当前快照没有可用的标签数据，暂时无法按标签统计。')
+            lines.append('')
+        else:
+            # 命中的已知标签 + 用户显式给出的候选标签名（可能是"未找到"的标签）
+            # 统一按归一化键去重，避免大小写差异造成"命中后又报未找到"
+            _seen = {}
+            for _lb in list(label_matches) + extracted_labels:
+                _k = _norm_label_key(_lb)
+                if _k and _k not in _seen:
+                    _seen[_k] = _lb
+            targets = list(_seen.values())
+            if not targets:
+                # 只说"标签"但没给具体名：列出常用标签
+                common = sorted(li.items(), key=lambda kv: -kv[1]['total'])[:12]
+                lines.append(f'{project_name} 当前共有 {len(li)} 个可用标签，最常用的有：')
+                lines.append('')
+                lines.append('；'.join(f'{lb}（{e["total"]}条，未解决{e["unresolved"]}）'
+                                      for lb, e in common))
+                lines.append('')
+                lines.append('你具体想查哪个标签？告诉我标签名即可。')
+                lines.append('')
+            else:
+                for lb in targets:
+                    # 归一化匹配查找（兼容大小写/分隔符差异）
+                    _lbn = _norm_label_key(lb)
+                    e = next((li[k] for k in li if _norm_label_key(k) == _lbn), None)
+                    if e:
+                        # 该标签在未解决 BC 中的模块分布
+                        bc_mod = {}
+                        for r in bc_list:
+                            rl = r.get('labels', '')
+                            rnorm = _norm_label_key(lb)
+                            rlst = rl if isinstance(rl, (list, tuple)) else [rl]
+                            hit = any(_norm_label_key(str(x)) == rnorm
+                                      for x in rlst if str(x).strip())
+                            if hit:
+                                mod = r.get('module') or '未知'
+                                bc_mod[mod] = bc_mod.get(mod, 0) + 1
+                        lines.append(f'标签 **{lb}**：共 {e["total"]} 条'
+                                     f'（未解决 {e["unresolved"]}，其中 Blocker/Critical {e["bc_unresolved"]}）。')
+                        if bc_mod:
+                            top_mods = sorted(bc_mod.items(), key=lambda x: -x[1])[:3]
+                            lines.append(f'未解决 BC 中主要集中在：'
+                                         + '；'.join(f'{m}（{c}条）' for m, c in top_mods) + '。')
+                        lines.append('')
+                        if wants_list and e.get('unresolved_ids'):
+                            # 从未解决 BC 清单里取该标签命中记录
+                            hit_bc = []
+                            for r in bc_list:
+                                rl = r.get('labels', '')
+                                rnorm = _norm_label_key(lb)
+                                rlst = rl if isinstance(rl, (list, tuple)) else [rl]
+                                if any(_norm_label_key(str(x)) == rnorm
+                                       for x in rlst if str(x).strip()):
+                                    hit_bc.append(r)
+                            lines.append(f'**{lb} 标签下的未解决问题（前 {min(len(hit_bc), 15)} 条）：**')
+                            lines.append('')
+                            lines.append('| 严重度 | CR ID | 模块 | 状态 | 经办人 | Labels |')
+                            lines.append('|--------|-------|------|------|--------|--------|')
+                            for r in hit_bc[:15]:
+                                lines.append(f"| {r.get('sev','')} | {r.get('id','')} | "
+                                             f"{r.get('module','')} | {r.get('status','')} | "
+                                             f"{r.get('developer') or '未指派'} | {r.get('labels','')} |")
+                            if len(hit_bc) > 15:
+                                lines.append(f'…共 {len(hit_bc)} 条，仅列前15条。')
+                            lines.append('')
+                    else:
+                        close = close_labels(lb, li)
+                        lines.append(f'没有找到 **{lb}** 这个标签。')
+                        if close:
+                            lines.append(f'你是不是想找：{ "、".join(close) }？')
+                            lines.append('')
+                        else:
+                            lines.append(f'当前可用标签共 {len(li)} 个，但没有和「{lb}」接近的。')
+                            lines.append('')
+
     # ===== 原有问题类型 =====
     elif is_blocker_q:
         if blocker_unresolved == 0:
@@ -1765,379 +1961,327 @@ def generate_daily_report(project_key, reporter=""):
                 "unresolved": daily_unresolved[i],
             })
 
-    # ==================== 构建日报（新结构：判断在前，数据在后） ====================
-    lines = []
+    # ==================== 构建日报（AIW Daily Executive Report 格式） ====================
+    NA = "Not Available"
+    dev_stage = get_project_dev_stage(project_key) or ""
+    dev_milestone = dev_stage or "Active Milestone"
 
-    # 标题
-    lines.append("# 项目日报")
-    lines.append("")
-    lines.append(f"**{project_name}** | {today} | 汇报人：{reporter or '自动生成'}")
-    lines.append("")
-    lines.append("---")
-    lines.append("")
+    # 健康度 / 风险趋势
+    health = "Green" if score >= 80 else ("Yellow" if score >= 60 else "Red")
+    risk_trend = "Stable"
+    trend_detail = "Insufficient daily data for trend comparison."
+    _net7 = None
+    _added7 = 0
+    _resolved7 = 0
+    if len(trend_data) >= 2:
+        diff = trend_data[-1]["unresolved"] - trend_data[0]["unresolved"]
+        added = sum(d["new"] for d in trend_data)
+        resolved = sum(d["resolved"] for d in trend_data)
+        _net7 = diff
+        _added7 = added
+        _resolved7 = resolved
+        if diff > 0:
+            risk_trend = "Worsening"
+            trend_detail = f"Open unresolved rose by {diff} over the last 7 days (added {added}, resolved {resolved}); new inflow outpaces closure."
+        elif diff < 0:
+            risk_trend = "Improving"
+            trend_detail = f"Open unresolved decreased by {abs(diff)} over the last 7 days (added {added}, resolved {resolved}); closure outpaces new inflow."
+        else:
+            risk_trend = "Stable"
+            trend_detail = f"Open unresolved held flat over the last 7 days (added {added}, resolved {resolved})."
+    elif daily_stats and len(daily_stats) >= 2:
+        last = daily_stats[-1]
+        prev = daily_stats[-2]
+        net = (last.get("new_count", 0) - last.get("resolved_count", 0)) - (prev.get("new_count", 0) - prev.get("resolved_count", 0))
+        risk_trend = "Worsening" if net > 0 else ("Improving" if net < 0 else "Stable")
+        trend_detail = f"Latest day net change vs prior day: {net:+d}."
 
-    # ==================== 一、Executive Summary（给判断） ====================
-    lines.append("## 一、Executive Summary")
-    lines.append("")
+    critical_count = sum(1 for it in unresolved_bc if (it.get('sev') or '').lower() in ('critical', 'c'))
 
-    # 获取当前开发阶段
-    dev_stage = get_project_dev_stage(project_key)
-    if dev_stage:
-        lines.append(f"**当前开发阶段：{dev_stage}**")
-        lines.append("")
+    # 模块级聚合：开放 Blocker / Critical / 未解决 BC（真实字段）
+    mod_b_total = sum(m.get('b', 0) for m in modules)
+    mod_c_total = sum(m.get('c', 0) for m in modules)
+    mods_with_blockers = sum(1 for m in modules if m.get('b', 0) > 0)
+    fail_by_bc = sorted(fail_module_list, key=lambda x: -x.get('bc', 0))
 
-    # 1.1 整体判断
-    lines.append("### 1.1 整体判断")
-    lines.append("")
-    lines.append(f"**项目健康度：{score}分（{health_status}）**")
-    lines.append("")
+    def _short_name(_e):
+        if not _e:
+            return NA
+        _l = str(_e).split('@')[0]
+        _l = _l.replace('zhouhaismart_', '').replace('_tmp', '').replace('_', ' ')
+        _l = _l.strip()
+        return _l or str(_e)
 
-    # 生成判断结论
-    if score >= 80:
-        judgment = "项目整体健康，按计划推进中。"
-    elif score >= 60:
-        judgment = "项目存在风险，需要重点关注关键问题的解决进度。"
-    else:
-        judgment = "项目处于阻塞状态，需要管理层介入协调资源。"
-    lines.append(f"> {judgment}")
-    lines.append("")
+    def _one_line(_t):
+        _s = str(_t)
+        for _sep in ['。(5/5)', '。（5/5）', '(5/5)', '（5/5）']:
+            _i = _s.find(_sep)
+            if _i > 0:
+                return _s[:_i].strip()
+        return _s
 
-    # 1.2 最需要关注的事（Top 1-2）
-    lines.append("### 1.2 目前最需要关注")
-    lines.append("")
+    # 最需关注（Top，带模块与状态）
+    attention = []
+    for it in blocker_list[:4]:
+        attention.append(f"{it.get('id', '')} — {_one_line(it.get('title', ''))[:90]} ({it.get('module', '')}, {it.get('status', '')})")
+    for it in functional_blockers[:2]:
+        if it.get('id') and it.get('id') not in [b.get('id') for b in blocker_list]:
+            attention.append(f"{it.get('id', '')} — {_one_line(it.get('title', ''))[:90]} ({it.get('module', '')}, {it.get('status', '')})")
+    if fail_by_bc and not attention:
+        tf = fail_by_bc[0]
+        attention.append(f"{tf.get('module', '')} module: {tf.get('bc', 0)} unresolved BC ({tf.get('b', 0)} Blocker / {tf.get('c', 0)} Critical).")
+    if not attention:
+        attention.append("No open Blocker or functional issue in scope this window.")
 
-    focus_items = []
-    if blocker_count > 0:
-        focus_items.append(f"**{blocker_count}个Blocker阻塞性问题**未解决，直接影响核心功能交付")
-    if functional_blockers:
-        focus_items.append(f"**{len(functional_blockers)}个用户无法忍受的功能性问题**，影响核心体验")
-    if fail_rate > 0.3:
-        focus_items.append(f"**{fail_modules}个模块FAIL**（占比{fail_rate}%），模块健康度低于预警线")
-    if bc_count > 30:
-        focus_items.append(f"**未解决BC达{bc_count}个**，质量债务持续累积")
-
-    if focus_items:
-        for i, item in enumerate(focus_items[:2], 1):
-            lines.append(f"{i}. {item}")
-    else:
-        lines.append("当前无紧急关注事项，项目进展顺利。")
-    lines.append("")
-
-    # 1.3 对阶段目标的影响
-    lines.append("### 1.3 对阶段目标的影响")
-    lines.append("")
+    # Schedule / Quality / SLT impact（更具体）
     if blocker_count > 0 or functional_blockers:
-        impact = "当前Blocker和功能性问题可能影响下一阶段里程碑的达成，建议优先解决后再进入下一阶段。"
+        schedule_impact = (f"{len(blocker_list)} active Blocker(s) across {mods_with_blockers} module(s) are compressing the "
+                           f"{dev_milestone} integration buffer; advancement is contingent on priority closure.")
     elif fail_rate > 0.3:
-        impact = "模块FAIL率较高，建议组织专项攻坚后再评估是否进入下一阶段。"
+        schedule_impact = f"{fail_modules} module(s) in FAIL compress the {dev_milestone} readiness window."
     else:
-        impact = "当前质量状态良好，可按计划推进下一阶段目标。"
-    lines.append(f"> {impact}")
-    lines.append("")
+        schedule_impact = f"On track against the {dev_milestone} baseline; no schedule buffer compression detected."
 
-    # 1.4 管理层需要做什么
-    lines.append("### 1.4 管理层需要做什么")
-    lines.append("")
+    quality_impact = (f"{blocker_count} Blocker / {critical_count} Critical / {bc_count} unresolved BC in scope; "
+                      f"resolve rate {resolve_rate}% (target ≥80%), module pass {pass_rate}% ({pass_modules}/{total_modules}); "
+                      f"{fail_modules} module(s) in FAIL.")
+    if fail_by_bc:
+        quality_impact += (" Top FAIL modules by open BC: " + ", ".join(m.get('module', '') for m in fail_by_bc[:3]) + ".")
+
     mgmt_actions = []
     if blocker_count > 5:
-        mgmt_actions.append(f"协调资源加速处理{blocker_count}个Blocker积压")
+        mgmt_actions.append(f"Escalate resources to clear {blocker_count} accumulated Blocker(s).")
     if fail_rate > 0.4:
-        mgmt_actions.append("组织专项攻坚，提升模块通过率")
+        mgmt_actions.append(f"Approve a focused quality sprint to lift module pass rate ({fail_modules} modules in FAIL).")
     if functional_blockers and len(functional_blockers) > 3:
-        mgmt_actions.append("提升功能性问题优先级，确保核心体验")
-    if not mgmt_actions:
-        mgmt_actions.append("当前无需管理层特别介入，继续按计划推进")
+        mgmt_actions.append("Uplift functional-issue priority to protect core experience.")
+    slt_needed = "; ".join(mgmt_actions) if mgmt_actions else "None — project on track; no executive intervention required this window."
 
-    for i, action in enumerate(mgmt_actions[:3], 1):
-        lines.append(f"{i}. {action}")
+    if health == "Red":
+        assessment = (f"Conclusion first: {project_name} readiness is critically threatened by {blocker_count} active Blocker(s) and {critical_count} Critical issue(s), "
+                      f"demanding immediate escalation and scope governance before {dev_milestone} can be qualified.")
+    elif health == "Yellow":
+        assessment = (f"Conclusion first: {project_name} is at risk; {blocker_count} Blocker(s) and {critical_count} Critical issue(s) must be prioritized to protect the {dev_milestone} window.")
+    else:
+        assessment = (f"Conclusion first: {project_name} is healthy and on track; {blocker_count} Blocker(s) remaining are within normal closure cadence for {dev_milestone}.")
+
+    lines = []
+    # Header
+    lines.append(f"## AIW Daily Executive Report — {project_name}")
+    lines.append(f"Program Manager: {reporter or 'Wang Yongshuo'} | Date: {today} | Reporting Window: Past 48 Hours")
     lines.append("")
-
     lines.append("---")
     lines.append("")
 
-    # ==================== 二、Key Issues（给依据与管理需求） ====================
-    lines.append("## 二、Key Issues")
+    # 1. Executive Summary
+    lines.append("### 1. EXECUTIVE SUMMARY")
     lines.append("")
-    lines.append("### 2.1 关键问题与依据")
-    lines.append("")
-
-    # 收集所有关键问题
-    key_issues_list = []
-
-    # Blocker问题
-    if blocker_list:
-        for it in blocker_list[:3]:
-            key_issues_list.append({
-                'type': 'Blocker',
-                'id': it.get('id', ''),
-                'title': str(it.get('title', ''))[:50],
-                'module': it.get('module', ''),
-                'status': it.get('status', ''),
-                'dev': it.get('developer', '') or '未指派',
-                'evidence': f"Blocker级问题，模块：{it.get('module', '')}",
-                'need': "优先解决，建议指派专人跟进"
-            })
-
-    # 功能性Blocker
-    if functional_blockers:
-        for it in functional_blockers[:2]:
-            # 避免重复
-            if not any(ki['id'] == it.get('id') for ki in key_issues_list):
-                key_issues_list.append({
-                    'type': 'Functional Blocker',
-                    'id': it.get('id', ''),
-                    'title': str(it.get('title', ''))[:50],
-                    'module': it.get('module', ''),
-                    'status': it.get('status', ''),
-                    'dev': it.get('developer', '') or '未指派',
-                    'evidence': "用户无法忍受的功能性问题，影响核心体验",
-                    'need': "提升优先级，发版前必须解决"
-                })
-
-    # FAIL模块Top1
-    if fail_module_list:
-        top_fail = sorted(fail_module_list, key=lambda x: -x.get("bc", 0))[0]
-        key_issues_list.append({
-            'type': 'FAIL Module',
-            'id': '-',
-            'title': f"{top_fail.get('module', '')}模块未解决BC达{top_fail.get('bc', 0)}个",
-            'module': top_fail.get('module', ''),
-            'status': 'FAIL',
-            'dev': '-',
-            'evidence': f"模块BC数：{top_fail.get('bc', 0)}，Blocker：{top_fail.get('b', 0)}，Critical：{top_fail.get('c', 0)}",
-            'need': "组织模块专项攻坚"
-        })
-
-    if key_issues_list:
-        lines.append("| # | 类型 | CR ID | 问题 | 依据 | 管理需求 |")
-        lines.append("|---|------|-------|------|------|----------|")
-        for i, ki in enumerate(key_issues_list[:5], 1):
-            lines.append(f"| {i} | {ki['type']} | {ki['id']} | {ki['title']} | {ki['evidence']} | {ki['need']} |")
+    lines.append(f"- **Project Health:** {health} (score {score}/100)")
+    if _net7 is not None:
+        lines.append(f"- **Risk Trend:** {risk_trend} — open unresolved {_net7:+d} over the last 7 days")
     else:
-        lines.append("✅ 当前无关键问题，项目质量状态良好。")
+        lines.append(f"- **Risk Trend:** {risk_trend}")
+    lines.append(f"- **Volume & Quality Snapshot:** {total} issues tracked; {unresolved} open ({round(unresolved / max(total, 1) * 100, 1)}%); {bc_count} unresolved BC; resolve rate {resolve_rate}% (target ≥80%); module pass {pass_rate}% ({pass_modules}/{total_modules}); {fail_modules} module(s) in FAIL.")
+    lines.append(f"- **Most Critical Attention (Top {min(len(attention), 4)}):**")
+    for i, a in enumerate(attention[:4], 1):
+        lines.append(f"  {i}. {a}")
+    lines.append(f"- **Schedule Impact:** {schedule_impact}")
+    lines.append(f"- **Quality Impact:** {quality_impact}")
+    lines.append(f"- **SLT Support Needed:** {slt_needed}")
+    lines.append(f"- **Executive Assessment:** {assessment}")
     lines.append("")
-
-    # 2.2 风险趋势（与昨日对比）
-    lines.append("### 2.2 风险趋势（与昨日对比）")
-    lines.append("")
-    if daily_stats and len(daily_stats) >= 2:
-        yesterday_stat = daily_stats[-2]
-        today_stat = daily_stats[-1]
-        delta_new = today_stat.get("new_count", 0) - yesterday_stat.get("new_count", 0)
-        delta_resolved = today_stat.get("resolved_count", 0) - yesterday_stat.get("resolved_count", 0)
-        net_change = delta_new - delta_resolved
-
-        if net_change < 0:
-            trend = "**改善中** ✅"
-            trend_detail = f"未解决数减少{abs(net_change)}个（新增{today_stat.get('new_count',0)}，解决{today_stat.get('resolved_count',0)}）"
-        elif net_change > 0:
-            trend = "**恶化中** ⚠️"
-            trend_detail = f"未解决数增加{net_change}个（新增{today_stat.get('new_count',0)}，解决{today_stat.get('resolved_count',0)}）"
-        else:
-            trend = "**持平** ➖"
-            trend_detail = f"新增和解决数量相当（新增{today_stat.get('new_count',0)}，解决{today_stat.get('resolved_count',0)}）"
-
-        lines.append(f"- 风险趋势：{trend}")
-        lines.append(f"- {trend_detail}")
-    else:
-        lines.append("数据不足，无法对比")
-    lines.append("")
-
     lines.append("---")
     lines.append("")
 
-    # ==================== 三、Action Items & Decisions Needed ====================
-    lines.append("## 三、Action Items & Decisions Needed")
+    # 2. Key Issues
+    lines.append("### 2. KEY ISSUES")
+    lines.append("")
+    key_rows = []
+    for it in blocker_list[:4]:
+        if not any(r['ref'] == it.get('id') for r in key_rows):
+            key_rows.append(dict(prio="P1", issue=_one_line(it.get('title', '')),
+                                 sched="Compresses milestone integration margin; requires priority closure.",
+                                 qual=f"Blocker — {it.get('module', NA)}; blocks core function delivery.",
+                                 ms=dev_milestone, owner=_short_name(it.get('developer')), ref=it.get('id') or "-"))
+    for it in functional_blockers[:3]:
+        if not any(r['ref'] == it.get('id') for r in key_rows):
+            key_rows.append(dict(prio="P1", issue=_one_line(it.get('title', '')),
+                                 sched="Blocking functional qualification.",
+                                 qual=f"Functional Blocker — {it.get('module', NA)}; user-facing failure, high severity.",
+                                 ms=dev_milestone, owner=_short_name(it.get('developer')), ref=it.get('id') or "-"))
+    if fail_by_bc and not key_rows:
+        tf = fail_by_bc[0]
+        key_rows.append(dict(prio="P2", issue=f"{tf.get('module', '')} module: {tf.get('bc', 0)} unresolved BC.",
+                             sched="Module-level risk to the next milestone window.",
+                             qual=f"Module FAIL ({tf.get('b', 0)} Blocker / {tf.get('c', 0)} Critical / {tf.get('unresolved', 0)} open).",
+                             ms=dev_milestone, owner=NA, ref="-"))
+    lines.append("| Priority | Key Issue | Schedule Impact | Quality Impact | Primary Milestone | Owner | Reference ID |")
+    lines.append("|---|---|---|---|---|---|---|")
+    for r in key_rows[:7]:
+        lines.append(f"| {r['prio']} | {r['issue']} | {r['sched']} | {r['qual']} | {r['ms']} | {r['owner']} | {r['ref']} |")
+    lines.append("")
+    lines.append("---")
     lines.append("")
 
-    # 3.1 明日行动项
-    lines.append("### 3.1 明日行动项")
+    # 3. Action Items & Decisions Needed
+    lines.append("### 3. ACTION ITEMS & DECISIONS NEEDED")
     lines.append("")
-    tomorrow_actions = []
-    if blocker_count > 0:
-        tomorrow_actions.append(f"优先解决{min(blocker_count, 3)}个最高优先级的Blocker问题")
+    lines.append("**ACTION ITEMS**")
+    lines.append("")
+    actions = []
+    for it in blocker_list[:3]:
+        actions.append(dict(prio="P1", act=f"Close {it.get('id', '')} — {_one_line(it.get('title', ''))[:60]} ({it.get('module', '')}, Blocker/{it.get('status', '')}) and verify.",
+                            owner=_short_name(it.get('developer')), due=NA,
+                            outcome="Blocker closed; core function restored.", ms=dev_milestone))
     if functional_blockers:
-        tomorrow_actions.append(f"修复{min(len(functional_blockers), 3)}个用户无法忍受的功能性问题")
-    if fail_module_list:
-        top_fail = sorted(fail_module_list, key=lambda x: -x.get("bc", 0))[0]
-        tomorrow_actions.append(f"重点攻克{top_fail.get('module','')}模块（未解决BC {top_fail.get('bc',0)}个）")
+        actions.append(dict(prio="P1", act="Resolve user-facing functional blocker(s) before the release gate.",
+                            owner=NA, due=NA, outcome="Functional experience meets release criteria.", ms=dev_milestone))
+    for tf in fail_by_bc[:2]:
+        actions.append(dict(prio="P2", act=f"Run a focused sprint on {tf.get('module', '')} to cut {tf.get('open_bc_count', tf.get('bc', 0))} unresolved BC.",
+                            owner=NA, due=NA, outcome=f"{tf.get('module', '')} returns to PASS.", ms=dev_milestone))
     if bc_count > 20:
-        tomorrow_actions.append(f"清理技术债务，降低未解决BC数量（当前{bc_count}个）")
-
-    if tomorrow_actions:
-        for i, action in enumerate(tomorrow_actions[:3], 1):
-            lines.append(f"{i}. {action}")
-    else:
-        lines.append("1. 继续按计划推进，保持当前质量状态")
+        actions.append(dict(prio="P2", act="Clear technical debt; reduce the unresolved BC backlog.",
+                            owner=NA, due=NA, outcome="Quality debt brought under control.", ms=dev_milestone))
+    if not actions:
+        actions.append(dict(prio="P2", act="Continue on-track execution and maintain current quality.",
+                            owner=NA, due=NA, outcome="Milestone stays on baseline.", ms=dev_milestone))
+    lines.append("| Priority | Follow-up Action | Owner | Due Date | Expected Outcome | Primary Milestone |")
+    lines.append("|---|---|---|---|---|---|")
+    for a in actions[:6]:
+        lines.append(f"| {a['prio']} | {a['act']} | {a['owner']} | {a['due']} | {a['outcome']} | {a['ms']} |")
     lines.append("")
-
-    # 3.2 需要决策的事项
-    lines.append("### 3.2 需要决策的事项")
+    lines.append("**DECISIONS NEEDED**")
     lines.append("")
-    decisions = []
+    dec_rows = []
     if blocker_count > 5:
-        decisions.append("是否需要协调额外资源加速Blocker处理？")
+        dec_rows.append(dict(dec="Escalate resources to clear the Blocker backlog.",
+                             why=f"{blocker_count} open Blockers across {mods_with_blockers} module(s) exceed current closure capacity.",
+                             owner=NA, by=NA, impact="Milestone entrance criteria blocked."))
     if fail_rate > 0.4:
-        decisions.append("是否需要组织专项质量攻坚会议？")
+        dec_rows.append(dict(dec="Approve a focused quality sprint for FAIL modules.",
+                             why=f"Module pass rate {pass_rate}% ({fail_modules} FAIL) below tolerance.",
+                             owner=NA, by=NA, impact="Readiness degraded; schedule slip risk."))
     if functional_blockers and len(functional_blockers) > 3:
-        decisions.append("功能性问题是否需要提升到最高优先级？")
+        dec_rows.append(dict(dec="Approve priority uplift for functional blockers.",
+                             why="Core experience at risk; functional flow blocked.",
+                             owner=NA, by=NA, impact="Release gate blocked."))
     if score < 60:
-        decisions.append("是否需要调整项目里程碑或交付时间？")
-
-    if decisions:
-        for i, d in enumerate(decisions, 1):
-            lines.append(f"{i}. {d}")
-    else:
-        lines.append("当前无需特别决策事项")
+        dec_rows.append(dict(dec="Re-baseline the milestone or delivery date.",
+                             why=f"Health score {score}/100 below threshold.",
+                             owner=NA, by=NA, impact="Milestone slip; governance review required."))
+    if not dec_rows:
+        dec_rows.append(dict(dec="No executive decision required this window.",
+                             why="Project on track.", owner=NA, by=NA, impact="None."))
+    lines.append("| Decision Required | Why Needed | Decision Owner | Required By | Impact if Delayed |")
+    lines.append("|---|---|---|---|---|")
+    for d in dec_rows[:5]:
+        lines.append(f"| {d['dec']} | {d['why']} | {d['owner']} | {d['by']} | {d['impact']} |")
     lines.append("")
-
     lines.append("---")
     lines.append("")
 
-    # ==================== 四、Milestone Readiness ====================
-    lines.append("## 四、Milestone Readiness")
+    # 4. Milestone Readiness
+    lines.append("### 4. MILESTONE READINESS")
     lines.append("")
-
-    # 4.1 里程碑准备情况
-    lines.append("### 4.1 里程碑准备情况")
+    lines.append("| Milestone | Planned Date | Actual Date | Schedule Gap | Gap / Risk Reason |")
+    lines.append("|---|---|---|---|---|")
+    _milestones = get_project_milestones(project_key)
+    if not _milestones:
+        _milestones = [{"name": st, "planned": "", "actual": ""}
+                       for st in ["SQR3a", "SQR3b", "SQR4", "CF/SQR5", "RRR"]]
+    dev_upper = dev_stage.upper()
+    _cur_ms = None
+    for _m in _milestones:
+        _st = _m["name"]
+        _planned = _m["planned"] or NA
+        _actual = _m["actual"] or NA
+        _gap = "NA"
+        try:
+            if _m["planned"] and _m["actual"]:
+                _pd = _datetime_str_to_date(_m["planned"])
+                _ad = _datetime_str_to_date(_m["actual"])
+                if _pd and _ad:
+                    _gap = f"{(_ad - _pd).days:+d}d"
+        except Exception:
+            pass
+        _st_upper = _st.upper()
+        _is_current = (_st_upper in dev_upper or dev_upper.startswith(_st_upper)
+                       or (_st_upper.split('/')[0] in dev_upper))
+        if _is_current:
+            _cur_ms = _st
+        _reason = "Current active milestone." if _is_current else NA
+        lines.append(f"| {_st} | {_planned} | {_actual} | {_gap} | {_reason} |")
     lines.append("")
-    lines.append("| 维度 | 当前状态 | 目标 | 达成度 | 评估 |")
-    lines.append("|------|----------|------|--------|------|")
-    lines.append(f"| CR解决率 | {resolve_rate}% | ≥80% | {min(resolve_rate/80*100, 100):.0f}% | {'✅ 达标' if resolve_rate >= 80 else '⚠️ 未达标'} |")
-    lines.append(f"| 模块通过率 | {pass_rate}% | ≥70% | {min(pass_rate/70*100, 100):.0f}% | {'✅ 达标' if pass_rate >= 70 else '⚠️ 未达标'} |")
-    lines.append(f"| Blocker清零 | {blocker_count}个 | 0个 | {max(0, 100 - blocker_count*10):.0f}% | {'✅ 达标' if blocker_count == 0 else '⚠️ 未达标'} |")
-    lines.append(f"| BC控制 | {bc_count}个 | ≤20个 | {max(0, 100 - max(0, bc_count-20)*2):.0f}% | {'✅ 达标' if bc_count <= 20 else '⚠️ 未达标'} |")
-    lines.append("")
-
-    # 4.2 整体进度评估
-    lines.append("### 4.2 整体进度评估")
-    lines.append("")
-    if score >= 80 and blocker_count == 0:
-        readiness = "**可进入下一阶段** ✅"
-        readiness_detail = "各项指标达标，质量状态良好，建议按计划推进下一里程碑。"
-    elif score >= 60:
-        readiness = "**有条件进入** ⚠️"
-        readiness_detail = "存在部分风险项，建议关键问题解决后再进入下一阶段。"
+    if _cur_ms:
+        _ms_note = (f"Current active milestone is {_cur_ms}; it is running behind plan by the gap above and is the primary "
+                    f"quality sign-off gate. Closure of open Blockers/Critical issues is the critical path.")
     else:
-        readiness = "**暂不建议进入** ❌"
-        readiness_detail = "关键指标未达标，建议先组织专项攻坚，待质量改善后再评估。"
-    lines.append(f"> {readiness}")
-    lines.append(f"> {readiness_detail}")
+        _ms_note = f"{dev_milestone} is the primary readiness gate for quality sign-off."
+    lines.append(f"- **Milestone Assessment:** {_ms_note}")
     lines.append("")
-
     lines.append("---")
     lines.append("")
 
-    # ==================== 五、Quality Metrics & Trends ====================
-    lines.append("## 五、Quality Metrics & Trends")
+    # 5. Quality Metrics & Trends
+    lines.append("### 5. QUALITY METRICS & TRENDS")
     lines.append("")
-
-    # 5.1 核心质量指标
-    lines.append("### 5.1 核心质量指标")
+    lines.append("| Metric | Previous | Current | Change | Readiness Expectation | Quality Gap | Trend |")
+    lines.append("|---|---|---|---|---|---|---|")
+    qrows = [
+        ("Blocker (open)", NA, blocker_count, NA, "0", f"Open in {mods_with_blockers} module(s)", NA),
+        ("Critical (open)", NA, critical_count, NA, "Not Defined", "Not Assessed", NA),
+        ("Unresolved BC", NA, bc_count, (f"{_net7:+d}" if _net7 is not None else NA), "Decreasing", "7-day net open BC change", risk_trend),
+        ("Resolve Rate %", NA, resolve_rate, NA, "≥80", f"{'Below' if resolve_rate < 80 else 'At/above'} target", NA),
+        ("Module Pass %", NA, pass_rate, NA, "≥80", f"{fail_modules} module(s) in FAIL", NA),
+        ("Today Added / Resolved", NA, f"{today_new} / {today_resolved}", NA, "Resolved ≥ Added", f"Net {today_resolved - today_new:+d}", risk_trend),
+        ("7-Day Added / Resolved", NA, (f"{_added7} / {_resolved7}" if _net7 is not None else NA), (f"{_net7:+d}" if _net7 is not None else NA), "Net ≤ 0", "New inflow vs closure", risk_trend),
+        ("Reopen", NA, NA, NA, "Not Defined", "Not Available", NA),
+        ("Stale Critical Issues", NA, NA, NA, "Not Defined", "Not Available", NA),
+    ]
+    for q in qrows:
+        lines.append(f"| {q[0]} | {q[1]} | {q[2]} | {q[3]} | {q[4]} | {q[5]} | {q[6]} |")
     lines.append("")
-    lines.append("| 指标 | 数值 | 说明 |")
-    lines.append("|------|------|------|")
-    lines.append(f"| CR总数 | {total} | 累计问题数 |")
-    lines.append(f"| 未解决CR | {unresolved} | 待处理问题 |")
-    lines.append(f"| 解决率 | {resolve_rate}% | 已解决占比 |")
-    lines.append(f"| 未解决BC | {bc_count} | Blocker+Critical |")
-    lines.append(f"| Blocker数 | {blocker_count} | 阻塞性问题 |")
-    lines.append(f"| 模块状态 | {fail_modules}FAIL / {pass_modules}PASS | 共{total_modules}个模块 |")
-    lines.append(f"| 今日新增 | {today_new} | 今日新增CR |")
-    lines.append(f"| 今日解决 | {today_resolved} | 今日解决CR |")
+    most_gap = (blocker_list[0].get('title') or NA) if blocker_list else ("No blocker reported." if blocker_count == 0 else NA)
+    lines.append(f"- **Overall Quality Trend:** {risk_trend}")
+    lines.append(f"- **Most Important Quality Gap:** {most_gap}")
+    lines.append(f"- **Trend Explanation:** {trend_detail}")
     lines.append("")
-
-    # 5.2 每日趋势
-    lines.append("### 5.2 每日趋势（最近7天）")
-    lines.append("")
-    if trend_data:
-        lines.append("| 日期 | 新增 | 解决 | 净增 | 未解决总数 | 趋势 |")
-        lines.append("|------|------|------|------|------------|------|")
-        for d in trend_data:
-            if d["net"] > 0:
-                trend_icon = "↑"
-            elif d["net"] < 0:
-                trend_icon = "↓"
-            else:
-                trend_icon = "→"
-            lines.append(f"| {d['date']} | {d['new']} | {d['resolved']} | {d['net']} | {d['unresolved']} | {trend_icon} |")
-        lines.append("")
-
-        # 趋势分析
-        if len(trend_data) >= 2:
-            first_unresolved = trend_data[0]["unresolved"]
-            last_unresolved = trend_data[-1]["unresolved"]
-            diff = last_unresolved - first_unresolved
-            if diff < 0:
-                trend_analysis = f"**趋势向好**：最近7天未解决BUG减少{abs(diff)}条，问题闭环效率高于新增速度"
-            elif diff > 0:
-                trend_analysis = f"**需关注**：最近7天未解决BUG增加{diff}条，新增速度高于问题闭环效率"
-            else:
-                trend_analysis = "**持平**：最近7天未解决BUG数量保持稳定"
-            lines.append(f"**趋势分析**：{trend_analysis}")
-            lines.append("")
-    else:
-        lines.append("暂无每日趋势数据")
-        lines.append("")
-
     lines.append("---")
     lines.append("")
 
-    # ==================== 六、Appendix（附录：详细数据） ====================
-    lines.append("## 六、Appendix")
+    # 6. Appendix
+    lines.append("### 6. APPENDIX")
     lines.append("")
-
-    # 6.1 FAIL模块详情
-    if fail_module_list:
-        lines.append("### 6.1 FAIL模块详情")
-        lines.append("")
-        sorted_fail = sorted(fail_module_list, key=lambda x: -x.get("bc", 0))[:5]
-        lines.append("| 排名 | 模块 | 未解决BC | Blocker | Critical |")
-        lines.append("|------|------|----------|---------|----------|")
-        for i, m in enumerate(sorted_fail, 1):
-            lines.append(f"| {i} | {m.get('module','')} | {m.get('bc',0)} | {m.get('b',0)} | {m.get('c',0)} |")
-        lines.append("")
-
-    # 6.2 用户无法忍受的TOP5功能性问题
-    lines.append("### 6.2 用户无法忍受的TOP5功能性问题")
-    lines.append("")
-    if functional_blockers:
-        lines.append(f"共{len(functional_blockers)}个功能性Blocker问题：")
-        lines.append("")
-        lines.append("| 排名 | CR ID | 模块 | 状态 | 经办人 | 问题描述 |")
-        lines.append("|------|-------|------|------|--------|----------|")
-        for i, it in enumerate(functional_blockers[:5], 1):
-            status = it.get('status', '未知')
-            dev = it.get('developer') or '未指派'
-            module = it.get('module', '')
-            title = str(it.get('title', ''))[:40]
-            lines.append(f"| {i} | {it.get('id','')} | {module} | {status} | {dev} | {title} |")
-        lines.append("")
+    if daily_stats:
+        _last_date = daily_stats[-1].get('date', 'n/a')
     else:
-        lines.append("✅ 当前暂无用户无法忍受的功能性Blocker问题")
+        _last_date = 'n/a'
+    lines.append(f"- **Data Source Traceability:** Extracted from the project status snapshot for {project_key} on {today}. {total} issues tracked ({unresolved} open) across {total_modules} modules; {today_new} added / {today_resolved} resolved on the latest day ({_last_date}).")
+    if fail_by_bc:
+        lines.append("**FAIL Modules (by open BC):**")
         lines.append("")
-
-    # 6.3 Blocker问题完整列表
-    if blocker_list:
-        lines.append("### 6.3 Blocker问题完整列表")
-        lines.append("")
-        lines.append("| CR ID | 模块 | 状态 | 经办人 | 问题描述 |")
-        lines.append("|-------|------|------|--------|----------|")
-        for it in blocker_list[:10]:
-            status = it.get('status', '未知')
-            dev = it.get('developer') or '未指派'
-            module = it.get('module', '')
-            title = str(it.get('title', ''))[:50]
-            lines.append(f"| {it.get('id','')} | {module} | {status} | {dev} | {title} |")
-        lines.append("")
-
+        lines.append("| Module | Open BC | Blocker | Critical | Open | Total |")
+        lines.append("|---|---|---|---|---|---|")
+        for m in fail_by_bc[:12]:
+            lines.append(f"| {m.get('module', '')} | {m.get('bc', 0)} | {m.get('b', 0)} | {m.get('c', 0)} | {m.get('unresolved', 0)} | {m.get('total', 0)} |")
+    lines.append("")
+    lines.append("- **Focal Area Defect Mapping (by module):**")
+    for m in modules:
+        tl = m.get("top_list") or []
+        ids = [it.get('id') for it in tl[:3] if it.get('id')]
+        if ids:
+            lines.append(f"  - {m.get('module', '')}: {', '.join(ids)}")
+    blocker_ids = [it.get('id') for it in blocker_list if it.get('id')]
+    lines.append(f"- **Blocker & Critical Accounting:** {len(blocker_ids)} unique open Blocker(s) {blocker_ids}; {critical_count} open Critical issue(s) (deduplicated by issue).")
+    lines.append("- **Reopen Traceability:** Not Available (reopen history not captured in the status snapshot).")
+    lines.append("- **Stale Defect Traceability:** Not Available (stale-tracking data not captured in the status snapshot).")
+    lines.append("")
     lines.append("---")
     lines.append("")
-    lines.append(f"*本报告由 Potential Tools 自动生成，数据截止 {today}*")
+    lines.append(f"*Auto-generated by Potential Tools; data as of {today}.*")
     lines.append("")
 
     return "\n".join(lines), None
-
 
 
 def save_daily_report_to_notes(project_key, reporter="", user_id=1):
@@ -2146,11 +2290,11 @@ def save_daily_report_to_notes(project_key, reporter="", user_id=1):
     report, err = generate_daily_report(project_key, reporter)
     if err:
         return None, err
-    
+
     note_uid = "daily-report-" + project_key + "-" + datetime.datetime.now().strftime("%Y%m%d")
     project_name = (load_snapshot(project_key) or {}).get("project_name") or project_key
     title = "【项目日报】" + project_name + " - " + datetime.datetime.now().strftime("%Y-%m-%d")
-    
+
     try:
         from db import notes as notes_db
         existing = notes_db.get_note_by_uid(user_id, note_uid)
@@ -2170,6 +2314,7 @@ def save_daily_report_to_notes(project_key, reporter="", user_id=1):
         return note, None
     except Exception as e:
         return None, "保存到牛马笔记失败: " + str(e)
+
 
 
 
@@ -2462,207 +2607,6 @@ def save_weekly_report_to_notes(project_key, reporter="", user_id=1):
         return note, None
     except Exception as e:
         return None, "保存到牛马笔记失败: " + str(e)
-
-
-
-def analyze_issue_aging(project_key):
-    """分析问题老化情况，识别超过7/14/30天未解决的问题"""
-    import datetime
-    snap = load_snapshot(project_key)
-    if not snap:
-        return None, "项目状态尚未生成，请先生成项目状态"
-    
-    modules = snap.get("modules", [])
-    today = datetime.datetime.now()
-    
-    # 收集所有未解决问题
-    all_unresolved = []
-    for m in modules:
-        top_list = m.get("top_list", [])
-        for it in top_list:
-            if it.get("status") not in ["Resolved", "Closed"]:
-                # 尝试获取创建时间
-                created_str = it.get("created") or it.get("created_at") or it.get("create_time") or ""
-                days_old = None
-                if created_str:
-                    try:
-                        # 尝试多种日期格式
-                        for fmt in ["%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d", "%Y/%m/%d"]:
-                            try:
-                                created = datetime.datetime.strptime(created_str[:19], fmt)
-                                days_old = (today - created).days
-                                break
-                            except ValueError:
-                                continue
-                    except Exception:
-                        pass
-                
-                all_unresolved.append({
-                    "id": it.get("id", ""),
-                    "title": it.get("title", ""),
-                    "sev": it.get("sev", ""),
-                    "status": it.get("status", ""),
-                    "developer": it.get("developer") or "未指派",
-                    "module": m.get("module", ""),
-                    "created": created_str,
-                    "days_old": days_old,
-                })
-    
-    # 按老化天数分组
-    aging_7 = [it for it in all_unresolved if it["days_old"] is not None and it["days_old"] >= 7]
-    aging_14 = [it for it in all_unresolved if it["days_old"] is not None and it["days_old"] >= 14]
-    aging_30 = [it for it in all_unresolved if it["days_old"] is not None and it["days_old"] >= 30]
-    unknown_age = [it for it in all_unresolved if it["days_old"] is None]
-    
-    # 按严重级别统计
-    def count_by_sev(issues):
-        b = sum(1 for it in issues if it["sev"] == "blocker")
-        c = sum(1 for it in issues if it["sev"] == "critical")
-        return b, c
-    
-    b7, c7 = count_by_sev(aging_7)
-    b14, c14 = count_by_sev(aging_14)
-    b30, c30 = count_by_sev(aging_30)
-    
-    # 按负责人统计（老化问题最多的负责人）
-    from collections import Counter
-    dev_counter = Counter(it["developer"] for it in aging_14)
-    top_devs = dev_counter.most_common(5)
-    
-    # 按模块统计
-    mod_counter = Counter(it["module"] for it in aging_14)
-    top_mods = mod_counter.most_common(5)
-    
-    result = {
-        "total_unresolved": len(all_unresolved),
-        "aging_7_days": {
-            "count": len(aging_7),
-            "blocker": b7,
-            "critical": c7,
-            "issues": sorted(aging_7, key=lambda x: -(x["days_old"] or 0))[:20],
-        },
-        "aging_14_days": {
-            "count": len(aging_14),
-            "blocker": b14,
-            "critical": c14,
-            "issues": sorted(aging_14, key=lambda x: -(x["days_old"] or 0))[:20],
-        },
-        "aging_30_days": {
-            "count": len(aging_30),
-            "blocker": b30,
-            "critical": c30,
-            "issues": sorted(aging_30, key=lambda x: -(x["days_old"] or 0))[:20],
-        },
-        "unknown_age_count": len(unknown_age),
-        "top_developers": top_devs,
-        "top_modules": top_mods,
-    }
-    
-    return result, None
-
-
-def generate_aging_report(project_key):
-    """生成问题老化预警报告（Markdown格式）"""
-    import datetime
-    result, err = analyze_issue_aging(project_key)
-    if err:
-        return None, err
-    
-    snap = load_snapshot(project_key)
-    project_name = (snap or {}).get("project_name") or project_key
-    today = datetime.datetime.now().strftime("%Y-%m-%d")
-    
-    lines = []
-    lines.append("# ⏰ 问题老化预警报告")
-    lines.append("")
-    lines.append(f"- **项目**：{project_name}")
-    lines.append(f"- **生成时间**：{today}")
-    lines.append(f"- **未解决问题总数**：{result['total_unresolved']} 个")
-    lines.append("")
-    
-    # 老化概览
-    lines.append("## 一、老化概览")
-    lines.append("")
-    lines.append("| 老化级别 | 问题数量 | Blocker | Critical | 风险等级 |")
-    lines.append("|----------|----------|---------|----------|----------|")
-    
-    a7 = result["aging_7_days"]
-    a14 = result["aging_14_days"]
-    a30 = result["aging_30_days"]
-    
-    lines.append(f"| ≥7天 | {a7['count']} | {a7['blocker']} | {a7['critical']} | 🟡 关注 |")
-    lines.append(f"| ≥14天 | {a14['count']} | {a14['blocker']} | {a14['critical']} | 🟠 警告 |")
-    lines.append(f"| ≥30天 | {a30['count']} | {a30['blocker']} | {a30['critical']} | 🔴 严重 |")
-    lines.append("")
-    
-    if result["unknown_age_count"] > 0:
-        lines.append(f"*注：有 {result['unknown_age_count']} 个问题无法获取创建时间，未计入老化统计*")
-        lines.append("")
-    
-    # 严重老化问题（≥14天的BC问题）
-    lines.append("## 二、重点关注问题（≥14天的 BC 问题）")
-    lines.append("")
-    critical_aging = [it for it in a14["issues"] if it["sev"] in ["blocker", "critical"]]
-    if critical_aging:
-        for i, it in enumerate(critical_aging[:15], 1):
-            sev_cn = "B" if it["sev"] == "blocker" else "C"
-            days = it["days_old"] if it["days_old"] is not None else "?"
-            lines.append(f"{i}. [{sev_cn}] **{it['id']}**（{days}天）@{it['developer']}")
-            lines.append(f"   模块：{it['module']} | 状态：{it['status']}")
-            lines.append(f"   {str(it['title'])[:80]}")
-            lines.append("")
-        if len(critical_aging) > 15:
-            lines.append(f"... 还有 {len(critical_aging) - 15} 个重点关注问题")
-            lines.append("")
-    else:
-        lines.append("✅ 暂无 ≥14天的 BC 问题，状态良好。")
-        lines.append("")
-    
-    # 老化问题最多的负责人
-    lines.append("## 三、老化问题负责人排名（TOP 5）")
-    lines.append("")
-    if result["top_developers"]:
-        lines.append("| 排名 | 负责人 | ≥14天老化问题数 |")
-        lines.append("|------|--------|------------------|")
-        for i, (dev, cnt) in enumerate(result["top_developers"], 1):
-            medal = ["🥇", "🥈", "🥉", "4️⃣", "5️⃣"][i-1] if i <= 5 else str(i)
-            lines.append(f"| {medal} | {dev} | {cnt} |")
-        lines.append("")
-    
-    # 老化问题最多的模块
-    lines.append("## 四、老化问题模块排名（TOP 5）")
-    lines.append("")
-    if result["top_modules"]:
-        lines.append("| 排名 | 模块 | ≥14天老化问题数 |")
-        lines.append("|------|------|------------------|")
-        for i, (mod, cnt) in enumerate(result["top_modules"], 1):
-            medal = ["🥇", "🥈", "🥉", "4️⃣", "5️⃣"][i-1] if i <= 5 else str(i)
-            lines.append(f"| {medal} | {mod} | {cnt} |")
-        lines.append("")
-    
-    # 建议
-    lines.append("## 五、处理建议")
-    lines.append("")
-    suggestions = []
-    if a30["count"] > 0:
-        suggestions.append(f"1. **紧急处理 ≥30天的 {a30['count']} 个问题**：这些问题长期未解决，可能存在技术难点或资源不足，需专项跟进")
-    if a14["blocker"] > 0:
-        suggestions.append(f"2. **优先闭环 ≥14天的 {a14['blocker']} 个 Blocker 问题**：Blocker问题长期存在会严重阻塞项目进度")
-    if result["top_developers"] and result["top_developers"][0][1] > 5:
-        top_dev = result["top_developers"][0]
-        suggestions.append(f"3. **关注 {top_dev[0]} 的工作量**：该负责人有 {top_dev[1]} 个 ≥14天的老化问题，可能负载过重，考虑分配支援")
-    suggestions.append("4. **建立老化问题清理机制**：每周定期review老化问题，确保问题不被遗忘")
-    suggestions.append("5. **设置问题SLA**：为不同严重级别问题设置解决时限（如Blocker 3天、Critical 7天），超期自动预警")
-    
-    for s in suggestions:
-        lines.append(f"- {s}")
-    lines.append("")
-    
-    lines.append("---")
-    lines.append(f"*本报告由 Potential Tools V9.1 自动生成，数据截止 {today}*")
-    
-    return "\n".join(lines), None
-
 
 
 # ==================== V9.1 数据缓存与增量拉取 ====================
@@ -2970,3 +2914,56 @@ def save_project_dev_stage(project_key, stage):
     config[project_key] = stage
     with open(config_path, "w", encoding="utf-8") as f:
         json.dump(config, f, ensure_ascii=False, indent=2)
+
+
+# ==================== 里程碑日期配置（来自 SWPD 工作簿 Schedule） ====================
+
+def _milestone_config_path():
+    """获取里程碑配置文件路径"""
+    import os
+    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    data_dir = os.path.join(base_dir, "data")
+    os.makedirs(data_dir, exist_ok=True)
+    return os.path.join(data_dir, "milestone_config.json")
+
+def get_project_milestones(project_key):
+    """获取项目的里程碑日期列表（[{name, planned, actual}]）；未配置返回空列表"""
+    import json
+    import os
+    config_path = _milestone_config_path()
+    if not os.path.exists(config_path):
+        return []
+    try:
+        with open(config_path, "r", encoding="utf-8") as f:
+            config = json.load(f)
+        rows = config.get(project_key) or []
+        out = []
+        for r in rows:
+            if not r or not r.get("name"):
+                continue
+            out.append({
+                "name": str(r.get("name")),
+                "planned": (str(r.get("planned")) if r.get("planned") else ""),
+                "actual": (str(r.get("actual")) if r.get("actual") else ""),
+            })
+        return out
+    except Exception:
+        return []
+
+
+def _datetime_str_to_date(value):
+    """把里程碑日期字符串（YYYY-MM-DD 或带时间）解析为 date；失败返回 None"""
+    try:
+        if hasattr(value, "date"):
+            return value.date()
+        s = str(value).strip()
+        if not s:
+            return None
+        for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d", "%Y/%m/%d"):
+            try:
+                return datetime.datetime.strptime(s, fmt).date()
+            except Exception:
+                continue
+        return None
+    except Exception:
+        return None

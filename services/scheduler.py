@@ -38,6 +38,11 @@ FREQ_WEEKLY = "weekly"
 FREQ_HOURLY = "hourly"
 FREQ_INTERVAL = "interval"
 
+# 到点后的执行宽限窗口（秒）：只有在计划时间后该窗口内才执行。
+# 超过窗口仍未执行，说明服务器刚启动或长时间关停，视为错过本次计划，
+# 不补发（避免"服务器一打开就发送"），直接推进到下一个周期。
+CATCHUP_GRACE_SECONDS = 180
+
 
 def _send_scheduler_email(to_emails, subject, html_content):
     """发送定时任务邮件（使用系统SMTP配置）"""
@@ -825,21 +830,31 @@ def _scheduler_loop():
                 if not task.get("next_run"):
                     continue
                 
-                # 检查是否到了执行时间（允许1分钟误差）
+                # 检查是否到了执行时间。
+                # 到点后的宽限窗口内才执行；过期太久（服务器刚启动/长时间关停）
+                # 说明已错过规定时间，不补发，只把 next_run 推进到下一个周期。
                 next_run = datetime.strptime(task["next_run"], "%Y-%m-%d %H:%M:%S")
-                if now >= next_run and (now - next_run).total_seconds() < 120:
-                    # 执行任务（在新线程中执行，避免阻塞调度器）
-                    exec_thread = threading.Thread(target=_execute_task, args=(task,))
-                    exec_thread.daemon = True
-                    exec_thread.start()
-                    
-                    # 立即更新next_run，避免重复执行
-                    tasks_update = _load_tasks()
-                    for t in tasks_update:
-                        if t["id"] == task["id"]:
-                            t["next_run"] = _calculate_next_run(t)
-                            break
-                    _save_tasks(tasks_update)
+                overdue_seconds = (now - next_run).total_seconds()
+                if overdue_seconds < 0:
+                    continue
+
+                # 先推进 next_run（写回），避免重复触发
+                tasks_update = _load_tasks()
+                for t in tasks_update:
+                    if t["id"] == task["id"]:
+                        t["next_run"] = _calculate_next_run(t)
+                        break
+                _save_tasks(tasks_update)
+
+                if overdue_seconds > CATCHUP_GRACE_SECONDS:
+                    # 错过规定时间太久了，不补发，等下一个周期
+                    print(f"[Scheduler] 跳过过期任务（超出宽限 {int(overdue_seconds)}s）: {task.get('name', task.get('id'))}")
+                    continue
+
+                # 执行任务（在新线程中执行，避免阻塞调度器）
+                exec_thread = threading.Thread(target=_execute_task, args=(task,))
+                exec_thread.daemon = True
+                exec_thread.start()
         
         except Exception as e:
             print(f"[Scheduler] Error: {e}")

@@ -543,6 +543,61 @@ try:
 except ImportError:
     _sync_playwright = None
 
+# ==================== Mermaid 源码规范化 ====================
+def _normalize_mermaid(src):
+    """Mermaid 源码规范化。
+
+    根因：mermaid 要求『节点与节点之间用换行 / 分号 / 连接符分隔』；但很多文档把
+    多个节点声明挤在**同一行、仅用空格分隔**（例如 `A["甲"] B["乙"] C["丙"]`），
+    这种写法在 mermaid 10.x 下直接报 "Syntax error in text"（Expecting SEMI/NEWLINE/
+    EOF/LINK, got NODE_STRING），导致流程图渲染成错误图标、PDF 里没有图。
+
+    处理：仅对『不含任何链接符 / 分号 / 冒号、且整行仅由 2+ 个节点声明组成』的行，
+    把节点逐个拆到独立行，从而变成合法 mermaid；其余行原样保留，绝不破坏合法语法。
+    """
+    import re as _re
+    if not src:
+        return src
+    _DIRECTIVE = _re.compile(
+        r'^\s*(?:flowchart|graph|stateDiagram(-v2)?|sequenceDiagram|classDiagram|'
+        r'erDiagram|gantt|journey|pie|requirementDiagram|mindmap|timeline|zenuml|'
+        r'C4Context|C4Container|C4Component|C4Dynamic|gitGraph|architecture)\b',
+        _re.IGNORECASE,
+    )
+    # 单个节点声明：节点 id + 可选的 [标签] / ((圆角)) / {菱形} / (普通) 等形状
+    _NODE = _re.compile(
+        r'[A-Za-z_][A-Za-z0-9_\-]*(?:\s*\[[^\]\n]*\]'
+        r'|\s*\(\([^()]*\)\)|\s*\{[^}\n]*\}|\s*\([^()\n]*\))?'
+    )
+    # 行内出现以下符号即视为已有结构 / 链接 / 子图 / 方向，不再拆分
+    _HAS_LINK = _re.compile(
+        r'-->|---|==>|\.\.\.?\.?->|--[^>]|&|;|:|=>|classDef|subgraph|direction\b|%%'
+    )
+    lines = src.split('\n')
+    out = []
+    for line in lines:
+        line = line.rstrip()
+        stripped = line.strip()
+        if not stripped:
+            out.append(line)
+            continue
+        # 指令头行（flowchart LR / sequenceDiagram 等）绝不拆分，避免把方向拆坏
+        if _DIRECTIVE.match(stripped):
+            out.append(line)
+            continue
+        # 含链接 / 分隔符的行已经是（或接近）合法结构，不动
+        if _HAS_LINK.search(line):
+            out.append(line)
+            continue
+        nodes = [m.group(0).strip() for m in _NODE.finditer(line) if m.group(0).strip()]
+        if len(nodes) >= 2 and ' '.join(nodes).replace(' ', '') == line.replace(' ', ''):
+            # 整行由 2+ 个相邻节点声明组成 → 逐个拆到独立行
+            out.extend(nodes)
+        else:
+            out.append(line)
+    return '\n'.join(out)
+
+
 # MD2PDF 预览样式 CSS
 MD2PDF_PREVIEW_CSS = """
         body { font-family: -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif; padding: 40px; background: #fff; color: #333; font-size: 14px; line-height: 1.8; }

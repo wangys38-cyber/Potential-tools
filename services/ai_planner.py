@@ -53,7 +53,7 @@ class AIPlanner:
 - **query_project_status** 必须提供 project_key 参数
 - **analyze_cr_trend**、**query_unresolved_bc**、**query_module_status**、**generate_report**、**generate_weekly_report**、**assess_project_risk** 等工具依赖 query_project_status 的输出，必须在 query_project_status 之后执行
 - **send_email** 必须提供 to_emails（收件人邮箱数组）、subject（邮件标题）、content（邮件内容）参数
-- **send_feishu_notification** 必须提供 webhook_url 和 content 参数
+- **send_feishu_notification** 的 webhook_url 可选，**未提供时工具会自动使用系统配置的飞书机器人**，不要编造占位符地址（如 your_webhook_url）；必须提供 content
 - **knowledge_search** 必须提供 query 参数
 - **create_note** 必须提供 title 和 content 参数
 
@@ -150,17 +150,34 @@ class AIPlanner:
             plan_data = self._parse_plan_response(response.content)
 
             if plan_data:
-                steps = [
-                    PlanStep(
+                valid_names = {str(t.get('name')) for t in (tools or [])}
+                raw_steps = plan_data.get('steps', []) or []
+                steps = []
+                for i, s in enumerate(raw_steps):
+                    if not isinstance(s, dict):
+                        continue
+                    tool_name = (s.get('tool_name') or '').strip()
+                    # 净化：AI 可能产出 tool_name=null / 空 / 不在可用列表里的工具名，
+                    # 直接放进执行器会导致"工具 None 不存在"。这里丢弃非法步骤。
+                    if not tool_name or tool_name not in valid_names:
+                        logger.warning("规划步骤工具名无效，已跳过: id=%r tool_name=%r",
+                                       s.get('id'), tool_name)
+                        continue
+                    tool_input = s.get('tool_input')
+                    if not isinstance(tool_input, dict):
+                        tool_input = {}
+                    steps.append(PlanStep(
                         id=s.get('id', f'step_{i+1}'),
                         description=s.get('description', ''),
-                        tool_name=s.get('tool_name', ''),
-                        tool_input=s.get('tool_input', {}),
+                        tool_name=tool_name,
+                        tool_input=tool_input,
                         reasoning=s.get('reasoning', ''),
                         depends_on=s.get('depends_on', [])
-                    )
-                    for i, s in enumerate(plan_data.get('steps', []))
-                ]
+                    ))
+
+                if not steps:
+                    logger.warning("AI 规划未产出任何有效工具步骤，回退规则规划")
+                    return self._fallback_plan(task)
 
                 return TaskPlan(
                     task=task,

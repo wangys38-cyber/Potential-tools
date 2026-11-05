@@ -27,7 +27,7 @@ import ai_utils
 from services.ai import cr_enhancer as cr_ai_enhancer
 from services.ai.factory import get_ai_service
 from routes.common import (
-    ExcelReader, validate_file_id, render_pdf, MD2PDF_PREVIEW_CSS,
+    ExcelReader, validate_file_id, render_pdf, MD2PDF_PREVIEW_CSS, _normalize_mermaid,
     background_tasks, load_task_meta, save_task_meta, _CST,
 )
 from report_builders import _build_cr_analysis_report_html
@@ -784,7 +784,7 @@ def create_analysis_blueprint():
             
             # 1. 转换标准的 ```mermaid 代码块
             def mermaid_replacer(match):
-                code = match.group(1).strip()
+                code = _normalize_mermaid(match.group(1).strip())
                 return f'<div class="mermaid">{code}</div>'
             markdown_content, count_standard = _re.subn(
                 r'```mermaid\s*\n(.*?)```',
@@ -797,7 +797,7 @@ def create_analysis_blueprint():
             def plain_mermaid_replacer(match):
                 code = match.group(1).strip()
                 if is_mermaid_code(code):
-                    return f'<div class="mermaid">{code}</div>'
+                    return f'<div class="mermaid">{_normalize_mermaid(code)}</div>'
                 return match.group(0)
             markdown_content, count_plain = _re.subn(
                 r'```\s*\n(.*?)```',
@@ -815,7 +815,7 @@ def create_analysis_blueprint():
             def html_code_block_replacer_preview(match):
                 code = match.group(1).strip()
                 if _re.match(r'^\s*' + MERMAID_KEYWORDS_HTML, code, _re.IGNORECASE):
-                    return f'<div class="mermaid">{code}</div>'
+                    return f'<div class="mermaid">{_normalize_mermaid(code)}</div>'
                 return match.group(0)
             html_content, count_html = _re.subn(
                 r'<pre><code[^>]*>(.*?)</code></pre>',
@@ -853,7 +853,7 @@ def create_analysis_blueprint():
             
             # 1. 转换标准的 ```mermaid 代码块
             def mermaid_replacer(match):
-                code = match.group(1).strip()
+                code = _normalize_mermaid(match.group(1).strip())
                 return f'<div class="mermaid">{code}</div>'
             markdown_content, count_standard = _re.subn(
                 r'```mermaid\s*\n(.*?)```',
@@ -866,7 +866,7 @@ def create_analysis_blueprint():
             def plain_mermaid_replacer(match):
                 code = match.group(1).strip()
                 if is_mermaid_code(code):
-                    return f'<div class="mermaid">{code}</div>'
+                    return f'<div class="mermaid">{_normalize_mermaid(code)}</div>'
                 return match.group(0)
             markdown_content, count_plain = _re.subn(
                 r'```\s*\n(.*?)```',
@@ -884,7 +884,7 @@ def create_analysis_blueprint():
             def html_code_block_replacer(match):
                 code = match.group(1).strip()
                 if _re.match(r'^\s*' + MERMAID_KEYWORDS_HTML, code, _re.IGNORECASE):
-                    return f'<div class="mermaid">{code}</div>'
+                    return f'<div class="mermaid">{_normalize_mermaid(code)}</div>'
                 return match.group(0)
             html_content, count_html = _re.subn(
                 r'<pre><code[^>]*>(.*?)</code></pre>',

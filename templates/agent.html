@@ -146,7 +146,7 @@
         }
         .input-area textarea {
             width: 100%;
-            min-height: 120px;
+            min-height: 260px;
             background: rgba(0, 0, 0, 0.3);
             border: 1px solid rgba(255, 255, 255, 0.1);
             border-radius: 14px;
@@ -590,6 +590,12 @@
         <!-- 输入区域 -->
         <div class="input-area">
             <textarea id="taskInput" placeholder="描述你想完成的任务，例如：查询 Santos 项目状态，生成日报并发送给团队..."></textarea>
+            <div style="display:flex;align-items:center;gap:10px;margin:10px 0 0 0;">
+                <label class="btn btn-secondary" style="cursor:pointer;font-size:12px;padding:6px 12px;margin:0;">📷 上传图片</label>
+                <input type="file" id="taskImage" accept="image/*" style="display:none;" onchange="onImagePicked(this)">
+                <img id="imagePreview" alt="图片预览" style="display:none;height:44px;border-radius:6px;border:1px solid rgba(255,255,255,0.2);object-fit:cover;">
+                <span id="imageFileName" style="color:rgba(255,255,255,0.6);font-size:12px;"></span>
+            </div>
             <div class="actions">
                 <div class="examples">
                     <span class="example-tag" onclick="setExample('查询 EKSANTOS 项目状态并生成日报')">📊 生成项目日报</span>
@@ -655,6 +661,66 @@
     <script>
         let currentAgentId = null;
         let currentCtx = null;
+        let selectedImageData = '';
+
+        // 选择图片：读取为 base64，供提交时随任务一起发送
+        function setAttachedImage(dataUrl, name) {
+            const b64 = (dataUrl || '').split(',')[1] || '';
+            selectedImageData = b64;
+            const label = document.getElementById('imageFileName');
+            if (label) label.textContent = b64 ? ('已附加: ' + (name || '图片')) : '';
+            const preview = document.getElementById('imagePreview');
+            if (preview) {
+                if (b64) { preview.src = dataUrl; preview.style.display = 'inline-block'; }
+                else { preview.src = ''; preview.style.display = 'none'; }
+            }
+        }
+
+        function onImagePicked(input) {
+            const file = input.files && input.files[0];
+            if (!file) { setAttachedImage('', ''); return; }
+            const reader = new FileReader();
+            reader.onload = function (e) { setAttachedImage(e.target.result || '', file.name); };
+            reader.readAsDataURL(file);
+        }
+
+        // 在聊天框内直接粘贴图片（Ctrl+V / 右键粘贴）。不限定焦点位置，并兜底 clipboardData.files。
+        document.addEventListener('paste', function (e) {
+            const cd = e.clipboardData || window.clipboardData;
+            if (!cd) return;
+            const pick = function (file) {
+                if (!file) return false;
+                if (file.type && file.type.indexOf('image/') !== 0) return false;
+                e.preventDefault();
+                const reader = new FileReader();
+                reader.onload = function (ev) {
+                    setAttachedImage(ev.target.result || '', '粘贴的图片');
+                    // 同步到 file input，让后端能拿到扩展名（image_name）
+                    const fi = document.getElementById('taskImage');
+                    if (fi) {
+                        try {
+                            const dt = new DataTransfer();
+                            dt.items.add(file);
+                            fi.files = dt.files;
+                        } catch (err) {}
+                    }
+                };
+                reader.readAsDataURL(file);
+                return true;
+            };
+            if (cd.items) {
+                for (const it of cd.items) {
+                    if (it.kind === 'file') {
+                        try { if (pick(it.getAsFile && it.getAsFile())) return; } catch (err) {}
+                    }
+                }
+            }
+            if (cd.files) {
+                for (const f of cd.files) {
+                    try { if (pick(f)) return; } catch (err) {}
+                }
+            }
+        });
 
         // 加载工具列表
         async function loadTools() {
@@ -698,7 +764,11 @@
                 const resp = await fetch('/api/agent/run', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ task })
+                    body: JSON.stringify({
+                        task,
+                        image_data: selectedImageData || undefined,
+                        image_name: (document.getElementById('taskImage').files[0] || {}).name || ''
+                    })
                 });
                 const ctx = await resp.json();
                 currentAgentId = ctx.agent_id;
