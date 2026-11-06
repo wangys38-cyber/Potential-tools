@@ -423,6 +423,7 @@
   - PA 同样吃到 sticky 的修复：`body` 不再是滚动容器后，滚动 300px 时 `#ptNavBar` 的 `y` 由 21 落到 0
 - **三页标题收一档**：MM `.mm-title` 26→28px（line-height 32→34，两处一起）、AG `.ag-copy .ag-h1` 32→30px（line-height 1.18→1.2）、PA `.ops-title` 30px 不动。现在是 28 / 30 / 30，页级标题不再是一个 26 一个 32
 - **删掉 PA 重复的项目 Key 输入**：`project_assistant.html` 删掉 `ops-index-foot` 整块（`#paOpsKey` + `#paOpsGo`），`pa_ops.js` 末尾的 `DOMContentLoaded` 绑定整段换成注释。左下那个输入框和顶栏 `paProjectInput` + `paLoadBtn` 做的是同一件事，右侧详情本来就由左侧索引驱动
+- **PA 趋势图例放大**：`.ops-keyline` 由 10×2px 改为 14×3px（圆角 1→2、右间距 6→7）。图例的全部作用就是区分"新增（灰）"与"解决（紫）"两条线，2px 高度下紫色在深底上读不出来，等于没有图例
 
 审计里另外三条判定**不该改**，实测后撤回：
 

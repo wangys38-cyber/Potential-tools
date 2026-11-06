@@ -641,11 +641,11 @@ html body div.pa-page .ops-h1 {
 
 .ops-keyline {
   display: inline-block;
-  width: 10px;
-  height: 2px;
-  margin-right: 6px;
+  width: 14px;
+  height: 3px;
+  margin-right: 7px;
   vertical-align: middle;
-  border-radius: 1px;
+  border-radius: 2px;
   background: var(--ops-text-3);
 }
 
