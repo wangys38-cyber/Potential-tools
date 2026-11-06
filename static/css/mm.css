@@ -427,3 +427,8 @@ html body div.mm-page .mm-live-head {
   padding: 0 16px !important;
 }
 
+html body div.mm-page b,
+html body div.mm-page strong {
+  font-weight: 500 !important;
+}
+

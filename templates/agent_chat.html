@@ -682,8 +682,8 @@
             border-radius: 50%;
             background: #242935;
         }
-        .agent-status-dot.active { background: #4cc38a; animation: pulse 1.5s infinite; }
-        .agent-status-dot.thinking { background: #d9a05b; animation: pulse 1s infinite; }
+        .agent-status-dot.active { background: #4cc38a; }
+        .agent-status-dot.thinking { background: #d9a05b; }
         @keyframes pulse {
             0%, 100% { opacity: 1; }
             50% { opacity: 0.4; }
@@ -808,6 +808,7 @@
     </style>
 </head>
 <body>
+    <script>window.__AG_SIGNED_IN={% if current_user %}true{% else %}false{% endif %};</script>
     <div class="app-container">
         <!-- 侧边栏 -->
         <div class="sidebar">
@@ -826,7 +827,6 @@
                         <div class="agent-avatar">协</div>
                         <div class="agent-info">
                             <div class="agent-name">协调者</div>
-                            <div class="agent-status-text">等待任务</div>
                         </div>
                         <div class="agent-status-dot" id="agent-coordinator"></div>
                     </div>
@@ -834,7 +834,6 @@
                         <div class="agent-avatar">项</div>
                         <div class="agent-info">
                             <div class="agent-name">项目管理专家</div>
-                            <div class="agent-status-text">空闲</div>
                         </div>
                         <div class="agent-status-dot" id="agent-pm"></div>
                     </div>
@@ -842,7 +841,6 @@
                         <div class="agent-avatar">CR</div>
                         <div class="agent-info">
                             <div class="agent-name">CR分析专家</div>
-                            <div class="agent-status-text">空闲</div>
                         </div>
                         <div class="agent-status-dot" id="agent-cr"></div>
                     </div>
@@ -850,7 +848,6 @@
                         <div class="agent-avatar">数</div>
                         <div class="agent-info">
                             <div class="agent-name">数据工程师</div>
-                            <div class="agent-status-text">空闲</div>
                         </div>
                         <div class="agent-status-dot" id="agent-data"></div>
                     </div>
@@ -858,7 +855,6 @@
                         <div class="agent-avatar">报</div>
                         <div class="agent-info">
                             <div class="agent-name">报告专家</div>
-                            <div class="agent-status-text">空闲</div>
                         </div>
                         <div class="agent-status-dot" id="agent-reporter"></div>
                     </div>
@@ -1837,6 +1833,7 @@
 
         // 加载历史记录
         async function loadHistory() {
+            if (!window.__AG_SIGNED_IN) return;
             try {
                 const response = await fetch('/api/ai/agent/history?limit=20');
                 const data = await response.json();

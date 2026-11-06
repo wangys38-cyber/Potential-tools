@@ -379,12 +379,19 @@
 - `/multi-monitor`：`docH 973 / docW 1440`、H1 `26px/500 @ (56,121)`、`.mm-live` `bg rgb(18,21,30) / border .10 / radius 14`、行高 `44px`；390 `docH 844 / docW 390`
 - `_jinja_check.py`：`templates 51 bad 0`
 
+**收尾（同一轮追加）：四项遗留清零**
+
+- 三页 `401`：`static/js/v5-sync.js` 加三层守卫——`O()` 在 `window._USER_PREFIX === ""`（明确未登录）时直接 `return` 并 `enabled=false`；`p()` 在 `h()` 之后二次检查 `r.enabled`；`S()` 改为 `if(!r.enabled||!r.online) return true`。`/ai-agent` 的第二次 401 来自 `/api/ai/agent/history`，`<body>` 首行注入 `window.__AG_SIGNED_IN`，`loadHistory()` 未登录直接返回。复测三页 `httpErr 0`
+- 玻璃模糊：`theme.css` 导航栏 `rgba(26,29,36,.92)+blur(24px)` 改 `#0b0d14` 实底 + 发丝线；头像紫底改 `#1a1e28`；同步面板 / 搜索弹窗 / 用户弹窗去 blur 改 `#11141c`。`_navbar.html` 同款规则同步，并把 `body [class*="toast"]` 的 `blur(20px)` 去掉——`/multi-monitor` 最后 1 处 blur 就来自这条通配规则覆盖 `.mm-toast`
+- 700 字重：`mm.css` 末尾追加 `html body div.mm-page b, strong { font-weight: 500 !important }`
+- `/ai-agent` 侧栏：5 条 `.agent-status-item` 删掉「等待任务 / 空闲」文本，只留头像字 + 名称 + 8px 中性点；`.active / .thinking` 去掉 `animation: pulse` 循环
+
+复测（`_p4_clean.py`）：三页 `blur / grad / bold` 全部为空；`_p4_verify4.py`：PA `1719/1440`、MM `973/1440`、AG `900/1440`，`httpErr` 均为 `0`
+
 **已知未处理**
 
-- 三页仍有 2 次 `401 UNAUTHORIZED`，来自 `static/js/v5-sync.js` 的 `/api/sync/pull`、`/api/sync/push`，未在本轮授权范围内
-- `/project-assistant` 仍余 `blur 4 / grad 1`，来自模板旧 `<style>` 与 `theme.css`；`<12px` 文本 17 处待继续收
-- `/multi-monitor` 顶部导航的 `backdrop-filter` 与 7 处 700 字重来自 `_navbar.html` / 旧组件，未授权
-- `/ai-agent` 侧栏 5 个 Agent 状态仍为静态「等待任务 / 空闲」占位；`<12px` 文本 43 处多为旧组件残留
+- `/project-assistant` `<12px` 文本 17 处、`/ai-agent` 43 处，多为旧组件残留，未逐条收
+- `mm.css` 的 `?v=` 版本号与其余资源不一致，浏览器可能缓存到旧样式表，未统一
 
 ## v10.0.0 — 2026-11-05
 
