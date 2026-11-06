@@ -414,6 +414,24 @@
 
 导航未滚动时仍有 `y=21` 的同色留白（公共导航在全站都存在，PA 同样 `y=21`），与页面背景同色、无边框，视觉无痕，本轮只记录不追改
 
+**收尾（同一轮追加）：导航规则抽成公用 + 三页标题收一档 + 删掉重复输入**
+
+这一轮先用 `_p6_audit.py` 对三页做只读度量，把"看着像问题"的逐条实测，再决定改哪些。落地的三条：
+
+- **导航压静抽成公用块**：上一轮写在 `mm.css` 里的那套规则搬进 `templates/_navbar.html` 末尾新增的 `<style>`，作用域从 `body.mm-body` 改为 **`body.is-quiet-nav`**，只有显式打了这个标记的页面受影响，全站其余二十多个页面不变。`multi_monitor.html` 的 body 改为 `mm-body is-quiet-nav`（`mm-body` 保留，`mm.css` 的页面级规则还依赖它），`project_assistant.html` 的 body 改为 `is-quiet-nav`；`mm.css` 原块整段删除，只留一行注释指向新位置
+  - 顺带补 `box-sizing: border-box`：同一套规则在 MM 量到 48、在 PA 量到 49（PA 没被模板的通配重置改成 border-box），补上后两页都是 48
+  - PA 同样吃到 sticky 的修复：`body` 不再是滚动容器后，滚动 300px 时 `#ptNavBar` 的 `y` 由 21 落到 0
+- **三页标题收一档**：MM `.mm-title` 26→28px（line-height 32→34，两处一起）、AG `.ag-copy .ag-h1` 32→30px（line-height 1.18→1.2）、PA `.ops-title` 30px 不动。现在是 28 / 30 / 30，页级标题不再是一个 26 一个 32
+- **删掉 PA 重复的项目 Key 输入**：`project_assistant.html` 删掉 `ops-index-foot` 整块（`#paOpsKey` + `#paOpsGo`），`pa_ops.js` 末尾的 `DOMContentLoaded` 绑定整段换成注释。左下那个输入框和顶栏 `paProjectInput` + `paLoadBtn` 做的是同一件事，右侧详情本来就由左侧索引驱动
+
+审计里另外三条判定**不该改**，实测后撤回：
+
+- **AG 多 Agent 圆点**（5 个同色 `rgba(238,240,245,.24)`）：`agent_chat.html` L1760 有 `dot.className = 'agent-status-dot ' + status`，`.active`（`#4cc38a`）与 `.thinking`（`#d9a05b`）是真实状态，审计只测到闲置态所以误判。这 5 个点正好是 direction 里的 signature，保留
+- **AG 侧栏 17 个工具名**：`truncated: 0`，17 个名字完整可见，是真实能力清单而非截断缺陷。要不要收敛成更少是可读性取舍，不是错误
+- **AG 首屏中部留白**：`.ag-copy` 与 `.ag-live` 的中心都在 y=422，是 split 版式里文字块对齐视觉块中心的正常结果，不是死空带
+
+实测（`_p5_check3.py` / `_p6_sticky.py`）：MM `docH 969 / docW 1440`、`nav y=21 h=48 sticky`（滚动 200 后 `y=0`）、`header y=125 h=75`（标题 28px 撑高 2px）、`#mmLive y=220`；PA `docH 1714 / docW 1440`（原 1719）、`nav h=48`、滚动 300 后 `y=0`、`.ops-index` `sticky y=72`；AG `docH 900 / docW 1440`；MM 390 `docH 913 / docW 390`、`inputW 316`、`badgeH 17`。`_jinja_check.py` `templates 51 bad 0`，`_ci_local.py` `ALL_PASS`
+
 ## v10.0.0 — 2026-11-05
 
 ### 阶段十：可信交付（数据契约 / 无人值守 / 证据链 / 工程基线）

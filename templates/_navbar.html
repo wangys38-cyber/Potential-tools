@@ -551,3 +551,69 @@ body #ptUserModal [style*="border:1px solid rgba(255,255,255,0.15)"] { border-co
 {% endif %}
 
 <script src="/static/js/page/_navbar.js?v={{ STATIC_VERSION }}"></script>
+
+{# ---------- 顶部导航压静（按页启用） ----------
+   页面自己已经有标题时，导航里的页名与分隔线是重复的一层；
+   1px 边框的 34px 方块连排八个，视觉重量也超过内容本身。
+   需要这种形态的页面在 <body> 上加 is-quiet-nav，只有它们受影响。 #}
+<style>
+/* body 原先是自己的滚动容器（overflow:auto），sticky 导航因此不贴视口。
+   把这层交还给 html，导航才会在滚动时停在顶端。 */
+html:has(body.is-quiet-nav) { overflow-x: hidden; }
+
+html body.is-quiet-nav { overflow: visible !important; }
+
+html body.is-quiet-nav #ptNavBar {
+  height: 48px !important;
+  box-sizing: border-box !important;
+  padding: 0 20px !important;
+  background: #0b0d14 !important;
+  border-bottom: 1px solid rgba(238, 240, 245, 0.06) !important;
+}
+
+html body.is-quiet-nav #ptNavBar .pt-nav-title,
+html body.is-quiet-nav #ptNavBar .pt-nav-sep {
+  display: none !important;
+}
+
+html body.is-quiet-nav #ptNavBar .pt-nav-icon-btn,
+html body.is-quiet-nav #ptNavBar .pt-nav-home {
+  width: 30px !important;
+  height: 30px !important;
+  border: 0 !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: #7a8296 !important;
+}
+
+/* 回首页是这类页面的唯一导航入口，比功能图标提一档 */
+html body.is-quiet-nav #ptNavBar .pt-nav-home { color: #a3a9b8 !important; }
+
+html body.is-quiet-nav #ptNavBar .pt-nav-icon-btn:hover,
+html body.is-quiet-nav #ptNavBar .pt-nav-home:hover {
+  background: rgba(238, 240, 245, 0.05) !important;
+  color: #eef0f5 !important;
+}
+
+html body.is-quiet-nav #ptNavBar svg {
+  width: 16px !important;
+  height: 16px !important;
+}
+
+html body.is-quiet-nav #ptNavBar .pt-nav-right { gap: 4px !important; }
+
+html body.is-quiet-nav #ptNavBar .pt-nav-login {
+  border: 0 !important;
+  background: transparent !important;
+  padding: 0 4px !important;
+  font-size: 13px !important;
+  color: #a3a9b8 !important;
+}
+
+/* 小屏只留「回首页 + 账号」：八个功能入口在 390 宽下要 444px，必然被裁。 */
+@media (max-width: 620px) {
+  html body.is-quiet-nav #ptNavBar .pt-nav-right > * { display: none !important; }
+  html body.is-quiet-nav #ptNavBar .pt-nav-right > .pt-nav-login,
+  html body.is-quiet-nav #ptNavBar .pt-nav-right > .pt-nav-user { display: inline-flex !important; }
+}
+</style>

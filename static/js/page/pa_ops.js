@@ -295,25 +295,7 @@
   window.PaOps = { boot: boot, select: selectProject, refresh: loadOverview };
 
   document.addEventListener('DOMContentLoaded', function () {
-    var go = $('paOpsGo');
-    var keyInput = $('paOpsKey');
-    if (go && keyInput) {
-      var submit = function () {
-        var key = keyInput.value.trim().toUpperCase();
-        if (!key) return;
-        keyInput.value = '';
-        var exists = state.projects.some(function (p) { return p.key === key; });
-        if (exists) { selectProject(key); return; }
-        // 没有快照：交给原有“查询”流程去拉取
-        var input = $('paProjectInput');
-        var btn = $('paLoadBtn');
-        if (input) input.value = key;
-        if (btn) btn.click();
-      };
-      go.addEventListener('click', submit);
-      keyInput.addEventListener('keydown', function (e) {
-        if (e.key === 'Enter') { e.preventDefault(); submit(); }
-      });
-    }
+    /* 索引底部的「项目 Key / 生成」与顶栏查询做同一件事，
+       已删除；换 Key 一律走 paProjectInput + paLoadBtn。 */
   });
 })();

@@ -330,8 +330,8 @@ body {
 }
 
 .ag-copy .ag-h1 {
-  font-size: 32px;
-  line-height: 1.18;
+  font-size: 30px;
+  line-height: 1.2;
   font-weight: 500;
   letter-spacing: -0.015em;
   color: var(--ag-t1);
