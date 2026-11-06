@@ -378,6 +378,9 @@ body {
     padding: 0 12px;
   }
 
+  /* 三列网格里只留 项目 / 未解决 / 健康度，
+     原先漏掉 CR 总数(2)，剩下四项挤进三列会把健康度折到下一行。 */
+  .mm-live-row .c2:nth-child(2),
   .mm-live-row .c2:nth-child(4),
   .mm-live-row .c2:nth-child(5),
   .mm-live-row .c3:nth-child(6) { display: none; }
@@ -430,5 +433,93 @@ html body div.mm-page .mm-live-head {
 html body div.mm-page b,
 html body div.mm-page strong {
   font-weight: 500 !important;
+}
+
+html body div.mm-page .mm-header {
+  margin: 8px 0 20px !important;
+  padding-bottom: 20px !important;
+  border-bottom: 1px solid rgba(238, 240, 245, 0.06) !important;
+}
+
+/* ---------- 顶部导航压静 ----------
+   这一屏自己已有 26px 标题，导航里的页名与分隔线是重复的一层；
+   图标按钮的 1px 边框盒子连排八个，视觉重量超过内容本身。
+   只保留「回首页 + 账号」两件事，图标降到 16px 线形、hover 才出底块。 */
+
+/* body 原先是自己的滚动容器（overflow:auto），sticky 导航因此不贴视口。
+   把这层交还给 html，导航才会在滚动时停在顶端。 */
+html:has(body.mm-body) { overflow-x: hidden; }
+
+html body.mm-body { overflow: visible !important; }
+html body.mm-body #ptNavBar {
+  height: 48px !important;
+  padding: 0 20px !important;
+  background: #0b0d14 !important;
+  border-bottom: 1px solid rgba(238, 240, 245, 0.06) !important;
+}
+
+html body.mm-body #ptNavBar .pt-nav-title,
+html body.mm-body #ptNavBar .pt-nav-sep {
+  display: none !important;
+}
+
+html body.mm-body #ptNavBar .pt-nav-icon-btn,
+html body.mm-body #ptNavBar .pt-nav-home {
+  width: 30px !important;
+  height: 30px !important;
+  border: 0 !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: #7a8296 !important;
+}
+
+/* 回首页是这一屏唯一的导航入口，比功能图标提一档 */
+html body.mm-body #ptNavBar .pt-nav-home { color: #a3a9b8 !important; }
+
+html body.mm-body #ptNavBar .pt-nav-icon-btn:hover,
+html body.mm-body #ptNavBar .pt-nav-home:hover {
+  background: rgba(238, 240, 245, 0.05) !important;
+  color: #eef0f5 !important;
+}
+
+html body.mm-body #ptNavBar svg {
+  width: 16px !important;
+  height: 16px !important;
+}
+
+html body.mm-body #ptNavBar .pt-nav-right { gap: 4px !important; }
+
+html body.mm-body #ptNavBar .pt-nav-login {
+  border: 0 !important;
+  background: transparent !important;
+  padding: 0 4px !important;
+  font-size: 13px !important;
+  color: #a3a9b8 !important;
+}
+
+/* 小屏只留「回首页 + 账号」：八个功能入口在 390 宽下要 444px，必然被裁。 */
+@media (max-width: 620px) {
+  html body.mm-body #ptNavBar .pt-nav-right > * { display: none !important; }
+  html body.mm-body #ptNavBar .pt-nav-right > .pt-nav-login,
+  html body.mm-body #ptNavBar .pt-nav-right > .pt-nav-user { display: inline-flex !important; }
+}
+
+/* 小屏收边：模板内联 .mm-page 的 56px 左右内边距带 !important，
+   一路把内容宽压到 278px，输入框因此被挤成一条。
+   搜索行改为输入框独占一行、两个按钮平分下一行。 */
+@media (max-width: 960px) {
+  html body div.mm-page { padding: 16px 16px 40px !important; }
+
+  html body div.mm-page .mm-search { flex-wrap: wrap !important; }
+
+  html body div.mm-page #mmProjectInput { flex: 1 0 100% !important; }
+
+  html body div.mm-page .mm-search .mm-btn {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+  }
+
+  /* 「本地快照」是两字词，窄屏被挤成上下两行读不出。 */
+  html body div.mm-page .mm-live-head-left > b { white-space: nowrap !important; }
 }
 

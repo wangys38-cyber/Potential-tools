@@ -398,6 +398,22 @@
 - 静态资源版本号统一：`multi_monitor.html` 的 `mm.css / mm_live.js` 与 `agent_chat.html` 的 `agent.css / agent_live.js` 由硬编码 `?v=dev-1793945289` 改为 `?v={{ STATIC_VERSION }}`，与 `project_assistant.html` 一致；实测三页渲染为同一 `dev-1793950827`，随重启自动更新，旧样式表缓存问题消除
 - 复测：三页 `<11px` 全为 0；`_p4_verify4.py` PA `1719/1440`、MM `973/1440`、AG `900/1440`，`httpErr` 均为 `0`
 
+**收尾（同一轮追加）：`/multi-monitor` 顶部导航压静 + 小屏修正**
+
+原状态是两套标题并存：右上 8 个带 1px 边框的功能方块 + 登录，紧挨页面自己的 26px 标题。导航改成一条安静的行：
+
+- `<body>` 加 `mm-body` 标记，`mm.css` 末尾新增作用域块：导航高 48 / `#0b0d14` / 底部发丝线 `.06`；隐藏 `.pt-nav-title` 与 `.pt-nav-sep`（页名已由 `.mm-title` 承担，不再重复）；图标按钮与回首页 30×30、去边框、透明底、`#7a8296`，hover 才出 `rgba(238,240,245,.05)` 底与 `#eef0f5` 字；图标 16px 线形、右侧间距 4；登录去边框 13px `#a3a9b8`
+- 导航 sticky 失效：`_navbar.html` 的 `html, body { overflow-x: hidden !important }` 让 `body` 成为滚动容器，`position: sticky` 相对 body 而非视口 → 加 `html:has(body.mm-body){overflow-x:hidden}` + `html body.mm-body{overflow:visible!important}`
+- `.mm-header` 的 `margin-bottom / padding-bottom` 计算值为 0：根因是 `multi_monitor.html` L11 的 `* { margin:0 !important; padding:0 !important }` 全局通配重置（用 `target.matches(sel)` 遍历 `document.styleSheets` 才扫到）。改抬到 `html body div.mm-page .mm-header` + `!important`，分隔带 `rgba(238,240,245,.06)` 回归
+- ≤960px 表格少隐藏一列：三列网格里塞了 项目 / CR 总数 / 未解决 / 健康度 四项，健康度折到第二行。补隐藏 `c2:nth-child(2)`，只留 项目 / 未解决 / 健康度
+- ≤960px 内容宽被压到 278px：模板内联 `.mm-page` 的 56px 左右内边距带 `!important`，小屏不收敛。收到 16px 后搜索区恢复 358px，输入框由 32px 窄条变 316px 整行，两个按钮平分下一行
+- ≤960px「本地快照」两字词被挤成上下两行 → `white-space: nowrap`
+- ≤620px 导航右侧 8 个入口要 444px 必然溢出 → 只留回首页与账号
+
+实测（`_p5_check3.py`）：MM `docH 969 / docW 1440`、`nav y=21 h=48 sticky`（滚动 200px 后 `y=0`）、`header y=125 h=73 pb=20 mb=20`、`#mmLive y=218`；390 `docH 913 / docW 390 / clientW 390`、`inputW 316`、`badge 单行`。PA `1719/1440`、AG `900/1440` 未受影响。`_jinja_check.py` `templates 51 bad 0`，`_ci_local.py` `ALL_PASS`
+
+导航未滚动时仍有 `y=21` 的同色留白（公共导航在全站都存在，PA 同样 `y=21`），与页面背景同色、无边框，视觉无痕，本轮只记录不追改
+
 ## v10.0.0 — 2026-11-05
 
 ### 阶段十：可信交付（数据契约 / 无人值守 / 证据链 / 工程基线）
