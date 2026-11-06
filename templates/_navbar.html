@@ -2,7 +2,7 @@
 <style>
 /* ========== 全局暗黑主题 - 使用ID选择器强制覆盖 ========== */
 html, body {
-  background: #0D0E12 !important;
+  background: #0b0d14 !important;
   color: #F5F5F7 !important;
   margin: 0 !important;
   padding: 0 !important;
@@ -448,7 +448,7 @@ body #ptUserModal [style*="border:1px solid rgba(255,255,255,0.15)"] { border-co
 {% endif %}
 
 <!-- 同步详情面板 -->
-<div id="ptSyncPanel" style="display:none;position:fixed;top:56px;right:16px;width:280px;background:#0D0E12;border-radius:14px;box-shadow:0 8px 32px rgba(0,0,0,0.5);z-index:99998;overflow:hidden;border:1px solid rgba(255,255,255,0.1);">
+<div id="ptSyncPanel" style="display:none;position:fixed;top:56px;right:16px;width:280px;background:#0b0d14;border-radius:14px;box-shadow:0 8px 32px rgba(0,0,0,0.5);z-index:99998;overflow:hidden;border:1px solid rgba(255,255,255,0.1);">
     <div style="padding:16px 18px;border-bottom:1px solid #f0f0f0;display:flex;align-items:center;justify-content:space-between;">
         <span style="font-size:15px;font-weight:600;color:#fff;">同步状态</span>
         <span id="ptSyncPanelStatus" style="font-size:12px;color:rgba(255,255,255,0.5);">检查中...</span>
@@ -475,7 +475,7 @@ body #ptUserModal [style*="border:1px solid rgba(255,255,255,0.15)"] { border-co
 
 <!-- 全局搜索弹窗 -->
 <div id="ptSearchOverlay" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.4);z-index:99998;justify-content:center;align-items:flex-start;padding-top:15vh;">
-    <div style="background:#0D0E12;border-radius:16px;width:90%;max-width:640px;box-shadow:0 20px 60px rgba(0,0,0,0.6);overflow:hidden;max-height:70vh;display:flex;flex-direction:column;border:1px solid rgba(255,255,255,0.1);">
+    <div style="background:#0b0d14;border-radius:16px;width:90%;max-width:640px;box-shadow:0 20px 60px rgba(0,0,0,0.6);overflow:hidden;max-height:70vh;display:flex;flex-direction:column;border:1px solid rgba(255,255,255,0.1);">
         <div style="display:flex;align-items:center;gap:12px;padding:16px 20px;border-bottom:1px solid #f0f0f0;">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#86868b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
             <input type="text" id="ptSearchInput" placeholder="搜索笔记、CR数据、图表模板..." style="flex:1;border:none;outline:none;font-size:16px;font-family:inherit;background:none;color:#fff;" autocomplete="off">
@@ -489,7 +489,7 @@ body #ptUserModal [style*="border:1px solid rgba(255,255,255,0.15)"] { border-co
 
 <!-- 用户信息编辑弹窗 -->
 <div id="ptUserModal" style="display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);z-index:99999;justify-content:center;align-items:center;">
-    <div style="background:#0D0E12;border-radius:16px;padding:24px;width:90%;max-width:440px;box-shadow:0 20px 60px rgba(0,0,0,0.6);max-height:90vh;overflow-y:auto;border:1px solid rgba(255,255,255,0.1);">
+    <div style="background:#0b0d14;border-radius:16px;padding:24px;width:90%;max-width:440px;box-shadow:0 20px 60px rgba(0,0,0,0.6);max-height:90vh;overflow-y:auto;border:1px solid rgba(255,255,255,0.1);">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;">
             <h3 style="font-size:18px;font-weight:600;margin:0;">编辑个人信息</h3>
             <button onclick="PTNav.closeUserModal()" style="background:none;border:none;font-size:20px;cursor:pointer;color:#999;padding:0;width:28px;height:28px;display:flex;align-items:center;justify-content:center;border-radius:50%;" onmouseover="this.style.background='#f0f0f0'" onmouseout="this.style.background='none'">×</button>
