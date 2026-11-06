@@ -300,6 +300,39 @@
 
 > UI 重构方法论与部分代码处理参照 **unslop by Damir Sokolovsky (@heydamir)，CC BY 4.0**。
 
+### 十七轮：首屏补上 product view（unslop 第 8 步 Visuals）
+
+> UI 重构方法论：unslop by Damir Sokolovsky (@heydamir)，CC BY 4.0
+
+用户第五次反馈「感觉还是没什么设计」。复盘：前十六轮只执行了「去 slop 清单」与第 4 步 direction 五行，一直跳过 **第 8 步 Visuals**——首屏没有任何属于这个产品自己的东西，只有标题、数字和链接文字，本质仍是一页文档。
+
+**A. 首屏由"左对齐标题 + 读数带"改为"左侧陈述 + 右侧真实运行面板"**
+
+- 新 `.hero-split`：`grid-template-columns:minmax(0,1fr) 440px`、`gap:56px`、`align-items:center`（非对称分栏，两栏垂直居中对齐，不再堆叠居中）
+- 左 `.hero-lead`：`.hero-eyebrow`「研发工作台」、`.hero-headline` 两行（`<br class="hero-br">` 在「把研发流程」后断行，`clamp(30px,3.6vw,46px)`/`1.14`/`600`/`-0.03em`）、`.hero-sub` `15px/24px` `#a3a9b8` `max-width:440px`、`.hero-actions` 两个动作——`.hero-btn-primary`「查看全部工具」米白 `#eef0f5` 底深字、`.hero-btn-secondary`「项目状态」透明 + 发丝线 + `#a3a9b8`
+- 右 `.hero-live`：`#11141c` 面 + `1px rgba(238,240,245,.10)` 边 + `12px` 圆角 + `18px 20px 0` 内边距；`.live-head` 左「自动运行」`12px #7a8296`、右 `.live-meta` 状态（4px 发丝方点 + `正常 · 5 个任务`）；`.live-list` 每行 `grid 1fr auto`，`状态点 + 任务名(13px #cfd4de) + 下次运行(12px mono) + 成功率(12px mono)`，行间 `.06` 发丝线；`.live-foot` 底部链接 `/scheduler`
+- 响应式：`≤900px` 单列（面板降为 0 高限制，排在按钮之后）；`≤480px` 副标 `14px/23px`、按钮 `38px`、`.hero-br` 隐藏（标题单行）
+
+**B. 数据全部真实，取不到就隐藏**
+
+- `renderHeroCards()` 内新增 `renderHeroLive()`：`fetch('/api/scheduler/health')`，按返回的 `data.tasks` 渲染
+- 实测渲染结果：`EKSANTOS每日日报 11-07 07:00 · 92%`、`EKSANTOS每周周报 11-13 18:00 · 100%`、`Santos CR状态同步 11-06 19:22 · 100%`、`Santos 模块状态 11-07 09:50 · 100%`、`Santos CR数据更新 11-06 19:22 · 91.7%`
+- 接口失败、非 200 或 `tasks` 为空 → `#heroLive` 加 `.is-off` 整块隐藏，不留空盒子、不显示占位文字
+- 任务名经 `esc()` 转义，成功率取 `success_rate`，整数不带小数位
+
+**C. 删掉读数带（其中的数字经查不实）**
+
+- 移除 `#heroReadout` 及 `.hero-readout/.readout-cell/.readout-num/.readout-label/.readout-dot` 全套规则（含 860 / 480 三组媒体查询）
+- 原读数 `14 可用工具` 与实际 `33` 不符，`318 未解决 BUG` 无数据来源，均为写死值，随首屏改版一并下线
+
+**实测**（`_v16_probe.py`，探针字段改为 `liveRows/liveNames/liveStats/liveMeta/liveHidden/liveRect/splitRect`）
+
+- 桌面 1440：`splitRect 220|128|1000|333`、`liveRect 780|128|440|333`、`liveRows 5`、`liveMeta 正常 · 5 个任务`、`H1 46px/600/rgb(238,240,245)/start`、`docH 1415`、`gradient 0`、`bold 0`、`toolLinks 33`、`toolCols 4`、`errors []`
+- 390：`liveRect 20|335|350|333`、`liveRows 5`、`H1 26px`、`docH 2325`、`errors []`
+- 门禁：`ALL_PASS`（`[version]` 曾拦下首屏写死的 `v10.0`，已改为不显示版本号）
+
+**已知未处理**：右侧面板只反映调度器一类真实数据；CR / Bug 的真实可视化仍缺——`/api/dashboard/stats` 的 `bug_trend`、`mttf`、`version_progress` 均为写死占位，不可用于首屏；900px 以下面板排在按钮之后，首屏长度增加。
+
 ## v10.0.0 — 2026-11-05
 
 ### 阶段十：可信交付（数据契约 / 无人值守 / 证据链 / 工程基线）

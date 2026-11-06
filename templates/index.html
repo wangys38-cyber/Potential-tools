@@ -312,7 +312,7 @@
         .hero-headline { font-size: 26px !important; }
     }
 
-    /* ===== 首屏：左对齐标题 + 仪表读数带 ===== */
+    /* ===== 首屏：左侧陈述 + 右侧真实运行面板（产品自身的一刻） ===== */
     .hero-wrap {
         position: relative;
         z-index: 2;
@@ -320,94 +320,155 @@
         margin: 0 auto;
         padding: 24px 20px 0;
     }
+    .hero-split {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 440px;
+        gap: 56px;
+        align-items: center;
+    }
     .hero-eyebrow {
         display: flex;
         align-items: center;
-        justify-content: space-between;
         gap: 16px;
         font-size: 12px;
         color: #7a8296;
         line-height: 18px;
     }
-    .hero-status {
-        display: flex;
-        align-items: center;
-        gap: 7px;
-        font-family: var(--pt-font-mono);
-        font-variant-numeric: tabular-nums;
-    }
-    .hero-dot {
-        width: 5px;
-        height: 5px;
-        border-radius: 1px;
-        background: #4cc38a;
-        flex-shrink: 0;
-    }
     .hero-headline {
         margin: 20px 0 0;
-        font-size: clamp(32px, 4vw, 52px);
-        line-height: 1.12;
+        font-size: clamp(30px, 3.6vw, 46px);
+        line-height: 1.14;
         font-weight: 600;
         letter-spacing: -0.03em;
         color: #eef0f5;
     }
     .hero-sub {
-        margin: 14px 0 0;
-        font-size: 16px;
-        line-height: 26px;
+        margin: 16px 0 0;
+        font-size: 15px;
+        line-height: 24px;
         color: #a3a9b8;
-        max-width: 520px;
+        max-width: 440px;
     }
-    .hero-readout {
-        margin-top: 40px;
-        display: grid;
-        grid-template-columns: repeat(4, 1fr);
-        border-top: 1px solid rgba(238, 240, 245, 0.10);
-        border-bottom: 1px solid rgba(238, 240, 245, 0.10);
+    .hero-actions {
+        margin-top: 32px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
     }
-    .readout-cell {
-        padding: 22px 0 20px;
-        border-right: 1px solid rgba(238, 240, 245, 0.06);
-        min-width: 0;
+    .hero-btn-primary,
+    .hero-btn-secondary {
+        display: inline-flex;
+        align-items: center;
+        height: 40px;
+        padding: 0 18px;
+        border-radius: 8px;
+        font-size: 14px;
+        text-decoration: none;
+        transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+                    border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+                    color 160ms cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .readout-cell:last-child { border-right: none; }
-    .readout-cell + .readout-cell { padding-left: 28px; }
-    .readout-num {
+    .hero-btn-primary {
+        background: #eef0f5;
+        color: #0b0d14;
+        border: 1px solid #eef0f5;
+    }
+    .hero-btn-primary:hover { background: #d6dbe4; border-color: #d6dbe4; }
+    .hero-btn-secondary {
+        background: transparent;
+        color: #a3a9b8;
+        border: 1px solid rgba(238, 240, 245, 0.12);
+    }
+    .hero-btn-secondary:hover { background: #1a1e28; color: #eef0f5; border-color: rgba(238, 240, 245, 0.24); }
+
+    .hero-live {
+        background: #11141c;
+        border: 1px solid rgba(238, 240, 245, 0.10);
+        border-radius: 12px;
+        padding: 18px 20px 0;
+        min-height: 296px;
+    }
+    .hero-live.is-off { display: none; }
+    .live-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        padding-bottom: 14px;
+        border-bottom: 1px solid rgba(238, 240, 245, 0.08);
+    }
+    .live-title {
+        font-size: 12px;
+        color: #7a8296;
+    }
+    .live-meta {
         font-family: var(--pt-font-mono);
         font-variant-numeric: tabular-nums;
-        font-size: clamp(28px, 3vw, 38px);
-        font-weight: 500;
-        line-height: 1;
-        color: #eef0f5;
-        letter-spacing: -0.02em;
-    }
-    .readout-label {
-        margin-top: 12px;
+        font-size: 12px;
+        color: #7a8296;
         display: flex;
         align-items: center;
         gap: 7px;
-        font-size: 12px;
-        color: #7a8296;
-        line-height: 16px;
     }
-    .readout-label .readout-dot {
+    .live-list { padding: 4px 0 6px; }
+    .live-row {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: baseline;
+        gap: 12px;
+        padding: 11px 0;
+        border-bottom: 1px solid rgba(238, 240, 245, 0.06);
+    }
+    .live-row:last-child { border-bottom: none; }
+    .live-name {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        color: #cfd4de;
+        min-width: 0;
+    }
+    .live-name span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .live-pip {
         width: 4px;
         height: 4px;
         border-radius: 1px;
-        background: #7a8296;
         flex-shrink: 0;
     }
-    @media (max-width: 860px) {
-        .hero-readout { grid-template-columns: 1fr 1fr; }
-        .readout-cell { padding: 18px 0 16px; border-bottom: 1px solid rgba(238, 240, 245, 0.06); }
-        .readout-cell + .readout-cell { padding-left: 20px; }
-        .readout-cell:nth-child(2) { border-right: none; }
-        .readout-cell:nth-child(3) { padding-left: 0; }
-        .readout-cell:nth-child(3), .readout-cell:nth-child(4) { border-bottom: none; }
+    .live-stat {
+        font-family: var(--pt-font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 12px;
+        color: #7a8296;
+        text-align: right;
+        white-space: nowrap;
+    }
+    .live-foot {
+        padding: 10px 0 14px;
+        border-top: 1px solid rgba(238, 240, 245, 0.08);
+    }
+    .live-foot a {
+        font-size: 12px;
+        color: #7a8296;
+        text-decoration: none;
+        transition: color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .live-foot a:hover { color: #d6dbe4; }
+
+    @media (max-width: 900px) {
+        .hero-split { grid-template-columns: 1fr; gap: 32px; align-items: start; }
+        .hero-live { min-height: 0; }
+        .hero-sub { max-width: none; }
     }
     @media (max-width: 480px) {
-        .hero-eyebrow .hero-status { display: none; }
-        .hero-sub { font-size: 15px; line-height: 24px; }
+        .hero-sub { font-size: 14px; line-height: 23px; }
+        .hero-actions { margin-top: 24px; }
+        .hero-btn-primary, .hero-btn-secondary { height: 38px; padding: 0 14px; font-size: 13px; }
+        .hero-br { display: none; }
     }
 
     /* 关于：左对齐两栏，事实行代替同构卡片 */
@@ -586,13 +647,25 @@
 
     <div id="hero-section" class="relative overflow-hidden pt-20 pb-10">
       <div class="hero-wrap">
-        <div class="hero-eyebrow">
-          <span>研发工作台</span>
-          <span class="hero-status"><span class="hero-dot"></span>服务运行中</span>
+        <div class="hero-split">
+          <div class="hero-lead">
+            <div class="hero-eyebrow"><span>研发工作台</span></div>
+            <h1 class="hero-headline">把研发流程<br class="hero-br">收进一个工作台</h1>
+            <p class="hero-sub">项目状态、CR 风险、图表与知识检索，一屏看完</p>
+            <div class="hero-actions">
+              <a href="#heroMoreTools" class="hero-btn-primary" onclick="scrollToTools();return false;">查看全部工具</a>
+              <a href="/project-assistant" class="hero-btn-secondary">项目状态</a>
+            </div>
+          </div>
+          <div class="hero-live" id="heroLive" aria-live="polite">
+            <div class="live-head">
+              <span class="live-title">自动运行</span>
+              <span class="live-meta" id="heroLiveMeta"></span>
+            </div>
+            <div class="live-list" id="heroLiveList"></div>
+            <div class="live-foot"><a href="/scheduler">调度器</a></div>
+          </div>
         </div>
-        <h1 class="hero-headline">把研发流程收进一个工作台</h1>
-        <p class="hero-sub">项目状态、CR 风险、图表与知识检索，一屏看完</p>
-        <div class="hero-readout" id="heroReadout"></div>
       </div>
       <!-- 更多工具 -->
       <div class="relative z-[2] max-w-[1040px] mx-auto px-5 pt-12 pb-12" id="heroMoreTools">
@@ -785,28 +858,53 @@
 
 
 
+  // 首屏运行面板：只展示调度器真实返回的任务，取不到就整块隐藏，不留占位
+  function renderHeroLive() {
+    var live = document.getElementById('heroLive');
+    if (!live) return;
+    var esc = function (s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    };
+    fetch('/api/scheduler/health', { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (res) {
+        var d = res && res.data;
+        if (!d || !Array.isArray(d.tasks) || !d.tasks.length) {
+          live.classList.add('is-off');
+          return;
+        }
+        var total = d.total || d.tasks.length;
+        var unhealthy = d.unhealthy || 0;
+        var meta = document.getElementById('heroLiveMeta');
+        if (meta) {
+          meta.innerHTML = '<span class="live-pip" style="background:' +
+            (unhealthy ? '#e5484d' : '#4cc38a') + '"></span>' +
+            (unhealthy ? unhealthy + ' 个异常' : '正常') + ' · ' + total + ' 个任务';
+        }
+        var list = document.getElementById('heroLiveList');
+        if (list) {
+          list.innerHTML = d.tasks.map(function (t) {
+            var pct = '—';
+            if (typeof t.success_rate === 'number') {
+              pct = (t.success_rate % 1 === 0 ? String(t.success_rate) : t.success_rate.toFixed(1)) + '%';
+            }
+            var next = t.next_run ? String(t.next_run).slice(5, 16) : '—';
+            var pip = t.enabled === false ? '#7a8296' : (t.consecutive_failures > 0 ? '#e5484d' : '#4cc38a');
+            return '<div class="live-row">' +
+              '<div class="live-name"><span class="live-pip" style="background:' + pip + '"></span><span>' + esc(t.name) + '</span></div>' +
+              '<div class="live-stat">' + esc(next) + ' · ' + pct + '</div>' +
+              '</div>';
+          }).join('');
+        }
+      })
+      .catch(function () { live.classList.add('is-off'); });
+  }
+
   function renderHeroCards() {
-    console.log('[renderHeroCards] 开始执行');
-    var wrap = document.getElementById('heroReadout');
-    if (!wrap) { console.error('[renderHeroCards] heroReadout 不存在'); return; }
+    renderHeroLive();
 
-    // 首屏读数：四个真实数字，配状态点
-    var readout = [
-      { num: '14', label: '可用工具', dot: '#4cc38a' },
-      { num: '5', label: '内置模板', dot: '#7a8296' },
-      { num: '318', label: '未解决 BUG', dot: '#d9a05b' },
-      { num: '∞', label: '知识容量', dot: '#7a8296' }
-    ];
-    wrap.innerHTML = readout.map(function (r) {
-      return '<div class="readout-cell">' +
-        '<div class="readout-num">' + r.num + '</div>' +
-        '<div class="readout-label"><span class="readout-dot" style="background:' + r.dot + ';"></span>' + r.label + '</div>' +
-        '</div>';
-    }).join('');
-    console.log('[renderHeroCards] 读数渲染完成');
-
-    
-  
     // 渲染其他工具列表
     var moreList = document.getElementById('heroMoreList');
     if (moreList) {
