@@ -144,6 +144,24 @@
 - `templates 51 / bad 0`；四门禁 `ALL_PASS`
 
 
+### 十二轮：清两处旧账（强调色盘 / project_assistant 旧底色）
+
+用户「一起清掉」，指向十一轮交付时点名的两处历史遗留。
+
+- **删强调色盘**：`templates/settings.html` 的「强调色」整块删除——8 个 Apple 色板圆形色块（`#0071e3` `#5856d6` `#af52de` `#ff2d55` `#ff9500` `#34c759` `#00c7be` `#5ac8fa`），外观设置只剩「主题模式 · 暗色」+ 说明，区块描述由「自定义主题模式和强调色」改为「全站统一深色，强调色固定为紫」
+- **前端去绑定**：`static/js/page/settings.js`（20980 → 20420 字符）删 `setAccentColor()` 整个函数（原本会 `documentElement.style.setProperty("--accent", 色值)` 并 POST `accent_color`，是唯一能把全站 accent 改成蓝/红/橙/绿的入口）、删 `loadThemeSettings` 里的 `currentAccent` 回填与 `.color-swatch` 高亮循环；`document.querySelectorAll(".mode-btn")` 的 active 判定由 `e.dataset.mode===t.theme_mode` 改为恒 `true`（旧账号存着 `theme_mode='light'` 时，唯一那个 dark 按钮不会亮）
+- **样式清理**：`static/css/page/settings.css`（5750 → 5289 字节）删 `.color-row`、`.color-swatch`、`.color-swatch:hover`（空规则）、`.color-swatch.active`（`#1d1d1f` 边 + 双环）、`.color-swatch.active::after`（白勾点）
+- **后端默认色归口**：`routes/api.py` GET `/api/settings/theme` 的 `accent_color` 兜底 `#0071e3` → `#8b7cf6`（2 处：未登录分支与空偏好分支），避免历史账号拿回蓝色
+- **project_assistant 旧底色**：`static/css/project_assistant_dashboard.css` 2 处 `#0A0A0F !important`（`html,body` 与 `--pa-bg`）→ `#0b0d14`；`templates/project_assistant.html` 的 `#0A0A0F` 之外，另有一处被忽略的同源旧底色——「最终视觉优化覆盖层」里 `html, body { background:#0A0E1A !important }`，它排在后面对 `html` 生效，实测页面顶部仍露深海军蓝（`rgb(10,14,26)`），一并改 `#0b0d14` 并把注释从「深海军蓝 + 霓虹绿」改为「Ink 深色」
+- **站内最后一处蓝色强调**：`project_assistant.html` 机器人气泡内的链接色与引用左边框 `#0071e3` → `#6b5bd2`（浅气泡底色上对比从约 3.9:1 提到约 5.6:1，同时归入紫系）；`project_info.html` 测试数据表「组件」列 `#0071e3` → `#6b5bd2`
+
+**验证**
+- `/project-assistant`：`status 200`、`pageerror=[]`、`body` 与 `html` 背景均为 `rgb(11,13,20)`（改前 `html` 为 `rgb(10,14,26)`）、`--accent` 为 `#8b7cf6`、`.color-swatch` 节点数 0
+- 全仓（排除 `vendor`/`noteNB` 第三方打包产物）`#0A0A0F`、`#0a0a0f`、`#0A0E1A`、`color-swatch`、`setAccentColor` 命中均为 0；`templates` 下 `#0071e3` 亦为 0（剩余仅 `report_builders.py`、`routes/analysis_*.py` 的导出报告配色，与 `优化分析报告.html` 历史产物）
+- `settings.js` 用 `new Function(src)` 做语法解析返回 `ok`；`/login`、`/settings`（重定向至 `/login?next=%2Fsettings`）`pageerror=[]`
+- 设置页模板：`color-row` 0、`color-swatch` 0、`mode-btn` 1
+- `templates 51 / bad 0`；`compileall` rc=0；四门禁 `ALL_PASS`
+
 > UI 重构方法论与部分代码处理参照 **unslop by Damir Sokolovsky (@heydamir)，CC BY 4.0**。
 
 ## v10.0.0 — 2026-11-05

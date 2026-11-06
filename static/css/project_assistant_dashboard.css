@@ -5,14 +5,14 @@
 
 /* 第一步：强制深色背景 - 直接设置body和html */
 html, body {
-  background: #0A0A0F !important;
+  background: #0b0d14 !important;
   margin: 0 !important;
   padding: 0 !important;
 }
 
 .pa-page {
   /* 基础变量覆盖 */
-  --pa-bg: #0A0A0F !important;
+  --pa-bg: #0b0d14 !important;
   --pa-text: #F5F5F7 !important;
   --pa-text-2: #AEAEB2 !important;
   --pa-text-3: #636366 !important;
