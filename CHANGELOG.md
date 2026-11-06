@@ -433,6 +433,16 @@
 
 实测（`_p5_check3.py` / `_p6_sticky.py`）：MM `docH 969 / docW 1440`、`nav y=21 h=48 sticky`（滚动 200 后 `y=0`）、`header y=125 h=75`（标题 28px 撑高 2px）、`#mmLive y=220`；PA `docH 1714 / docW 1440`（原 1719）、`nav h=48`、滚动 300 后 `y=0`、`.ops-index` `sticky y=72`；AG `docH 900 / docW 1440`；MM 390 `docH 913 / docW 390`、`inputW 316`、`badgeH 17`。`_jinja_check.py` `templates 51 bad 0`，`_ci_local.py` `ALL_PASS`
 
+### 十九轮：模块榜换成字符刻度条（unslop effects 落地）
+
+`effects.md` 给字符点阵指定了「数据 / 监控」字符集 `. · : | + ▪`，但它的示例是拿一张图逐像素选字符——这套系统没有图可处理，硬贴就是新增装饰。改成把这个字符集当**刻度**用：PA 模块榜每行 `▪` 的个数直接等于该模块的未解决 BC 数，后面补淡色 `·` 到全场最大值 19。
+
+- `static/js/page/pa_ops.js` `moduleBars()`：`ops-modbar`（按百分比给宽度的实心条）换成 `ops-moddots`，`▪` 计数即 `open_bc_count`，`·` 补足到 `max`
+- `static/css/ops.css`：新增 `.ops-moddots`（mono 11px、字距 1.5px、`#cfd4de`；`·` 用 16% 淡色作刻度背景），删除 `.ops-modbar` / `.ops-modbar > i` 两条规则；620px 以下降到 9px、字距 0
+- 结果：`Apps - Companion - Pin` 19 个方块、`FW-BT` 16 个、`FW-AI` 14 个，可以直接数，不必再读百分比
+
+实测（`_p7_shot.py`）：桌面 11px / 字距 1.5px、模块榜 10 行；390 下 9px / 字距 0、列宽 108px 完整显示不截断。`_ci_local.py` `ALL_PASS`
+
 ## v10.0.0 — 2026-11-05
 
 ### 阶段十：可信交付（数据契约 / 无人值守 / 证据链 / 工程基线）

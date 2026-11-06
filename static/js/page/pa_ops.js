@@ -130,10 +130,12 @@
     var head = fails.slice(0, 10);
 
     return head.map(function (m) {
-      var w = Math.max(2, Math.round(((m.open_bc_count || 0) / max) * 100));
+      var n = m.open_bc_count || 0;
+      var filled = new Array(n + 1).join('▪');
+      var rest = new Array(Math.max(0, max - n) + 1).join('·');
       return '<div class="ops-modrow">' +
         '<span class="ops-modname" title="' + esc(m.module) + '">' + esc(m.module) + '</span>' +
-        '<span class="ops-modbar"><i style="width:' + w + '%"></i></span>' +
+        '<span class="ops-moddots" aria-label="' + fmt(n) + ' 个未解决 BC">' + filled + (rest ? '<i>' + rest + '</i>' : '') + '</span>' +
         '<span class="ops-modnum">' + fmt(m.open_bc_count) + '</span>' +
         '</div>';
     }).join('') +

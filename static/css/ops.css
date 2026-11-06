@@ -732,21 +732,20 @@ html body div.pa-page #paChatFab .pa-chat-fab-text { display: none !important; }
   text-overflow: ellipsis;
 }
 
-.ops-modbar {
-  position: relative;
-  height: 6px;
-  border-radius: 3px;
-  background: rgba(238, 240, 245, 0.06);
+/* 字符刻度条：一个 ▪ = 一个未解决 BC，· 是剩余刻度 */
+.ops-moddots {
+  font-family: var(--ops-mono);
+  font-size: 11px;
+  line-height: 1;
+  letter-spacing: 1.5px;
+  white-space: nowrap;
   overflow: hidden;
+  color: #cfd4de;
 }
 
-.ops-modbar > i {
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  border-radius: 3px;
-  background: #a3a9b8;
+.ops-moddots > i {
+  font-style: normal;
+  color: rgba(238, 240, 245, 0.16);
 }
 
 .ops-modnum {
@@ -872,6 +871,7 @@ html body div.pa-page #paChatFab .pa-chat-fab-text { display: none !important; }
   .ops-trend-axis { padding: 0 20px 12px; }
 
   .ops-modrow { grid-template-columns: minmax(0, 132px) minmax(0, 1fr) 32px; gap: 10px; padding: 0 16px; }
+  .ops-moddots { font-size: 9px; letter-spacing: 0; }
   .ops-modname { font-size: 12px; }
 
   .ops-bc-head,
