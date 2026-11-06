@@ -598,9 +598,17 @@
         }
         
         async function deleteTask(taskId) {
-            if (confirm('确定删除此任务？')) {
-                await fetch(API_BASE + '/tasks/' + taskId, { method: 'DELETE' });
+            if (!confirm('确定删除此任务？')) return;
+            try {
+                const res = await fetch(API_BASE + '/tasks/' + taskId, { method: 'DELETE' });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || data.status !== 'success') {
+                    alert('删除失败: ' + (data.error || ('HTTP ' + res.status)));
+                    return;
+                }
                 loadData();
+            } catch (err) {
+                alert('删除失败: ' + err.message);
             }
         }
         

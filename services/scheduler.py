@@ -269,10 +269,12 @@ def update_task(task_id, **kwargs):
 
 
 def delete_task(task_id):
-    """删除定时任务"""
+    """删除定时任务。返回是否真的删掉了一条，id 不存在时返回 False"""
     tasks = _load_tasks()
-    tasks = [t for t in tasks if t["id"] != task_id]
-    _save_tasks(tasks)
+    kept = [t for t in tasks if t["id"] != task_id]
+    if len(kept) == len(tasks):
+        return False
+    _save_tasks(kept)
     return True
 
 

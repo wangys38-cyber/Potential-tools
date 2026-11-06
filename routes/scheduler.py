@@ -128,10 +128,11 @@ def update_task(task_id):
 def delete_task(task_id):
     """删除定时任务"""
     try:
-        sched.delete_task(task_id)
+        if not sched.delete_task(task_id):
+            return jsonify({'status': 'error', 'error': '任务不存在或已被删除'}), 404
         return jsonify({'status': 'success', 'message': '任务已删除'})
     except Exception as e:
-        return jsonify({'status': 'error', 'error': str(e)}), 200
+        return jsonify({'status': 'error', 'error': str(e)}), 500
 
 
 @bp.route('/tasks/<task_id>/run', methods=['POST'])

@@ -443,6 +443,18 @@
 
 实测（`_p7_shot.py`）：桌面 11px / 字距 1.5px、模块榜 10 行；390 下 9px / 字距 0、列宽 108px 完整显示不截断。`_ci_local.py` `ALL_PASS`
 
+### 定时计划删不掉（运行时数据被版本控制还原 + 静默失败）
+
+反馈：页面上删定时计划，删完又回来。排查结论——删除接口本身正常（临时任务建→删→连拉三次都不复活），真正的原因是 `data/scheduler/tasks.json` 被 git 跟踪，而提交流程里有 `git checkout -- data/scheduler/tasks.json`，每次提交都把文件还原成仓库快照，删掉的任务随之复活。`.gitignore` 此前只忽略了同目录的 `logs.json`，漏了 `tasks.json` 与 `idempotency.json`。
+
+- `.gitignore`：补 `/data/scheduler/tasks.json`、`/data/scheduler/idempotency.json`，与已有的 `/data/scheduler/logs.json` 归到同一段「运行态与内部数据」
+- `git rm --cached data/scheduler/tasks.json`：运行时数据移出版本控制，磁盘文件保留；另存 `data/scheduler/tasks.example.json` 作部署模板（剥掉 `last_run`/`run_count`/`success_count`/`fail_count`/`consecutive_fail_count`/`last_success_at`/`last_product_at`/`snapshot_age_hours`/`last_error` 等运行态字段，收件邮箱换 `you@example.com`）
+- `services/scheduler.py` `delete_task()`：id 不存在时返回 `False`，不再无条件返回成功
+- `routes/scheduler.py`：id 不存在返回 `404`，异常返回 `500`（原来一律 `200`，前端无从判断）
+- `templates/scheduler.html` `deleteTask()`：校验 `res.ok` 与 `body.status`，失败时 `alert` 出具体原因，不再静默刷新
+
+实测：`DELETE /tasks/task_not_exist_0000000000` → `404 {'status':'error','error':'任务不存在或已被删除'}`；建 `__verify_del__` → 删除 `200` → 连续拉取 3 次均不含该任务；5 条真实任务（EKSANTOS日报/周报、Santos CR状态同步/模块状态/CR数据更新）完好；页面点删除端到端通过（卡片 1→0、总数回到 5）。`_ci_local.py` `ALL_PASS`
+
 ## v10.0.0 — 2026-11-05
 
 ### 阶段十：可信交付（数据契约 / 无人值守 / 证据链 / 工程基线）

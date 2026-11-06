@@ -99,5 +99,7 @@ start_server.bat
 
 # 运行态与内部数据（公开仓库不入库）
 /data/scheduler/logs.json
+/data/scheduler/tasks.json
+/data/scheduler/idempotency.json
 /data/milestone_config.json
 

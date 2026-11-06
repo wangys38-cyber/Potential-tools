@@ -9,15 +9,11 @@
     "weekday": 4,
     "interval_minutes": 60,
     "email_recipients": [
-      "wangys38@lenovo.com"
+      "you@example.com"
     ],
     "enabled": true,
     "created_at": "2026-09-29 16:33:10",
-    "last_run": "2026-11-05 10:34:37",
-    "next_run": "2026-11-06 07:00:00",
-    "run_count": 53,
-    "success_count": 50,
-    "fail_count": 3,
+    "next_run": "2026-11-07 07:00:00",
     "feishu_notify": false
   },
   {
@@ -30,15 +26,11 @@
     "weekday": 4,
     "interval_minutes": 60,
     "email_recipients": [
-      "wangys38@lenovo.com"
+      "you@example.com"
     ],
     "enabled": true,
     "created_at": "2026-09-29 16:41:03",
-    "last_run": "2026-10-30 18:00:03",
-    "next_run": "2026-11-06 18:00:00",
-    "run_count": 16,
-    "success_count": 13,
-    "fail_count": 3,
+    "next_run": "2026-11-13 18:00:00",
     "feishu_notify": true
   },
   {
@@ -54,14 +46,7 @@
     "feishu_notify": true,
     "enabled": true,
     "created_at": "2026-09-29 23:40:51",
-    "last_run": "2026-11-05 22:35:13",
-    "next_run": "2026-11-06 04:35:14",
-    "run_count": 56,
-    "success_count": 56,
-    "fail_count": 0,
-    "consecutive_fail_count": 0,
-    "last_success_at": "2026-11-05 22:35:14",
-    "last_product_at": "2026-11-05 22:35:14"
+    "next_run": "2026-11-06 23:56:22"
   },
   {
     "id": "task_1790696502794",
@@ -76,11 +61,7 @@
     "feishu_notify": true,
     "enabled": true,
     "created_at": "2026-09-29 23:41:42",
-    "last_run": "2026-11-05 10:34:37",
-    "next_run": "2026-11-06 09:50:00",
-    "run_count": 19,
-    "success_count": 19,
-    "fail_count": 0
+    "next_run": "2026-11-07 09:50:00"
   },
   {
     "id": "task_1790697525604",
@@ -95,13 +76,6 @@
     "feishu_notify": true,
     "enabled": true,
     "created_at": "2026-09-29 23:58:45",
-    "last_run": "2026-11-05 22:46:36",
-    "next_run": "2026-11-06 04:52:24",
-    "run_count": 73,
-    "success_count": 65,
-    "fail_count": 8,
-    "consecutive_fail_count": 0,
-    "last_success_at": "2026-11-05 22:52:24",
-    "last_product_at": "2026-11-05 22:52:24"
+    "next_run": "2026-11-06 23:56:22"
   }
 ]
