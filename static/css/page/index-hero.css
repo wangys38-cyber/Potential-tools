@@ -1,29 +1,27 @@
 ﻿/* ===== 首页 Hero 样式（精简版） ===== */
 body:has(#hero-section) {
-  background: #0a0a0f !important;
-  color: #f0f0f5;
+  background: #0b0d14 !important;
+  color: #eef0f5;
   overflow-x: hidden;
 }
 body:has(#hero-section) .nav {
-  background: rgba(10, 10, 15, 0.85) !important;
+  background: rgba(11, 13, 20, 0.85) !important;
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid rgba(238, 240, 245, 0.06);
 }
-body:has(#hero-section) .nav-category { color: rgba(255,255,255,0.5); }
-body:has(#hero-section) .nav-category.active { color: #fff; background: rgba(255,255,255,0.1); }
-body:has(#hero-section) .nav-btn { color: rgba(255,255,255,0.6); }
-body:has(#hero-section) .nav-btn:hover { color: #fff; background: rgba(255,255,255,0.08); }
+body:has(#hero-section) .nav-category { color: rgba(238,240,245,0.5); }
+body:has(#hero-section) .nav-category.active { color: #eef0f5; background: rgba(238,240,245,0.1); }
+body:has(#hero-section) .nav-btn { color: rgba(238,240,245,0.6); }
+body:has(#hero-section) .nav-btn:hover { color: #eef0f5; background: rgba(238,240,245,0.08); }
 #hero-section { position: relative; overflow: hidden; }
 .hero-bg-text {
   position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
-  font-size: 220px; font-weight: 600; color: rgba(255,255,255,0.025);
+  font-size: 220px; font-weight: 600; color: rgba(238,240,245,0.025);
   letter-spacing: -8px; white-space: nowrap; pointer-events: none; user-select: none; z-index: 0;
 }
-.hero-float { position: absolute; pointer-events: none; z-index: 1; animation: heroFloat 6s ease-in-out infinite; }
-@keyframes heroFloat { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-12px); } }
 #heroCards a {
-  transition: transform 0.3s cubic-bezier(0.4,0,0.2,1) !important;
+  transition: background-color 0.16s ease, border-color 0.16s ease !important;
   margin-left: 0 !important; padding: 0 !important; border: none !important;
   overflow: visible !important; display: block !important; text-decoration: none !important;
 }
@@ -37,26 +35,26 @@ body:has(#hero-section) .nav-btn:hover { color: #fff; background: rgba(255,255,2
 #heroMoreTools { margin-top: 60px !important; }
 .hero-more-item {
   display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: 10px;
-  color: rgba(255,255,255,0.6); text-decoration: none; font-size: 14px; transition: all 0.2s ease;
+  color: rgba(238,240,245,0.6); text-decoration: none; font-size: 14px; transition: background-color 0.16s ease, color 0.16s ease;
 }
-.hero-more-item:hover { background: rgba(255,255,255,0.06); color: #fff; }
+.hero-more-item:hover { background: rgba(238,240,245,0.06); color: #eef0f5; }
 @media (max-width: 768px) {
   #heroCards { flex-wrap: wrap; gap: 12px; padding: 20px 0; }
   #heroCards a { transform: none !important; margin-left: 0 !important; }
 }
 /* 首页 Footer 深色适配 */
 body:has(#hero-section) .footer {
-  background: #000 !important;
-  border-top: 1px solid rgba(255,255,255,0.06) !important;
-  color: rgba(255,255,255,0.4) !important;
+  background: #0b0d14 !important;
+  border-top: 1px solid rgba(238,240,245,0.06) !important;
+  color: rgba(238,240,245,0.4) !important;
   padding: 24px 24px !important;
   margin-top: auto !important;
 }
 body:has(#hero-section) .footer a {
-  color: rgba(255,255,255,0.6) !important;
+  color: rgba(238,240,245,0.6) !important;
 }
 body:has(#hero-section) .footer a:hover {
-  color: #fff !important;
+  color: #eef0f5 !important;
 }
 body:has(#hero-section) {
   min-height: 100vh;

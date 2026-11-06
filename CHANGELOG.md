@@ -91,6 +91,30 @@
 - **`app.py`**：404 / 405 内联错误页改深色（此前为白底黑字）
 - 验证：17 路由 Playwright 计算色探针 `err=[]`、`glowN=0`、渐变仅剩语义项（首页底部中性遮罩、`#paHealthCircle` conic 环、workflow 点阵、multi-monitor 网格）；`/project-info` 按钮与空态计算值符合预期；`/scheduler`、`/project-info`、`/test-report`、`/3d/network` 截图目视确认；pytest 114 条 + compileall/version/secrets 四门禁 `ALL_PASS`
 
+### 九轮：移除首页 3D 装饰体系 + 死文件清理 + 首页 Ink 收口
+
+**3D 体系移除**（`templates/index.html`，66159 → 约 40000 字节）
+- 删头部三段 3D 资源引用（`three.min.js` / `3d-characters.js` / `3d-animals.js`）；全文件 `THREE` 出现 0 次，Three.js 在首页从未被使用
+- 删「3D破框悬浮元素」整块 `<style>`（`.card-3d-wrap` / `.card-3d-element` / `@keyframes float3d` / `float3dBreathe` / `.sphere-3d` / `.glass-3d` / `.jelly-3d` / `.contact-shadow` / `.rim-light`）、`.card-3d-image` hover 两处、6 个 `display:none!important` 选择器、`.card-animal-container` 块
+- 删 JS 3D 常量区（`CLOUD_SVG`/`ROBOT_SVG`/`PLANET_HALO_SVG`/`FLOWER_SVG`/`HEART_MONSTER_SVG`/`MAIN_ANIMALS`/`MAIN_TAGS`/`BUDDY_IMAGES`/`CARD_GRADIENTS`）、`getCard3DElement()`、3D 动物初始化注释
+- **残留死 JS 清理**：`fanTransforms`（`rotate(-16°/-8°/8°/16°)` + `translateY(24/48px)` 扇形排列）、`cardZIndex`、`bindHover()`（未调用且引用未定义的 `shadowColors`，mouseenter 把卡片抬 `35px`、放大 `1.12`、加彩色 glow，mouseleave 又把扇形旋转写回）、`groupColors`（仅定义未使用）、`.animate-float` + `@keyframes floatUp`
+- **结构缺陷修复**：删 `.card-animal-container` 块时遗留未闭合的 `<style>` 与注释（`3D动物容器 - 确保可见`），紧接 `</head>`；已删除，`<style>/</style>` 回到 3 对 3
+
+**死文件清理**（删除前逐项核实引用为 0；原件已备份）
+- 删除：`static/noteNB/v5-glass.css`、`static/md2pdf/index.html`、`static/md2pdf/glass-style.css`、`static/js/3d-characters.js`、`static/js/3d-animals.js`、`static/images/3d-characters/`（cloud/heart/planet/robot/sunflower 共约 18.4MB）、`test_pa.html`、`test_pa.js`、`test_home.html`
+- 保留：`static/js/vendor/three/three.min.js`（`/3d/network`、`/3d/scatter` 现役引用）；`static/js/log_root_cause_ai.js`（`page/log_analyzer.js` 的 `ensureAIScripts()` 现役加载）；`static/css/page/index-hero.css`（`body:has(#hero-section)` 作用域内仍承载首页 nav/footer 覆盖）
+- `templates/agent_chat.html`：删指向不存在文件的 `<script src="/static/vendor/tailwindcss.js">`（该 404 长期存在，页面样式由自带 CSS 提供，删除后 `/ai-agent` 渲染与交互无变化）
+
+**首页 Ink 收口**
+- `index-hero.css`：`body:has(#hero-section)` 底色 `#0a0a0f` → `#0b0d14`、文字 `#f0f0f5` → `#eef0f5`；nav 底 `rgba(10,10,15,.85)` → `rgba(11,13,20,.85)`、发丝线改米白；footer 强制 `#000` → `#0b0d14`；删无元素引用的 `.hero-float` + `@keyframes heroFloat`（6s 循环浮动）；`transition:all` 改具名属性
+- `index.html`：footer 行内底色 `#0a0a0f` → `#0b0d14`、白色透明度统一米白（`rgba(255,255,255,x)` → `rgba(238,240,245,x)`，共 15 处、带空格变体一并处理）；`#visitCounter` 去 `backdrop-filter: blur(16px)`（改 `#11141c` 实面 + 发丝线）、去 `text-transform:uppercase`、`font-weight:700` → `600`、淡紫 `#a78bfa` → 中性文字色，并合并两处重复定义
+- hero 卡片 hover：`.hero-card:hover` 去 `translateY(-4px)` 与重阴影；`#heroCards a:hover` 去 `translateY(-8px)`；`.card-icon-wrap` 去 `scale(1.08)` + 阴影发光；第三张卡的靛蓝边框 `rgba(130,143,255,.9)` 与 `0 0 32px rgba(94,106,210,.2)` 紫光改为同级 hairline；`renderHeroCards` 内联 hover 去 `translateY(-4px)`
+- 实测（1440×900，重启后）：body `rgb(11,13,20)`、footer `rgb(11,13,20)`、`#visitCounter` `rgb(15,16,17)` 且 `backdrop-filter:none`、hero 卡片 4 张、hover 前后 `transform:none`（无位移无放大）、`c3d=0`、`canvas=0`、`window.THREE=undefined`、`pageerror=[]`
+
+**验证**
+- `templates 51 / bad 0`；`ALL_CANVAS_OK`；六路由（`/`、`/ai-agent`、`/project-assistant`、`/3d/network`、`/md2pdf`、`/notes`）全 200、`pageerror=[]`、body 均 `rgb(11,13,20)`；`/3d/network`、`/3d/scatter` 的 Three.js 渲染不受影响
+- pytest 114 条 + compileall/version/secrets 四门禁 `ALL_PASS`
+
 
 > UI 重构方法论与部分代码处理参照 **unslop by Damir Sokolovsky (@heydamir)，CC BY 4.0**。
 

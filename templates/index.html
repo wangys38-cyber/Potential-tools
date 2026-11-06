@@ -28,11 +28,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Quicksand:wght@400;500;600;700&display=swap">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <!-- Three.js 3D 动物 -->
-    <script src="/static/js/vendor/three/three.min.js"></script>
-<script src="/static/js/3d-characters.js"></script>
-    <script src="/static/js/3d-animals.js?v={{ STATIC_VERSION }}"></script>
-<meta name="theme-color" content="#0a0a0f">
+    <meta name="theme-color" content="#0b0d14">
     <script>
       tailwind.config = {
         theme: {
@@ -47,139 +43,18 @@
     </script>
     <style type="text/tailwindcss">
       @layer utilities {
-        .animate-float { animation: floatUp 4s ease-in-out infinite; }
         .glass { background: #07080d; border-bottom: 1px solid rgba(238,240,245,.08); }
 
       }
-      @keyframes floatUp {
-        0%, 100% { transform: translateY(0) rotate(0deg); opacity: 0.6; }
-        50% { transform: translateY(-12px) rotate(5deg); opacity: 1; }
-      }
       body { background: #0b0d14 !important; min-height: 100vh; }
-      #heroCards a { will-change: transform; contain: layout paint; }
+      #heroCards a { contain: layout paint; }
       #heroCards { contain: layout; }
-    
-/* 卡片3D图片悬停动画 */
-.hero-card:hover .card-3d-image {
-  transform: translateY(-15px) scale(1.12) rotate(-8deg) !important;
-  filter: drop-shadow(0 25px 40px rgba(0,0,0,0.55)) !important;
-}
 </style>
 
   <style>
-    /* 覆盖 design-system.css 中的全局 backdrop-filter:none!important */
-    #visitCounter {
-      background: rgba(30, 30, 30, 0.8) !important;
-      backdrop-filter: blur(16px) !important;
-      -webkit-backdrop-filter: blur(16px) !important;
-      border: 1px solid rgba(255, 255, 255, 0.08) !important;
-      border-radius: 14px !important;
-      padding: 10px 16px !important;
-      box-shadow: 0 8px 24px rgba(0,0,0,0.4) !important;
-      color: #fff !important;
-    }
-    #visitCounter .label {
-      color: rgba(167, 139, 250, 0.8) !important;
-      font-size: 11px !important;
-      font-weight: 500 !important;
-    }
-    #visitCounter .num {
-      color: #fff !important;
-      font-weight: 700 !important;
-      font-size: 15px !important;
-      margin-left: 6px !important;
-    }
-  
-/* 卡片3D图片悬停动画 */
-.hero-card:hover .card-3d-image {
-  transform: translateY(-15px) scale(1.12) rotate(-8deg) !important;
-  filter: drop-shadow(0 25px 40px rgba(0,0,0,0.55)) !important;
-}
+    /* 访问计数器基础层（细节样式在下文 Linear 段，勿重复定义） */
 </style>
-  <style>
-    /* 3D破框悬浮元素 - 统一精致版 */
-    .card-3d-wrap {
-      position: absolute;
-      bottom: -14px;
-      right: -14px;
-      width: 82px;
-      height: 82px;
-      z-index: 10;
-      pointer-events: none;
-      transition: transform 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
-    }
-    .card-3d-wrap.center-card {
-      width: 96px;
-      height: 96px;
-      bottom: -18px;
-      right: -18px;
-    }
-    /* 3D元素通用 - 磨砂玻璃+果冻质感 */
-    .card-3d-element {
-      width: 100%;
-      height: 100%;
-      position: relative;
-      filter: drop-shadow(0 16px 28px rgba(0,0,0,0.5)) drop-shadow(0 6px 12px rgba(0,0,0,0.35));
-      animation: float3d 3.5s ease-in-out infinite;
-    }
-    @keyframes float3d {
-      0%, 100% { transform: translateY(0px) rotate(0deg); }
-      50% { transform: translateY(-8px) rotate(3deg); }
-    }
-    /* 悬停时3D元素轻微浮动 - 呼吸感 */
-    a:hover .card-3d-element {
-      animation: float3dBreathe 2s ease-in-out infinite;
-    }
-    @keyframes float3dBreathe {
-      0%, 100% { transform: translateY(-2px) scale(1.03); }
-      50% { transform: translateY(-6px) scale(1.05); }
-    }
-    /* 3D球体基础样式 */
-    .sphere-3d {
-      border-radius: 50%;
-      position: absolute;
-    }
-    /* 磨砂玻璃材质 */
-    .glass-3d {
-      background: linear-gradient(135deg, rgba(255,255,255,0.25) 0%, rgba(255,255,255,0.08) 50%, rgba(255,255,255,0.02) 100%);
-      backdrop-filter: blur(4px);
-      -webkit-backdrop-filter: blur(4px);
-      border: 1px solid rgba(255,255,255,0.3);
-      box-shadow: inset 0 2px 8px rgba(255,255,255,0.3), inset 0 -4px 12px rgba(0,0,0,0.1);
-    }
-    /* 果冻材质 */
-    .jelly-3d {
-      background: linear-gradient(145deg, rgba(255,255,255,0.4) 0%, rgba(255,255,255,0.1) 40%, transparent 70%);
-      border: 1.5px solid rgba(255,255,255,0.4);
-      box-shadow: inset 0 3px 10px rgba(255,255,255,0.4), inset 0 -5px 15px rgba(0,0,0,0.15), 0 4px 12px rgba(0,0,0,0.2);
-    }
-    /* 接触阴影 - 压在卡片上的感觉 */
-    .contact-shadow {
-      position: absolute;
-      bottom: -4px;
-      left: 50%;
-      transform: translateX(-50%);
-      width: 70%;
-      height: 12px;
-      background: radial-gradient(ellipse, rgba(0,0,0,0.4) 0%, transparent 70%);
-      border-radius: 50%;
-      filter: blur(3px);
-    }
-    /* 边缘轮廓光 */
-    .rim-light {
-      position: absolute;
-      inset: -2px;
-      border-radius: 50%;
-      background: linear-gradient(135deg, rgba(255,255,255,0.5) 0%, transparent 50%);
-      pointer-events: none;
-    }
-  
-/* 卡片3D图片悬停动画 */
-.hero-card:hover .card-3d-image {
-  transform: translateY(-15px) scale(1.12) rotate(-8deg) !important;
-  filter: drop-shadow(0 25px 40px rgba(0,0,0,0.55)) !important;
-}
-</style>
+
     
     <!-- ========== Linear Design System 优化 - 基于 design-md-reference Skill ========== -->
     <style>
@@ -286,37 +161,30 @@
     .hero-card:hover {
         border-color: var(--linear-hairline-strong) !important;
         background: var(--linear-surface-2) !important;
-        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4), 0 16px 40px rgba(0, 0, 0, 0.3) !important;
-        transform: translateY(-4px) !important;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3) !important;
     }
 
-    /* 隐藏旧的3D破框元素 */
-    .card-3d-wrap, .card-3d-element, .contact-shadow, .glass-3d, .sphere-3d, .rim-light {
-        display: none !important;
-    }
 
     /* 卡片容器 - 专业设计 */
     #heroCards a {
         border-radius: 20px !important;
         overflow: visible !important;
-        transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+        transition: border-color 0.16s ease, background-color 0.16s ease !important;
     }
 
     #heroCards a:hover {
-        transform: translateY(-8px) !important;
         z-index: 50 !important;
     }
 
     /* 卡片内部悬停效果 */
     #heroCards a:hover .card-inner {
-        border-color: rgba(255, 255, 255, 0.18) !important;
-        box-shadow: 0 1px 0 rgba(255,255,255,0.08) inset,0 4px 16px rgba(0,0,0,0.4),0 32px 64px rgba(0,0,0,0.3) !important;
+        border-color: rgba(238, 240, 245, 0.16) !important;
+        box-shadow: 0 1px 0 rgba(238,240,245,0.08) inset !important;
     }
 
-    /* 图标容器悬停 - 放大+发光 */
+    /* 图标容器悬停 */
     #heroCards a:hover .card-icon-wrap {
-        transform: scale(1.08) !important;
-        box-shadow: 0 8px 24px rgba(0,0,0,0.3),0 1px 2px rgba(0,0,0,0.3),inset 0 1px 0 rgba(255,255,255,0.25) !important;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.3),inset 0 1px 0 rgba(238,240,245,0.25) !important;
     }
 
     /* 箭头悬停显示 */
@@ -325,15 +193,14 @@
         transform: translateX(0) !important;
     }
 
-    /* 中间卡片悬停 - 主色边框发光 */
+    /* 中间卡片悬停 - 同层级，不做特殊高亮 */
     #heroCards a:nth-child(3):hover .card-inner {
-        border-color: rgba(130, 143, 255, 0.9) !important;
-        box-shadow: 0 1px 0 rgba(255,255,255,0.1) inset,0 4px 16px rgba(0,0,0,0.4),0 32px 64px rgba(0,0,0,0.3),0 0 0 4px rgba(94, 106, 210, 0.15),0 0 32px rgba(94, 106, 210, 0.2) !important;
+        border-color: rgba(238, 240, 245, 0.16) !important;
+        box-shadow: 0 1px 0 rgba(238,240,245,0.1) inset !important;
     }
 
-    /* 中间卡片图标容器更强发光 */
     #heroCards a:nth-child(3):hover .card-icon-wrap {
-        box-shadow: 0 8px 28px rgba(94, 106, 210, 0.5),0 1px 2px rgba(0,0,0,0.3),inset 0 1px 0 rgba(255,255,255,0.25) !important;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.3),inset 0 1px 0 rgba(238,240,245,0.25) !important;
     }
 
     .hero-card-title {
@@ -390,16 +257,14 @@
 
     /* 背景水印 - Linear 风格，更克制 */
     .bg-watermark {
-        color: rgba(255, 255, 255, 0.02) !important;
-        font-weight: 700 !important;
+        color: rgba(238, 240, 245, 0.02) !important;
+        font-weight: 600 !important;
         letter-spacing: -2px !important;
     }
 
     /* 访问计数器 - Linear 风格 */
     #visitCounter {
         background: var(--linear-surface-1) !important;
-        backdrop-filter: blur(16px) !important;
-        -webkit-backdrop-filter: blur(16px) !important;
         border: 1px solid var(--linear-hairline) !important;
         border-radius: 8px !important;
         padding: 8px 12px !important;
@@ -410,8 +275,7 @@
         color: var(--linear-ink-subtle) !important;
         font-size: 11px !important;
         font-weight: 500 !important;
-        letter-spacing: 0.3px !important;
-        text-transform: uppercase !important;
+        letter-spacing: 0.2px !important;
     }
 
     #visitCounter .num {
@@ -425,13 +289,13 @@
     /* 按钮 - Linear 风格 */
     .btn-primary {
         background: var(--linear-primary) !important;
-        color: #ffffff !important;
+        color: #eef0f5 !important;
         font-size: 14px !important;
         font-weight: 500 !important;
         padding: 8px 14px !important;
         border-radius: 8px !important;
         border: none !important;
-        transition: all 0.15s ease !important;
+        transition: background-color 0.15s ease, border-color 0.15s ease !important;
     }
 
     .btn-primary:hover {
@@ -485,36 +349,9 @@
         background: rgba(94, 106, 210, 0.3) !important;
         color: var(--linear-ink) !important;
     }
-    
-/* 卡片3D图片悬停动画 */
-.hero-card:hover .card-3d-image {
-  transform: translateY(-15px) scale(1.12) rotate(-8deg) !important;
-  filter: drop-shadow(0 25px 40px rgba(0,0,0,0.55)) !important;
-}
 </style>
     <!-- ========== End Linear Design System 优化 ========== -->
-    <style>
-    /* 3D动物容器 - 确保可见 */
-    .card-animal-container {
-        position: absolute;
-        z-index: 100 !important;
-        pointer-events: none;
-        display: block !important;
-        visibility: visible !important;
-        opacity: 1 !important;
-    }
-    .card-animal-container canvas {
-        display: block !important;
-        visibility: visible !important;
-        opacity: 1 !important;
-    }
-
-/* 卡片3D图片悬停动画 */
-.hero-card:hover .card-3d-image {
-  transform: translateY(-15px) scale(1.12) rotate(-8deg) !important;
-  filter: drop-shadow(0 25px 40px rgba(0,0,0,0.55)) !important;
-}
-</style></head>
+</head>
 <body>
 
     {% include '_navbar.html' %}
@@ -650,8 +487,8 @@
         </div>
     </div>
 
-    <div class="footer" style="background:#0a0a0f;border-top:1px solid rgba(255,255,255,0.06);padding:24px 20px;text-align:center;">
-        <p style="color:rgba(255,255,255,0.45);font-size:13px;margin:0;">Potential Tools v{{ VERSION_SHORT }} · <a href="https://github.com/wangys38-cyber/Potential-tools" target="_blank" rel="noopener noreferrer" style="color:rgba(255,255,255,0.6);text-decoration:none;border-bottom:1px solid rgba(255,255,255,0.2);">GitHub</a> · Powered by Yongshuo</p>
+    <div class="footer" style="background:#0b0d14;border-top:1px solid rgba(238,240,245,0.06);padding:24px 20px;text-align:center;">
+        <p style="color:rgba(238,240,245,0.45);font-size:13px;margin:0;">Potential Tools v{{ VERSION_SHORT }} · <a href="https://github.com/wangys38-cyber/Potential-tools" target="_blank" rel="noopener noreferrer" style="color:rgba(238,240,245,0.6);text-decoration:none;border-bottom:1px solid rgba(238,240,245,0.2);">GitHub</a> · Powered by Yongshuo</p>
     </div>
 
     <script>window._USER_PREFIX={{ ('u' ~ current_user.id ~ '_') if current_user else '' | tojson }};</script>
@@ -680,244 +517,6 @@
     '#8b7cf6',
     '#8b7cf6'
   ];
-  var CLOUD_SVG = `<svg viewBox="0 0 140 140" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <radialGradient id="cBody" cx="40%" cy="30%" r="75%"><stop offset="0%" stop-color="#ffffff"/><stop offset="50%" stop-color="#f5f5f5"/><stop offset="100%" stop-color="#d4d4d4"/></radialGradient>
-    <radialGradient id="cStar" cx="50%" cy="35%" r="65%"><stop offset="0%" stop-color="#ffe082"/><stop offset="60%" stop-color="#ffc107"/><stop offset="100%" stop-color="#ff8f00"/></radialGradient>
-    <filter id="cShadow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceAlpha" stdDeviation="3"/><feOffset dx="0" dy="4"/><feComponentTransfer><feFuncA type="linear" slope="0.2"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-  </defs>
-  <ellipse cx="70" cy="125" rx="32" ry="5" fill="rgba(0,0,0,0.1)"/>
-  <g filter="url(#cShadow)">
-    <ellipse cx="42" cy="82" rx="24" ry="22" fill="url(#cBody)"/>
-    <ellipse cx="70" cy="70" rx="30" ry="28" fill="url(#cBody)"/>
-    <ellipse cx="98" cy="82" rx="24" ry="22" fill="url(#cBody)"/>
-    <ellipse cx="55" cy="95" rx="22" ry="16" fill="url(#cBody)"/>
-    <ellipse cx="85" cy="95" rx="22" ry="16" fill="url(#cBody)"/>
-  </g>
-  <ellipse cx="58" cy="62" rx="14" ry="8" fill="rgba(255,255,255,0.5)" transform="rotate(-15 58 62)"/>
-  <!-- 金色星星皇冠 -->
-  <path d="M70 28 L73 37 L82 37 L75 43 L78 52 L70 46 L62 52 L65 43 L58 37 L67 37 Z" fill="url(#cStar)" stroke="#ff8f00" stroke-width="0.8"/>
-  <circle cx="70" cy="40" r="2" fill="#fff9c4"/>
-  <!-- 眼睛 -->
-  <ellipse cx="56" cy="80" rx="7" ry="8.5" fill="#1a1a1a"/>
-  <ellipse cx="84" cy="80" rx="7" ry="8.5" fill="#1a1a1a"/>
-  <circle cx="58.5" cy="77" r="2.8" fill="#fff"/>
-  <circle cx="86.5" cy="77" r="2.8" fill="#fff"/>
-  <circle cx="54" cy="83" r="1.2" fill="#fff" opacity="0.6"/>
-  <circle cx="82" cy="83" r="1.2" fill="#fff" opacity="0.6"/>
-  <!-- 腮红 -->
-  <ellipse cx="46" cy="90" rx="6" ry="3.5" fill="#ffb3c1" opacity="0.5"/>
-  <ellipse cx="94" cy="90" rx="6" ry="3.5" fill="#ffb3c1" opacity="0.5"/>
-  <!-- 微笑 -->
-  <path d="M60 94 Q70 102 80 94" stroke="#1a1a1a" stroke-width="2.2" fill="none" stroke-linecap="round"/>
-</svg>`;
-  var ROBOT_SVG = `<svg viewBox="0 0 140 140" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <radialGradient id="rHead" cx="40%" cy="28%" r="75%"><stop offset="0%" stop-color="#ffffff"/><stop offset="55%" stop-color="#f0f0f0"/><stop offset="100%" stop-color="#c8c8c8"/></radialGradient>
-    <radialGradient id="rScreen" cx="50%" cy="35%" r="70%"><stop offset="0%" stop-color="#2d2d3a"/><stop offset="100%" stop-color="#0f0f1a"/></radialGradient>
-    <radialGradient id="rBlue" cx="50%" cy="30%" r="65%"><stop offset="0%" stop-color="#7dd3fc"/><stop offset="60%" stop-color="#0ea5e9"/><stop offset="100%" stop-color="#0369a1"/></radialGradient>
-    <filter id="rShadow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceAlpha" stdDeviation="3"/><feOffset dx="0" dy="4"/><feComponentTransfer><feFuncA type="linear" slope="0.22"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-  </defs>
-  <ellipse cx="70" cy="128" rx="30" ry="5" fill="rgba(0,0,0,0.1)"/>
-  <!-- 天线 -->
-  <line x1="70" y1="22" x2="70" y2="34" stroke="url(#rBlue)" stroke-width="3.5" stroke-linecap="round"/>
-  <circle cx="70" cy="18" r="6" fill="url(#rBlue)"/>
-  <circle cx="68" cy="16" r="2" fill="#bae6fd"/>
-  <!-- 身体 -->
-  <g filter="url(#rShadow)">
-    <rect x="52" y="96" width="36" height="24" rx="10" fill="url(#rHead)" stroke="#b0b0b0" stroke-width="1"/>
-    <!-- 头部 -->
-    <rect x="34" y="34" width="72" height="64" rx="18" fill="url(#rHead)" stroke="#b0b0b0" stroke-width="1.2"/>
-    <!-- 屏幕 -->
-    <rect x="44" y="46" width="52" height="42" rx="12" fill="url(#rScreen)"/>
-  </g>
-  <!-- 耳机/手环 环绕 -->
-  <path d="M30 60 Q30 30 70 30 Q110 30 110 60" fill="none" stroke="url(#rBlue)" stroke-width="7" stroke-linecap="round" opacity="0.9"/>
-  <ellipse cx="30" cy="66" rx="9" ry="11" fill="url(#rBlue)"/>
-  <ellipse cx="110" cy="66" rx="9" ry="11" fill="url(#rBlue)"/>
-  <ellipse cx="28" cy="63" rx="4" ry="5" fill="#bae6fd" opacity="0.5"/>
-  <ellipse cx="108" cy="63" rx="4" ry="5" fill="#bae6fd" opacity="0.5"/>
-  <!-- 眼睛 -->
-  <ellipse cx="57" cy="66" rx="8" ry="9.5" fill="#fff"/>
-  <ellipse cx="83" cy="66" rx="8" ry="9.5" fill="#fff"/>
-  <circle cx="58" cy="67" r="5.5" fill="#1a1a1a"/>
-  <circle cx="84" cy="67" r="5.5" fill="#1a1a1a"/>
-  <circle cx="60" cy="64" r="2.2" fill="#22d3ee"/>
-  <circle cx="86" cy="64" r="2.2" fill="#22d3ee"/>
-  <circle cx="56" cy="70" r="1" fill="#fff" opacity="0.5"/>
-  <circle cx="82" cy="70" r="1" fill="#fff" opacity="0.5"/>
-  <!-- 嘴巴 -->
-  <rect x="62" y="80" width="16" height="4" rx="2" fill="url(#rBlue)"/>
-  <!-- 头部高光 -->
-  <ellipse cx="52" cy="44" rx="16" ry="6" fill="rgba(255,255,255,0.4)" transform="rotate(-10 52 44)"/>
-</svg>`;
-  var PLANET_SVG = `<svg viewBox="0 0 160 160" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <radialGradient id="oBody" cx="35%" cy="28%" r="75%"><stop offset="0%" stop-color="#93c5fd"/><stop offset="35%" stop-color="#60a5fa"/><stop offset="70%" stop-color="#3b82f6"/><stop offset="100%" stop-color="#1d4ed8"/></radialGradient>
-    <linearGradient id="oRing" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#fbbf24" stop-opacity="0.15"/><stop offset="25%" stop-color="#fde68a" stop-opacity="0.7"/><stop offset="50%" stop-color="#fbbf24" stop-opacity="0.85"/><stop offset="75%" stop-color="#fde68a" stop-opacity="0.7"/><stop offset="100%" stop-color="#fbbf24" stop-opacity="0.15"/></linearGradient>
-    <radialGradient id="oStar" cx="50%" cy="35%" r="65%"><stop offset="0%" stop-color="#fef08a"/><stop offset="60%" stop-color="#facc15"/><stop offset="100%" stop-color="#eab308"/></radialGradient>
-    <filter id="oShadow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceAlpha" stdDeviation="4"/><feOffset dx="0" dy="5"/><feComponentTransfer><feFuncA type="linear" slope="0.25"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-  </defs>
-  <ellipse cx="80" cy="145" rx="36" ry="6" fill="rgba(0,0,0,0.12)"/>
-  <!-- 光环后半 -->
-  <ellipse cx="80" cy="72" rx="58" ry="18" fill="none" stroke="url(#oRing)" stroke-width="7" opacity="0.6"/>
-  <!-- 星星 -->
-  <path d="M38 38 L41 47 L50 47 L43 53 L46 62 L38 56 L30 62 L33 53 L26 47 L35 47 Z" fill="url(#oStar)" stroke="#eab308" stroke-width="0.6"/>
-  <circle cx="38" cy="50" r="2.5" fill="#fef9c3"/>
-  <!-- 星球主体 -->
-  <g filter="url(#oShadow)">
-    <circle cx="80" cy="82" r="42" fill="url(#oBody)"/>
-  </g>
-  <!-- 高光 -->
-  <ellipse cx="64" cy="66" rx="16" ry="11" fill="rgba(255,255,255,0.3)" transform="rotate(-20 64 66)"/>
-  <ellipse cx="70" cy="60" rx="8" ry="5" fill="rgba(255,255,255,0.4)"/>
-  <!-- 光环前半 -->
-  <path d="M24 72 Q80 100 136 72" fill="none" stroke="url(#oRing)" stroke-width="7" stroke-linecap="round"/>
-  <!-- 眼睛 -->
-  <ellipse cx="66" cy="80" rx="8.5" ry="10" fill="#1a1a1a"/>
-  <ellipse cx="94" cy="80" rx="8.5" ry="10" fill="#1a1a1a"/>
-  <circle cx="69" cy="76" r="3.2" fill="#fff"/>
-  <circle cx="97" cy="76" r="3.2" fill="#fff"/>
-  <circle cx="63" cy="84" r="1.5" fill="#fff" opacity="0.5"/>
-  <circle cx="91" cy="84" r="1.5" fill="#fff" opacity="0.5"/>
-  <!-- 腮红 -->
-  <ellipse cx="54" cy="92" rx="7" ry="4" fill="#fda4af" opacity="0.45"/>
-  <ellipse cx="106" cy="92" rx="7" ry="4" fill="#fda4af" opacity="0.45"/>
-  <!-- 微笑 -->
-  <path d="M70 96 Q80 106 90 96" stroke="#1a1a1a" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-</svg>`;
-  var PLANET_HALO_SVG = `<svg viewBox="0 0 160 160" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <radialGradient id="oBody" cx="35%" cy="28%" r="75%"><stop offset="0%" stop-color="#93c5fd"/><stop offset="35%" stop-color="#60a5fa"/><stop offset="70%" stop-color="#3b82f6"/><stop offset="100%" stop-color="#1d4ed8"/></radialGradient>
-    <linearGradient id="oRing" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#fbbf24" stop-opacity="0.15"/><stop offset="25%" stop-color="#fde68a" stop-opacity="0.7"/><stop offset="50%" stop-color="#fbbf24" stop-opacity="0.85"/><stop offset="75%" stop-color="#fde68a" stop-opacity="0.7"/><stop offset="100%" stop-color="#fbbf24" stop-opacity="0.15"/></linearGradient>
-    <radialGradient id="oStar" cx="50%" cy="35%" r="65%"><stop offset="0%" stop-color="#fef08a"/><stop offset="60%" stop-color="#facc15"/><stop offset="100%" stop-color="#eab308"/></radialGradient>
-    <filter id="oShadow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceAlpha" stdDeviation="4"/><feOffset dx="0" dy="5"/><feComponentTransfer><feFuncA type="linear" slope="0.25"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-  </defs>
-  <ellipse cx="80" cy="145" rx="36" ry="6" fill="rgba(0,0,0,0.12)"/>
-  <!-- 光环后半 -->
-  <ellipse cx="80" cy="72" rx="58" ry="18" fill="none" stroke="url(#oRing)" stroke-width="7" opacity="0.6"/>
-  <!-- 星星 -->
-  <path d="M38 38 L41 47 L50 47 L43 53 L46 62 L38 56 L30 62 L33 53 L26 47 L35 47 Z" fill="url(#oStar)" stroke="#eab308" stroke-width="0.6"/>
-  <circle cx="38" cy="50" r="2.5" fill="#fef9c3"/>
-  <!-- 星球主体 -->
-  <g filter="url(#oShadow)">
-    <circle cx="80" cy="82" r="42" fill="url(#oBody)"/>
-  </g>
-  <!-- 高光 -->
-  <ellipse cx="64" cy="66" rx="16" ry="11" fill="rgba(255,255,255,0.3)" transform="rotate(-20 64 66)"/>
-  <ellipse cx="70" cy="60" rx="8" ry="5" fill="rgba(255,255,255,0.4)"/>
-  <!-- 光环前半 -->
-  <path d="M24 72 Q80 100 136 72" fill="none" stroke="url(#oRing)" stroke-width="7" stroke-linecap="round"/>
-  <!-- 眼睛 -->
-  <ellipse cx="66" cy="80" rx="8.5" ry="10" fill="#1a1a1a"/>
-  <ellipse cx="94" cy="80" rx="8.5" ry="10" fill="#1a1a1a"/>
-  <circle cx="69" cy="76" r="3.2" fill="#fff"/>
-  <circle cx="97" cy="76" r="3.2" fill="#fff"/>
-  <circle cx="63" cy="84" r="1.5" fill="#fff" opacity="0.5"/>
-  <circle cx="91" cy="84" r="1.5" fill="#fff" opacity="0.5"/>
-  <!-- 腮红 -->
-  <ellipse cx="54" cy="92" rx="7" ry="4" fill="#fda4af" opacity="0.45"/>
-  <ellipse cx="106" cy="92" rx="7" ry="4" fill="#fda4af" opacity="0.45"/>
-  <!-- 微笑 -->
-  <path d="M70 96 Q80 106 90 96" stroke="#1a1a1a" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-</svg>`;
-  var HEART_MONSTER_SVG = `<svg viewBox="0 0 140 140" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <radialGradient id="sBody" cx="38%" cy="28%" r="75%"><stop offset="0%" stop-color="#fda4af"/><stop offset="40%" stop-color="#fb7185"/><stop offset="75%" stop-color="#e11d48"/><stop offset="100%" stop-color="#9f1239"/></radialGradient>
-    <radialGradient id="sMini" cx="50%" cy="30%" r="70%"><stop offset="0%" stop-color="#fecdd3"/><stop offset="100%" stop-color="#fb7185"/></radialGradient>
-    <filter id="sShadow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceAlpha" stdDeviation="3"/><feOffset dx="0" dy="4"/><feComponentTransfer><feFuncA type="linear" slope="0.22"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-  </defs>
-  <ellipse cx="70" cy="128" rx="30" ry="5" fill="rgba(0,0,0,0.1)"/>
-  <!-- 小爱心装饰（右上角） -->
-  <path d="M102 30 C100 26 94 26 94 31 C94 26 88 26 86 30 C84 35 90 42 94 44 C98 42 104 35 102 30 Z" fill="url(#sMini)" opacity="0.85"/>
-  <!-- 主体爱心 -->
-  <g filter="url(#sShadow)">
-    <path d="M70 112 C30 84 18 60 28 42 C36 28 54 24 70 40 C86 24 104 28 112 42 C122 60 110 84 70 112 Z" fill="url(#sBody)"/>
-  </g>
-  <!-- 高光 -->
-  <ellipse cx="50" cy="48" rx="14" ry="9" fill="rgba(255,255,255,0.3)" transform="rotate(-20 50 48)"/>
-  <ellipse cx="56" cy="42" rx="7" ry="4" fill="rgba(255,255,255,0.4)"/>
-  <!-- 眼睛 -->
-  <ellipse cx="56" cy="66" rx="7.5" ry="9" fill="#1a1a1a"/>
-  <ellipse cx="84" cy="66" rx="7.5" ry="9" fill="#1a1a1a"/>
-  <circle cx="59" cy="62" r="2.8" fill="#fff"/>
-  <circle cx="87" cy="62" r="2.8" fill="#fff"/>
-  <circle cx="54" cy="70" r="1.3" fill="#fff" opacity="0.5"/>
-  <circle cx="82" cy="70" r="1.3" fill="#fff" opacity="0.5"/>
-  <!-- 腮红 -->
-  <ellipse cx="44" cy="76" rx="6" ry="3.5" fill="#fecdd3" opacity="0.5"/>
-  <ellipse cx="96" cy="76" rx="6" ry="3.5" fill="#fecdd3" opacity="0.5"/>
-  <!-- 微笑 -->
-  <path d="M60 78 Q70 87 80 78" stroke="#1a1a1a" stroke-width="2.3" fill="none" stroke-linecap="round"/>
-</svg>`;
-  var FLOWER_SVG = `<svg viewBox="0 0 140 140" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <radialGradient id="fCenter" cx="45%" cy="38%" r="70%"><stop offset="0%" stop-color="#a16207"/><stop offset="50%" stop-color="#78350f"/><stop offset="100%" stop-color="#451a03"/></radialGradient>
-    <radialGradient id="fPetal" cx="50%" cy="30%" r="70%"><stop offset="0%" stop-color="#fde047"/><stop offset="60%" stop-color="#facc15"/><stop offset="100%" stop-color="#eab308"/></radialGradient>
-    <radialGradient id="fStem" cx="50%" cy="0%" r="100%"><stop offset="0%" stop-color="#4ade80"/><stop offset="100%" stop-color="#16a34a"/></radialGradient>
-    <filter id="fShadow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceAlpha" stdDeviation="3"/><feOffset dx="0" dy="4"/><feComponentTransfer><feFuncA type="linear" slope="0.2"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-  </defs>
-  <ellipse cx="70" cy="130" rx="28" ry="5" fill="rgba(0,0,0,0.1)"/>
-  <path d="M70 88 Q68 108 70 128" stroke="url(#fStem)" stroke-width="6" fill="none" stroke-linecap="round"/>
-  <path d="M70 105 Q55 98 48 108 Q56 114 70 110" fill="url(#fStem)"/>
-  <path d="M70 112 Q85 105 92 115 Q84 121 70 117" fill="url(#fStem)"/>
-  <g filter="url(#fShadow)">
-    <ellipse cx="70" cy="32" rx="12" ry="20" fill="url(#fPetal)" transform="rotate(0 70 60)"/>
-    <ellipse cx="70" cy="32" rx="12" ry="20" fill="url(#fPetal)" transform="rotate(40 70 60)"/>
-    <ellipse cx="70" cy="32" rx="12" ry="20" fill="url(#fPetal)" transform="rotate(80 70 60)"/>
-    <ellipse cx="70" cy="32" rx="12" ry="20" fill="url(#fPetal)" transform="rotate(120 70 60)"/>
-    <ellipse cx="70" cy="32" rx="12" ry="20" fill="url(#fPetal)" transform="rotate(160 70 60)"/>
-    <ellipse cx="70" cy="32" rx="12" ry="20" fill="url(#fPetal)" transform="rotate(200 70 60)"/>
-    <ellipse cx="70" cy="32" rx="12" ry="20" fill="url(#fPetal)" transform="rotate(240 70 60)"/>
-    <ellipse cx="70" cy="32" rx="12" ry="20" fill="url(#fPetal)" transform="rotate(280 70 60)"/>
-    <ellipse cx="70" cy="32" rx="12" ry="20" fill="url(#fPetal)" transform="rotate(320 70 60)"/>
-    <circle cx="70" cy="60" r="24" fill="url(#fCenter)"/>
-  </g>
-  <circle cx="62" cy="54" r="2" fill="#5c2c0a" opacity="0.5"/>
-  <circle cx="78" cy="54" r="2" fill="#5c2c0a" opacity="0.5"/>
-  <circle cx="70" cy="50" r="2" fill="#5c2c0a" opacity="0.5"/>
-  <circle cx="62" cy="66" r="2" fill="#5c2c0a" opacity="0.5"/>
-  <circle cx="78" cy="66" r="2" fill="#5c2c0a" opacity="0.5"/>
-  <circle cx="70" cy="70" r="2" fill="#5c2c0a" opacity="0.5"/>
-  <ellipse cx="62" cy="50" rx="8" ry="5" fill="rgba(255,255,255,0.15)" transform="rotate(-20 62 50)"/>
-  <ellipse cx="61" cy="58" rx="6" ry="7.5" fill="#1a1a1a"/>
-  <ellipse cx="79" cy="58" rx="6" ry="7.5" fill="#1a1a1a"/>
-  <circle cx="63" cy="55" r="2.2" fill="#fff"/>
-  <circle cx="81" cy="55" r="2.2" fill="#fff"/>
-  <circle cx="59" cy="61" r="1" fill="#fff" opacity="0.5"/>
-  <circle cx="77" cy="61" r="1" fill="#fff" opacity="0.5"/>
-  <ellipse cx="52" cy="64" rx="5" ry="3" fill="#fda4af" opacity="0.4"/>
-  <ellipse cx="88" cy="64" rx="5" ry="3" fill="#fda4af" opacity="0.4"/>
-  <path d="M63 68 Q70 74 77 68" stroke="#1a1a1a" stroke-width="2" fill="none" stroke-linecap="round"/>
-</svg>`;
-  var HEART_SVG = `<svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
-  <defs>
-    <radialGradient id="heartBody" cx="38%" cy="28%" r="75%"><stop offset="0%" stop-color="#ffcdd2"/><stop offset="40%" stop-color="#f48fb1"/><stop offset="75%" stop-color="#ec407a"/><stop offset="100%" stop-color="#ad1457"/></radialGradient>
-    <radialGradient id="heartSmall" cx="50%" cy="30%" r="70%"><stop offset="0%" stop-color="#f8bbd0"/><stop offset="100%" stop-color="#c2185b"/></radialGradient>
-    <filter id="heartShadow" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur in="SourceAlpha" stdDeviation="3"/><feOffset dx="0" dy="4"/><feComponentTransfer><feFuncA type="linear" slope="0.25"/></feComponentTransfer><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-  </defs>
-  <ellipse cx="60" cy="106" rx="28" ry="5" fill="rgba(0,0,0,0.1)"/>
-  <path d="M88 30 C82 22 70 22 60 34 C50 22 38 22 32 30 C24 40 26 56 38 68 L60 88 L82 68 C94 56 96 40 88 30 Z" fill="url(#heartBody)" stroke="#c2185b" stroke-width="1.5" filter="url(#heartShadow)"/>
-  <ellipse cx="46" cy="40" rx="10" ry="7" fill="rgba(255,255,255,0.3)" transform="rotate(-20 46 40)"/>
-  <path d="M92 28 C89 24 83 24 80 28 C77 32 78 38 82 42 L86 46 L90 42 C94 38 95 32 92 28 Z" fill="url(#heartSmall)" opacity="0.7"/>
-  <ellipse cx="50" cy="56" rx="6" ry="7" fill="#2d2d2d"/>
-  <ellipse cx="70" cy="56" rx="6" ry="7" fill="#2d2d2d"/>
-  <circle cx="52" cy="54" r="2.2" fill="#fff"/>
-  <circle cx="72" cy="54" r="2.2" fill="#fff"/>
-  <ellipse cx="42" cy="66" rx="5" ry="3" fill="#ff8fa3" opacity="0.5"/>
-  <ellipse cx="78" cy="66" rx="5" ry="3" fill="#ff8fa3" opacity="0.5"/>
-  <path d="M52 68 Q60 75 68 68" stroke="#2d2d2d" stroke-width="1.8" fill="none" stroke-linecap="round"/>
-</svg>`;
-  var MAIN_TAGS = ['AI Powered', 'Fast Send', 'Smart Q&A', 'Quick Note', 'Deep Link'];
-  var BUDDY_IMAGES = ['cloudy.png', 'dumrics.png', 'orbit.png', 'lumy.png', 'sweetie.png'];
-  var CARD_GRADIENTS = [
-    'linear-gradient(155deg, #f5f3ff 0%, #ddd6fe 40%, #c4b5fd 100%)',
-    'linear-gradient(155deg, #fdf2f8 0%, #fbcfe8 40%, #f9a8d4 100%)',
-    'linear-gradient(155deg, #eff6ff 0%, #bfdbfe 40%, #93c5fd 100%)',
-    'linear-gradient(155deg, #f0fdf4 0%, #bbf7d0 40%, #86efac 100%)',
-    'linear-gradient(155deg, #dbeafe 0%, #c7d2fe 40%, #fbcfe8 100%)'
-  ];
-  var MAIN_ANIMALS = [CLOUD_SVG, ROBOT_SVG, PLANET_HALO_SVG, FLOWER_SVG, HEART_MONSTER_SVG];
 
   function parseTool(tc) {
     var nameEl = tc.querySelector('.tc-name') || tc.querySelector('[class*=name]');
@@ -1011,28 +610,7 @@
     if (more) more.scrollIntoView({behavior: 'smooth', block: 'center'});
   }
 
-  // 全局扇形排列transform，bindHover和renderHeroCards共享
-  // 严格镜像对称：以中间卡片为轴，左右两侧角度和Y轴偏移完全对称
-  // Y轴偏移均匀递增：0 → 24 → 48，形成优美的拱形弧线
-  var fanTransforms = [
-    'translateY(48px) rotate(-16deg)',
-    'translateY(24px) rotate(-8deg)',
-    'translateY(0px)',
-    'translateY(24px) rotate(8deg)',
-    'translateY(48px) rotate(16deg)'
-  ];
-  var cardZIndex = [20, 10, 30, 10, 20]; // 中间最上层，左一右一第二层，左二右二第三层
 
-  // 生成每张卡片的3D破框元素 - 按用户要求定制版
-  function getCard3DElement(idx, isCenter) {
-    var characterImages = ['cloud', 'robot', 'planet', 'sunflower', 'heart'];
-    var imageName = characterImages[idx % 5];
-    var size = isCenter ? 200 : 180;
-    
-    return '<img src="/static/images/3d-characters/' + imageName + '.png" class="card-3d-image" data-character="' + imageName + '" style="position:absolute;bottom:-55px;right:-45px;width:' + size + 'px;height:' + size + 'px;z-index:100;pointer-events:none;display:block;object-fit:contain;background:transparent !important;filter:drop-shadow(0 18px 35px rgba(0,0,0,0.5));transition:transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);">';
-  }
-
-  // 3D角色使用图片，无需JS初始化
 
 
 
@@ -1080,16 +658,14 @@
       card.style.transition = 'color 160ms cubic-bezier(0.22,1,0.36,1), background-color 160ms cubic-bezier(0.22,1,0.36,1), border-color 160ms cubic-bezier(0.22,1,0.36,1), transform 160ms cubic-bezier(0.22,1,0.36,1)';
       card.style.overflow = 'hidden';
       
-      // 悬停效果（表面抬升 + 发丝线，无发光）
+      // 悬停效果（表面抬升 + 发丝线，无位移无发光）
       card.onmouseenter = function() {
         this.style.background = '#191d26';
         this.style.borderColor = 'rgba(238,240,245,0.14)';
-        this.style.transform = 'translateY(-4px)';
       };
       card.onmouseleave = function() {
         this.style.background = '#11141c';
         this.style.borderColor = 'rgba(238,240,245,0.08)';
-        this.style.transform = 'translateY(0)';
       };
       
       // 迷你进度环SVG（accent 只用于进度）
@@ -1134,8 +710,6 @@
 
     console.log('[renderHeroCards] 卡片渲染完成，共', mainTools.length, '张');
     
-    // 初始化3D动物
-    // 3D角色图片直接渲染，无需初始化
   
     // 渲染其他工具列表
     var moreList = document.getElementById('heroMoreList');
@@ -1183,13 +757,6 @@
         groups[t.group].push(t);
       });
 
-      var groupColors = {
-        'V{{ VERSION_SHORT }}新功能': 'border-purple-500/30 bg-purple-500/10 text-purple-300',
-        '研发效能': 'border-blue-500/30 bg-blue-500/10 text-blue-300',
-        'AI助手': 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
-        '数据分析': 'border-amber-500/30 bg-amber-500/10 text-amber-300',
-        '团队协作': 'border-pink-500/30 bg-pink-500/10 text-pink-300'
-      };
 
       moreList.innerHTML = '';
       moreList.style.display = 'flex';
@@ -1285,53 +852,6 @@
       console.log('[renderHeroCards] 其他工具渲染完成，共', otherTools.length, '个工具');
     }}
 
-  function bindHover() {
-    var wrap = document.getElementById('heroCards');
-    if (!wrap) return;
-    var cards = wrap.querySelectorAll('a');
-    if (!cards.length) return;
-
-    // 邻位让位的transform：translateX必须在rotate前面，否则会沿旋转轴移动
-        function getNeighborTransform(i, direction) {
-      var base = fanTransforms[i % 5];
-      var distance = direction === 'left' ? -40 : 40;
-      var scale = 0.96;
-      // 邻位让位：向左右移动40px，略微缩小，增加层次感
-      return 'translateX(' + distance + 'px) scale(' + scale + ') ' + base;
-    }
-
-    function resetAll() {
-      cards.forEach(function(c, i) {
-        c.style.transform = fanTransforms[i % 5];
-        c.style.zIndex = '';
-        c.style.boxShadow = '';
-      });
-    }
-
-    cards.forEach(function(card, idx) {
-      card.addEventListener('mouseenter', function(e) {
-        e.stopPropagation();
-        cards.forEach(function(c, i) {
-          if (i === idx) {
-            c.style.transform = 'translateY(-35px) scale(1.12)';
-            c.style.transformOrigin = 'bottom center';
-            c.style.zIndex = '100';
-            c.style.boxShadow = '0 35px 70px rgba(0,0,0,0.4), 0 100px 200px rgba(0,0,0,0.5), 0 0 80px ' + shadowColors[idx % 5].replace('0.15', '0.4') + ', inset 0 1px 0 rgba(255,255,255,0.3)';
-          } else if (i < idx) {
-            c.style.transform = getNeighborTransform(i, 'left');
-            c.style.zIndex = '10';
-          } else {
-            c.style.transform = getNeighborTransform(i, 'right');
-            c.style.zIndex = '10';
-          }
-        });
-      });
-    });
-
-    wrap.addEventListener('mouseleave', function() {
-      requestAnimationFrame(resetAll);
-    });
-  }
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', renderHeroCards);
