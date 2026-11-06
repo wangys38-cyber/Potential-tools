@@ -390,10 +390,13 @@
 
 - `/ai-agent` 侧栏另修两处上一轮遗留：`.history-list` 空时 `flex:0 0 auto`，不再撑出 310px 死空（多 Agent 区从 y 440 上移到 125）；侧栏改为纵向 flex + `overflow:hidden`，`.tools-panel` 改 `flex:0 1 auto`，17 个工具全部落在 368–640px 内，不再被切到视口外
 
-**已知未处理**
+**收尾（同一轮追加）**
 
-- `/project-assistant` `<12px` 文本 17 处、`/ai-agent` 43 处，多为旧组件残留，未逐条收
-- `mm.css` 的 `?v=` 版本号与其余资源不一致，浏览器可能缓存到旧样式表，未统一
+- 静字号归集（`_p4_tiny.py`，遍历无子元素的可见文本节点并按 `fs<11` / `11≤fs<12` 分桶）：三页实际 `<11px` 为 **0**，11–11.9px 分别为 PA 17 / AG 42 / MM 11，全部是 mono 元信息——索引条目的项目名与快照时间、图表日期刻度、Agent 头像字与工具名、表头与坐标轴标签，符合 11px 下限口径，不再上调
+- 唯一真正低于 11px 的是 `/ai-agent` 顶栏角色下拉按钮里的 `<span style="font-size:10px">▼</span>`，替换为同尺寸 12px 内联 SVG chevron（`stroke-width:1.5`、`opacity:.6`），与全站单一线形图标口径一致
+- `/multi-monitor` 剩余 11.5px 三处提到 12px：`.mm-live-head em`、`.mm-live-row.is-head div`、`.mm-memory-add / .mm-memory-clear`；`ai-footer-hint` 11px 属全站 AI 抽屉的免责提示，未动
+- 静态资源版本号统一：`multi_monitor.html` 的 `mm.css / mm_live.js` 与 `agent_chat.html` 的 `agent.css / agent_live.js` 由硬编码 `?v=dev-1793945289` 改为 `?v={{ STATIC_VERSION }}`，与 `project_assistant.html` 一致；实测三页渲染为同一 `dev-1793950827`，随重启自动更新，旧样式表缓存问题消除
+- 复测：三页 `<11px` 全为 0；`_p4_verify4.py` PA `1719/1440`、MM `973/1440`、AG `900/1440`，`httpErr` 均为 `0`
 
 ## v10.0.0 — 2026-11-05
 

@@ -880,7 +880,9 @@
                         <div class="agent-role-btn" onclick="toggleRoleDropdown()">
                             <span id="currentRoleIcon"></span>
                             <span id="currentRoleName">智能调度</span>
-                            <span style="font-size: 10px;">▼</span>
+                            <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true" style="flex:0 0 12px;opacity:.6">
+                                <path d="M3 4.75L6 7.75L9 4.75" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                            </svg>
                         </div>
                         <div class="agent-role-dropdown" id="roleDropdown">
                             <div class="role-option selected" data-role="auto" onclick="selectAgentRole('auto')">
@@ -1878,7 +1880,7 @@
             }
         }
     </script>
-    <link rel="stylesheet" href="/static/css/agent.css?v=dev-1793945289">
-    <script src="/static/js/page/agent_live.js?v=dev-1793945289"></script>
+    <link rel="stylesheet" href="/static/css/agent.css?v={{ STATIC_VERSION }}">
+    <script src="/static/js/page/agent_live.js?v={{ STATIC_VERSION }}"></script>
 </body>
 </html>
