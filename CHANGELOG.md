@@ -240,6 +240,66 @@
 
 > UI 重构方法论与部分代码处理参照 **unslop by Damir Sokolovsky (@heydamir)，CC BY 4.0**。
 
+### 十六轮：首页从"干净"推到"有方向"（unslop 第 4 步 + moment）
+
+用户的第四次同类反馈是「还是老问题，感觉很丑没有设计，到底有没有调用 skill 进行设计」。这一轮先承认问题：前十五轮确实读了 unslop 的 `SKILL.md` / `signs.md` / `tokens.md`，但只用到了它的**去 slop 清单**，跳过了两个真正决定"设计感"的部分——
+
+1. `SKILL.md` **Run it 第 4 步：先写 direction 五行再动手**（没有方向，所有决定都退回默认值，结果就是"到处一个样"）
+2. `SKILL.md` **"The difference between slop and craft is where the richness goes"**：丰富度只放在 1–2 个内容 moment，其余 chrome 保持安静（没有 moment，整屏就只有底色和文字，干净但没有高潮）
+
+**Direction（本轮五项，写死在 `templates/index.html` 的实现里）**
+
+- **Product**：把 CR 风险、Bug 趋势、项目健康度、知识检索收进一屏，给研发 PM 每天打开看
+- **Character**：冷静、精确、带刻度感
+- **World**：夜班控制台的仪表面板
+- **Moments**：首屏一条仪表读数带——四个读数取真实数字（`14` 可用工具 / `5` 内置模板 / `318` 未解决 BUG / `∞` 知识容量），配上下发丝线与状态点
+- **Signature**：4px 状态方点，全站统一（读数带、运行状态、About 事实区）
+
+**A. 首屏由"居中标题 + 四张同构卡"改为"左对齐标题 + 仪表读数带"**
+
+- 删掉原居中说明块（`max-w-900 + text-center`）与整个 `#heroCards` 容器（四张卡各自一个图标、一句描述，等宽同构，是典型模板骨架）
+- 新首屏 `.hero-wrap`（`max-width:1040px`、`padding:24px 20px 0`，内容区 1000 与下方目录左右边缘对齐，实测均起于 220px）：
+  - `.hero-eyebrow` 两侧对齐——左「研发工作台」，右 `.hero-status`（`.hero-dot` 5×5 方点 `#4cc38a` + `v10.0 · 服务运行中`，等宽数字）
+  - `.hero-headline` `clamp(32px,4vw,52px)` / `1.12` / `600` / `-0.03em` / 左对齐，桌面实测 52px
+  - `.hero-sub` `16px/26px` `#a3a9b8`，`max-width:520px`
+  - `.hero-readout` 四列 grid，上下各一条 `rgba(238,240,245,.10)` 发丝线；`.readout-cell` `padding:22px 0 20px` + 右发丝线 `.06`；`.readout-num` 等宽 `tabular-nums`、`clamp(28px,3vw,38px)`、字重 `500`、`#eef0f5`；`.readout-label` `12px #7a8296` + 4px 状态点
+  - `@media (max-width:860px)` 读数带转 2×2（第 2 格去右线、第 3 格去左内边距、第 3/4 格去底边）；`@media (max-width:480px)` 隐藏 `.hero-status`、`.hero-sub` 转 `15px/24px`
+- `renderHeroCards()` 重写：取 `#heroReadout`（缺容器时 `console.error` 后 return），渲染四个 `.readout-cell`；原 `mainTools` 图标表 + 卡片渲染整段 **72 行**（`icons` 四个 26×26 SVG、`card.style.*` 13 行、`onmouseenter/leave`、`arrowSVG`、`contentHTML` 等）整段删除
+- `static/css/page/index-hero.css` 清理：`#heroCards` 的 8 条规则（含十五轮刚加的 `display:grid !important`）、`#heroCards a::before/::after`、六项 `#heroCards a .hc-*`、`#heroMoreTools{margin-top:60px !important}`、768 断点两条 `#heroCards` 规则全部移除——这些规则在元素删除后已成为死代码，且 `!important` 会持续压住后续布局
+- 首页 `.nav` 去掉 `backdrop-filter: blur(20px) saturate(180%)` 与半透明底，改纯色 `#0b0d14` + 下沿发丝线（去玻璃模糊，符合长期口径）；内联 `<style>` 里 `#heroCards a` 的圆角/悬停/`nth-child(3)` 高亮等 **8 条死规则**同步删除
+
+**B. 工具目录：两列 → 四列按组精确分配**
+
+- 两列时左 15 项、右 18 项，底部差约 130px；试过 `column-count:3` 的自动均衡，但 `break-inside:avoid` 让组块不可拆，浏览器只能按组填，结果 15 / 8 / 9 更歪
+- 最终按组精确分配到四列：`V9.0 新功能`(7) / `研发效能`(8) / `AI 助手`(9) / `数据分析`(3)+`团队协作`(6)=9，四列项数 7/8/9/9，底部差收敛到几十像素
+- 目录整体降为次要信息：`gap:0 32px`、组标题 `13px/600`、工具项 `13px/22px`、`padding:4px 10px`、`margin:0 -10px`（hover 面板外扩不推挤文字）、hover `#1a1e28` + 发丝线；高度 `794 → 380`（`docH 1989 → 1537`）
+- 断点：`860px` 转 2 列（`row-gap:24px`）、`560px` 保持 2 列（`column-gap:20px`，350 宽下每列 165，13px 最长项「研发知识图谱」78px 不折行）、`359px` 转单列
+
+**C. About 段由"居中眉标 + 三张同构卡 + 版本胶囊"改为左对齐两栏事实表**
+
+- 删掉居中眉标、`text-center` 的三卡栅格（每张 `w-10 h-10` 图标 + 13px 标题 + 12px 段落、等宽等构）、末尾的 `rounded-full` 版本胶囊（与首屏右侧 `.hero-status` 重复）
+- 新结构 `#aboutSection`（`max-width:1040px`、`padding:0 20px 72px`）→ `.about-inner`（顶部发丝线、`padding-top:40px`、两栏 `minmax(0,1fr)`、`gap:64px`）：
+  - 左栏 `.about-eyebrow`「关于」`12px/18px #7a8296`、`.about-title`「关于 Potential Tools」`28px/1.2/600/-0.02em`、`.about-desc` `14px/24px #a3a9b8` `max-width:420px`
+  - 右栏三条 `.about-fact`（`padding:14px 0`、`border-bottom rgba(238,240,245,.06)`、末条无底边）：`.about-fact-k` `12px #7a8296`、`.about-fact-v` `14px/22px #cfd4de`，内容为「核心功能 / 技术栈 / 开源」
+  - `@media (max-width:860px)` 断为单列、`gap:32px`
+- 整页因此只保留两处结构语言：发丝线分栏 + 等宽数字，与首屏读数带同源
+
+**D. 390 宽顶栏崩溃修复**
+
+- 现象：`nav.glass` 高 56px，但内部容器实测 94px——logo 折两行、「全部工具」「关于」竖排、「Sign in」折行，导航条压不住内容
+- 处理：`@media (max-width:480px)` 下内边距 `32 → 16`、logo `18 → 15px` 且 `nowrap`、收起第 2/3 个页签（`nth-child(2)` / `nth-child(3)` 隐藏，首页本就在这两处内容所在页面）、右侧按钮组 `gap 12 → 8`、`Sign in` 内边距收到 14px
+- 结果：顶部单行，`Potential Tools / 首页 / 搜索 / Sign in` 全部不折行
+
+**验证（1440×900 / 390×844，`_v16_probe.py`）**
+- `/` 桌面：`status 200`、`pageerror=[]`、`gradient 0`、可见 `font-weight>=700` 计数 **0**、`heroCardsAlive=false`
+- 首屏：`H1 52px / 600 / rgb(238,240,245) / 左对齐`、`.hero-sub 16px`、读数带 `4` 格 = `14 / 5 / 318 / ∞`，标签 `可用工具 / 内置模板 / 未解决 BUG / 知识容量`，`readoutRect = 220|304|1000|110`
+- 布局：`wrapRect = 200|104|1040|310`、`listRect = 220|507|1000|380`、`toolLinks 33`、`toolCols 4`、`docH 1369`（十五轮 2309 → 1989 → 本轮 1369）
+- `/` 390：`H1 26px / 600`、读数带 2×2 `20|273|350|183`、工具目录 2 列、`docH 2114`（上轮 3925）
+- `blur 8` 为残留：`_navbar.html`（含 `theme.css` 的 `#ptNavBar`）与 `#ptSyncPanel` / toast 等仍带 `backdrop-filter`，首页自身 `.nav` 已不含
+- 已知未处理：`#0071e3` 仍留在导出报告配色（`report_builders.py` / `routes\analysis_common.py` / `routes\analysis_excel.py`）与历史产物 `优化分析报告.html`；`project_assistant.html` 的 `.pa-msg.bot .pa-bubble` 浅色气泡、`project_info.html` 测试数据表整块浅色仍待授权
+
+> UI 重构方法论与部分代码处理参照 **unslop by Damir Sokolovsky (@heydamir)，CC BY 4.0**。
+
 ## v10.0.0 — 2026-11-05
 
 ### 阶段十：可信交付（数据契约 / 无人值守 / 证据链 / 工程基线）

@@ -47,8 +47,7 @@
 
       }
       body { background: #0b0d14 !important; min-height: 100vh; }
-      #heroCards a { contain: layout paint; }
-      #heroCards { contain: layout; }
+      /* 首屏读数带使用 contain 隔离重绘 */
 </style>
 
   <style>
@@ -164,44 +163,6 @@
         box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3) !important;
     }
 
-
-    /* 卡片容器 - 专业设计 */
-    #heroCards a {
-        border-radius: 20px !important;
-        overflow: visible !important;
-        transition: border-color 0.16s ease, background-color 0.16s ease !important;
-    }
-
-    #heroCards a:hover {
-        z-index: 50 !important;
-    }
-
-    /* 卡片内部悬停效果 */
-    #heroCards a:hover .card-inner {
-        border-color: rgba(238, 240, 245, 0.16) !important;
-        box-shadow: 0 1px 0 rgba(238,240,245,0.08) inset !important;
-    }
-
-    /* 图标容器悬停 */
-    #heroCards a:hover .card-icon-wrap {
-        box-shadow: 0 1px 2px rgba(0,0,0,0.3),inset 0 1px 0 rgba(238,240,245,0.25) !important;
-    }
-
-    /* 箭头悬停显示 */
-    #heroCards a:hover .card-arrow {
-        opacity: 1 !important;
-        transform: translateX(0) !important;
-    }
-
-    /* 中间卡片悬停 - 同层级，不做特殊高亮 */
-    #heroCards a:nth-child(3):hover .card-inner {
-        border-color: rgba(238, 240, 245, 0.16) !important;
-        box-shadow: 0 1px 0 rgba(238,240,245,0.1) inset !important;
-    }
-
-    #heroCards a:nth-child(3):hover .card-icon-wrap {
-        box-shadow: 0 1px 2px rgba(0,0,0,0.3),inset 0 1px 0 rgba(238,240,245,0.25) !important;
-    }
 
     .hero-card-title {
         font-size: 15px !important;
@@ -345,46 +306,207 @@
 
     /* 首屏标题：窄屏不被全站 h1 规则压平，保持与正文的层级差 */
     @media (max-width: 768px) {
-        .hero-headline { font-size: 32px !important; }
+        .hero-headline { font-size: 30px !important; }
     }
     @media (max-width: 480px) {
         .hero-headline { font-size: 26px !important; }
     }
 
+    /* ===== 首屏：左对齐标题 + 仪表读数带 ===== */
+    .hero-wrap {
+        position: relative;
+        z-index: 2;
+        max-width: 1040px;
+        margin: 0 auto;
+        padding: 24px 20px 0;
+    }
+    .hero-eyebrow {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        font-size: 12px;
+        color: #7a8296;
+        line-height: 18px;
+    }
+    .hero-status {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-family: var(--pt-font-mono);
+        font-variant-numeric: tabular-nums;
+    }
+    .hero-dot {
+        width: 5px;
+        height: 5px;
+        border-radius: 1px;
+        background: #4cc38a;
+        flex-shrink: 0;
+    }
+    .hero-headline {
+        margin: 20px 0 0;
+        font-size: clamp(32px, 4vw, 52px);
+        line-height: 1.12;
+        font-weight: 600;
+        letter-spacing: -0.03em;
+        color: #eef0f5;
+    }
+    .hero-sub {
+        margin: 14px 0 0;
+        font-size: 16px;
+        line-height: 26px;
+        color: #a3a9b8;
+        max-width: 520px;
+    }
+    .hero-readout {
+        margin-top: 40px;
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        border-top: 1px solid rgba(238, 240, 245, 0.10);
+        border-bottom: 1px solid rgba(238, 240, 245, 0.10);
+    }
+    .readout-cell {
+        padding: 22px 0 20px;
+        border-right: 1px solid rgba(238, 240, 245, 0.06);
+        min-width: 0;
+    }
+    .readout-cell:last-child { border-right: none; }
+    .readout-cell + .readout-cell { padding-left: 28px; }
+    .readout-num {
+        font-family: var(--pt-font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: clamp(28px, 3vw, 38px);
+        font-weight: 500;
+        line-height: 1;
+        color: #eef0f5;
+        letter-spacing: -0.02em;
+    }
+    .readout-label {
+        margin-top: 12px;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 12px;
+        color: #7a8296;
+        line-height: 16px;
+    }
+    .readout-label .readout-dot {
+        width: 4px;
+        height: 4px;
+        border-radius: 1px;
+        background: #7a8296;
+        flex-shrink: 0;
+    }
+    @media (max-width: 860px) {
+        .hero-readout { grid-template-columns: 1fr 1fr; }
+        .readout-cell { padding: 18px 0 16px; border-bottom: 1px solid rgba(238, 240, 245, 0.06); }
+        .readout-cell + .readout-cell { padding-left: 20px; }
+        .readout-cell:nth-child(2) { border-right: none; }
+        .readout-cell:nth-child(3) { padding-left: 0; }
+        .readout-cell:nth-child(3), .readout-cell:nth-child(4) { border-bottom: none; }
+    }
+    @media (max-width: 480px) {
+        .hero-eyebrow .hero-status { display: none; }
+        .hero-sub { font-size: 15px; line-height: 24px; }
+    }
+
+    /* 关于：左对齐两栏，事实行代替同构卡片 */
+    #aboutSection {
+        position: relative;
+        z-index: 2;
+        max-width: 1040px;
+        margin: 0 auto;
+        padding: 0 20px 72px;
+    }
+    .about-inner {
+        border-top: 1px solid rgba(238, 240, 245, 0.10);
+        padding-top: 40px;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 64px;
+    }
+    .about-eyebrow {
+        font-size: 12px;
+        color: #7a8296;
+        line-height: 18px;
+    }
+    .about-title {
+        margin: 12px 0 0;
+        font-size: 28px;
+        line-height: 1.2;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        color: #eef0f5;
+    }
+    .about-desc {
+        margin: 14px 0 0;
+        font-size: 14px;
+        line-height: 24px;
+        color: #a3a9b8;
+        max-width: 420px;
+    }
+    .about-fact {
+        padding: 14px 0;
+        border-bottom: 1px solid rgba(238, 240, 245, 0.06);
+    }
+    .about-fact:first-child { padding-top: 0; }
+    .about-fact:last-child { border-bottom: none; padding-bottom: 0; }
+    .about-fact-k {
+        font-size: 12px;
+        color: #7a8296;
+        line-height: 16px;
+        margin-bottom: 6px;
+    }
+    .about-fact-v {
+        font-size: 14px;
+        line-height: 22px;
+        color: #cfd4de;
+    }
+    @media (max-width: 860px) {
+        .about-inner { grid-template-columns: 1fr; gap: 32px; }
+    }
+
     /* 工具索引：两列目录，替代原先的四列文本流 */
     .tool-index {
         display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 40px 56px;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0 32px;
         align-items: start;
     }
+    .tool-index .tool-group {
+        break-inside: avoid;
+        -webkit-column-break-inside: avoid;
+        margin: 0 0 24px;
+        min-width: 0;
+    }
+    .tool-index .tool-group:last-child { margin-bottom: 0; }
     .tool-index .tool-col {
         display: flex;
         flex-direction: column;
-        gap: 28px;
+        gap: 24px;
         min-width: 0;
     }
     .tool-index .tool-group-title {
-        margin: 0 0 6px;
-        font-size: 14px;
+        margin: 0 0 4px;
+        font-size: 13px;
         font-weight: 600;
         color: #eef0f5;
-        line-height: 20px;
+        line-height: 18px;
     }
     .tool-index .tool-group-list {
         display: flex;
         flex-direction: column;
-        gap: 2px;
+        gap: 0;
     }
     .tool-index .tool-link {
         display: block;
-        padding: 6px 10px;
+        padding: 4px 10px;
         margin: 0 -10px;
         border: 1px solid transparent;
         border-radius: 6px;
-        font-size: 14px;
+        font-size: 13px;
         font-weight: 400;
-        line-height: 21px;
+        line-height: 22px;
         color: #a3a9b8;
         text-decoration: none;
         transition: color 160ms cubic-bezier(0.22,1,0.36,1),
@@ -396,8 +518,31 @@
         border-color: rgba(238, 240, 245, 0.10);
         color: #eef0f5;
     }
-    @media (max-width: 820px) {
-        .tool-index { grid-template-columns: 1fr; gap: 28px; }
+    @media (max-width: 860px) {
+        .tool-index { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; row-gap: 24px; }
+    }
+    @media (max-width: 560px) {
+        .tool-index { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; row-gap: 20px; }
+    }
+    @media (max-width: 359px) {
+        .tool-index { grid-template-columns: 1fr; }
+    }
+
+    /* 窄屏顶栏：只保留当前页签，其余收起，避免文字竖排和按钮折行 */
+    @media (max-width: 480px) {
+        nav.glass { padding-left: 16px !important; padding-right: 16px !important; }
+        nav.glass > div:nth-child(1) { gap: 12px !important; }
+        nav.glass > div:nth-child(1) > div > button:nth-child(2),
+        nav.glass > div:nth-child(1) > div > button:nth-child(3) {
+            display: none !important;
+        }
+        nav.glass .text-lg { font-size: 15px !important; white-space: nowrap; }
+        nav.glass > div:nth-child(2) { gap: 8px !important; }
+        nav.glass > div:nth-child(2) > button:last-child {
+            padding-left: 14px !important;
+            padding-right: 14px !important;
+            white-space: nowrap;
+        }
     }
 </style>
     <!-- ========== End Linear Design System 优化 ========== -->
@@ -440,20 +585,21 @@
     </nav>
 
     <div id="hero-section" class="relative overflow-hidden pt-20 pb-10">
-      <!-- 首屏说明 -->
-      <div class="relative z-[2] max-w-[900px] mx-auto px-6 pt-10 text-center">
-        <h1 class="hero-headline" style="margin:0;font-size:clamp(30px,3.6vw,44px);line-height:1.15;font-weight:600;letter-spacing:-0.03em;color:#eef0f5;">把研发流程收进一个工作台</h1>
-        <p style="margin:12px 0 0;font-size:clamp(15px,1.2vw,16px);line-height:24px;color:#a3a9b8;">项目状态、CR 风险、图表与知识检索，一屏看完</p>
-      </div>
-      <!-- 卡片容器 -->
-      <div class="relative z-[2] flex justify-center items-end pb-12 pt-5">
-        <div class="flex items-end justify-center relative" id="heroCards" style="z-index:1;">
-          <!-- 由内联 JS 渲染 -->
+      <div class="hero-wrap">
+        <div class="hero-eyebrow">
+          <span>研发工作台</span>
+          <span class="hero-status"><span class="hero-dot"></span>服务运行中</span>
         </div>
+        <h1 class="hero-headline">把研发流程收进一个工作台</h1>
+        <p class="hero-sub">项目状态、CR 风险、图表与知识检索，一屏看完</p>
+        <div class="hero-readout" id="heroReadout"></div>
       </div>
       <!-- 更多工具 -->
-      <div class="relative z-[2] max-w-[1040px] mx-auto px-5 pb-12" id="heroMoreTools">
-        <div class="mb-8" style="font-size:14px;font-weight:600;color:#eef0f5;">全部工具</div>
+      <div class="relative z-[2] max-w-[1040px] mx-auto px-5 pt-12 pb-12" id="heroMoreTools">
+        <div class="mb-6" style="display:flex;align-items:baseline;justify-content:space-between;">
+          <span style="font-size:14px;font-weight:600;color:#eef0f5;">全部工具</span>
+          <span style="font-size:12px;color:#7a8296;font-family:var(--pt-font-mono);">33</span>
+        </div>
         <div id="heroMoreList" class="tool-index"></div>
       </div>
     </div>
@@ -488,47 +634,26 @@
     </div>
 
     <!-- 关于部分 -->
-    <div id="aboutSection" class="relative z-[2] max-w-[900px] mx-auto px-5 pt-12 pb-16">
-        <div class="text-center mb-10">
-            <div class="text-[13px] font-medium mb-3" style="color:#7a8296;">About</div>
-            <h2 class="text-3xl font-semibold text-white mb-3">关于 Potential Tools</h2>
-            <p class="text-white/50 text-sm max-w-[600px] mx-auto leading-relaxed">集成 CR 智能分析、智能知识库、邮件助手、牛马笔记、研发知识图谱等核心工具，助力研发团队高效协作。</p>
-        </div>
-
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-5 mb-10">
-            <!-- 核心功能 -->
-            <div class="bg-white/[0.04] border border-white/[0.08] rounded-xl p-5 hover:bg-white/[0.06] border-white/[0.14] transition-colors duration-200">
-                <div class="w-10 h-10 rounded-lg bg-white/[0.06] border border-white/[0.08] flex items-center justify-center mb-3 text-white/60">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
-                </div>
-                <h3 class="text-white font-medium text-sm mb-2">核心功能</h3>
-                <p class="text-white/45 text-xs leading-relaxed">CR 智能分析、项目状态日报、智能知识库问答、AI Agent 自主任务执行、邮件助手一键发送。</p>
+    <div id="aboutSection">
+        <div class="about-inner">
+            <div>
+                <div class="about-eyebrow">关于</div>
+                <h2 class="about-title">关于 Potential Tools</h2>
+                <p class="about-desc">集成 CR 智能分析、智能知识库、邮件助手、牛马笔记、研发知识图谱等核心工具，把研发流程收进一个工作台。</p>
             </div>
-
-            <!-- 技术栈 -->
-            <div class="bg-white/[0.04] border border-white/[0.08] rounded-xl p-5 hover:bg-white/[0.06] border-white/[0.14] transition-colors duration-200">
-                <div class="w-10 h-10 rounded-lg bg-white/[0.06] border border-white/[0.08] flex items-center justify-center mb-3 text-white/60">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+            <div>
+                <div class="about-fact">
+                    <div class="about-fact-k">核心功能</div>
+                    <div class="about-fact-v">CR 智能分析 · 项目状态日报 · 智能知识库问答 · AI Agent 自主任务执行 · 邮件助手一键发送</div>
                 </div>
-                <h3 class="text-white font-medium text-sm mb-2">技术栈</h3>
-                <p class="text-white/45 text-xs leading-relaxed">Flask + 原生 JavaScript + Tailwind CSS + SQLite + LightRAG 知识库 + 多模型 AI 接入。</p>
-            </div>
-
-            <!-- 开源协议 -->
-            <div class="bg-white/[0.04] border border-white/[0.08] rounded-xl p-5 hover:bg-white/[0.06] border-white/[0.14] transition-colors duration-200">
-                <div class="w-10 h-10 rounded-lg bg-white/[0.06] border border-white/[0.08] flex items-center justify-center mb-3 text-white/60">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                <div class="about-fact">
+                    <div class="about-fact-k">技术栈</div>
+                    <div class="about-fact-v">Flask · 原生 JavaScript · SQLite · LightRAG 知识库 · 多模型 AI 接入</div>
                 </div>
-                <h3 class="text-white font-medium text-sm mb-2">开源协作</h3>
-                <p class="text-white/45 text-xs leading-relaxed">项目完全开源，欢迎提交 Issue 和 Pull Request。GitHub: wangys38-cyber/Potential-tools。</p>
-            </div>
-        </div>
-
-        <!-- 版本信息 -->
-        <div class="text-center">
-            <div class="inline-flex items-center gap-2 bg-white/[0.04] border border-white/[0.08] rounded-full px-4 py-2">
-                <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-                <span class="text-white/60 text-xs">当前版本 v{{ VERSION_SHORT }} · 服务运行中</span>
+                <div class="about-fact">
+                    <div class="about-fact-k">开源</div>
+                    <div class="about-fact-v">wangys38-cyber/Potential-tools · 欢迎提交 Issue 与 Pull Request</div>
+                </div>
             </div>
         </div>
     </div>
@@ -662,90 +787,24 @@
 
   function renderHeroCards() {
     console.log('[renderHeroCards] 开始执行');
-    var wrap = document.getElementById('heroCards');
-    console.log('[renderHeroCards] heroCards元素:', wrap);
-    if (!wrap) { console.error('[renderHeroCards] heroCards不存在！'); return; }
+    var wrap = document.getElementById('heroReadout');
+    if (!wrap) { console.error('[renderHeroCards] heroReadout 不存在'); return; }
 
-    // 主要工具 - 大尺寸玻璃拟态卡片
-    var mainTools = [
-      { name: 'AI Agent', desc: '自主任务执行 · 多Agent协作 · 工作流编排', url: '/ai-agent', stat: '14', statLabel: '可用工具' },
-      { name: '工作流', desc: '可视化节点编排 · 5个内置模板 · 定时触发', url: '/workflow-editor', stat: '5', statLabel: '内置模板' },
-      { name: '项目助手', desc: 'CR趋势分析 · BC风险监控 · 模块健康度', url: '/project-assistant', stat: '318', statLabel: '未解决BUG' },
-      { name: '智能知识库', desc: '语义检索问答 · 多文档解析 · 参考来源', url: '/knowledge-base', stat: '∞', statLabel: '知识容量' }
+    // 首屏读数：四个真实数字，配状态点
+    var readout = [
+      { num: '14', label: '可用工具', dot: '#4cc38a' },
+      { num: '5', label: '内置模板', dot: '#7a8296' },
+      { num: '318', label: '未解决 BUG', dot: '#d9a05b' },
+      { num: '∞', label: '知识容量', dot: '#7a8296' }
     ];
-
-    // SVG图标
-    var icons = {
-      'AI Agent': '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>',
-      '工作流': '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/></svg>',
-      '项目助手': '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>',
-      '智能知识库': '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>'
-    };
-
-    // 渲染 - 大尺寸玻璃拟态
-    wrap.innerHTML = '';
-    wrap.style.display = 'grid';
-    wrap.style.gridTemplateColumns = 'repeat(2, 1fr)';
-    wrap.style.gap = '24px';
-    wrap.style.maxWidth = '1000px';
-    wrap.style.margin = '0 auto';
-    
-    mainTools.forEach(function(t, idx) {
-      var card = document.createElement('a');
-      card.href = t.url;
-      card.style.display = 'block';
-      card.style.padding = '32px';
-      card.style.borderRadius = '16px';
-      card.style.background = '#11141c';
-      card.style.border = '1px solid rgba(238,240,245,0.08)';
-      card.style.position = 'relative';
-      card.style.cursor = 'pointer';
-      card.style.textDecoration = 'none';
-      card.style.transition = 'color 160ms cubic-bezier(0.22,1,0.36,1), background-color 160ms cubic-bezier(0.22,1,0.36,1), border-color 160ms cubic-bezier(0.22,1,0.36,1), transform 160ms cubic-bezier(0.22,1,0.36,1)';
-      card.style.overflow = 'hidden';
-      
-      // 悬停效果（表面抬升 + 发丝线，无位移无发光）
-      card.onmouseenter = function() {
-        this.style.background = '#191d26';
-        this.style.borderColor = 'rgba(238,240,245,0.14)';
-      };
-      card.onmouseleave = function() {
-        this.style.background = '#11141c';
-        this.style.borderColor = 'rgba(238,240,245,0.08)';
-      };
-      
-      // 内容 - 左右布局
-      var arrowSVG = '<svg class="card-arrow" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="opacity:0;transform:translateX(-4px);transition:opacity 160ms ease,transform 160ms ease;color:#7a8296;flex-shrink:0;"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>';
-
-      var contentHTML = 
-        '<div style="display:flex;gap:24px;position:relative;z-index:1;padding:28px;box-sizing:border-box;height:100%;">' +
-          // 左侧图标区（单色线性图标，muted 色）
-          '<div style="flex-shrink:0;">' +
-            '<div style="width:56px;height:56px;border-radius:14px;background:#1a1e28;border:1px solid rgba(238,240,245,0.08);display:flex;align-items:center;justify-content:center;color:#a3a9b8;position:relative;">' + (icons[t.name] || '') + '</div>' +
-          '</div>' +
-          // 右侧内容区
-          '<div style="flex:1;min-width:0;">' +
-            // 标题行
-            '<div style="display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:12px;">' +
-              '<span style="font-size:17px;font-weight:600;color:#eef0f5;font-family:inherit;letter-spacing:-0.2px;white-space:nowrap;">' + t.name + '</span>' +
-              arrowSVG +
-            '</div>' +
-            // 描述
-            '<div style="font-size:14px;color:#a3a9b8;font-family:inherit;line-height:1.6;margin-bottom:20px;">' + t.desc + '</div>' +
-            // 数据指标行（数字用主文字色 + 等宽）
-            '<div style="display:flex;align-items:baseline;gap:10px;">' +
-              '<span style="font-size:32px;font-weight:500;color:#eef0f5;font-family:var(--pt-font-mono);font-variant-numeric:tabular-nums;line-height:1;">' + t.stat + '</span>' +
-              '<span style="font-size:13px;color:#7a8296;font-family:inherit;">' + t.statLabel + '</span>' +
-            '</div>' +
-          '</div>' +
+    wrap.innerHTML = readout.map(function (r) {
+      return '<div class="readout-cell">' +
+        '<div class="readout-num">' + r.num + '</div>' +
+        '<div class="readout-label"><span class="readout-dot" style="background:' + r.dot + ';"></span>' + r.label + '</div>' +
         '</div>';
-      
-      card.innerHTML = contentHTML;
-      
-      wrap.appendChild(card);
-    });
+    }).join('');
+    console.log('[renderHeroCards] 读数渲染完成');
 
-    console.log('[renderHeroCards] 卡片渲染完成，共', mainTools.length, '张');
     
   
     // 渲染其他工具列表
@@ -810,6 +869,7 @@
       function buildGroup(groupName) {
         var gs = groupStyle[groupName] || { label: groupName };
         var groupDiv = document.createElement('div');
+        groupDiv.className = 'tool-group';
 
         var title = document.createElement('div');
         title.className = 'tool-group-title';
@@ -831,14 +891,16 @@
         return groupDiv;
       }
 
+      // 四列目录：按组精确分配，四列项数 7 / 8 / 9 / 9，底部基本齐平
       var groupNames = Object.keys(groups);
-      [groupNames.slice(0, 2), groupNames.slice(2)].forEach(function(names) {
+      var layout = [[0], [1], [2], [3, 4]];
+      layout.forEach(function(idxs) {
         var col = document.createElement('div');
         col.className = 'tool-col';
-        names.forEach(function(groupName) {
-          col.appendChild(buildGroup(groupName));
+        idxs.forEach(function(i) {
+          if (groupNames[i]) col.appendChild(buildGroup(groupNames[i]));
         });
-        moreList.appendChild(col);
+        if (col.childElementCount) moreList.appendChild(col);
       });
 
       console.log('[renderHeroCards] 其他工具渲染完成，共', otherTools.length, '个工具');

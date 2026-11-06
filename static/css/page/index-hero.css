@@ -5,9 +5,7 @@ body:has(#hero-section) {
   overflow-x: hidden;
 }
 body:has(#hero-section) .nav {
-  background: rgba(11, 13, 20, 0.85) !important;
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
+  background: #0b0d14 !important;
   border-bottom: 1px solid rgba(238, 240, 245, 0.06);
 }
 body:has(#hero-section) .nav-category { color: rgba(238,240,245,0.5); }
@@ -15,35 +13,11 @@ body:has(#hero-section) .nav-category.active { color: #eef0f5; background: rgba(
 body:has(#hero-section) .nav-btn { color: rgba(238,240,245,0.6); }
 body:has(#hero-section) .nav-btn:hover { color: #eef0f5; background: rgba(238,240,245,0.08); }
 #hero-section { position: relative; overflow: hidden; }
-#heroCards a {
-  transition: background-color 0.16s ease, border-color 0.16s ease !important;
-  margin-left: 0 !important; padding: 0 !important; border: none !important;
-  overflow: visible !important; display: block !important; text-decoration: none !important;
-}
-#heroCards a::before, #heroCards a::after { display: none !important; }
-#heroCards a .hc-animal, #heroCards a .hc-icon, #heroCards a .hc-name,
-#heroCards a .hc-desc, #heroCards a .hc-badge, #heroCards a .hc-tag { display: none !important; }
-#heroCards {
-  display: grid !important;
-  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-  align-items: stretch !important;
-  gap: 20px !important;
-  max-width: 1000px !important;
-  width: 100% !important;
-  margin: 0 auto !important;
-  padding: 40px 0 20px 0 !important;
-  overflow: visible !important;
-}
-#heroMoreTools { margin-top: 60px !important; }
 .hero-more-item {
   display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: 10px;
   color: rgba(238,240,245,0.6); text-decoration: none; font-size: 14px; transition: background-color 0.16s ease, color 0.16s ease;
 }
 .hero-more-item:hover { background: rgba(238,240,245,0.06); color: #eef0f5; }
-@media (max-width: 768px) {
-  #heroCards { grid-template-columns: 1fr !important; gap: 12px !important; padding: 20px 0 !important; }
-  #heroCards a { transform: none !important; margin-left: 0 !important; }
-}
 /* 首页 Footer 深色适配 */
 body:has(#hero-section) .footer {
   background: #0b0d14 !important;
