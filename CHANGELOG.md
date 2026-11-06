@@ -388,6 +388,8 @@
 
 复测（`_p4_clean.py`）：三页 `blur / grad / bold` 全部为空；`_p4_verify4.py`：PA `1719/1440`、MM `973/1440`、AG `900/1440`，`httpErr` 均为 `0`
 
+- `/ai-agent` 侧栏另修两处上一轮遗留：`.history-list` 空时 `flex:0 0 auto`，不再撑出 310px 死空（多 Agent 区从 y 440 上移到 125）；侧栏改为纵向 flex + `overflow:hidden`，`.tools-panel` 改 `flex:0 1 auto`，17 个工具全部落在 368–640px 内，不再被切到视口外
+
 **已知未处理**
 
 - `/project-assistant` `<12px` 文本 17 处、`/ai-agent` 43 处，多为旧组件残留，未逐条收

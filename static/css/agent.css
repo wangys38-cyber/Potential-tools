@@ -30,10 +30,21 @@ body {
 .app-container .sidebar {
   width: 264px;
   flex: 0 0 264px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
   background: var(--ag-ink-0);
   border-right: 1px solid rgba(238, 240, 245, 0.06);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
+}
+
+.app-container .sidebar > .sidebar-header,
+.app-container .sidebar > .new-chat-btn,
+.app-container .sidebar > .history-list,
+.app-container .sidebar > .multi-agent-panel {
+  flex: 0 0 auto;
 }
 
 .app-container .sidebar-header {
@@ -167,7 +178,9 @@ body {
 .app-container .tools-panel {
   padding: 10px 8px 14px;
   border-top: 1px solid rgba(238, 240, 245, 0.06);
-  max-height: 236px;
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: none;
   overflow-y: auto;
 }
 
