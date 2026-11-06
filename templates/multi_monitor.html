@@ -1142,30 +1142,34 @@
     {% include '_navbar.html' %}
 
     <div class="mm-page">
-        <!-- 顶部工具栏 -->
-        <div class="mm-topbar">
-            <div class="mm-topbar-left">
-                <div class="mm-topbar-title">多项目监控</div>
-                <div class="mm-topbar-search">
-                    <input type="text" placeholder="搜索项目..." />
-                </div>
-            </div>
-            <div class="mm-topbar-right">
-                <div class="mm-topbar-icon" title="通知">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
-                    <span class="badge">3</span>
-                </div>
-                <div class="mm-topbar-icon" title="设置">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-                </div>
-                <div class="mm-topbar-avatar" title="用户">王</div>
-            </div>
+        <!-- 页面副标题（页名已在导航栏，这里只说明这一屏在看什么） -->
+        <div class="mm-header">
+            <h2 class="mm-title">七个项目，一张表看完</h2>
+            <p class="mm-subtitle">下面这张表直接读本地快照，不触网、不等待。需要最新数据时再在底部批量查询。</p>
         </div>
 
-        <!-- 页面副标题 -->
-        <div class="mm-header" style="margin-bottom: 24px;">
-            <p class="mm-subtitle">批量查询多个项目的健康度评分，对比并识别风险项目。</p>
-        </div>
+        <!-- 本地快照对比：首屏主体，直接读 data/project_cache -->
+        <section class="mm-live" id="mmLive">
+            <div class="mm-live-head">
+                <div class="mm-live-head-left">
+                    <b>本地快照</b>
+                    <em id="mmLiveMeta">读取中</em>
+                </div>
+                <button class="mm-btn mm-btn-ghost mm-btn-sm" id="mmLiveReload">刷新</button>
+            </div>
+            <div class="mm-live-table">
+                <div class="mm-live-row is-head">
+                    <div class="c1">项目</div>
+                    <div class="c2">CR 总数</div>
+                    <div class="c2">未解决</div>
+                    <div class="c2">未解决 BC</div>
+                    <div class="c2">FAIL 模块</div>
+                    <div class="c3">解决率</div>
+                    <div class="c3">健康度</div>
+                </div>
+                <div id="mmLiveBody"></div>
+            </div>
+        </section>
 
         <!-- 搜索区域 -->
         <div class="mm-search">
@@ -1573,44 +1577,32 @@
             // 左侧重点卡片 - 平均健康度
             kpiHero.innerHTML =
                 '<div class="mm-kpi-hero-label">平均健康度</div>' +
-                heroDonutSVG(avgHealth, healthColor) +
-                '<div class="mm-kpi-hero-trend">↓ 较昨日下降 2%</div>';
+                heroDonutSVG(avgHealth, healthColor);
 
             // 右侧三个小卡片
             var smallItems = [
                 { 
                     label: '监控项目', 
                     value: summary.total_projects || 0, 
-                    cls: '',
-                    trend: 'down',
-                    trendValue: '↓0%'
+                    cls: ''
                 },
                 { 
                     label: '未解决缺陷', 
                     value: summary.total_unresolved || 0, 
-                    cls: (summary.total_unresolved || 0) > 100 ? 'danger' : '',
-                    trend: 'up',
-                    trendValue: '↑12%'
+                    cls: (summary.total_unresolved || 0) > 100 ? 'danger' : ''
                 },
                 { 
                     label: '风险项目', 
                     value: (summary.danger_count || 0) + (summary.warning_count || 0), 
-                    cls: (summary.danger_count || 0) > 0 ? 'danger' : 'warning',
-                    trend: 'up',
-                    trendValue: '↑0%'
+                    cls: (summary.danger_count || 0) > 0 ? 'danger' : 'warning'
                 },
             ];
 
             kpiSmall.innerHTML = smallItems.map(function(s) {
-                var trendHtml = '';
-                if (s.trend) {
-                    trendHtml = '<div class="mm-kpi-small-trend ' + s.trend + '">' + s.trendValue + '</div>';
-                }
                 return '<div class="mm-kpi-small">' +
                     '<div class="mm-kpi-small-label">' + s.label + '</div>' +
                     '<div class="mm-kpi-small-value-row">' +
                     '<div class="mm-kpi-small-value ' + s.cls + '">' + s.value + '</div>' +
-                    trendHtml +
                     '</div>' +
                     '</div>';
             }).join('');
@@ -1848,5 +1840,7 @@
         });
     })();
     </script>
+    <link rel="stylesheet" href="/static/css/mm.css?v=dev-1793945289">
+    <script src="/static/js/page/mm_live.js?v=dev-1793945289"></script>
 </body>
 </html>

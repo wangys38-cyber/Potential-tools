@@ -45,6 +45,80 @@ def create_project_blueprint():
             return jsonify({'status': 'error',
                             'error': f'{type(e).__name__}: {e}'}), 200
 
+    # ---------------- 已生成快照的项目概览（只读本地缓存，不访问 Jira） ----------------
+    overview_cache = {'ts': 0.0, 'payload': None}
+
+    @bp.route('/api/project/overview', methods=['GET'])
+    @login_required_or_guest
+    def project_overview():
+        """列出 data/project_cache 下已生成快照的项目摘要。
+
+        只读磁盘，不请求 Jira，毫秒级返回；供项目助手与多项目监控在
+        用户尚未发起查询时展示真实状态，而不是一个空表单。
+        """
+        force = request.args.get('force') == '1'
+        now = time.time()
+        if not force and overview_cache['payload'] and now - overview_cache['ts'] < 30:
+            return jsonify(overview_cache['payload'])
+
+        cache_dir = pa.CACHE_DIR
+        try:
+            names = sorted(os.listdir(cache_dir))
+        except OSError:
+            names = []
+
+        projects = []
+        for name in names:
+            if not name.endswith('.json') or name.startswith('_'):
+                continue
+            path = os.path.join(cache_dir, name)
+            try:
+                with open(path, 'r', encoding='utf-8') as f:
+                    snap = json.load(f)
+            except Exception:
+                logger.warning('概览读取快照失败: %s', path, exc_info=True)
+                continue
+            if not isinstance(snap, dict) or not snap.get('project_key'):
+                continue
+            stats = snap.get('stats') or {}
+            total = snap.get('total') or stats.get('total') or 0
+            unresolved = stats.get('unresolved') or 0
+            bc = stats.get('bc_unresolved') or 0
+            fail = stats.get('fail') or 0
+            pass_modules = stats.get('pass') or 0
+            total_modules = fail + pass_modules
+            # 与 /api/project/multi-monitor 的 health_score 同口径
+            # （快照不含 crs，因此其 blocker 扣分项在两处都为 0）
+            score = 100 - min(bc * 5, 40)
+            if total:
+                score -= min(unresolved / total * 100 * 0.2, 20)
+            if total_modules:
+                score -= min(fail / total_modules * 100 * 0.25, 25)
+            score = max(0, min(100, int(score)))
+            projects.append({
+                'key': snap.get('project_key'),
+                'name': snap.get('project_name') or '',
+                'total': total,
+                'unresolved': unresolved,
+                'bc_unresolved': bc,
+                'fail_modules': fail,
+                'pass_modules': pass_modules,
+                'modules': total_modules,
+                'resolve_rate': round((total - unresolved) / total * 100, 1) if total else 0,
+                'pass_rate': round(pass_modules / total_modules * 100, 1) if total_modules else 0,
+                'generated_at': snap.get('generated_at') or '',
+                'age_hours': pa.snapshot_age_hours(snap),
+                'health_score': score,
+                'health_status': 'good' if score >= 80 else ('warning' if score >= 60 else 'danger'),
+                'source_base_url': snap.get('source_base_url') or '',
+            })
+
+        projects.sort(key=lambda x: x['health_score'])
+        payload = {'status': 'success',
+                   'data': {'projects': projects, 'count': len(projects)}}
+        overview_cache.update({'ts': now, 'payload': payload})
+        return jsonify(payload)
+
     # ---------------- 加载 / 生成项目状态（后台任务） ----------------
     @bp.route('/api/project/load', methods=['POST'])
     @login_required_or_guest

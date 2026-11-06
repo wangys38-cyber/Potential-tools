@@ -1089,37 +1089,8 @@
       window.addEventListener('unhandledrejection', function(e) {
         console.error('[UNHANDLED PROMISE]', e.reason);
       });
-            document.addEventListener('DOMContentLoaded', function() {
-        function tryAutoLoad(retryCount) {
-          try {
-            var prefix = window._USER_PREFIX || '';
-            var lastProj = localStorage.getItem(prefix + 'pa_last_project');
-            var input = document.getElementById('paProjectInput');
-            var loadBtn = document.getElementById('paLoadBtn');
-            if (lastProj && input && loadBtn && !loadBtn.disabled) {
-              input.value = lastProj;
-              console.log('[AUTOLOAD] Auto loading project:', lastProj, 'retry:', retryCount);
-              loadBtn.click();
-              return true;
-            } else {
-              console.log('[AUTOLOAD] Conditions not met, retry:', retryCount, 
-                'lastProj:', !!lastProj, 'input:', !!input, 'loadBtn:', !!loadBtn, 'disabled:', loadBtn ? loadBtn.disabled : 'N/A');
-              if (retryCount < 5) {
-                setTimeout(function() { tryAutoLoad(retryCount + 1); }, 800);
-              }
-              return false;
-            }
-          } catch(e) { 
-            console.error('[AUTOLOAD] Error:', e); 
-            if (retryCount < 5) {
-              setTimeout(function() { tryAutoLoad(retryCount + 1); }, 800);
-            }
-            return false;
-          }
-        }
-        // 延迟2秒开始尝试自动加载
-        setTimeout(function() { tryAutoLoad(0); }, 2000);
-      });
+      /* 首屏只读本地快照（pa_ops.js），旧的「2 秒后自动点生成」已移除：
+         它会触发 /api/project/load 并让页面卡在「正在提交任务…」。 */
     })();
     </script>
     <style>
@@ -1226,22 +1197,23 @@
     <!-- ========== 右侧主内容区 ========== -->
     <div class="pa-right-content">
       <!-- 顶部工具栏 -->
-      <div class="pa-top-toolbar">
+      <div class="pa-top-toolbar pa-ops-toolbar">
         <div class="pa-mode" id="paMode">
           <button type="button" class="on" data-mode="project">项目状态</button>
           <button type="button" data-mode="rca">根因分析</button>
         </div>
-        <div class="pa-spacer"></div>
-        <div class="pa-search pa-glass">
-          <input id="paProjectInput" list="paProjectList" autocomplete="off"
-                 placeholder="项目 Key，如 EKSANTOS" />
-          <datalist id="paProjectList"></datalist>
-          <button class="pa-btn" id="paLoadBtn">查询</button>
-          <button class="pa-btn ghost" id="paRefreshBtn" title="强制重新拉取最新数据" style="display:none;">刷新</button>
+        <div class="pa-ops-toolbar-right">
+          <div class="pa-search pa-ops-search">
+            <input id="paProjectInput" list="paProjectList" autocomplete="off"
+                   placeholder="项目 Key，如 EKSANTOS" />
+            <datalist id="paProjectList"></datalist>
+          </div>
+          <button class="ops-btn ops-btn-primary pa-ops-query" id="paLoadBtn">查询</button>
+          <button class="ops-btn ops-btn-ghost pa-ops-query" id="paRefreshBtn" title="强制重新拉取最新数据" style="display:none;">刷新</button>
+          <button class="ops-btn ops-btn-ghost pa-ops-query" id="paDailyReportBtn" title="生成项目日报" style="display:none;">日报</button>
+          <button class="ops-btn ops-btn-ghost pa-ops-query" id="paWeeklyReportBtn" title="生成项目周报" style="display:none;">周报</button>
+          <button class="ops-btn ops-btn-ghost pa-ops-query" id="paAgingBtn" title="问题老化预警" style="display:none;">预警</button>
         </div>
-        <button class="pa-btn pa-action-btn" id="paDailyReportBtn" title="生成项目日报" style="display:none;">日报</button>
-        <button class="pa-btn pa-action-btn" id="paWeeklyReportBtn" title="生成项目周报" style="display:none;">周报</button>
-        <button class="pa-btn pa-action-btn" id="paAgingBtn" title="问题老化预警" style="display:none;">预警</button>
       </div>
 
       <!-- 进度条 -->
@@ -1254,12 +1226,23 @@
       <!-- 内容包裹区 -->
       <div class="pa-wrap">
 
-    <!-- 未选项目时的引导区 -->
+    <!-- 未选项目时的引导区：真实快照值班台 -->
     <div class="pa-emptystate" id="paEmptyState">
-      <h2 class="pa-empty-title">输入项目 Key 查看状态</h2>
-      <p class="pa-empty-desc">从 Jira 拉取 CR 与模块数据，生成健康度快照、未解决 Bug 趋势和模块状态分布</p>
-      <div class="pa-empty-picks" id="paEmptyPicks"></div>
-      <p class="pa-empty-hint">也可以直接在顶部搜索框输入项目 Key</p>
+      <div class="ops-home" id="paOps">
+        <aside class="ops-index">
+          <div class="ops-index-head">
+            <span class="ops-panel-title">已生成快照</span>
+            <span class="ops-panel-note" id="paOpsCount">–</span>
+          </div>
+          <ul class="ops-index-list" id="paOpsIndex"></ul>
+          <div class="ops-index-foot">
+            <input class="ops-input" id="paOpsKey" placeholder="项目 Key" autocomplete="off" />
+            <button class="ops-btn" id="paOpsGo">生成</button>
+          </div>
+        </aside>
+        <div class="ops-detail" id="paOpsDetail"></div>
+      </div>
+      <div class="pa-empty-picks" id="paEmptyPicks" style="display:none"></div>
     </div>
 
     <!-- 结果区 -->
@@ -1528,6 +1511,7 @@
 
 <script src="/static/vendor/chart.umd.min.js"></script>
 <script src="/static/js/project_assistant.js?v={{ STATIC_VERSION }}"></script>
+<script src="/static/js/page/pa_ops.js?v={{ STATIC_VERSION }}"></script>
 
 <!-- ========== 全新左右布局样式 ========== -->
 <style>
@@ -3775,5 +3759,6 @@ html body div.pa-page .pa-stat:hover,html body div.pa-page .pa-stat-grid .pa-sta
 html body div.pa-page .pa-stat::before,html body div.pa-page .pa-stat-featured::before,html body div.pa-page .pa-stat-featured::after{display:none!important;}
 
 </style>
+<link rel="stylesheet" href="/static/css/ops.css?v={{ STATIC_VERSION }}">
 </body>
 </html>

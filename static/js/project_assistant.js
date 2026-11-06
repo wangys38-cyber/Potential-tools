@@ -216,8 +216,11 @@
     // 存到全局变量，供BC弹窗使用
     window._paCurrentSnap = snap;
     input.value = snap.project_key;
-    page.classList.add('ready');
-    result.classList.add('show');
+    // 只有用户主动查询，才切到「完整明细」视图；后台被动触发不动首屏
+    if (state.userRequested) {
+      page.classList.add('ready');
+      result.classList.add('show');
+    }
     result.classList.remove('rca-only');
     var chatTitle = document.querySelector('.pa-chat h3');
     if (chatTitle) chatTitle.textContent = '就这个项目继续追问';
@@ -1393,6 +1396,7 @@
     }
   }
   function doPrimary() {
+    state.userRequested = true;
     if (state.mode === 'rca') startRcaFromHero();
     else startLoad(false);
   }
@@ -1643,12 +1647,11 @@
     startRcaFromHero(rcaParam);
   } else {
     var lastKey = localStorage.getItem(LS_LAST);
-    if (lastKey) {
-      input.value = lastKey;
-      fetchSnapshot(lastKey).then(applySnapshot).catch(function () {
-        page.classList.remove('ready'); result.classList.remove('show'); input.value = '';
-      });
-    }
+    if (lastKey) { input.value = lastKey; }
+    // 首屏交给值班台（直接读本地快照）；旧明细区只在用户显式查询时展开
+    document.addEventListener('DOMContentLoaded', function () {
+      if (window.PaOps) window.PaOps.boot(lastKey || '');
+    });
   }
 })();
 

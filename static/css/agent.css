@@ -1,0 +1,562 @@
+/* ==========================================================================
+   /ai-agent — 值班台语言（与 ops.css 同一套 Ink 色阶）
+   只覆盖形态与本页特有的 welcome / tools，不重写旧样式表
+   ========================================================================== */
+
+:root {
+  --ag-ink-0: #07080d;
+  --ag-ink-1: #0b0d14;
+  --ag-ink-2: #11141c;
+  --ag-ink-3: #1a1e28;
+  --ag-ink-4: #242935;
+  --ag-t1: #eef0f5;
+  --ag-t2: #a3a9b8;
+  --ag-t3: #7a8296;
+  --ag-fact: #cfd4de;
+  --ag-accent: #8b7cf6;
+  --ag-pos: #4cc38a;
+  --ag-neg: #e5484d;
+  --ag-warm: #d9a05b;
+  --ag-mono: ui-monospace, 'Cascadia Mono', 'Consolas', 'SF Mono', monospace;
+  --ag-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body {
+  background: var(--ag-ink-1);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---------- 侧栏 ---------- */
+.app-container .sidebar {
+  width: 264px;
+  flex: 0 0 264px;
+  background: var(--ag-ink-0);
+  border-right: 1px solid rgba(238, 240, 245, 0.06);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.app-container .sidebar-header {
+  padding: 16px 16px 12px;
+  border-bottom: 1px solid rgba(238, 240, 245, 0.06);
+}
+
+.app-container .sidebar-title {
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0;
+  color: var(--ag-t1);
+}
+
+.app-container .sidebar-subtitle {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ag-t3);
+  margin-top: 2px;
+}
+
+.app-container .new-chat-btn {
+  margin: 12px 16px;
+  height: 34px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--ag-ink-3);
+  border: 1px solid rgba(238, 240, 245, 0.10);
+  border-radius: 8px;
+  color: var(--ag-t1);
+  font-size: 13px;
+  font-weight: 500;
+  transition: background-color 160ms var(--ag-ease), border-color 160ms var(--ag-ease);
+}
+
+.app-container .new-chat-btn:hover {
+  background: var(--ag-ink-4);
+  border-color: rgba(238, 240, 245, 0.16);
+  box-shadow: none;
+  transform: none;
+}
+
+.app-container .history-list {
+  padding: 0 8px;
+}
+
+.app-container .history-item {
+  padding: 0 10px;
+  min-height: 32px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+/* ---------- 多 Agent 协作 ---------- */
+.app-container .multi-agent-panel {
+  padding: 12px 8px 8px;
+  border-top: 1px solid rgba(238, 240, 245, 0.06);
+}
+
+.app-container .tools-title {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--ag-t3);
+  padding: 0 8px;
+  margin-bottom: 6px;
+}
+
+.app-container .agent-status-item {
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border-radius: 6px;
+}
+
+.app-container .agent-avatar {
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  background: var(--ag-ink-3);
+  border: 1px solid rgba(238, 240, 245, 0.08);
+  color: var(--ag-t2);
+  font-size: 11px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 20px;
+}
+
+.app-container .agent-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.app-container .agent-name {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ag-t1);
+  white-space: nowrap;
+}
+
+.app-container .agent-status-text {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ag-t3);
+  white-space: nowrap;
+}
+
+.app-container .agent-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: rgba(238, 240, 245, 0.24);
+  flex: 0 0 6px;
+}
+
+/* ---------- 工具清单：安静的两列 mono 文本 ---------- */
+.app-container .tools-panel {
+  padding: 10px 8px 14px;
+  border-top: 1px solid rgba(238, 240, 245, 0.06);
+  max-height: 236px;
+  overflow-y: auto;
+}
+
+.app-container #toolsList {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 2px;
+}
+
+.app-container .tool-tag {
+  display: block;
+  padding: 2px 6px;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  color: var(--ag-t3);
+  font-family: var(--ag-mono);
+  font-size: 11px;
+  line-height: 17px;
+  letter-spacing: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.app-container .tool-tag:hover {
+  color: var(--ag-t2);
+  background: rgba(238, 240, 245, 0.04);
+}
+
+/* ---------- 顶栏 ---------- */
+.app-container .chat-header {
+  height: 56px;
+  padding: 0 20px;
+  background: var(--ag-ink-1);
+  border-bottom: 1px solid rgba(238, 240, 245, 0.06);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.app-container .back-home-btn {
+  height: 28px;
+  padding: 0 10px 0 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: 1px solid rgba(238, 240, 245, 0.10);
+  border-radius: 6px;
+  color: var(--ag-t2);
+  font-size: 12px;
+  font-weight: 400;
+  transition: color 140ms var(--ag-ease), border-color 140ms var(--ag-ease);
+}
+
+.app-container .back-home-btn:hover {
+  color: var(--ag-t1);
+  border-color: rgba(238, 240, 245, 0.20);
+}
+
+.app-container .agent-role-btn {
+  height: 28px;
+  padding: 0 10px;
+  background: var(--ag-ink-3);
+  border: 1px solid rgba(238, 240, 245, 0.10);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--ag-t1);
+}
+
+.app-container .chat-title {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ag-t3);
+  letter-spacing: 0;
+}
+
+.app-container .agent-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: rgba(238, 240, 245, 0.04);
+  border: 0;
+}
+
+.app-container .status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ag-pos);
+  box-shadow: none;
+  animation: none;
+}
+
+.app-container #statusText {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ag-t2);
+}
+
+/* ---------- 消息区 ---------- */
+.app-container .chat-messages {
+  padding: 24px 28px 8px;
+  background: var(--ag-ink-1);
+}
+
+.app-container .message.agent .message-bubble {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  max-width: 100%;
+  border-radius: 0;
+}
+
+/* ---------- 首屏开场：左文案 + 右真实快照 ---------- */
+.ag-intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 384px;
+  gap: 48px;
+  align-items: center;
+  min-height: calc(100vh - 216px);
+  max-width: 1120px;
+}
+
+.ag-copy .ag-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ag-t3);
+  font-family: var(--ag-mono);
+  letter-spacing: 0;
+  margin-bottom: 14px;
+}
+
+.ag-copy .ag-eyebrow i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ag-pos);
+  display: block;
+}
+
+.ag-copy .ag-h1 {
+  font-size: 32px;
+  line-height: 1.18;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+  color: var(--ag-t1);
+  margin-bottom: 14px;
+}
+
+.ag-copy .ag-sub {
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--ag-t2);
+  max-width: 34em;
+  margin-bottom: 20px;
+}
+
+.ag-can {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1px;
+  border: 1px solid rgba(238, 240, 245, 0.06);
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(238, 240, 245, 0.06);
+}
+
+.ag-can div {
+  background: var(--ag-ink-1);
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ag-t2);
+}
+
+.ag-can div span {
+  font-family: var(--ag-mono);
+  font-size: 11px;
+  color: var(--ag-t3);
+  font-variant-numeric: tabular-nums;
+}
+
+.ag-live {
+  border: 1px solid rgba(238, 240, 245, 0.08);
+  border-radius: 14px;
+  background: var(--ag-ink-2);
+  overflow: hidden;
+}
+
+.ag-live-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid rgba(238, 240, 245, 0.06);
+}
+
+.ag-live-head b {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ag-t1);
+}
+
+.ag-live-head em {
+  font-style: normal;
+  font-family: var(--ag-mono);
+  font-size: 11px;
+  color: var(--ag-t3);
+}
+
+#agLiveList {
+  padding: 6px 0 8px;
+}
+
+.ag-live-row {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 16px;
+  border-bottom: 1px solid rgba(238, 240, 245, 0.04);
+}
+
+.ag-live-row:last-child { border-bottom: 0; }
+
+.ag-live-row i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ag-warm);
+}
+
+.ag-live-row i.good { background: var(--ag-pos); }
+
+.ag-live-row .k {
+  font-family: var(--ag-mono);
+  font-size: 11.5px;
+  color: var(--ag-t2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ag-live-row .n {
+  font-size: 12px;
+  color: var(--ag-t3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 88px;
+}
+
+.ag-live-row .s {
+  font-family: var(--ag-mono);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ag-fact);
+  text-align: right;
+  min-width: 24px;
+}
+
+.ag-live-foot {
+  padding: 10px 16px;
+  border-top: 1px solid rgba(238, 240, 245, 0.06);
+  font-family: var(--ag-mono);
+  font-size: 11px;
+  color: var(--ag-t3);
+}
+
+/* ---------- 输入区 ---------- */
+.app-container .input-area {
+  padding: 8px 28px 18px;
+  background: var(--ag-ink-1);
+  border-top: 0;
+}
+
+.app-container .quick-commands {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.app-container .quick-cmd {
+  height: 28px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  background: var(--ag-ink-2);
+  border: 1px solid rgba(238, 240, 245, 0.08);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--ag-t2);
+  transition: color 140ms var(--ag-ease), border-color 140ms var(--ag-ease);
+}
+
+.app-container .quick-cmd:hover {
+  color: var(--ag-t1);
+  border-color: rgba(238, 240, 245, 0.16);
+  transform: none;
+}
+
+.app-container .input-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 6px 8px 6px 12px;
+  background: var(--ag-ink-2);
+  border: 1px solid rgba(238, 240, 245, 0.10);
+  border-radius: 12px;
+}
+
+.app-container .input-wrapper:focus-within {
+  border-color: rgba(139, 124, 246, 0.45);
+}
+
+.app-container .input-box {
+  flex: 1;
+  min-height: 22px;
+  max-height: 132px;
+  padding: 4px 0;
+  background: transparent;
+  border: 0;
+  color: var(--ag-t1);
+  font-size: 13.5px;
+  line-height: 20px;
+  resize: none;
+}
+
+.app-container .input-box::placeholder { color: var(--ag-t3); }
+
+.app-container .input-box:focus { outline: none; box-shadow: none; }
+
+.app-container .input-actions {
+  padding: 0 !important;
+  gap: 8px !important;
+}
+
+.app-container .input-actions label {
+  font-size: 12px !important;
+  color: var(--ag-t3) !important;
+  height: 28px;
+}
+
+.app-container .send-btn {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ag-t1);
+  border: 0;
+  border-radius: 8px;
+  color: var(--ag-ink-0);
+  transition: background-color 140ms var(--ag-ease), transform 140ms var(--ag-ease);
+}
+
+.app-container .send-btn:hover { background: #ffffff; }
+
+.app-container .send-btn:active { transform: scale(0.97); }
+
+/* ---------- 小屏 ---------- */
+@media (max-width: 960px) {
+  .app-container .sidebar { display: none; }
+
+  .app-container .chat-messages { padding: 20px 16px 8px; }
+
+  .app-container .input-area { padding: 8px 16px 14px; }
+
+  .ag-intro { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+
+  .ag-copy .ag-h1 { font-size: 24px; }
+
+  .ag-can { grid-template-columns: 1fr; }
+
+  .ag-live { order: 2; }
+}

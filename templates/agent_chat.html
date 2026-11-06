@@ -950,17 +950,24 @@
                 <!-- 欢迎消息 -->
                 <div class="message agent">
                     <div class="message-bubble">
-                        <div style="font-size: 16px; font-weight: 600; margin-bottom: 8px;">你好！我是AI Agent助手</div>
-                        <div style="color: #a3a9b8; margin-bottom: 12px;">我可以帮你自动执行各种任务，包括：</div>
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-                            <div style="font-size: 13px;">查询项目状态</div>
-                            <div style="font-size: 13px;">生成状态报告</div>
-                            <div style="font-size: 13px;">分析CR趋势</div>
-                            <div style="font-size: 13px;">评估项目风险</div>
-                            <div style="font-size: 13px;">发送邮件通知</div>
-                            <div style="font-size: 13px;">知识库检索</div>
+                        <div class="ag-intro">
+                            <div class="ag-copy">
+                                <div class="ag-eyebrow"><i></i><span>AI Agent · 值班台</span></div>
+                                <h1 class="ag-h1">七个项目的状态，一句话问清</h1>
+                                <p class="ag-sub">数据从本地快照直接读，不用等重新拉取。复杂任务会拆给项目管理、CR 分析、数据、报告四个专家并行处理。</p>
+                                <div class="ag-can">
+                                    <div><span>01</span>查项目状态与缺口</div>
+                                    <div><span>02</span>生成日报、周报</div>
+                                    <div><span>03</span>CR 趋势与根因</div>
+                                    <div><span>04</span>发飞书、写知识库</div>
+                                </div>
+                            </div>
+                            <aside class="ag-live">
+                                <div class="ag-live-head"><b>当前快照</b><em id="agLiveStamp">读取中</em></div>
+                                <div id="agLiveList"></div>
+                                <div class="ag-live-foot">输入框里提问，或直接用下面的指令</div>
+                            </aside>
                         </div>
-                        <div style="color: #7a8296; margin-top: 12px; font-size: 12px;">试试下面的快捷指令，或者直接输入你的需求：</div>
                     </div>
                 </div>
             </div>
@@ -974,7 +981,7 @@
                 </div>
                 <div class="input-wrapper">
                     <div style="position: relative;">
-                        <textarea class="input-box" id="messageInput" placeholder="输入任务需求，或用 @ 提及Agent（如：@CR分析专家 分析趋势）..." rows="1" onkeydown="handleKeyDown(event)" oninput="handleMentionInput(event)"></textarea>
+                        <textarea class="input-box" id="messageInput" placeholder="输入任务，或用 @ 指定专家" rows="1" onkeydown="handleKeyDown(event)" oninput="handleMentionInput(event)"></textarea>
                         <div class="mention-dropdown" id="mentionDropdown">
                             <div class="mention-option" onclick="insertMention('项目管理专家')">项目管理专家</div>
                             <div class="mention-option" onclick="insertMention('CR分析专家')">CR分析专家</div>
@@ -1865,8 +1872,8 @@
                 (data.tools || []).forEach(tool => {
                     const tag = document.createElement('span');
                     tag.className = 'tool-tag';
-                    tag.textContent = tool.name;
-                    tag.title = tool.description;
+                    tag.textContent = String(tool.name || '').replace(/\s+/g, '_');
+                    tag.title = tool.description || '';
                     list.appendChild(tag);
                 });
             } catch (e) {
@@ -1874,5 +1881,7 @@
             }
         }
     </script>
+    <link rel="stylesheet" href="/static/css/agent.css?v=dev-1793945289">
+    <script src="/static/js/page/agent_live.js?v=dev-1793945289"></script>
 </body>
 </html>

@@ -333,6 +333,59 @@
 
 **已知未处理**：右侧面板只反映调度器一类真实数据；CR / Bug 的真实可视化仍缺——`/api/dashboard/stats` 的 `bug_trend`、`mttf`、`version_progress` 均为写死占位，不可用于首屏；900px 以下面板排在按钮之后，首屏长度增加。
 
+### 十八轮：三页值班台（项目助手 / AI Agent / 多项目监控）
+
+> UI 重构方法论：unslop by Damir Sokolovsky (@heydamir)，CC BY 4.0
+
+沿用十七轮首页确立的 direction（产品：穿戴/手机研发值班台；性格：冷静、精确、仪器般克制；世界：夜班控制台 → Ink 色阶；signature：6px 圆状态点 + mono 元信息），把「首屏必须有真实 product view」推到另外三个屏。
+
+**A. 数据地基：新接口 `GET /api/project/overview`**
+
+- `routes/project_assistant.py` 新增只读接口：只读 `data/project_cache/*.json`，不触网；30s 内存缓存，`force=1` 绕过；按 `health_score` 升序返回
+- 字段：`key/name/total/unresolved/bc_unresolved/fail_modules/pass_modules/modules/resolve_rate/pass_rate/generated_at/age_hours/health_score/health_status`
+- 实测 200 / 3406B / 7 个项目：EKHARMONY 31 · EKANDES 33 · EKATLAS 46 · EKPASHALOC 53 · EKSANTOS 53 · EKPASHAS 54 · EKARCEAULT 82
+- 三页首屏一律读本地快照；`POST /api/project/multi-monitor` 实测 >180s 仅完成 3/7，不用于首屏
+
+**B. `/project-assistant`：空态改为「索引 + 详情」值班台**
+
+- 新建 `static/css/ops.css`（Ink 色阶 + `.ops-*` 组件，并对模板内 `html body div.pa-page …` 覆盖式内联样式做同等特异性覆盖）
+- 新建 `static/js/page/pa_ops.js`：`overview` → 左侧 7 项索引（状态点 / mono key / 名称·快照年龄 / 健康分）；`/api/project/snapshot/<KEY>` → 右侧详情（H1 + mono 元信息、四格 stats、近 30 天双线 SVG、FAIL 模块前 10 横条 +「另有 N 个」、BC 表前 8 行）
+- 顶栏换 `pa-ops-toolbar`：左「项目状态 / 根因分析」双 tab，右 Key 输入 + 查询 + 四个报表按钮
+- 删掉模板里「2 秒后自动点生成」的 AUTOLOAD：它会让首屏卡在 `/api/project/load` 与「正在提交任务…」，并把 `state.loading` 锁死导致用户点查询无响应
+- 健康分色阶由 `>=80/>=60` 改为 `>=75 good / >=45 warn / <45 danger`，46 分的 Atlas 不再误标红
+- 趋势图网格 `rgba(238,240,245,.10)`、画布 220px；模块条 3px → 6px，轨道 `.06`
+- `#paEmptyPicks` 隐藏；`state.userRequested` 守卫 `applySnapshot`
+
+**C. `/ai-agent`：欢迎页换「左文案 + 右真实快照」**
+
+- 整篇重写 `static/css/agent.css`：Ink 变量 `--ag-*`；侧栏 264px、去 `backdrop-filter`；`new-chat-btn` 34px 中性按钮；多 Agent 行 34px、圆点 6px；`#toolsList` 由 16 个药丸改成 2 列 mono 11px 文本；顶栏 56px；输入区 12px 圆角卡片 + 34px 米白发送键
+- 新建 `static/js/page/agent_live.js`：`/api/project/overview` → `#agLiveList` 7 行 + `#agLiveStamp`
+- `.ag-intro` `minmax(0,1fr) 384px` + `align-items:center` + `min-height:calc(100vh - 216px)`，首屏垂直居中，消掉中段死空带
+- 输入框 `min-height:48px`、`align-items:center`；占位文案由「输入任务需求，或用 @ 提及Agent（如：@CR分析专家 分析趋势）...」缩为「输入任务，或用 @ 指定专家」，不再与「上传图片」叠压
+- `loadTools()` 工具名空格换 `_`
+
+**D. `/multi-monitor`：删假数据，首屏改 7 行快照对比表**
+
+- 删写死铃铛 badge「3」、写死头像「王」、无 handler 的假搜索框；`renderStats` 内 `↓ 较昨日下降 2%` / `↑12%` 等假趋势连同 `trendHtml` 分支一并删除
+- 新增 `<section class="mm-live" id="mmLive">`：7 列（项目 / CR 总数 / 未解决 / 未解决 BC / FAIL 模块 / 解决率 / 健康度），`#mmLiveBody` 由 `static/js/page/mm_live.js` 填真实行；行点击回填 Key；`#mmLiveReload` 重读
+- 新建 `static/css/mm.css`：`.mm-page` 1440 上限、`.mm-header` 26px/500 标题、`.mm-live` 14px 面板、`.mm-live-row` 44px、解决率细条、健康度 `.danger/.warn/.good`、`#mmLoadBtn` 米白主键、2px 进度线；≤960px 收 3 列
+- 删重复页名：原 `.mm-topbar` 里的「多项目监控」与导航栏重复，整块下线，页头改为「七个项目，一张表看完」
+- 模板内联样式用 `html body div.mm-page …` 压住了本文件，末尾补一段同等/更高特异性覆盖，并给行高与标题字重加 `!important`
+
+**实测**（`_p4_one.py`，1440×900 + 390×844）
+
+- `/project-assistant`：`docH 1699 / docW 1440`、H1「Harmony」`30px/500 @ (332,193)`、首屏无进度线；390 `docH 1960 / docW 390`
+- `/ai-agent`：`docH 900 / docW 1440`、H1 `32px/500 @ (292,340)`（居中前为 110）、`blur 1 / grad 0 / bold 0`；390 `docH 844 / docW 390`、H1 `24px @ (16,106)`
+- `/multi-monitor`：`docH 973 / docW 1440`、H1 `26px/500 @ (56,121)`、`.mm-live` `bg rgb(18,21,30) / border .10 / radius 14`、行高 `44px`；390 `docH 844 / docW 390`
+- `_jinja_check.py`：`templates 51 bad 0`
+
+**已知未处理**
+
+- 三页仍有 2 次 `401 UNAUTHORIZED`，来自 `static/js/v5-sync.js` 的 `/api/sync/pull`、`/api/sync/push`，未在本轮授权范围内
+- `/project-assistant` 仍余 `blur 4 / grad 1`，来自模板旧 `<style>` 与 `theme.css`；`<12px` 文本 17 处待继续收
+- `/multi-monitor` 顶部导航的 `backdrop-filter` 与 7 处 700 字重来自 `_navbar.html` / 旧组件，未授权
+- `/ai-agent` 侧栏 5 个 Agent 状态仍为静态「等待任务 / 空闲」占位；`<12px` 文本 43 处多为旧组件残留
+
 ## v10.0.0 — 2026-11-05
 
 ### 阶段十：可信交付（数据契约 / 无人值守 / 证据链 / 工程基线）
