@@ -64,7 +64,7 @@
 
     .pa-stat .v {
       font-size: 32px !important;
-      font-weight: 800 !important;
+      font-weight: 600 !important;
       letter-spacing: -0.02em !important;
       line-height: 1.1 !important;
       font-variant-numeric: tabular-nums !important;
@@ -170,7 +170,7 @@
     }
     .pa-card h3 {
       font-size: 15px !important;
-      font-weight: 700 !important;
+      font-weight: 600 !important;
       color: #fff !important;
       padding: 16px 20px !important;
       margin: 0 !important;
@@ -440,7 +440,7 @@
     /* ========== 11. 结果区头部优化 ========== */
     .pa-head h2 {
       font-size: 22px !important;
-      font-weight: 800 !important;
+      font-weight: 600 !important;
       color: #fff !important;
       letter-spacing: -0.02em !important;
     }
@@ -465,7 +465,7 @@
     /* 1. 模块名称提升亮度 + 添加图标 */
     .pa-mod-name {
       font-size: 14px !important;
-      font-weight: 700 !important;
+      font-weight: 600 !important;
       color: #fff !important;
       letter-spacing: -0.01em !important;
       display: flex !important;
@@ -561,7 +561,7 @@
     }
     .pa-pill {
       font-size: 10px !important;
-      font-weight: 800 !important;
+      font-weight: 600 !important;
       padding: 4px 10px !important;
       border-radius: 980px !important;
       letter-spacing: 0.03em !important;
@@ -931,7 +931,7 @@
       justify-content: center !important;
     }
     .pa-health-circle-num {
-      font-size: 26px !important; font-weight: 700 !important; background: none !important; -webkit-background-clip: initial !important; -webkit-text-fill-color: #FFFFFF !important; background-clip: initial !important; color: #FFFFFF !important;
+      font-size: 26px !important; font-weight: 600 !important; background: none !important; -webkit-background-clip: initial !important; -webkit-text-fill-color: #FFFFFF !important; background-clip: initial !important; color: #FFFFFF !important;
       line-height: 1 !important;
       font-variant-numeric: tabular-nums !important;
     }
@@ -1008,7 +1008,7 @@
     }
     .pa-health-tooltip-num {
       font-size: 26px !important;
-      font-weight: 800 !important;
+      font-weight: 600 !important;
       background: none;
       -webkit-background-clip: text !important;
       -webkit-text-fill-color: #eef0f5 !important;
@@ -1254,12 +1254,20 @@
       <!-- 内容包裹区 -->
       <div class="pa-wrap">
 
+    <!-- 未选项目时的引导区 -->
+    <div class="pa-emptystate" id="paEmptyState">
+      <h2 class="pa-empty-title">输入项目 Key 查看状态</h2>
+      <p class="pa-empty-desc">从 Jira 拉取 CR 与模块数据，生成健康度快照、未解决 Bug 趋势和模块状态分布</p>
+      <div class="pa-empty-picks" id="paEmptyPicks"></div>
+      <p class="pa-empty-hint">也可以直接在顶部搜索框输入项目 Key</p>
+    </div>
+
     <!-- 结果区 -->
     <section class="pa-result" id="paResult" style="margin-top: 0 !important; padding-top: 0 !important;">
       <div class="pa-head">
         <div>
-          <h2 id="paProjTitle">—</h2>
-          <div class="pa-meta" id="paProjMeta">—</div>
+          <h2 id="paProjTitle">项目状态</h2>
+          <div class="pa-meta" id="paProjMeta"></div>
           <div class="pa-auto-refresh" id="paAutoRefresh"></div>
         </div>
         <div class="pa-actions">
@@ -1550,7 +1558,7 @@
   justify-content: center;
   gap: 0;
   padding: 0 0 16px 0;
-  font-weight: 700;
+  font-weight: 600;
   font-size: 15px;
   color: #FFFFFF !important;
 }
@@ -1859,33 +1867,36 @@
   display: flex !important;
   align-items: center !important;
   gap: 8px !important;
-  padding: 14px 22px !important;
-  background: #8b7cf6 !important;
-  color: white !important;
-  border: none !important;
-  border-radius: 50px !important;
+  padding: 12px 20px !important;
+  background: #1a1e28 !important;
+  color: #eef0f5 !important;
+  border: 1px solid rgba(238, 240, 245, 0.12) !important;
+  border-radius: 10px !important;
   font-size: 14px !important;
   font-weight: 600 !important;
   cursor: pointer !important;
   box-shadow: none;
-  transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease !important;
 }
 
 .pa-chat-fab:hover {
+  background: #242935 !important;
+  border-color: rgba(238, 240, 245, 0.16) !important;
   transform: none !important;
   box-shadow: none;
 }
 
 .pa-chat-fab:active {
-  transform: translateY(-1px) scale(1.02) !important;
+  transform: none !important;
 }
 
 .pa-chat-fab-icon {
-  font-size: 18px !important;
+  font-size: 16px !important;
+  color: #a3a9b8 !important;
 }
 
 .pa-chat-fab-text {
-  letter-spacing: 0.3px !important;
+  letter-spacing: 0 !important;
 }
 
 /* 图表行布局 */
@@ -2005,7 +2016,7 @@ body .pa-page .pa-health-circle-inner {
 /* 健康度数字 - 更大 */
 body .pa-page .pa-health-circle-num {
   font-size: 26px !important;
-  font-weight: 700 !important;
+  font-weight: 600 !important;
   color: #FFFFFF !important;
   -webkit-text-fill-color: #FFFFFF !important;
   background: none !important;
@@ -2072,7 +2083,7 @@ body .pa-page .pa-stat-grid .pa-stat:not(.pa-health-circle-stat)::before {
 /* KPI数字 - 大、白色、等宽 */
 body .pa-page .pa-stat-grid .pa-stat:not(.pa-health-circle-stat) .v {
   font-size: 32px !important;
-  font-weight: 700 !important;
+  font-weight: 600 !important;
   color: #FFFFFF !important;
   font-family: 'SF Mono', 'JetBrains Mono', 'Fira Code', monospace !important;
   letter-spacing: -0.5px !important;
@@ -2306,7 +2317,7 @@ body .pa-page .pa-card h3 {
 /* 项目标题 */
 body .pa-page .pa-head h2 {
   font-size: 26px !important;
-  font-weight: 700 !important;
+  font-weight: 600 !important;
   letter-spacing: -0.5px !important;
   font-family: 'Inter', -apple-system, sans-serif !important;
   margin-bottom: 6px !important;
@@ -2363,12 +2374,76 @@ html body div.pa-page div.pa-hero .pa-search {
   max-width: 100% !important;
   margin: 4px 0 !important;
 }
-/* 强制结果区域紧跟在hero后面，消除顶部空白 */
-html body div.pa-page section.pa-result,
-html body div.pa-page.ready section.pa-result {
+/* 结果区只在拿到快照后（.ready）显示，未选项目时让位给空态引导 */
+html body div.pa-page section.pa-result {
   margin-top: 0 !important;
   padding-top: 8px !important;
+  display: none !important;
+}
+html body div.pa-page.ready section.pa-result {
   display: block !important;
+}
+
+/* ========== 空态引导 ========== */
+html body div.pa-page div.pa-emptystate {
+  max-width: 560px !important;
+  margin: 72px 0 0 8px !important;
+}
+html body div.pa-page.ready div.pa-emptystate {
+  display: none !important;
+}
+html body div.pa-page div.pa-emptystate .pa-empty-title {
+  font-size: 22px !important;
+  font-weight: 600 !important;
+  line-height: 1.35 !important;
+  color: #eef0f5 !important;
+  margin: 0 0 8px !important;
+  letter-spacing: 0 !important;
+}
+html body div.pa-page div.pa-emptystate .pa-empty-desc {
+  font-size: 14px !important;
+  line-height: 1.65 !important;
+  color: #a3a9b8 !important;
+  margin: 0 0 24px !important;
+  max-width: 420px !important;
+}
+html body div.pa-page div.pa-emptystate .pa-empty-picks {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+  margin: 0 0 16px !important;
+}
+html body div.pa-page div.pa-emptystate .pa-empty-picks:empty {
+  display: none !important;
+  margin: 0 !important;
+}
+html body div.pa-page div.pa-emptystate .pa-empty-pick {
+  background: #1a1e28 !important;
+  border: 1px solid rgba(238, 240, 245, 0.10) !important;
+  border-radius: 10px !important;
+  padding: 8px 14px !important;
+  color: #eef0f5 !important;
+  font-family: inherit !important;
+  font-size: 14px !important;
+  line-height: 1.3 !important;
+  text-align: left !important;
+  cursor: pointer !important;
+  transition: background-color 150ms ease, border-color 150ms ease !important;
+}
+html body div.pa-page div.pa-emptystate .pa-empty-pick:hover {
+  background: #242935 !important;
+  border-color: rgba(238, 240, 245, 0.16) !important;
+}
+html body div.pa-page div.pa-emptystate .pa-empty-pick-key {
+  display: block !important;
+  font-size: 11px !important;
+  color: #7a8296 !important;
+  margin-top: 2px !important;
+}
+html body div.pa-page div.pa-emptystate .pa-empty-hint {
+  font-size: 12px !important;
+  color: #7a8296 !important;
+  margin: 0 !important;
 }
 /* 强制pa-wrap紧凑 */
 html body div.pa-page div.pa-wrap {
@@ -2504,7 +2579,7 @@ body .pa-page .pa-bar i {
 body .pa-page .pa-head h2 {
   color: #F8FAFC !important;
   font-size: 24px !important;
-  font-weight: 700 !important;
+  font-weight: 600 !important;
   letter-spacing: -0.02em !important;
 }
 body .pa-page .pa-card h3 {
@@ -2662,7 +2737,7 @@ html body div.pa-page .pa-stat-featured-value {
 
 html body div.pa-page .pa-stat-featured-value .v {
   font-size: 64px !important;
-  font-weight: 800 !important;
+  font-weight: 600 !important;
   line-height: 1 !important;
   letter-spacing: -2px !important;
   color: #F8FAFC !important;
@@ -2703,7 +2778,7 @@ html body div.pa-page .pa-kpi-small-grid .pa-stat {
 
 html body div.pa-page .pa-kpi-small-grid .pa-stat .v {
   font-size: 28px !important;
-  font-weight: 700 !important;
+  font-weight: 600 !important;
   margin-bottom: 4px !important;
 }
 
@@ -2728,7 +2803,7 @@ html body div.pa-page .pa-kpi-small-grid .pa-health-circle {
 html body div.pa-page .pa-kpi-small-grid .pa-health-circle .score,
 html body div.pa-page .pa-kpi-small-grid .pa-health-circle-num {
   font-size: 18px !important;
-  font-weight: 700 !important;
+  font-weight: 600 !important;
 }
 
 html body div.pa-page .pa-kpi-small-grid .pa-health-circle-label {
@@ -2779,7 +2854,7 @@ html body div.pa-page .pa-stat-grid .pa-stat:hover::before {
 /* KPI数字 */
 html body div.pa-page .pa-stat-grid .pa-stat .v {
   font-size: 38px !important;
-  font-weight: 700 !important;
+  font-weight: 600 !important;
   line-height: 1.1 !important;
   letter-spacing: -0.5px !important;
   color: #F8FAFC !important;
@@ -2836,7 +2911,7 @@ html body div.pa-page .pa-stat-grid .pa-health-circle-stat .pa-health-circle {
 
 html body div.pa-page .pa-stat-grid .pa-health-circle-stat .pa-health-circle .score {
   font-size: 22px !important;
-  font-weight: 700 !important;
+  font-weight: 600 !important;
 }
 
 html body div.pa-page .pa-stat-grid .pa-health-circle-stat .v {
@@ -2965,7 +3040,7 @@ html body div.pa-page .pa-bc-num {
 /* 状态标签优化 */
 html body div.pa-page .pa-pill {
   font-size: 10px !important;
-  font-weight: 700 !important;
+  font-weight: 600 !important;
   padding: 3px 10px !important;
   border-radius: 20px !important;
   letter-spacing: 0.5px !important;
@@ -3057,7 +3132,7 @@ html body div.pa-page .pa-sidebar {
 
 html body div.pa-page .pa-hero h2 {
   font-size: 24px !important;
-  font-weight: 700 !important;
+  font-weight: 600 !important;
   color: #F8FAFC !important;
   letter-spacing: -0.3px !important;
   margin-bottom: 6px !important;
@@ -3160,7 +3235,7 @@ html body div.pa-page .pa-kpi-3col-layout .pa-stat {
 
 html body div.pa-page .pa-kpi-3col-layout .pa-stat .v {
   font-size: 30px !important;
-  font-weight: 700 !important;
+  font-weight: 600 !important;
   margin-bottom: 0 !important;
   margin-top: 4px !important;
   order: 3 !important;
@@ -3196,7 +3271,7 @@ html body div.pa-page .pa-kpi-3col-layout .pa-health-circle {
 
 html body div.pa-page .pa-kpi-3col-layout .pa-health-circle-num {
   font-size: 18px !important;
-  font-weight: 700 !important;
+  font-weight: 600 !important;
 }
 
 html body div.pa-page .pa-kpi-3col-layout .pa-health-circle-label {
@@ -3390,7 +3465,7 @@ html body div.pa-page .pa-bc-modal-header {
 
 html body div.pa-page .pa-bc-modal-header h3 {
   font-size: 18px !important;
-  font-weight: 700 !important;
+  font-weight: 600 !important;
   color: #FCA5A5 !important;
   margin: 0 !important;
   letter-spacing: -0.3px !important;
@@ -3460,7 +3535,7 @@ html body div.pa-page .pa-bc-stat-label {
 html body div.pa-page .pa-bc-stat-value {
   display: block !important;
   font-size: 28px !important;
-  font-weight: 800 !important;
+  font-weight: 600 !important;
   color: #FFFFFF !important;
   line-height: 1 !important;
 }
@@ -3526,7 +3601,7 @@ html body div.pa-page .pa-bc-item-header {
 
 html body div.pa-page .pa-bc-item-key {
   font-size: 13px !important;
-  font-weight: 700 !important;
+  font-weight: 600 !important;
   color: #cfc8ff !important;
   font-family: 'JetBrains Mono', monospace !important;
 }
@@ -3646,7 +3721,7 @@ html body div.pa-page .pa-kpi-3col-layout .pa-health-circle {
 
 html body div.pa-page .pa-kpi-3col-layout .pa-health-circle-num {
   font-size: 30px !important;
-  font-weight: 800 !important;
+  font-weight: 600 !important;
 }
 
 html body div.pa-page .pa-kpi-3col-layout .pa-health-circle-label {
@@ -3678,11 +3753,12 @@ html body div.pa-page .pa-btn:disabled {
   color: rgba(238, 240, 245, 0.5) !important;
 }
 html body div.pa-page .pa-chat-fab {
-  background: #8b7cf6 !important;
-  color: #0b0d14 !important;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35) !important;
+  background: #1a1e28 !important;
+  color: #eef0f5 !important;
+  border: 1px solid rgba(238, 240, 245, 0.12) !important;
+  box-shadow: none !important;
 }
-html body div.pa-page .pa-chat-fab:hover { background: #9a8cfa !important; }
+html body div.pa-page .pa-chat-fab:hover { background: #242935 !important; }
 
 
 /* Ink: quiet chrome overrides (empty-state placeholders, KPI surfaces, motion) */

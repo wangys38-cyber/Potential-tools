@@ -162,6 +162,49 @@
 - 设置页模板：`color-row` 0、`color-swatch` 0、`mode-btn` 1
 - `templates 51 / bad 0`；`compileall` rc=0；四门禁 `ALL_PASS`
 
+### 十三轮：旧底色 `#0D0E12` 全量归 Ink
+
+用户「替换」。`#0D0E12` 是重置归深色时留下的一层近似底色，与 Ink page `#0b0d14` 差 2 个色阶，肉眼在小面积上几乎无差，但在卡片与页面交界处会露边。
+
+- 全仓扫描命中 **47 文件 142 处**：`static/manifest.json` 2 处、`static/css/page-transition.css` 2 处、`templates/_navbar.html` 4 处（含 BOM）、`agent.html` 4 处、`excel_weekly.html` 2 处、`project_assistant.html` 5 处，其余 41 个模板各 3 处
+- 以逐文件字节读写的替换脚本处理（保 BOM、不重写换行），142 处全部改 `#0b0d14`
+- 验证：重启后四页 Playwright，`status 200`、`pageerror=[]`、`body`/`html` 均为 `rgb(11,13,20)`；渐变计数 0（`/project-assistant` 仅剩 `#paHealthCircle` 的语义 conic 环）；`docH` 首页 1893 / dashboard 1560 / scheduler 1446 / project-assistant 1336
+- `templates`、`static/css/page-transition.css`、`static/manifest.json` 下 `#0D0E12` 归零；`templates 51 / bad 0`；四门禁 `ALL_PASS`
+
+### 十四轮：空态本体 + 首页字号层级
+
+用户「替换，但是我感觉现在没啥设计」，随后在 A/B/C 三个提案里选「A C都做」。诊断结论是「没设计」的根因不在配色，而在空态与字号层级——配色层已经收干净了，剩下的空白与残骸把页面撑成了未完成品。
+
+**A. `/project-assistant` 空态由残骸改为真空态**
+
+- 残骸成因：模板末尾覆盖层 CSS 写着 `html body div.pa-page section.pa-result { display:block !important }`，**结果区无条件可见**——未加载任何快照时，`h2#paProjTitle` 的占位「—」、`#paProjMeta` 的「—」、88px 健康度圆环的一条横线、两张 KPI 卡的「−」、600×450 空卡、空白的「模块健康度分布」整块露在外面
+- `templates/project_assistant.html`：`.pa-wrap` 之后新增 `#paEmptyState`——标题「输入项目 Key 查看状态」22px/600、描述「从 Jira 拉取 CR 与模块数据，生成健康度快照、未解决 Bug 趋势和模块状态分布」14px/1.65 `#a3a9b8`（max-width 420）、`#paEmptyPicks` 快捷项容器、末行提示「也可以直接在顶部搜索框输入项目 Key」12px `#7a8296`
+- 判据改为按状态显隐：`section.pa-result` 默认 `display:none !important`，仅 `.ready` 时 `display:block !important`；`.ready` 时 `#paEmptyState { display:none }`；`.pa-empty-picks:empty` 也隐藏
+- 默认值收口：`#paProjTitle` 的 `—` → `项目状态`，`#paProjMeta` 的 `—` → 空
+- **不删任何节点，只用 CSS 显隐**：`applySnapshot` 里 `$('paStatTotal')` 等引用保持非 null，不新增报错面
+- `static/js/project_assistant.js` 新增 `renderEmptyPicks(list)`：从 `/api/project/list` 取前 4 个真实项目渲染按钮（名称 + 小写 Key），点击后回填搜索框并复用现有 `startLoad(false)` → `/api/project/load` 链路；`loadProjectList()` 成功分支追加调用
+- 快捷项样式：`#1a1e28` 底 + `1px solid rgba(238,240,245,.10)` + 圆角 10 + `8px 14px` 内边距 + 14px 字，hover `#242935`；Key 行 11px `#7a8296`
+- 兼容：`localStorage[PREFIX+'pa_last_project']` 存在时仍自动 `fetchSnapshot` → `applySnapshot` → 加 `ready` → 结果区显示、空态隐藏
+- 同页收口浮层「AI 问答」：`#8b7cf6` 实心药丸 + 白色文字（对比 3.33:1，不合格）+ bouncy `cubic-bezier(0.34,1.56,0.64,1)` + `:active` 上移放大，是全页唯一的高饱和色块，抢走空态的注意力。改为 Ink 面 `#1a1e28` + 发丝线 + 主文字色、圆角 10（不再是 pill）、图标降为 `#a3a9b8`、`:active` 位移归零、过渡改具名 `background-color/border-color` 150ms
+- 同页字重残留：该模板还有 25 处 `font-weight: 700/800`（历史上「96 处 → 600」只覆盖了共享 CSS，未覆盖这个 120k 的大模板），全部降为 600，模板内 `700/800/900` 归零
+
+**C. 首页字号层级**
+
+- `h1`：`34px` 固定 → `clamp(30px, 3.6vw, 44px)`、`line-height` 1.2 → 1.15、`letter-spacing` −0.02em → −0.03em（大字号才收紧字距）
+- 副标题：`15px/22px` → `clamp(15px, 1.2vw, 16px)/24px`，上边距 10 → 12
+- 「全部工具」链接：`padding 5px 12px` → `7px 12px`、`13px` → `14px`
+- 两处 `font-family: Inter` → `inherit`：本机无 Inter，原来一直在回落到系统栈
+- 小屏补齐：首页 `h1` 加 `class="hero-headline"` 并在页内加 `@media` 覆盖（≤768px 32px / ≤480px 26px）。原因是 `static/css/mobile.css` 的两条 `!important` 规则（`.page-header h1,h1{font-size:20px}` / `18px`）把首页标题一起压到了 18px，与 14px 正文只差 4px，层级被压平；`.hero-headline` 特异性更高，不改 `mobile.css` 避免影响全站
+
+**验证**
+- `/project-assistant`（1440×900）：空态可见 `true`、结果区可见 `false`、快捷项 4 个且为真实项目（`MotCam and Adobe Scan Integration / ADOBE`、`BIL Compliance ADATA / BILADATA`、`BIL Compliance CALCOMP / BILCALCOMP`、`BIL Compliance UFPE CIN / BILCIN`）、`#paProjTitle` 为「项目状态」、`#paProjMeta` 为空、`docH` 1336 → 974、`pageerror=[]`
+- `/`（1440×900）：`H1:44px:600`、`docH` 1893 → 1961（字号变大带来的自然增长）；`/`（390×844）：`H1:26px:600`（改前 18px），`docH` 3186
+- `/project-assistant`（390×844）：空态宽 318、`docH` 914、快捷项 4 个
+- 四页统一断言：`status 200`、`pageerror=[]`、`background 均为 rgb(11,13,20)`、`gradient 0`、可见元素 `font-weight>=700` 计数为 **0**、`--accent=#8b7cf6`
+- 首页可见文本实测：14px 42 个 / 13px 14 个（顶部导航 4 个 tab、Sign in、4 个卡片标签、About 眉标、页脚、新建对话）/ 12px 10 个（工具区组标题、About 三行、版本行）/ 11px 6 个（能力卡百分比、访问计数、AI 页脚提示）
+- `templates 51 / bad 0`；`compileall` / `version` / `secrets` / `pytest` 四门禁 `ALL_PASS`
+- 已知未处理：首页四张能力卡上的 65%/60%/45%/95% 进度圈是写死的历史数据，未获授权删除；B 提案（工具区改两列索引）未授权
+
 > UI 重构方法论与部分代码处理参照 **unslop by Damir Sokolovsky (@heydamir)，CC BY 4.0**。
 
 ## v10.0.0 — 2026-11-05

@@ -99,6 +99,24 @@
   }
 
   /* ---------------- 项目列表 ---------------- */
+  function renderEmptyPicks(list) {
+    var box = $('paEmptyPicks');
+    if (!box) return;
+    box.innerHTML = list.slice(0, 4).map(function (p) {
+      var hasName = p.name && p.name !== p.key;
+      return '<button type="button" class="pa-empty-pick" data-key="' + esc(p.key) + '">' +
+        (hasName ? esc(p.name) : esc(p.key)) +
+        (hasName ? '<span class="pa-empty-pick-key">' + esc(p.key) + '</span>' : '') +
+        '</button>';
+    }).join('');
+    Array.prototype.forEach.call(box.querySelectorAll('.pa-empty-pick'), function (b) {
+      b.addEventListener('click', function () {
+        input.value = b.getAttribute('data-key');
+        startLoad(false);
+      });
+    });
+  }
+
   function loadProjectList() {
     fetch('/api/project/list', { credentials: 'same-origin' })
       .then(function (r) { return r.json(); })
@@ -107,6 +125,7 @@
           $('paProjectList').innerHTML = j.data.map(function (p) {
             return '<option value="' + esc(p.key) + '">' + esc(p.name) + '</option>';
           }).join('');
+          renderEmptyPicks(j.data);
         }
       })
       .catch(function () { /* 静默：用户仍可手输 Key */ });
