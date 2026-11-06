@@ -203,7 +203,40 @@
 - 四页统一断言：`status 200`、`pageerror=[]`、`background 均为 rgb(11,13,20)`、`gradient 0`、可见元素 `font-weight>=700` 计数为 **0**、`--accent=#8b7cf6`
 - 首页可见文本实测：14px 42 个 / 13px 14 个（顶部导航 4 个 tab、Sign in、4 个卡片标签、About 眉标、页脚、新建对话）/ 12px 10 个（工具区组标题、About 三行、版本行）/ 11px 6 个（能力卡百分比、访问计数、AI 页脚提示）
 - `templates 51 / bad 0`；`compileall` / `version` / `secrets` / `pytest` 四门禁 `ALL_PASS`
-- 已知未处理：首页四张能力卡上的 65%/60%/45%/95% 进度圈是写死的历史数据，未获授权删除；B 提案（工具区改两列索引）未授权
+- 当时未处理（下一轮「一起做」补齐）：首页四张能力卡上的 65%/60%/45%/95% 进度圈是写死的历史数据、B 提案（工具区改两列索引）未授权
+
+> UI 重构方法论与部分代码处理参照 **unslop by Damir Sokolovsky (@heydamir)，CC BY 4.0**。
+
+### 十五轮：首页能力卡去假进度环 + 工具区两列索引
+
+十四轮收尾时留下的两处未授权项，用户回「一起做」，一并处理。
+
+**A. 删除能力卡假进度圈**
+
+- 四张能力卡右上角原本各有一个 52×52 迷你进度环，数值 `85% / 60% / 45% / 95%` 是写死的，与卡片下方真实数字（`14 可用工具 / 5 内置模板 / 318 未解决BUG / ∞ 知识容量`）没有任何对应关系，属于纯装饰填充（unslop「stat cards 是数字，不要塞 sparkline 或迷你环」）
+- `mainTools` 数组删掉 `color`（`#a78bfa`/`#34d399`/`#60a5fa`/`#fbbf24`，本来就没有被消费）与 `progress`
+- 渲染函数删掉 `circumference / progressOffset / miniRing` 整段 SVG 环计算与 `52px` 环容器；标题行右侧改为 16px 线性箭头 `class="card-arrow"`（`#7a8296`、静止 `opacity:0; translateX(-4px)`），复用页内已有的 `#heroCards a:hover .card-arrow` 规则——箭头只在悬停卡片时出现，提示这是一个可进入的入口
+
+**B. 工具区由四列文本流改为两列目录索引**
+
+- 原状：`#heroMoreList` 是 `flex flex-wrap`，每组工具用 `repeat(auto-fill, minmax(150px, 1fr))` 排成 4 列；组标题是 `4px` 圆点 + `12px` 灰字（`#7a8296`），与 14px 的工具项之间几乎没有层级差，整块看起来像一张稀疏的文本表，且容器只 `820px` 宽、居中后两侧各留 300+ px 死白
+- 结构：容器改为 `#heroMoreList{display:grid; grid-template-columns:1fr 1fr; gap:40px 56px; align-items:start}`，JS 侧按插入顺序把 5 组切成两列（左 `V9.0 新功能` 7 项 + `研发效能` 8 项；右 `AI 助手` 9 项 + `数据分析` 3 项 + `团队协作` 6 项，共 33 项）
+- 层级：组标题提到 `14px/600` `#eef0f5`，去掉了无意义的小圆点；工具项 `14px/400` `#a3a9b8`，`line-height 21px`、`padding 6px 10px`，hover `#1a1e28` 面 + `rgba(238,240,245,.10)` 发丝线 + 主文字色，过渡具名 `color/background-color/border-color` 160ms `cubic-bezier(0.22,1,0.36,1)`；`onmouseenter/onmouseleave` 内联写法全部删除，改由 `.tool-index .tool-link` 的 CSS 承担
+- 窄屏：`@media (max-width:820px)` 断为单列，`gap` 收到 28px
+- 对齐：`#heroMoreTools` 容器 `max-w-[820px]` → `max-w-[1040px]`（配 `px-5` 后内容区正好 1000，与能力卡容器的左右边缘对齐，实测两侧均从 220px 起、宽 1000）
+
+**C. 能力卡由 4 列挤压改为 2×2**
+
+- 排版时发现卡片的实际有效宽度只有 240px：`static/css/page/index-hero.css` 用 `#heroCards{display:flex !important}` 覆盖了 JS 侧写的 `repeat(2,1fr)`，四张卡在 1000px 里挤成一行，减去图标 56 + 间距 24 后描述区仅剩 160px，中文描述被硬折成两行且紧贴卡片边线；同时 `#heroCards a{padding:0 !important}` 把卡片内边距清零，内容整个贴边
+- 改为 `display:grid` + `repeat(2, minmax(0,1fr))` + `width:100%` + `max-width:1000px`，`@media (max-width:768px)` 断为单列；卡片内容层补 `padding:28px`、`height:100%`，`align-items:stretch` 让同一行的两张卡等高
+- 效果：每张卡 472px 宽，描述回到一行，数字与标签同一行，卡片不再是四根"细条"
+
+**验证（1440×900 / 390×844）**
+- `/` 桌面：`status 200`、`pageerror=[]`、`gradient 0`、可见元素 `font-weight>=700` 计数 **0**、`docH` 1961 → 2309；卡片 `cards=4 / 进度环 circle 数 0 / 百分比文本 0 / 箭头 4`；工具区 `cols=2 / links=33 / groups=5 / 组标题=V9.0 新功能·研发效能·AI 助手·数据分析·团队协作`、`colRect=220|472,748|472`、`cardsLeft=220 cardsW=1000`、`listLeft=220 listW=1000`（卡片与目录左右边缘完全对齐）；「全部工具」标题 `14px:600:rgb(238,240,245)`
+- `/` 390：`docH` 3925、卡片单列堆叠（宽 350、`padding 28`）、工具索引单列、`circles=0 / pct=0 / arrows=4`、`H1:26px:600`
+- 字号分布（桌面）：14px 48 / 13px 14 / 12px 4 / 11px 2（12px 由改前 10 个降至 4 个，工具组标题从 12px 提到 14px）
+- `templates 51 / bad 0`；`compileall` / `version` / `secrets` / `pytest` 四门禁 `ALL_PASS`
+- 已知未处理：`/` 在 390×844 下顶部导航的「全部工具」「关于」被挤成竖排、`Sign in` 折行（`_navbar.html` + `mobile.css` 的既有移动端断点问题，非本轮引入）；工具区右列比左列多 3 项，底部约 130px 不齐（33 为奇数、分组是原子单位，未强行拆分）
 
 > UI 重构方法论与部分代码处理参照 **unslop by Damir Sokolovsky (@heydamir)，CC BY 4.0**。
 
