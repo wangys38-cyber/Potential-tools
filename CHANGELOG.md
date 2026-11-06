@@ -115,6 +115,15 @@
 - `templates 51 / bad 0`；`ALL_CANVAS_OK`；六路由（`/`、`/ai-agent`、`/project-assistant`、`/3d/network`、`/md2pdf`、`/notes`）全 200、`pageerror=[]`、body 均 `rgb(11,13,20)`；`/3d/network`、`/3d/scatter` 的 Three.js 渲染不受影响
 - pytest 114 条 + compileall/version/secrets 四门禁 `ALL_PASS`
 
+### 十轮：首页巨型水印与空带收口
+
+- **删巨型字标**：`#hero-section` 内 `bottom:-48px`、`text-[280px]`、`tracking-[-14px]`、`rgba(238,240,245,.045)` 的 `POTENTIAL` 元素——它被 `overflow:hidden` 裁剩上半截，正好横在「团队协作」组的 邮件助手/团队/工作区/我的活动/数据源/设置 六条链接上，标签虽 `pointer-events:none` 不影响点击，但把链接压到几乎读不清
+- **删两处无引用的死样式**：`templates/index.html` 的 `.bg-watermark`（`color:rgba(238,240,245,.02)` / `letter-spacing:-2px`，全仓 0 元素使用）、`static/css/page/index-hero.css` 的 `.hero-bg-text`（`top:50%`、`font-size:220px`、`color:rgba(238,240,245,.025)`，全仓 0 元素使用）
+- **随水印暴露的空白收口**（元素是 `absolute`，删除不影响文档流，页高不变；空白由区块 padding 造成）：卡片容器 `pb-16 → pb-12`、`#heroMoreTools pb-28 → pb-12`、`#aboutSection py-16 → pt-12 pb-16`。卡片底到「全部工具」标题的间距收到 108px，文档高 1989 → 1893
+- **首页最后一处 accent 误用**：About 眉标 `text-purple-300/80` → `#7a8296`（muted 文字角色）；实测 `rgb(122,130,150)`
+- **`switchNavTab` 激活态**：`bg-purple-500/25` + `border-purple-400` + `shadow-[0_0_16px_rgba(139,92,246,0.35)]` 改为 `bg-white/[0.08]` + `border-white/[0.16]`，移除紫光；实测点击「全部工具」后按钮 `rgba(255,255,255,.08)`、`box-shadow:none`
+- 删除后全仓 `bg-watermark` / `hero-bg-text` / `POTENTIAL` 命中均为 0；`templates 51 / bad 0`；首页 `status 200`、`pageerror=[]`、`bg=rgb(11,13,20)`、水印节点 0、卡片 4 张、hover `transform=none`；四门禁 `ALL_PASS`
+
 
 > UI 重构方法论与部分代码处理参照 **unslop by Damir Sokolovsky (@heydamir)，CC BY 4.0**。
 

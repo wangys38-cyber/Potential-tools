@@ -255,13 +255,6 @@
         color: var(--linear-ink-tertiary) !important;
     }
 
-    /* 背景水印 - Linear 风格，更克制 */
-    .bg-watermark {
-        color: rgba(238, 240, 245, 0.02) !important;
-        font-weight: 600 !important;
-        letter-spacing: -2px !important;
-    }
-
     /* 访问计数器 - Linear 风格 */
     #visitCounter {
         background: var(--linear-surface-1) !important;
@@ -390,8 +383,6 @@
     </nav>
 
     <div id="hero-section" class="relative overflow-hidden pt-20 pb-10">
-      <!-- 背景大字母 -->
-      <div class="absolute bottom-[-48px] left-1/2 -translate-x-1/2 text-[280px] font-semibold tracking-[-14px] whitespace-nowrap pointer-events-none select-none" style="color:rgba(238,240,245,.045);">POTENTIAL</div>
       <!-- 暗色遮罩，确保前景卡片视觉纯净 -->
       <div class="absolute inset-0 bg-gradient-to-b from-transparent via-black/20 to-transparent pointer-events-none"></div>
       <!-- 首屏说明 -->
@@ -400,13 +391,13 @@
         <p style="margin:10px 0 0;font-size:15px;line-height:22px;color:#a3a9b8;">项目状态、CR 风险、图表与知识检索，一屏看完</p>
       </div>
       <!-- 卡片容器 -->
-      <div class="relative z-[2] flex justify-center items-end pb-16 pt-5">
+      <div class="relative z-[2] flex justify-center items-end pb-12 pt-5">
         <div class="flex items-end justify-center relative" id="heroCards" style="z-index:1;">
           <!-- 由内联 JS 渲染 -->
         </div>
       </div>
       <!-- 更多工具 -->
-      <div class="relative z-[2] max-w-[820px] mx-auto px-5 pb-28" id="heroMoreTools">
+      <div class="relative z-[2] max-w-[820px] mx-auto px-5 pb-12" id="heroMoreTools">
         <div class="text-[12px] font-medium mb-6" style="color:#7a8296;">全部工具</div>
         <div class="flex flex-wrap justify-center gap-2" id="heroMoreList"></div>
       </div>
@@ -442,9 +433,9 @@
     </div>
 
     <!-- 关于部分 -->
-    <div id="aboutSection" class="relative z-[2] max-w-[900px] mx-auto px-5 py-16">
+    <div id="aboutSection" class="relative z-[2] max-w-[900px] mx-auto px-5 pt-12 pb-16">
         <div class="text-center mb-10">
-            <div class="text-[13px] font-medium text-purple-300/80 mb-3">About</div>
+            <div class="text-[13px] font-medium mb-3" style="color:#7a8296;">About</div>
             <h2 class="text-3xl font-semibold text-white mb-3">关于 Potential Tools</h2>
             <p class="text-white/50 text-sm max-w-[600px] mx-auto leading-relaxed">集成 CR 智能分析、智能知识库、邮件助手、牛马笔记、研发知识图谱等核心工具，助力研发团队高效协作。</p>
         </div>
@@ -545,10 +536,10 @@
     var navContainer = btn.closest('nav') || btn.parentElement;
     var tabs = navContainer.querySelectorAll('button');
     tabs.forEach(function(t) {
-      t.classList.remove('nav-tab-active', 'text-white', 'font-semibold', 'bg-purple-500/25', 'border-b-2', 'border-purple-400', 'shadow-[0_0_16px_rgba(139,92,246,0.35)]');
+      t.classList.remove('nav-tab-active', 'text-white', 'font-semibold', 'bg-white/[0.08]', 'border-b-2', 'border-white/[0.16]');
       t.classList.add('text-white/65', 'font-medium');
     });
-    btn.classList.add('nav-tab-active', 'text-white', 'font-semibold', 'bg-purple-500/25', 'border-b-2', 'border-purple-400', 'shadow-[0_0_16px_rgba(139,92,246,0.35)]');
+    btn.classList.add('nav-tab-active', 'text-white', 'font-semibold', 'bg-white/[0.08]', 'border-b-2', 'border-white/[0.16]');
     btn.classList.remove('text-white/65', 'font-medium');
 
     // 滚动逻辑 - 使用更可靠的方式

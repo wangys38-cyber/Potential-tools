@@ -15,11 +15,6 @@ body:has(#hero-section) .nav-category.active { color: #eef0f5; background: rgba(
 body:has(#hero-section) .nav-btn { color: rgba(238,240,245,0.6); }
 body:has(#hero-section) .nav-btn:hover { color: #eef0f5; background: rgba(238,240,245,0.08); }
 #hero-section { position: relative; overflow: hidden; }
-.hero-bg-text {
-  position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%);
-  font-size: 220px; font-weight: 600; color: rgba(238,240,245,0.025);
-  letter-spacing: -8px; white-space: nowrap; pointer-events: none; user-select: none; z-index: 0;
-}
 #heroCards a {
   transition: background-color 0.16s ease, border-color 0.16s ease !important;
   margin-left: 0 !important; padding: 0 !important; border: none !important;
