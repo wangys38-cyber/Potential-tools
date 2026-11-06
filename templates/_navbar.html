@@ -333,11 +333,29 @@ body #ptUserModal [style*="border:1px solid rgba(255,255,255,0.15)"] { border-co
 <link rel="stylesheet" href="/static/css/ui-polish.css?v={{ STATIC_VERSION }}">
 <link rel="manifest" href="/static/manifest.json">
 <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
-<meta name="theme-color" content="#1d1d1f">
+<meta name="theme-color" content="#0b0d14">
+{# unslop · 主题守卫：全站固定深色，忽略历史 light 偏好 #}
+<script>
+(function () {
+  function key() { return (window._USER_PREFIX || "") + "toolbox_theme"; }
+  function force() {
+    try { if (localStorage.getItem(key()) !== "dark") { localStorage.setItem(key(), "dark"); } } catch (e) {}
+    if (document.documentElement.getAttribute("data-theme") !== "dark") {
+      document.documentElement.setAttribute("data-theme", "dark");
+    }
+  }
+  force();
+  if (document.readyState === "loading") { document.addEventListener("DOMContentLoaded", force); }
+  else { force(); }
+  if (window.MutationObserver) {
+    new MutationObserver(force).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  }
+})();
+</script>
 {# 阶段五：内联导航栏关键布局 CSS，防止 FOUC 和布局偏移 #}
 
 
-<meta name="theme-color" content="#1d1d1f">
+<meta name="theme-color" content="#0b0d14">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="工具集">
@@ -388,10 +406,6 @@ body #ptUserModal [style*="border:1px solid rgba(255,255,255,0.15)"] { border-co
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
             </span>
             <span id="ptSyncDot" class="pt-sync-dot" style="display:none" aria-hidden="true"></span>
-        </button>
-        <button class="pt-nav-icon-btn" onclick="PTNav.toggleTheme()" id="ptThemeBtn" title="切换主题" aria-label="切换主题">
-            <svg class="pt-icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-            <svg class="pt-icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:none" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
         </button>
         <a href="/project-assistant" class="pt-nav-icon-btn" title="项目状态 / CR 根因" aria-label="项目状态与CR根因分析">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>

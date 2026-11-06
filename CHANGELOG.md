@@ -123,6 +123,25 @@
 - **首页最后一处 accent 误用**：About 眉标 `text-purple-300/80` → `#7a8296`（muted 文字角色）；实测 `rgb(122,130,150)`
 - **`switchNavTab` 激活态**：`bg-purple-500/25` + `border-purple-400` + `shadow-[0_0_16px_rgba(139,92,246,0.35)]` 改为 `bg-white/[0.08]` + `border-white/[0.16]`，移除紫光；实测点击「全部工具」后按钮 `rgba(255,255,255,.08)`、`box-shadow:none`
 - 删除后全仓 `bg-watermark` / `hero-bg-text` / `POTENTIAL` 命中均为 0；`templates 51 / bad 0`；首页 `status 200`、`pageerror=[]`、`bg=rgb(11,13,20)`、水印节点 0、卡片 4 张、hover `transform=none`；四门禁 `ALL_PASS`
+### 十一轮：删除残留备份 + 强制深色 + 去首页遮罩
+
+用户一次性拍板三件事：`.bak` 文件算死文件、手动选过 `light` 时强制覆盖为深色、首页底部黑色渐隐层不留。
+
+- **删残留备份**：`templates/project_assistant.html.bak_20261106015249`（128432 字节，v10.0.0 重构期手工备份）先拷到过程目录 `_deleted_backup\templates\` 再删；该项目本就未被 git 跟踪，删除不产生 deletion 记录
+- **强制深色 · 变量层**：`static/css/theme.css` 的 `:root,[data-theme=light]` 76 个变量整体换为 `[data-theme=dark]` 的深色值（并补 6 个 radius/transition 常量），使 `:root`、无 `data-theme` 属性、显式 `light` 三种情形拿到同一套 Ink；同文件 `#0D0E12`×2 → `#0b0d14`、`#F5F5F7`×1 → `#eef0f5`
+- **强制深色 · 运行时守卫**：`templates/_navbar.html` 首个 `meta theme-color` 后插入同步内联脚本——把 `localStorage[(window._USER_PREFIX||"")+"toolbox_theme"]` 与 `<html data-theme>` 都钉成 `dark`，`DOMContentLoaded` 再跑一次，并用 `MutationObserver` 监听 `data-theme` 属性变化反复纠正；两处 `theme-color` 由 `#1d1d1f` 改 `#0b0d14`
+- **撤掉切换入口**：`_navbar.html` 删 `#ptThemeBtn`（moon/sun 两个图标按钮）；`templates/settings.html` 的亮色/暗色/跟随系统三个 `mode-btn` 收成一个 `dark`（`active`）+ 「全站统一深色，不提供亮色模式」说明；`static/js/components.js` 删命令面板「切换深色模式」「切换浅色模式」两条（59658 → 59142 字符）
+- **设置页按钮样式**：`static/css/page/settings.css` 的 `.mode-btn:hover{border-color:#1d1d1f}` → `rgba(238,240,245,.16)`，`[data-theme=dark] .mode-btn.active{background:rgba(255,255,255,.1);border-color:#fff}` → `rgba(238,240,245,.08)/rgba(238,240,245,.16)`（`#fff` 白边在深色面上过亮）
+- **首页底部渐隐层**：`templates/index.html` 删 `#hero-section` 内 `bg-gradient-to-b from-transparent via-black/20 to-transparent` 遮罩元素及其注释；全页 `bg-gradient-to-b` 命中 0，文档高保持 1893（遮罩是 `absolute`，不影响文档流）
+- **登录页深色化（本轮验证新暴露）**：`/settings` 未登录会重定向到 `/login`，而 `login.html` 只有深色 `body` + 白色 `#fff` 卡片（`账号登录` 白字压在白卡上几乎不可读）。`static/css/page/login.css` 全量改深色：卡片 `#11141c` + `rgba(238,240,245,.08)` 发丝线、输入框 `#1a1e28`、主按钮 `#eef0f5` 底 `#0b0d14` 字、游客按钮 `#1a1e28` + hairline、toast `#11141c` 面、`transition:all` 改具名；`templates/login.html` 的 `<html>` 加 `data-theme="dark"`、三处 `theme-color` `#0D0E12` → `#0b0d14`、footer 隐私链接 `#0071e3` → `#a3a9b8` 下划线
+
+**验证**
+- 首页（1440×900，重启后）：`status 200`、`pageerror=[]`、`html[data-theme]=dark`、`localStorage.toolbox_theme=dark`、`body rgb(11,13,20)`、`#ptThemeBtn` 不存在、`bg-gradient-to-b` 全页 0、文档高 1893
+- 覆盖测试：页面内写 `toolbox_theme=light` 并手动 `data-theme=light`，600ms 后已被守卫改回 `dark`；刷新后仍 `dark`，`pageerror=[]`
+- 登录页（`/settings` → `/login?next=%2Fsettings`）：`data-theme=dark`、卡片 `rgb(17,20,28)`、标题 `rgb(238,240,245)`、主按钮 `rgb(238,240,245)` 底 `rgb(11,13,20)` 字、游客按钮 `rgb(26,30,40)`
+- 设置页静态断言（未登录无法直接到达，核模板与样式）：`mode-btn` 1 个且 `active`、`setThemeMode('light')` 与 `('auto')` 均为 0、说明文案在位
+- `theme.css`：`#f5f5f7` / `#0D0E12` 均 0 命中，`--tb-bg-primary:#0b0d14` 落在 `:root` 块
+- `templates 51 / bad 0`；四门禁 `ALL_PASS`
 
 
 > UI 重构方法论与部分代码处理参照 **unslop by Damir Sokolovsky (@heydamir)，CC BY 4.0**。
