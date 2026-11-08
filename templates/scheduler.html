@@ -469,7 +469,7 @@
                         </div>
                     </div>
                     <div class="task-actions">
-                        <button class="btn btn-sm btn-primary" onclick="runTask('${task.id}')">立即执行</button>
+                        <button class="btn btn-sm btn-primary" onclick="runTask('${task.id}', this)">立即执行</button>
                         <button class="btn btn-sm btn-secondary" onclick="toggleTask('${task.id}')">${task.enabled ? '禁用' : '启用'}</button>
                         <button class="btn btn-sm btn-secondary" onclick="viewLogs('${task.id}')">日志</button>
                         <button class="btn btn-sm btn-secondary" onclick="editTask('${task.id}')">编辑</button>
@@ -581,14 +581,64 @@
             loadData();
         }
         
-        async function runTask(taskId) {
-            if (confirm('确定立即执行此任务？')) {
-                await fetch(API_BASE + '/tasks/' + taskId + '/run', { method: 'POST' });
-                alert('任务已触发执行，请稍后刷新查看结果');
-                // 延迟3秒后自动刷新（因为任务是异步执行的）
-                setTimeout(() => {
-                    loadData();
-                }, 3000);
+        // 立即执行是异步的：日报要先刷新数据，常在 5 到 10 分钟之间。
+        // 点完只弹一句"已触发"，用户拿不到结果只能干等，所以这里改成
+        // 按钮进入执行态 + 轮询日志，拿到这次执行的结果后再报给用户。
+        const RUN_POLL_MS = 8000;
+        const RUN_TIMEOUT_MS = 15 * 60 * 1000;
+
+        function _tsNow() {
+            const d = new Date();
+            const p = n => String(n).padStart(2, '0');
+            return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+        }
+
+        async function runTask(taskId, btn) {
+            if (!confirm('确定立即执行此任务？')) return;
+            const t0 = _tsNow();
+            const label = btn ? btn.textContent : '立即执行';
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = '执行中';
+            }
+            let got = false;
+            try {
+                const res = await fetch(API_BASE + '/tasks/' + taskId + '/run', { method: 'POST' });
+                const body = await res.json();
+                if (res.status === 409) {
+                    alert(body.message || '该任务正在执行中');
+                    return;
+                }
+                if (!res.ok || body.status !== 'success') {
+                    alert('未触发：' + (body.error || ('HTTP ' + res.status)));
+                    return;
+                }
+                if (btn) btn.title = '需要先刷新项目数据，通常 5 到 10 分钟，结束后自动提示结果';
+                const started = Date.now();
+                while (Date.now() - started < RUN_TIMEOUT_MS) {
+                    await new Promise(r => setTimeout(r, RUN_POLL_MS));
+                    const r2 = await fetch(API_BASE + '/logs?task_id=' + taskId + '&limit=1');
+                    const b2 = await r2.json();
+                    const log = (b2.data && b2.data.logs && b2.data.logs[0]) || null;
+                    if (log && log.started_at >= t0) {
+                        const head = log.status === 'success' ? '执行完成' : '执行失败';
+                        alert(head + '\n' + (log.message || log.error || '（无详情）'));
+                        got = true;
+                        break;
+                    }
+                }
+                if (!got) {
+                    alert('执行仍在进行或未产生日志，可稍后在「日志」里查看本次结果。');
+                }
+            } catch (e) {
+                alert('触发出错：' + e);
+            } finally {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = label;
+                    btn.title = '';
+                }
+                loadData();
             }
         }
         

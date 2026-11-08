@@ -182,12 +182,29 @@ def _send_feishu_notification(title, content):
         return False, f"飞书通知失败: {str(e)}"
 
 
+_FILE_LOCK = threading.RLock()
+
+
+def _atomic_write_json(path, obj):
+    """原子写 JSON：先写同目录临时文件，再 os.replace 换过去。
+
+    tasks.json / logs.json 会被调度器线程和 HTTP 请求线程同时写。原来是直接
+    open(path,'w') 之后 dump，两个写入者交错时会把文件写成
+    `[...] {...}` 这种既不是数组也不是对象的残片，下一次读取 json.load 抛异常、
+    返回空列表，任务就从界面上整片消失了。
+    """
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, path)
+
+
 def _load_tasks():
     """加载所有定时任务"""
     if not os.path.exists(TASKS_FILE):
         return []
     try:
-        with open(TASKS_FILE, 'r', encoding='utf-8') as f:
+        with _FILE_LOCK, open(TASKS_FILE, 'r', encoding='utf-8') as f:
             return json.load(f)
     except Exception:
         return []
@@ -195,8 +212,8 @@ def _load_tasks():
 
 def _save_tasks(tasks):
     """保存定时任务"""
-    with open(TASKS_FILE, 'w', encoding='utf-8') as f:
-        json.dump(tasks, f, ensure_ascii=False, indent=2)
+    with _FILE_LOCK:
+        _atomic_write_json(TASKS_FILE, tasks)
 
 
 def _load_logs():
@@ -204,7 +221,7 @@ def _load_logs():
     if not os.path.exists(LOGS_FILE):
         return []
     try:
-        with open(LOGS_FILE, 'r', encoding='utf-8') as f:
+        with _FILE_LOCK, open(LOGS_FILE, 'r', encoding='utf-8') as f:
             return json.load(f)
     except Exception:
         return []
@@ -212,17 +229,26 @@ def _load_logs():
 
 def _save_log(log_entry):
     """保存执行日志（最多保留100条）"""
-    logs = _load_logs()
-    logs.insert(0, log_entry)
-    logs = logs[:100]
-    with open(LOGS_FILE, 'w', encoding='utf-8') as f:
-        json.dump(logs, f, ensure_ascii=False, indent=2)
+    with _FILE_LOCK:
+        logs = _load_logs()
+        logs.insert(0, log_entry)
+        logs = logs[:100]
+        _atomic_write_json(LOGS_FILE, logs)
 
 
-def create_task(task_type, project_key, freq, time_str="18:00", weekday=4, 
+def create_task(task_type, project_key, freq, time_str="18:00", weekday=4,
                  interval_minutes=60, email_recipients=None, enabled=True, name="",
                  feishu_notify=False):
     """创建定时任务"""
+    with _FILE_LOCK:
+        return _create_task_locked(task_type, project_key, freq, time_str, weekday,
+                                   interval_minutes, email_recipients, enabled, name,
+                                   feishu_notify)
+
+
+def _create_task_locked(task_type, project_key, freq, time_str, weekday,
+                        interval_minutes, email_recipients, enabled, name,
+                        feishu_notify):
     tasks = _load_tasks()
     task_id = f"task_{int(time.time() * 1000)}"
     
@@ -256,26 +282,28 @@ def create_task(task_type, project_key, freq, time_str="18:00", weekday=4,
 
 def update_task(task_id, **kwargs):
     """更新定时任务"""
-    tasks = _load_tasks()
-    for task in tasks:
-        if task["id"] == task_id:
-            for key, value in kwargs.items():
-                if key in task:
-                    task[key] = value
-            task["next_run"] = _calculate_next_run(task)
-            _save_tasks(tasks)
-            return task
-    return None
+    with _FILE_LOCK:
+        tasks = _load_tasks()
+        for task in tasks:
+            if task["id"] == task_id:
+                for key, value in kwargs.items():
+                    if key in task:
+                        task[key] = value
+                task["next_run"] = _calculate_next_run(task)
+                _save_tasks(tasks)
+                return task
+        return None
 
 
 def delete_task(task_id):
     """删除定时任务。返回是否真的删掉了一条，id 不存在时返回 False"""
-    tasks = _load_tasks()
-    kept = [t for t in tasks if t["id"] != task_id]
-    if len(kept) == len(tasks):
-        return False
-    _save_tasks(kept)
-    return True
+    with _FILE_LOCK:
+        tasks = _load_tasks()
+        kept = [t for t in tasks if t["id"] != task_id]
+        if len(kept) == len(tasks):
+            return False
+        _save_tasks(kept)
+        return True
 
 
 def get_task(task_id):
@@ -338,7 +366,9 @@ def _calculate_next_run(task):
 def _ensure_fresh_snapshot(project_key, max_age_hours=None):
     """数据新鲜度门禁：快照太旧就先拉一次；拉失败则降级复用旧快照并标注。
 
-    返回 (snap, state, age_hours)，state ∈ fresh / refreshed / degraded。
+    返回 (snap, state, age_hours, error)，state ∈ fresh / refreshed / degraded。
+    degraded 时 error 为刷新失败的真实原因，必须写进执行日志，否则「用了旧数据」
+    这件事在日志里只剩一句提示、无从追查。
     """
     from services import project_assistant as pa
 
@@ -346,16 +376,16 @@ def _ensure_fresh_snapshot(project_key, max_age_hours=None):
     snap = pa.load_snapshot(project_key)
     age = pa.snapshot_age_hours(snap) if snap else None
     if snap and age is not None and age <= limit:
-        return snap, 'fresh', age
+        return snap, 'fresh', age, None
     try:
         fresh = pa.build_project_snapshot(project_key, force=True)
         if not fresh:
             raise RuntimeError('数据刷新返回空快照')
-        return fresh, 'refreshed', pa.snapshot_age_hours(fresh)
+        return fresh, 'refreshed', pa.snapshot_age_hours(fresh), None
     except Exception as e:
         if snap:
             print(f"[Scheduler] 数据刷新失败，降级使用旧快照（{age}h）: {e}")
-            return snap, 'degraded', age
+            return snap, 'degraded', age, str(e)
         raise
 
 
@@ -376,12 +406,15 @@ def _execute_task_once(task):
     try:
         if task["type"] == TASK_TYPE_DAILY_REPORT:
             # 数据新鲜度门禁：快照太旧先刷新，刷新失败则降级并标注
-            snap, fresh_state, snap_age = _ensure_fresh_snapshot(task["project_key"])
+            snap, fresh_state, snap_age, snap_err = _ensure_fresh_snapshot(task["project_key"])
             result["freshness"] = fresh_state
             result["snapshot_age_hours"] = snap_age
             result["snapshot_generated_at"] = (snap or {}).get("generated_at")
             if fresh_state == "degraded":
-                result["message"] += f"⚠️ 数据刷新失败，使用 {snap_age}h 前的旧快照；"
+                result["snapshot_error"] = (snap_err or "")[:300]
+                result["message"] += (
+                    f"⚠️ 数据刷新失败（{(snap_err or '未知原因')[:80]}），"
+                    f"使用 {snap_age}h 前的旧快照；")
             # 生成日报
             report, err = pa.generate_daily_report(task["project_key"])
             if err:
@@ -394,12 +427,15 @@ def _execute_task_once(task):
             
         elif task["type"] == TASK_TYPE_WEEKLY_REPORT:
             # 数据新鲜度门禁（与日报同口径）
-            snap, fresh_state, snap_age = _ensure_fresh_snapshot(task["project_key"])
+            snap, fresh_state, snap_age, snap_err = _ensure_fresh_snapshot(task["project_key"])
             result["freshness"] = fresh_state
             result["snapshot_age_hours"] = snap_age
             result["snapshot_generated_at"] = (snap or {}).get("generated_at")
             if fresh_state == "degraded":
-                result["message"] += f"⚠️ 数据刷新失败，使用 {snap_age}h 前的旧快照；"
+                result["snapshot_error"] = (snap_err or "")[:300]
+                result["message"] += (
+                    f"⚠️ 数据刷新失败（{(snap_err or '未知原因')[:80]}），"
+                    f"使用 {snap_age}h 前的旧快照；")
             # 生成周报
             report, err = pa.generate_weekly_report(task["project_key"])
             if err:
@@ -901,7 +937,31 @@ def _alert_failure(task, result, consecutive_failures, last_success):
         print(f"[Scheduler] 失败告警未送达: {channels}")
 
 
+_running_lock = threading.Lock()
+_running_tasks = set()
+
+
 def _execute_task(task):
+    """并发互斥：同一任务同时只跑一个实例。
+
+    一次日报要先拉一遍 eDart 全量（几分钟到十几分钟）。用户连点、或调度器到点
+    与手动触发撞在一起时，两个线程会同时去拉同一个项目，互相拖慢，最后双双超时。
+    这里在入口占位，重复触发直接跳过。
+    """
+    tid = task.get("id")
+    with _running_lock:
+        if tid in _running_tasks:
+            print(f"[Scheduler] 任务已在执行中，跳过重复触发: {task.get('name', tid)}")
+            return None
+        _running_tasks.add(tid)
+    try:
+        return _execute_task_unlocked(task)
+    finally:
+        with _running_lock:
+            _running_tasks.discard(tid)
+
+
+def _execute_task_unlocked(task):
     """执行定时任务：带指数退避重试、失败告警、日志与统计结算。
 
     重试只作用于任务执行体本身。日报/周报的邮件与飞书推送发生在执行体
@@ -949,26 +1009,27 @@ def _execute_task(task):
 
     _save_log(result)
 
-    # 更新任务统计
-    tasks = _load_tasks()
-    for t in tasks:
-        if t["id"] == task["id"]:
-            t["last_run"] = result["started_at"]
-            t["run_count"] = t.get("run_count", 0) + 1
-            if result.get("status") == "success":
-                t["success_count"] = t.get("success_count", 0) + 1
-                t["consecutive_fail_count"] = 0
-                t["last_success_at"] = result.get("finished_at") or result["started_at"]
-                t["last_product_at"] = result.get("finished_at") or result["started_at"]
-            else:
-                t["fail_count"] = t.get("fail_count", 0) + 1
-                t["consecutive_fail_count"] = t.get("consecutive_fail_count", 0) + 1
-                t["last_error"] = (result.get("error") or result.get("message") or "")[:300]
-            if result.get("snapshot_age_hours") is not None:
-                t["snapshot_age_hours"] = result["snapshot_age_hours"]
-            t["next_run"] = _calculate_next_run(t)
-            break
-    _save_tasks(tasks)
+    # 更新任务统计（读-改-写整段持锁，避免和调度器/其它请求交错）
+    with _FILE_LOCK:
+        tasks = _load_tasks()
+        for t in tasks:
+            if t["id"] == task["id"]:
+                t["last_run"] = result["started_at"]
+                t["run_count"] = t.get("run_count", 0) + 1
+                if result.get("status") == "success":
+                    t["success_count"] = t.get("success_count", 0) + 1
+                    t["consecutive_fail_count"] = 0
+                    t["last_success_at"] = result.get("finished_at") or result["started_at"]
+                    t["last_product_at"] = result.get("finished_at") or result["started_at"]
+                else:
+                    t["fail_count"] = t.get("fail_count", 0) + 1
+                    t["consecutive_fail_count"] = t.get("consecutive_fail_count", 0) + 1
+                    t["last_error"] = (result.get("error") or result.get("message") or "")[:300]
+                if result.get("snapshot_age_hours") is not None:
+                    t["snapshot_age_hours"] = result["snapshot_age_hours"]
+                t["next_run"] = _calculate_next_run(t)
+                break
+        _save_tasks(tasks)
 
     return result
 
@@ -1001,12 +1062,13 @@ def _scheduler_loop():
                     continue
 
                 # 先推进 next_run（写回），避免重复触发
-                tasks_update = _load_tasks()
-                for t in tasks_update:
-                    if t["id"] == task["id"]:
-                        t["next_run"] = _calculate_next_run(t)
-                        break
-                _save_tasks(tasks_update)
+                with _FILE_LOCK:
+                    tasks_update = _load_tasks()
+                    for t in tasks_update:
+                        if t["id"] == task["id"]:
+                            t["next_run"] = _calculate_next_run(t)
+                            break
+                    _save_tasks(tasks_update)
 
                 if overdue_seconds > CATCHUP_GRACE_SECONDS:
                     # 错过规定时间太久了，不补发，等下一个周期
@@ -1082,12 +1144,16 @@ def run_task_now(task_id):
     task = get_task(task_id)
     if not task:
         return None, "任务不存在"
-    
+
+    with _running_lock:
+        if task_id in _running_tasks:
+            return task, "该任务正在执行中，请等本次完成后再看结果"
+
     # 在新线程中执行
     exec_thread = threading.Thread(target=_execute_task, args=(task,))
     exec_thread.daemon = True
     exec_thread.start()
-    
+
     return task, "任务已触发执行"
 
 

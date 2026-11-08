@@ -455,6 +455,27 @@
 
 实测：`DELETE /tasks/task_not_exist_0000000000` → `404 {'status':'error','error':'任务不存在或已被删除'}`；建 `__verify_del__` → 删除 `200` → 连续拉取 3 次均不含该任务；5 条真实任务（EKSANTOS日报/周报、Santos CR状态同步/模块状态/CR数据更新）完好；页面点删除端到端通过（卡片 1→0、总数回到 5）。`_ci_local.py` `ALL_PASS`
 
+### 点「立即执行」收不到日报（执行成功但没回音 + 串行写坏任务文件）
+
+反馈：`/scheduler` 页点「立即执行」，没有收到日报。排查后确认**不是没执行**——`logs.json` 首条记录显示 21:06:39 触发、21:16:34 完成、`email_sent: true`，邮件确实交给 SMTP 了；第二次点击被 20 小时幂等键挡掉（`email_deduped: true`，键 `daily_report:EKSANTOS:email:2026-11-08`）。真正的问题是三件事叠加：
+
+1. **一次执行要 10 分钟，前端只回一句"已触发"**：`run_task_now()` 是 fire-and-forget，起线程后立刻返回。日报分支先 `_ensure_fresh_snapshot()` 拉 eDart 全量（1 万条 CR），再生成报告、发邮件，页面上没有任何进展反馈，用户体感就是"没反应"。
+2. **拉数据会超时并被并发放大**：`edart_config.json` 里没有 `timeout` 字段，实际用代码默认 **120s** 配 8 次重试。全量分页单页响应大，120s 不够；同一时刻日报与「Santos CR数据更新」各起线程拉同一个项目，互相拖到双双 `ReadTimeout`（21:17 那次 3 次尝试全失败）。
+3. **`tasks.json` 被并发写成交错残片**：`_save_tasks` / `_save_log` 是 `open(path,'w')` 后直接 `json.dump`，调度器线程与 HTTP 线程同时写会写出 `[...] {...}` 这种既不是数组也不是对象的文件；下一次 `json.load` 抛异常、`_load_tasks` 吞掉异常返回空列表，任务就从界面上整片消失。
+
+修复：
+
+- `services/scheduler.py` `_ensure_fresh_snapshot()` 返回四元组 `(snap, state, age, error)`，`degraded` 时带上真实异常文本；日报/周报分支写 `snapshot_error`，message 改为「⚠️ 数据刷新失败（原因前 80 字），使用 N.Nh 前的旧快照」——原来只写"刷新失败"，日志里查不到原因
+- `services/scheduler.py` 新增 `_running_lock` / `_running_tasks`：`_execute_task` 改为加锁占位的包装（原函数体更名 `_execute_task_unlocked`，并保留返回值），同一任务重复触发直接跳过；`run_task_now()` 执行前查集合，忙时返回「该任务正在执行中，请等本次完成后再看结果」
+- `services/scheduler.py` 新增 `_FILE_LOCK`（RLock）与 `_atomic_write_json()`：`_save_tasks` / `_save_log` 改为先写同目录 `.tmp` 再 `os.replace` 原子换入；`create_task` / `update_task` / `delete_task` / 调度器推进 `next_run` / 执行完更新统计，五处"读-改-写"整段持锁
+- `services/jira_client.py` `DEFAULT_CONFIG` 补 `timeout=240`、`max_retries=4`、`min_interval=1.0`（原来 120s×8，既频繁超时，又能把一次刷新拖到十几分钟）
+- `routes/scheduler.py`：`/tasks/<id>/run` 遇到「正在执行中」返回 `409 {'status':'busy'}`
+- `templates/scheduler.html` `runTask()` 重写：按钮置灰显示「执行中」、`title` 提示 5–10 分钟；每 8s 轮询 `/logs?task_id=&limit=1`，用 `_tsNow()` 与 `started_at` 比对，命中后弹「执行完成/执行失败 + message」；最长 15 分钟；`finally` 恢复按钮文案并刷新列表；409 单独提示
+
+实测：`pytest tests/test_scheduler_reliability.py` 23 条全过；8 线程 × 12 轮增删压力测试 0 写错 0 坏读，最终仍是 4 条真实任务；页面点「立即执行」→ 按钮「执行中」置灰 → 8s 后弹「执行完成 / CR超时提醒：共49条」→ 按钮复原；连点两次第二次返回 `409 busy`；快照已于 21:29:42 刷新成功（`total 10163`）
+
+遗留：邮件由 QQ 个人邮箱 `smtp.qq.com` / `3906818942@qq.com` 发往用户的企业邮箱（收件地址已脱敏），SMTP 接受成功不等于进收件箱，企业网关拦截/延迟投递未验证（无收件箱访问能力）。同一天再次手动触发会被 20 小时幂等键挡掉、不再重发，手动触发是否绕过 dedupe 属产品口径，未定。
+
 ## v10.0.0 — 2026-11-05
 
 ### 阶段十：可信交付（数据契约 / 无人值守 / 证据链 / 工程基线）

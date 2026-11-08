@@ -142,6 +142,8 @@ def run_task_now(task_id):
         task, msg = sched.run_task_now(task_id)
         if not task:
             return jsonify({'status': 'error', 'error': msg}), 404
+        if msg.startswith('该任务正在执行中'):
+            return jsonify({'status': 'busy', 'message': msg}), 409
         return jsonify({'status': 'success', 'message': msg})
     except Exception as e:
         return jsonify({'status': 'error', 'error': str(e)}), 200

@@ -935,6 +935,11 @@ DEFAULT_CONFIG = {
     "default_jql": "",
     "incremental_days": 7,
     "verify_ssl": True,
+    # 全量 1 万条 CR 时单页响应较大，120s 读超时会频繁触发；
+    # 8 次重试 × 120s 又会让一次刷新拖到十几分钟，所以放宽单次、收紧次数。
+    "timeout": 240,
+    "max_retries": 4,
+    "min_interval": 1.0,
     # token 单独存，GET 时脱敏
 }
 

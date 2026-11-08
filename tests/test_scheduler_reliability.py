@@ -302,8 +302,8 @@ def test_freshness_gate_reuses_fresh_snapshot():
         return {}
 
     with _snapshot_patch({'generated_at': '2026-11-05 06:00', 'built_ts': time.time()}, 1.0, build):
-        snap, state, age = scheduler._ensure_fresh_snapshot('EKSANTOS')
-    assert state == 'fresh' and age == 1.0
+        snap, state, age, err = scheduler._ensure_fresh_snapshot('EKSANTOS')
+    assert state == 'fresh' and age == 1.0 and err is None
     assert called['n'] == 0, '快照新鲜时不应重新拉取'
 
 
@@ -312,9 +312,10 @@ def test_freshness_gate_refreshes_stale_snapshot():
         return {'generated_at': '2026-11-05 07:00', 'built_ts': time.time()}
 
     with _snapshot_patch({'generated_at': '2026-11-03 06:00', 'built_ts': time.time() - 48 * 3600}, 48.0, build):
-        snap, state, age = scheduler._ensure_fresh_snapshot('EKSANTOS')
+        snap, state, age, err = scheduler._ensure_fresh_snapshot('EKSANTOS')
     assert state == 'refreshed', state
     assert snap['generated_at'] == '2026-11-05 07:00'
+    assert err is None
 
 
 def test_freshness_gate_degrades_when_refresh_fails():
@@ -323,9 +324,10 @@ def test_freshness_gate_degrades_when_refresh_fails():
 
     old = {'generated_at': '2026-11-03 06:00', 'built_ts': time.time() - 48 * 3600}
     with _snapshot_patch(old, 48.0, build):
-        snap, state, age = scheduler._ensure_fresh_snapshot('EKSANTOS')
+        snap, state, age, err = scheduler._ensure_fresh_snapshot('EKSANTOS')
     assert state == 'degraded', state
     assert snap == old and age == 48.0
+    assert err and 'timed out' in err, '降级时必须带上刷新失败的真实原因'
 
 
 def test_freshness_gate_raises_without_any_snapshot():
