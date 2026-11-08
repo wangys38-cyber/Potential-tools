@@ -74,6 +74,13 @@ window.TeamDetail = (function() {
         }).catch(function(err) {
             document.getElementById('tdTeamName').textContent = '加载失败';
             document.getElementById('tdTeamDesc').textContent = err.message;
+            // 团队都取不到时，下面的三个 tab 不应该继续显示「加载中...」
+            ['tdMemberList', 'tdDataList', 'tdSettingsContent'].forEach(function(id) {
+                var el = document.getElementById(id);
+                if (el) el.innerHTML = '<div class="td-empty">无法加载团队数据</div>';
+            });
+            var tabs = document.getElementById('tdTabs');
+            if (tabs) tabs.style.display = 'none';
         });
     }
 
@@ -84,7 +91,7 @@ window.TeamDetail = (function() {
         document.getElementById('tdMemberCount').textContent = '(' + res.member_count + ')';
 
         var isAdmin = team.is_owner || (res.members || []).some(function(m) {
-            return m.user_id === team.owner_id ? false : m.user_id == {{ current_user.id if current_user else 0 }} && m.role === 'admin';
+            return m.user_id === team.owner_id ? false : m.user_id == (window.__PD__ && window.__PD__.current_uid) || 0 && m.role === 'admin';
         });
         // 简化：通过 my_role 判断
         var myRole = team.my_role || (team.is_owner ? 'owner' : 'member');
@@ -123,7 +130,7 @@ window.TeamDetail = (function() {
         }
         var myRole = team.my_role || (team.is_owner ? 'owner' : 'member');
         var canManage = team.is_owner || myRole === 'admin';
-        var currentUid = {{ current_user.id if current_user else 0 }};
+        var currentUid = (window.__PD__ && window.__PD__.current_uid) || 0;
 
         container.innerHTML = members.map(function(m) {
             var isOwner = m.user_id === team.owner_id;
@@ -183,7 +190,7 @@ window.TeamDetail = (function() {
             container.innerHTML = '<div class="td-empty">暂无共享数据</div>';
             return;
         }
-        var currentUid = {{ current_user.id if current_user else 0 }};
+        var currentUid = (window.__PD__ && window.__PD__.current_uid) || 0;
         container.innerHTML = filtered.map(function(d) {
             var canDelete = d.shared_by === currentUid || (teamData && teamData.team && (teamData.team.is_owner || teamData.team.my_role === 'admin'));
             return '<div class="td-data-card" onclick="TeamDetail.viewData(' + d.id + ')">' +

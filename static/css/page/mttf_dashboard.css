@@ -1,1 +1,231 @@
-*{margin:0;padding:0;box-sizing:border-box}body{font-family:'Segoe UI Variable Text','Segoe UI Variable Display','Segoe UI',-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;background:#fff;min-height:100vh;color:var(--text-primary)}.header{padding:24px 32px;background:rgba(255,255,255,.1);border-bottom:1px solid rgba(255,255,255,.15);display:flex;align-items:center;gap:16px}.header h1{font-size:22px;font-weight:600;color:#fff}.header p{font-size:13px;color:rgba(255,255,255,.7);margin-top:2px}.back-btn{width:36px;height:36px;border-radius:10px;background:rgba(255,255,255,.15);border:none;color:#fff;font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .2s}.back-btn:hover{background:rgba(255,255,255,.25)}.container{max-width:1200px;margin:0 auto;padding:24px 20px}.upload-zone{background:rgba(255,255,255,.95);border:2px dashed rgba(102,126,234,.3);border-radius:16px;padding:40px;text-align:center;cursor:pointer;transition:all .3s;margin-bottom:16px}.upload-zone.dragover,.upload-zone:hover{border-color:#8b7cf6;background:#1a1e28}.upload-zone-icon{font-size:48px;margin-bottom:12px}.upload-zone-text{font-size:16px;font-weight:600;color:var(--text-primary)}.upload-zone-hint{font-size:12px;color:var(--text-secondary);margin-top:6px}.paste-section{background:rgba(255,255,255,.95);border-radius:16px;padding:16px;margin-bottom:16px;border:1px solid rgba(0,0,0,.06)}.paste-section textarea{width:100%;min-height:100px;padding:12px;border:1px solid var(--border);border-radius:10px;background:var(--bg-secondary);color:var(--text-primary);font-family:monospace;font-size:12px;resize:vertical}.btn-row{display:flex;gap:8px;margin-top:10px}.action-btn{padding:8px 18px;border-radius:10px;border:none;font-size:13px;font-weight:600;cursor:pointer;transition:all .2s}.action-btn.primary{background:#fff;color:#fff}.action-btn.primary:hover{box-shadow:0 4px 12px rgba(102,126,234,.4)}.action-btn.ghost{background:var(--bg-secondary);color:var(--text-primary)}.file-info{display:flex;align-items:center;gap:12px;background:rgba(255,255,255,.95);padding:12px 16px;border-radius:12px;margin-bottom:16px;font-size:13px}.file-info-name{font-weight:600}.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:20px}.stat-card{background:rgba(255,255,255,.95);border-radius:14px;padding:18px;text-align:center;border:1px solid rgba(0,0,0,.06);transition:transform .2s}.stat-card:hover{}.stat-icon{font-size:24px;margin-bottom:6px}.stat-value{font-size:26px;font-weight:600;color:var(--text-primary)}.stat-value.good{color:#10b981}.stat-value.warn{color:#f59e0b}.stat-value.bad{color:#ef4444}.stat-label{font-size:12px;color:var(--text-secondary);margin-top:4px}.panel{background:rgba(255,255,255,.95);border-radius:16px;padding:20px;margin-bottom:16px;border:1px solid rgba(0,0,0,.06)}.panel-title{font-size:15px;font-weight:600;margin-bottom:14px;display:flex;align-items:center;gap:8px}.failure-bar{display:flex;height:32px;border-radius:8px;overflow:hidden;background:#f0f0f3}.failure-seg{height:100%;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:#fff;transition:width .5s;min-width:0}.timeline{position:relative;padding-left:24px}.timeline::before{content:'';position:absolute;left:8px;top:0;bottom:0;width:2px;background:#e5e5ea}.timeline-item{position:relative;margin-bottom:14px}.timeline-item::before{content:'';position:absolute;left:-20px;top:6px;width:10px;height:10px;border-radius:50%;background:#ef4444;border:2px solid #fff}.timeline-time{font-size:11px;color:var(--text-secondary);font-family:monospace}.timeline-type{display:inline-block;padding:1px 8px;border-radius:4px;font-size:10px;font-weight:600;color:#fff;margin-right:6px}.timeline-text{font-size:13px;color:var(--text-primary);margin-top:2px;word-break:break-all}.failure-table{width:100%;border-collapse:collapse;font-size:12px}.failure-table th{background:#f5f5f7;padding:8px 10px;text-align:left;font-weight:600;border-bottom:2px solid #e5e5ea}.failure-table td{padding:8px 10px;border-bottom:1px solid #f0f0f3}.failure-table tr:hover{background:#fafafa}.type-badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:10px;font-weight:600;color:#fff}.type-crash{background:#ef4444}.type-reboot{background:#f59e0b}.type-watchdog{background:#1d1d1f}.type-malloc{background:#0ea5e9}.type-panic{background:#dc2626}.type-other{background:#6b7280}.empty-state{text-align:center;padding:48px 20px;color:var(--text-secondary)}.empty-state-icon{font-size:56px;margin-bottom:12px;opacity:.5}.filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.filter-btn{padding:5px 12px;border-radius:6px;border:1px solid var(--border);background:var(--bg-card);cursor:pointer;font-size:12px;transition:all .2s}.filter-btn.active{background:#000;color:#fff;border-color:#000}@media (max-width:768px){.header{padding:16px}.header h1{font-size:18px}.container{padding:16px 12px}.stats-grid{grid-template-columns:repeat(2,1fr)}.stat-value{font-size:20px}}
+/* MTTF 可靠性看板 · Ink 主题
+   原文件是浅色主题（白底 + 白卡片 + 紫描边），在深色站里成了两片 1400px 的白块。
+   这里按全站同一套 token 重排：图表色只用来区分失败类型，其余一律中性。 */
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: 'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  background: #0b0d14;
+  min-height: 100vh;
+  color: #eef0f5;
+}
+
+/* _navbar.html 的 body .container{max-width:100%!important;padding 12px} 是 (0,1,1)，这里抬到 (0,1,2) 才盖得住 */
+html body .container {
+  max-width: 1120px !important;
+  margin: 0 auto !important;
+  padding-top: 24px !important;
+  padding-bottom: 48px !important;
+  padding-left: 32px !important;
+  padding-right: 32px !important;
+}
+
+/* ---------- 上传 / 粘贴：一个表面，两种输入方式 ---------- */
+.upload-zone {
+  background: #11141c;
+  border: 1px dashed rgba(238, 240, 245, .14);
+  border-radius: 12px;
+  padding: 40px 24px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 160ms cubic-bezier(.22, 1, .36, 1), background-color 160ms cubic-bezier(.22, 1, .36, 1);
+}
+.upload-zone.dragover,
+.upload-zone:hover { border-color: rgba(238, 240, 245, .26); background: #141823; }
+.upload-zone-icon { margin-bottom: 12px; }
+.upload-zone-icon svg { stroke: #7a8296; }
+.upload-zone-text { font-size: 15px; font-weight: 500; color: #eef0f5; }
+.upload-zone-hint { font-size: 12px; line-height: 18px; color: #7a8296; margin-top: 6px; }
+
+.paste-section {
+  background: #11141c;
+  border: 1px solid rgba(238, 240, 245, .08);
+  border-radius: 12px;
+  padding: 20px;
+  margin-bottom: 16px;
+}
+.paste-section > div:first-child { font-size: 13px; font-weight: 500; color: #a3a9b8; margin-bottom: 10px; }
+.paste-section textarea {
+  width: 100%;
+  min-height: 104px;
+  padding: 12px;
+  border: 1px solid rgba(238, 240, 245, .08);
+  border-radius: 8px;
+  background: #0b0d14;
+  color: #cfd4de;
+  font-family: var(--ag-mono, ui-monospace, 'JetBrains Mono', monospace);
+  font-size: 12.5px;
+  line-height: 20px;
+  resize: vertical;
+  outline: none;
+}
+.paste-section textarea:focus { border-color: rgba(238, 240, 245, .20); }
+.paste-section textarea::placeholder { color: #5c6478; }
+
+.btn-row { display: flex; gap: 8px; margin-top: 12px; }
+
+.action-btn {
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 160ms cubic-bezier(.22, 1, .36, 1), border-color 160ms cubic-bezier(.22, 1, .36, 1), color 160ms cubic-bezier(.22, 1, .36, 1);
+}
+.action-btn.primary { background: #eef0f5; color: #0b0d14; }
+.action-btn.primary:hover { background: #d6dbe4; }
+.action-btn.ghost {
+  background: #1a1e28;
+  color: #a3a9b8;
+  border-color: rgba(238, 240, 245, .08);
+}
+.action-btn.ghost:hover { background: #242935; color: #eef0f5; }
+
+.file-info {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #11141c;
+  border: 1px solid rgba(238, 240, 245, .08);
+  padding: 12px 16px;
+  border-radius: 10px;
+  margin-bottom: 16px;
+  font-size: 13px;
+  color: #a3a9b8;
+}
+.file-info-name { font-weight: 500; color: #eef0f5; }
+
+/* ---------- 指标：数字本身是主角，不加图标不描边框 ---------- */
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(172px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.stat-card {
+  background: #11141c;
+  border: 1px solid rgba(238, 240, 245, .08);
+  border-radius: 12px;
+  padding: 18px 20px 16px;
+}
+.stat-value {
+  font-family: var(--ag-mono, ui-monospace, 'JetBrains Mono', monospace);
+  font-size: 26px;
+  line-height: 1.1;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  color: #eef0f5;
+}
+.stat-value.good { color: #4cc38a; }
+.stat-value.warn { color: #d9a05b; }
+.stat-value.bad { color: #e5484d; }
+.stat-label { font-size: 12px; line-height: 18px; color: #7a8296; margin-top: 8px; }
+
+.panel {
+  background: #11141c;
+  border: 1px solid rgba(238, 240, 245, .08);
+  border-radius: 14px;
+  padding: 20px;
+  margin-bottom: 16px;
+}
+.panel-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: #eef0f5;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ---------- 失败类型：一条 6px 的堆叠条 + 图例 ---------- */
+.failure-bar { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: #0b0d14; }
+.failure-seg { height: 100%; min-width: 0; }
+
+.timeline { position: relative; padding-left: 22px; }
+.timeline::before {
+  content: '';
+  position: absolute;
+  left: 5px;
+  top: 4px;
+  bottom: 4px;
+  width: 1px;
+  background: rgba(238, 240, 245, .10);
+}
+.timeline-item { position: relative; margin-bottom: 18px; }
+.timeline-item::before {
+  content: '';
+  position: absolute;
+  left: -22px;
+  top: 3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: transparent;
+  border: 1.5px solid currentColor;
+}
+.timeline-time {
+  font-family: var(--ag-mono, ui-monospace, 'JetBrains Mono', monospace);
+  font-size: 11.5px;
+  color: #7a8296;
+  font-variant-numeric: tabular-nums;
+}
+.timeline-type { font-family: var(--ag-mono, ui-monospace, 'JetBrains Mono', monospace); font-size: 11.5px; margin-right: 0; }
+.timeline-text { font-size: 13px; line-height: 20px; color: #a3a9b8; margin-top: 4px; word-break: break-all; }
+
+/* ---------- 详情表：发丝线，不做斑马纹 ---------- */
+.failure-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.failure-table th {
+  padding: 0 10px 8px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 500;
+  color: #7a8296;
+  border-bottom: 1px solid rgba(238, 240, 245, .10);
+}
+.failure-table td {
+  padding: 10px;
+  color: #a3a9b8;
+  border-bottom: 1px solid rgba(238, 240, 245, .06);
+}
+.failure-table tr:hover td { background: rgba(238, 240, 245, .02); }
+
+/* 类型只染字，不做底块 */
+.type-badge { font-family: var(--ag-mono, ui-monospace, 'JetBrains Mono', monospace); font-size: 11.5px; }
+.type-crash { color: #e5484d; }
+.type-panic { color: #a8363a; }
+.type-reboot { color: #d9a05b; }
+.type-malloc { color: #6f9bb5; }
+.type-watchdog { color: #7a8296; }
+.type-other { color: #7a8296; }
+
+.empty-state { text-align: center; padding: 40px 20px 8px; color: #7a8296; }
+.empty-state-icon { margin-bottom: 12px; }
+.empty-state-icon svg { stroke: #7a8296; }
+.empty-state p { font-size: 13px; line-height: 20px; color: #7a8296; }
+
+.filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+.filter-btn {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(238, 240, 245, .08);
+  background: transparent;
+  color: #a3a9b8;
+  cursor: pointer;
+  font-size: 12px;
+  transition: background-color 160ms cubic-bezier(.22, 1, .36, 1), color 160ms cubic-bezier(.22, 1, .36, 1), border-color 160ms cubic-bezier(.22, 1, .36, 1);
+}
+.filter-btn:hover { background: rgba(238, 240, 245, .04); color: #eef0f5; }
+.filter-btn.active { background: #1a1e28; border-color: rgba(238, 240, 245, .16); color: #eef0f5; }
+
+@media (max-width: 768px) {
+  .container { padding: 16px 16px 32px; }
+  .upload-zone { padding: 32px 16px; }
+  .stats-grid { grid-template-columns: repeat(2, 1fr); }
+  .stat-value { font-size: 20px; }
+  .panel { padding: 16px; }
+}

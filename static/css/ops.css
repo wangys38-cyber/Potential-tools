@@ -15,7 +15,7 @@
   --ops-text-3: #7a8296;
   --ops-fact: #cfd4de;
 
-  --ops-accent: #8b7cf6;
+  --ops-accent: #6f9bb5;
   --ops-accent-ink: #6b5bd2;
   --ops-pos: #4cc38a;
   --ops-neg: #e5484d;
@@ -454,7 +454,7 @@ html body div.pa-page #paProgress .pa-bar {
 html body div.pa-page #paProgress .pa-bar i {
   height: 2px !important;
   border-radius: 1px !important;
-  background: #8b7cf6 !important;
+  background: #6f9bb5 !important;
 }
 
 html body div.pa-page div#paEmptyState > h2,
@@ -553,6 +553,23 @@ html body div.pa-page .ops-h1 {
 .ops-index-score.bad { color: var(--ops-neg); }
 .ops-index-score.warn { color: var(--ops-warn); }
 .ops-index-score.good { color: var(--ops-pos); }
+/* pa_ops.js 用的级别名是 danger，全局 .danger 会给它刷红底白字，这里收回成纯文字 */
+.ops-index-score.danger {
+  color: var(--ops-neg);
+  background: transparent !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+}
+.ops-index-score.good {
+  background: transparent !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+}
+.ops-index-score.warn {
+  background: transparent !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+}
 
 .ops-index-empty {
   padding: 16px;
@@ -689,7 +706,7 @@ html body div.pa-page #paChatFab .pa-chat-fab-text { display: none !important; }
 
 .ops-trend-line { fill: none; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .ops-trend-line.is-new { stroke: #6b7285; }
-.ops-trend-line.is-done { stroke: #8b7cf6; stroke-width: 1.6; }
+.ops-trend-line.is-done { stroke: #6f9bb5; stroke-width: 1.6; }
 
 .ops-trend-tail {
   font-family: var(--ops-mono);
@@ -871,7 +888,7 @@ html body div.pa-page #paChatFab .pa-chat-fab-text { display: none !important; }
   .ops-trend-axis { padding: 0 20px 12px; }
 
   .ops-modrow { grid-template-columns: minmax(0, 132px) minmax(0, 1fr) 32px; gap: 10px; padding: 0 16px; }
-  .ops-moddots { font-size: 9px; letter-spacing: 0; }
+  .ops-moddots { font-size: 11px; letter-spacing: 0; }
   .ops-modname { font-size: 12px; }
 
   .ops-bc-head,

@@ -11,6 +11,16 @@
     let categories = [];
     let selectedTemplate = 'basic';
     let selectedPermissions = [];
+    const PERM_NAMES = {
+        'database': '数据库只读',
+        'database_write': '数据库读写',
+        'routes': 'API路由',
+        'pages': '前端页面',
+        'tools': '工具调用',
+        'network': '网络访问',
+        'filesystem': '文件系统'
+    };
+    
 
     document.addEventListener('DOMContentLoaded', function() {
         loadPlugins();
@@ -59,7 +69,7 @@
             html += '<div class="plugin-header">';
             html += '<div>';
             html += '<div class="plugin-name">' + escapeHtml(p.name) + '</div>';
-            html += '<div style="font-size:11px;color:#aeaeb2;margin-top:2px;">' + escapeHtml(p.id) + '</div>';
+            html += '<div class="plugin-id">' + escapeHtml(p.id) + '</div>';
             html += '</div>';
             html += '<span class="status-badge ' + (enabled ? 'enabled' : 'disabled') + '">' + (enabled ? '已启用' : '已禁用') + '</span>';
             html += '</div>';
@@ -71,20 +81,20 @@
             if (p.permissions && p.permissions.length > 0) {
                 html += '<div class="plugin-permissions">';
                 p.permissions.forEach(perm => {
-                    html += '<span class="permission-tag">' + escapeHtml(perm) + '</span>';
+                    html += '<span class="permission-tag">' + escapeHtml(PERM_NAMES[perm] || perm) + '</span>';
                 });
                 html += '</div>';
             }
             html += '<div class="plugin-actions">';
             if (enabled) {
-                html += '<button class="btn btn-secondary" onclick="disablePlugin(\'' + p.id + '\')">⏸ 禁用</button>';
+                html += '<button class="btn btn-secondary" onclick="disablePlugin(\'' + p.id + '\')">禁用</button>';
             } else {
-                html += '<button class="btn btn-primary" onclick="enablePlugin(\'' + p.id + '\')">▶ 启用</button>';
+                html += '<button class="btn btn-primary" onclick="enablePlugin(\'' + p.id + '\')">启用</button>';
             }
             if (p.settings_schema && p.settings_schema.length > 0) {
-                html += '<button class="btn btn-secondary" onclick="openSettings(\'' + p.id + '\')"> 配置</button>';
+                html += '<button class="btn btn-secondary" onclick="openSettings(\'' + p.id + '\')">配置</button>';
             }
-            html += '<button class="btn btn-secondary" onclick="runSecurityAudit(\'' + p.id + '\')"> 审计</button>';
+            html += '<button class="btn btn-secondary" onclick="runSecurityAudit(\'' + p.id + '\')">审计</button>';
             html += '</div></div>';
         });
         grid.innerHTML = html;
@@ -102,11 +112,11 @@
             .then(r => r.json())
             .then(data => {
                 if (data.status === 'success') {
-                    showToast('✓ ' + data.message);
+                    showToast(' ' + data.message);
                     loadPlugins();
                     loadMarket();
                 } else {
-                    showToast('✕ ' + (data.error || '启用失败'));
+                    showToast(' ' + (data.error || '启用失败'));
                 }
             });
     };
@@ -116,11 +126,11 @@
             .then(r => r.json())
             .then(data => {
                 if (data.status === 'success') {
-                    showToast('✓ ' + data.message);
+                    showToast(' ' + data.message);
                     loadPlugins();
                     loadMarket();
                 } else {
-                    showToast('✕ ' + (data.error || '禁用失败'));
+                    showToast(' ' + (data.error || '禁用失败'));
                 }
             });
     };
@@ -130,12 +140,12 @@
             .then(r => r.json())
             .then(data => {
                 if (data.status === 'success') {
-                    showToast('✓ ' + data.message);
+                    showToast(' ' + data.message);
                     loadPlugins();
                     loadMarket();
                     checkUpdates();
                 } else {
-                    showToast('✕ 重新加载失败');
+                    showToast(' 重新加载失败');
                 }
             });
     };
@@ -162,7 +172,7 @@
         let html = '<div class="category-filter active" onclick="filterCategory(\'\')">全部</div>';
         categories.forEach(cat => {
             html += '<div class="category-filter" data-cat="' + cat.id + '" onclick="filterCategory(\'' + cat.id + '\')">' +
-                cat.icon + ' ' + escapeHtml(cat.name) + '</div>';
+                escapeHtml(cat.name) + '</div>';
         });
         document.getElementById('categoryFilters').innerHTML = html;
     }
@@ -208,11 +218,10 @@
             const installed = p.installed;
             const hasUpdate = p.has_update;
             html += '<div class="plugin-card">';
-            html += '<div class="plugin-icon">' + (p.icon || '') + '</div>';
             html += '<div class="plugin-header">';
             html += '<div>';
             html += '<div class="plugin-name">' + escapeHtml(p.name) + '</div>';
-            html += '<div style="font-size:11px;color:#aeaeb2;margin-top:2px;">v' + escapeHtml(p.version) + ' · ' + escapeHtml(p.author || '未知') + '</div>';
+            html += '<div class="plugin-id">v' + escapeHtml(p.version) + ' · ' + escapeHtml(p.author || '未知') + '</div>';
             html += '</div>';
             if (installed) {
                 html += '<span class="installed-badge">已安装</span>';
@@ -223,7 +232,7 @@
             html += '<span> ' + (p.downloads || 0) + '</span>';
             html += '<span> ' + (p.rating || 0) + '</span>';
             if (p.permissions) {
-                html += '<span> ' + p.permissions.length + ' 权限</span>';
+                html += '<span> ' + p.permissions.length + '权限</span>';
             }
             html += '</div>';
             if (p.tags && p.tags.length > 0) {
@@ -237,9 +246,9 @@
             if (hasUpdate) {
                 html += '<button class="btn update-btn" onclick="updatePlugin(\'' + p.id + '\')"> 更新到 v' + escapeHtml(p.version) + '</button>';
             } else if (installed) {
-                html += '<button class="btn btn-secondary" disabled style="opacity:0.5;">✓ 已安装</button>';
+                html += '<button class="btn btn-secondary" disabled style="opacity:0.5;"> 已安装</button>';
             } else {
-                html += '<button class="btn install-btn" onclick="installFromMarket(\'' + p.id + '\')"> 安装</button>';
+                html += '<button class="btn install-btn" onclick="installFromMarket(\'' + p.id + '\')">安装</button>';
             }
             html += '</div></div>';
         });
@@ -256,17 +265,17 @@
                         showToast(' 请下载后解压到 plugins/ 目录');
                         window.open(data.install_url, '_blank');
                     } else {
-                        showToast('✓ ' + data.message);
+                        showToast(' ' + data.message);
                     }
                     loadPlugins();
                     loadMarket();
                     checkUpdates();
                 } else {
-                    showToast('✕ ' + (data.error || '安装失败'));
+                    showToast(' ' + (data.error || '安装失败'));
                 }
             })
             .catch(err => {
-                showToast('✕ 安装失败: ' + err.message);
+                showToast(' 安装失败: ' + err.message);
             });
     };
 
@@ -276,12 +285,12 @@
             .then(r => r.json())
             .then(data => {
                 if (data.status === 'success') {
-                    showToast('✓ ' + data.message);
+                    showToast(' ' + data.message);
                     loadPlugins();
                     loadMarket();
                     checkUpdates();
                 } else {
-                    showToast('✕ ' + (data.error || '更新失败'));
+                    showToast(' ' + (data.error || '更新失败'));
                 }
             });
     };
@@ -321,9 +330,9 @@
             html += '<div class="plugin-header">';
             html += '<div>';
             html += '<div class="plugin-name">' + escapeHtml(u.name) + '</div>';
-            html += '<div style="font-size:11px;color:#aeaeb2;margin-top:2px;">' + escapeHtml(u.id) + '</div>';
+            html += '<div class="plugin-id">' + escapeHtml(u.id) + '</div>';
             html += '</div>';
-            html += '<span class="status-badge" style="background:#ff9500;">可更新</span>';
+            html += '<span class="status-badge update">可更新</span>';
             html += '</div>';
             html += '<div class="plugin-description">';
             html += '当前版本: v' + escapeHtml(u.current_version) + ' → 最新版本: v' + escapeHtml(u.latest_version);
@@ -378,7 +387,7 @@
                 html += '<input type="' + (field.type || 'text') + '" id="setting_' + field.key + '" value="' + escapeHtml(value) + '"' + (field.required ? ' required' : '') + '>';
             }
             if (field.description) {
-                html += '<div style="font-size:11px;color:#86868b;margin-top:4px;">' + escapeHtml(field.description) + '</div>';
+                html += '<div style="font-size:11px;color:#7a8296;margin-top:4px;">' + escapeHtml(field.description) + '</div>';
             }
             html += '</div>';
         });
@@ -400,10 +409,10 @@
         .then(r => r.json())
         .then(data => {
             if (data.status === 'success') {
-                showToast('✓ 配置已保存');
+                showToast(' 配置已保存');
                 closeSettingsModal();
             } else {
-                showToast('✕ 保存失败');
+                showToast(' 保存失败');
             }
         });
     };
@@ -480,7 +489,7 @@
                         div.style.borderColor = '#8b7cf6';
                         div.style.background = '#f0f7ff';
                     }
-                    div.innerHTML = `<div style="font-size:20px;">${t.icon}</div><div style="font-weight:600;font-size:13px;margin-top:4px;">${escapeHtml(t.name)}</div><div style="font-size:11px;color:#86868b;margin-top:2px;">${escapeHtml(t.description)}</div>`;
+                    div.innerHTML = `<div style="font-weight:600;font-size:13px;margin-top:4px;">${escapeHtml(t.name)}</div><div class="plugin-id">${escapeHtml(t.description)}</div>`;
                     div.onclick = () => {
                         selectedTemplate = t.id;
                         selectedPermissions = [...t.permissions];
@@ -499,22 +508,13 @@
     }
 
     function renderPermissions() {
-        const allPerms = ['database', 'database_write', 'routes', 'pages', 'tools', 'network', 'filesystem'];
-        const permNames = {
-            'database': '数据库只读',
-            'database_write': '数据库读写',
-            'routes': 'API路由',
-            'pages': '前端页面',
-            'tools': '工具调用',
-            'network': '网络访问',
-            'filesystem': '文件系统'
-        };
+        const allPerms = Object.keys(PERM_NAMES);
         const list = document.getElementById('permList');
         list.innerHTML = '';
         allPerms.forEach(p => {
             const label = document.createElement('label');
             label.style.cssText = 'display:flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;';
-            label.innerHTML = `<input type="checkbox" ${selectedPermissions.includes(p) ? 'checked' : ''} onchange="togglePerm('${p}')"> ${permNames[p]}`;
+            label.innerHTML = `<input type="checkbox" ${selectedPermissions.includes(p) ? 'checked' : ''} onchange="togglePerm('${p}')"> ${PERM_NAMES[p]}`;
             list.appendChild(label);
         });
     }
@@ -534,7 +534,7 @@
         const author = document.getElementById('genAuthor').value.trim() || 'Anonymous';
 
         if (!id || !name) {
-            showToast('✕ 请填写插件ID和名称');
+            showToast(' 请填写插件ID和名称');
             return;
         }
 
@@ -551,7 +551,7 @@
         .then(r => r.json())
         .then(data => {
             if (data.status === 'success') {
-                showToast('✓ ' + data.message);
+                showToast(' ' + data.message);
                 closeGeneratorModal();
                 reloadPlugins();
                 // 清空表单
@@ -559,11 +559,11 @@
                 document.getElementById('genName').value = '';
                 document.getElementById('genDesc').value = '';
             } else {
-                showToast('✕ ' + (data.error || '生成失败'));
+                showToast(' ' + (data.error || '生成失败'));
             }
         })
         .catch(err => {
-            showToast('✕ 生成失败: ' + err.message);
+            showToast(' 生成失败: ' + err.message);
         });
     };
 
@@ -595,13 +595,13 @@
         const color = riskColors[data.risk_level] || '#86868b';
 
         let html = `<div style="text-align:center;margin-bottom:20px;">
-            <div style="font-size:48px;">${data.risk_level === 'high' ? '!' : data.risk_level === 'medium' ? '!' : '✓'}</div>
+            <div style="font-size:48px;">${data.risk_level === 'high' ? '!' : data.risk_level === 'medium' ? '!' : ''}</div>
             <div style="font-size:20px;font-weight:700;color:${color};">${data.risk_desc}</div>
-            <div style="font-size:13px;color:#86868b;margin-top:4px;">${data.summary}</div>
+            <div style="font-size:13px;color:#7a8296;margin-top:4px;">${data.summary}</div>
         </div>`;
 
         if (data.findings && data.findings.length > 0) {
-            html += '<div style="margin-bottom:16px;"><div style="font-weight:600;color:#e5484d;margin-bottom:8px;">✕ 问题 (' + data.findings.length + ')</div>';
+            html += '<div style="margin-bottom:16px;"><div style="font-weight:600;color:#e5484d;margin-bottom:8px;"> 问题 (' + data.findings.length + ')</div>';
             data.findings.forEach(f => {
                 html += '<div style="padding:8px 12px;background:#fff5f5;border-left:3px solid #e5484d;margin-bottom:6px;font-size:13px;border-radius:4px;">' + escapeHtml(f) + '</div>';
             });
@@ -619,7 +619,7 @@
         if (data.info && data.info.length > 0) {
             html += '<div><div style="font-weight:600;color:#8b7cf6;margin-bottom:8px;">ℹ 信息</div>';
             data.info.forEach(i => {
-                html += '<div style="padding:6px 12px;font-size:12px;color:#86868b;">' + escapeHtml(i) + '</div>';
+                html += '<div style="padding:6px 12px;font-size:12px;color:#7a8296;">' + escapeHtml(i) + '</div>';
             });
             html += '</div>';
         }

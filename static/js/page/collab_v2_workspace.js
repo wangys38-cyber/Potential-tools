@@ -1,7 +1,7 @@
 window.__PD__ = window.__PD__ || {};
 (function() {
-    var shareCode = 'window.__PD__.share_code';
-    var currentUser = {{ current_user | tojson if current_user else 'null' }};
+    var shareCode = (window.__PD__ && window.__PD__.share_code) || '';
+    var currentUser = (window.__PD__ && window.__PD__.current_user) || null;
 
     PTCollabV2.initWorkspacePage(shareCode, currentUser);
 

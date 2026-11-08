@@ -160,6 +160,7 @@
 <script>
 window.__PD__ = {
     share_code: {{ share_code|tojson }},
+    current_user: {{ current_user|tojson if current_user else 'null' }},
 };
 </script>
 <script src="/static/js/page/collab_v2_workspace.js?v={{ STATIC_VERSION }}"></script>

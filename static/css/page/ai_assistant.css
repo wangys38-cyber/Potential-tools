@@ -15,6 +15,15 @@
     flex-direction: column;
 }
 
+/* 头部的小按钮原来只有 19px 高（btn-sm 没给高度），补成 28 */
+.ai-container .btn.btn-sm {
+    min-height: 28px;
+    padding: 0 10px;
+    font-size: 12.5px;
+    line-height: 1;
+    border-radius: 6px;
+}
+
 .ai-sidebar-header {
     padding: 16px;
     border-bottom: 1px solid var(--ds-border, #e5e5ea);
@@ -109,11 +118,11 @@
 }
 
 .ai-badge {
-    font-size: 11px;
-    padding: 2px 8px;
-    border-radius: 10px;
-    background: var(--ds-bg-secondary, #f5f5f7);
-    color: var(--ds-text-secondary, #86868b);
+    font-size: 11.5px;
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--ds-text-tertiary, #86868b);
 }
 
 .ai-badge.configured {
@@ -231,7 +240,7 @@
 .quick-action {
     padding: 8px 16px;
     border: 1px solid var(--ds-border, #e5e5ea);
-    border-radius: 20px;
+    border-radius: 6px;
     background: var(--ds-bg, #fff);
     cursor: pointer;
     font-size: 13px;

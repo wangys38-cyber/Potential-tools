@@ -39,7 +39,7 @@
     </div>
 
     <div class="td-section">
-        <div class="td-tabs">
+        <div class="td-tabs" id="tdTabs">
             <div class="td-tab active" data-tab="members" onclick="TeamDetail.switchTab('members')">成员</div>
             <div class="td-tab" data-tab="data" onclick="TeamDetail.switchTab('data')">共享数据</div>
             <div class="td-tab" data-tab="settings" onclick="TeamDetail.switchTab('settings')">设置</div>
@@ -112,6 +112,7 @@
 <script>
 window.__PD__ = {
     team_code: {{ team_code|tojson }},
+    current_uid: {{ current_user.id if current_user else 0 }},
 };
 </script>
 <script src="/static/js/page/team_detail.js?v={{ STATIC_VERSION }}"></script>

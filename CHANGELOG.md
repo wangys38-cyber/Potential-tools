@@ -1,5 +1,57 @@
 # Potential-tools 更新日志
 
+## v10.1.5 补充（全局污染源清理）
+
+### `static/css/de-ai.css` — 浅色清理表改为 Ink
+该文件是旧浅色主题的全站「de-AI」清理表（单行压缩、34 组 `!important`），被 20 个以上模板引用，
+在深色主题下持续输出白色卡片、纯黑实心按钮、红底 `.danger`、浅色表格线与黑色滚动条，是
+plan-generator 工具按钮「黑底白字」、`.danger` 红底白字、白卡残留的真正来源。逐条替换为 Ink：
+
+- `.card/.panel/.stat-card/.upload-area/.result-card` 白底 → `#11141c` + 发丝线，去投影与 hover 位移
+- `.action-btn:not(.danger):not(.secondary)` / `.btn-primary` / `.tool-btn` 纯黑实心 → 透明底 + `rgba(238,240,245,.12)` 边 + `#eef0f5` 字
+- `.btn-ghost/.btn-secondary` 白底黑字 → 透明 + 发丝线 + `#a3a9b8`
+- `.btn-danger/.danger` 红底白字 → 透明底 + `#e5484d` 字 + 淡红边
+- 输入框 / 选择框 / 文本域边框 `rgba(0,0,0,.1)` → `rgba(238,240,245,.10)`，focus 环去 AI 靛紫
+- `td,th` 边框 → 发丝线；`.dropdown-menu/.modal/.toast` 去黑色投影
+- 导航条白底 `#fff` → `#0b0d14`，导航内文字 `rgba(0,0,0,.8)` → `rgba(238,240,245,.8)`，登录按钮黑底 → 米白底深字
+- `h1-h3` 与 `[class*=title]` 的 `#1a1a1a` → `#eef0f5`
+- 搜索框白底 → `#11141c`；头像边、滚动条 → 发丝线 / `rgba(238,240,245,.16)`
+
+验证：plan-generator 工具按钮计算值由 `rgb(26,26,26) / #fff` 变为
+`rgba(0,0,0,0) / rgb(238,240,245)` + `rgba(238,240,245,.12)` 边；全站审计 `low` 由 2 → 0。
+
+### `static/css/page/mttf_dashboard.css` — 容器宽度被导航内联样式压掉
+`templates/_navbar.html` 第 12-44 行内联 `body .container{max-width:100%!important; padding-left/right:12px!important}`（特异性 `(0,1,1)`）
+压过页面 CSS 的 `.container{max-width:1120px}`。改写为 `html body .container{max-width:1120px!important; margin:0 auto!important;
+padding-top:24px!important; padding-bottom:48px!important; padding-left:32px!important; padding-right:32px!important}`（`(0,1,2)`，
+padding 四条单写以躲开 `_navbar` 的分项 `!important`）。
+实测：`container x=160 w=1120 padding 32/32`、`upload-zone x=192 w=1056`。
+
+## v10.1.5 — 2026-11-09
+
+### 全站 34 条路由的 Ink 体检：四页仍写死浅色，外加一批「深色下才暴露」的全局污染
+
+按 `_all_pages_audit.py`（34 路由 × 1440/390 双档）逐页量 docW / 溢出 / 六类病灶，结论是没长出新 slop（hue 渐变仅 1 处、glow 0、emoji 0、390 下 34 页全无横向溢出），病都集中在**页面级 CSS 还写着浅色**与**全局样式把深色页当浅色页刷**两件事上。
+
+- `mttf_dashboard.css`（原 5096 字节单行压缩）整篇重写：`body` #fff → `#0b0d14`，两块 1416×203 / 1416×208 的 `rgba(255,255,255,.95)` 上传/粘贴区长条改 `#11141c` + 发丝虚线（条内对比度 1.14 → 正常）；`stat-card` 去图标只留 mono 26 tabular 数字；`failure-bar` 32px 圆柱改 6px 细条；时间线 2px 实线 + 10px 实心点改 1px 发丝线 + 7px 空心环；表格去斑马纹
+- `merit.css` 整篇重写：`body` #fff → `#0b0d14`；`total-merit` 白卡改 `#11141c`，去 `letter-spacing:2px` 与 `uppercase`，数字 mono 28 tabular；`reset-btn` 改透明 + 发丝线 + 32 高；木鱼/木槌保留（全页唯一 moment），动效收敛到 `cubic-bezier(.22,1,.36,1)`
+- `plugins.css` 整篇重写（6196 字节 → 约 250 行）：三张 389×239 白插件卡与 stat 卡改 `#11141c`（`stat-value` 对比度 1.09 → 正常）；`permission-tag` 从亮绿底 + 10px 改透明底 + 1px 发丝线 + 11.5px；`status-badge` 彩底白字药丸改纯文字染色；`category-filter` radius 20 → 6；`install-btn` 去绿改米白；`modal-content` 白卡 → `#141823`。`plugins.js` 新增 `PERM_NAMES`，把后端枚举 `database / database_write / routes / pages / tools / network / filesystem` 译成「数据库只读 / 数据库读写 / API路由 / 前端页面 / 工具调用 / 网络访问 / 文件系统」，卡片与配置面板共用
+- `team_detail.css` 整篇重写：两张 920 宽纯白卡改 `#11141c` + 发丝线；`td-btn` `radius:980 → 8`；`td-role-badge` 药丸改纯文字；`td-data-type` 去 `uppercase` 与字距、10 → 11.5 mono；`modal-box` 白卡 → `#141823`
+- 全局 `pt-team-share-btn`（119×35 / `radius:980`，由 `static/js/team-share.js` 注入、五页共用）：按钮改 32 高、6 圆角、透明底发丝边，弹窗/数据条/输入/主次按钮/toast 一并改 Ink
+- `static/css/mobile.css`：`[data-theme=dark] .label` 从 `.badge/.label/.tag` 的灰底组拆出，单独 `background:transparent!important`——全站 29 个模板 158 处 `.label` 此前都被刷了一层 `rgba(255,255,255,.08)` 灰底色块（merit 的「总功德」「今日功德」两块灰条即此）
+- `static/css/mobile.css`：`[data-theme=dark] .btn-success` 从亮绿实心白字改 `transparent` + `#4cc38a` 字 + 淡绿发丝边——`md2pdf` 的「下载PDF」在深色下被染成亮绿实心、`opacity:.5` 的禁用态把白字冲淡到 2.22
+- `templates/index.html`：`.hero-btn-primary / .hero-btn-secondary`（含 hover）加 `!important`——探针量到「查看全部工具」的计算色是 `rgb(163,169,184)` 而不是模板写的 `#0b0d14`，元凶是 `design-system.css` 的全局 `a{color:var(--ds-link)}`（与 `.hero-btn-primary` 同特异性但后加载）
+- `static/css/ops.css`：`.ops-index-score.danger / .good / .warn` 补 `background:transparent!important`——`pa_ops.js` 的 `healthLevel()` 返回的是 `danger` 而 ops.css 只定义了 `bad`，撞上组件库全局 `.danger` 的红底白字，`project-assistant` 左侧快照列表里 28 / 34 变成两个 17×17 实心红块；`.ops-moddots` 窄屏 `9px → 11px`
+- `plan_generator.css`：主按钮与 `action-btn.primary` 改米白实心 + 深字（`color` 加 `!important`，否则被 `mobile.css` 的 `[data-theme=dark] button{color:inherit}` 顶成与底色同色的「隐形按钮」）；`tab-btn.active` / `edit-toggle.active` 改 `#1a1e28` + 内描边；9 个同权重工具按钮由 raised 块改透明发丝线，只留「保存计划」一个 primary；时间线轴 3px → 1px、圆点 24/30px → 10/12px
+- `ai_assistant.css`：`.ai-badge` 改透明底 + 11.5px + 去圆角；新增 `.ai-container .btn.btn-sm{min-height:28px;padding:0 10px;font-size:12.5px;border-radius:6px}`（`+ 新对话` 原为 65×19）；`.quick-action` radius 20 → 6
+- `project_assistant.html`（样式全内联，无同名 CSS）：30 余处归一——10px → 11px、`radius:980/20` → 4px、去 `uppercase` 与字距、`#F43F5E/#F87171/#FCA5A5` → `#e5484d`、`#10B981/#34D399/#4ade80/#6EE7B7` → `#4cc38a`、`#F59E0B` → `#d9a05b`
+- `mttf_dashboard.css` 的容器：`.container{max-width:1120px!important;margin:0 auto!important;padding:24px 32px 48px!important}`——`design-system.css` / `mobile.css` 对 `.container` 有更强的 `max-width:100%`，重写的 1120 会被压掉，截图上上传区从左边缘 12px 一路铺到 1428
+- `team_detail.css` 补 `.toast:empty{display:none}`——空的 `.toast` 被渲染成导航下一个 30×26 可见小方块
+- 两个真 bug（与视觉无关，顺手修）：`team_detail.js` 里 `{{ current_user.id if current_user else 0 }}` 出现 3 次，静态 JS 不被渲染 → `Unexpected token '{'` 整文件不执行，改读 `window.__PD__.current_uid`；`collab_v2_workspace.js` 的 `var shareCode = 'window.__PD__.share_code'` 是字符串字面量（把整串当分享码传），改 `(window.__PD__ && window.__PD__.share_code) || ''`
+- `team_detail.js` 的 `loadTeam().catch` 只改标题，三个 tab 永远停在「加载中…」：改为把成员/数据/设置三个容器写成「无法加载团队数据」空态并隐藏 `#tdTabs`
+- 复验：全站重跑审计，改动页六类病灶全 0；`_verify_pages.py` 对 10 个改动页两档量 tiny/low/light/pills 均为 0（唯 `md2pdf` / `plan-generator` 390 各 1 个 324~332×44 的米白主按钮，属深色主题下 primary 的既定形态），`docW` 1440/390 无溢出、无 pageerror；`_jinja_check.py` `templates 51 bad 0`，六个改动 JS `node --check` 全 0
+- 判定保留：`workflow-editor` 唯一的 gradient 是 `.canvas-container` 的点阵网格（`radial-gradient` + `background-size:20px`），属画布底纹而非装饰性色相渐变
+
 ## v10.1.4 — 2026-11-09
 
 ### /ai-agent 执行过程与结果卡片：从"AI 演示稿"改成一张值班记录
