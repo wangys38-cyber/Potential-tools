@@ -356,6 +356,45 @@ body {
   border-radius: 0;
 }
 
+/* 回答给一个可读的度量，别在宽屏上拉到 1600 */
+.app-container .message.agent:not(.ag-welcome) {
+  max-width: 760px;
+}
+
+/* 未知结构的工具返回：键值对齐，不是一墙 JSON */
+.app-container .kv-list {
+  border-top: 1px solid rgba(238, 240, 245, 0.06);
+  max-width: 560px;
+}
+
+.app-container .kv-row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(238, 240, 245, 0.06);
+}
+
+.app-container .kv-key {
+  flex: 0 0 132px;
+  font-family: var(--ag-mono);
+  font-size: 11.5px;
+  line-height: 18px;
+  color: var(--ag-t3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-container .kv-val {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--ag-t2);
+  overflow-wrap: anywhere;
+}
+
 /* ---------- 执行结果：人看的答案，不是编排信封 ---------- */
 .app-container .res-meta {
   font-size: 12px;

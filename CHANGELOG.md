@@ -1,5 +1,24 @@
 # Potential-tools 更新日志
 
+## v10.1.4 — 2026-11-09
+
+### /ai-agent 执行过程与结果卡片：从"AI 演示稿"改成一张值班记录
+
+「评估项目风险等级」那张回答态里，整页铺到 1690 宽、步骤左侧两根 3px 亮绿竖条、五个数字五种颜色、`High-risk` 与 `风险评分: 75/100` 两个彩色药丸、因素用 `•` 挂在 11px 上、建议单独做成一块淡紫底的圆角条——是同一年前的模板词汇，跟已经收干净的列表行完全不是一套语言。
+
+- 度量：`.message.agent:not(.ag-welcome)` 加 `max-width:760`。此前只看 `.message` 的 85%，2264 宽屏上单条回答铺到 1690，五个 KPI 被 `repeat(auto-fit, minmax(70px,1fr))` 均分到每格 300+，数字间空出大片死白
+- 提问气泡：`.message.user` 改 `max-width:560` + `text-align:right`，气泡转 `display:inline-block`、内文 `text-align:left`——八个字的问句不再撑成一条 950（宽屏 1650）的深色空条
+- 步骤轴：`.step-item` 的 `border-left:3px` 彩色实心柱删除，改 `.steps-block::before` 一根 1px `rgba(238,240,245,.10)` 竖线贯穿全组；`②` 圆底改 15×15 细环（`top:-28px` 压在线轴上），完成态只把 `✓` 染成正色、失败 `✗` 负色、运行 `⟳` accent，环本身不再填色
+- 步骤文字：`step-tool` 由 13/600 白色改 mono 11.5 `#7a8296`（工具标识符是元信息），`step-reasoning` 由 12 灰改 13/20 `#a3a9b8`——人话在上、机器名在下
+- 结果卡：`.result-card` 去掉自己那层底与边框（原来是卡里套卡），只留标题行 + 一条发丝线；标题 12.5/500 次文字色；`risk-badge/trend-badge` 从 `padding 2/8 + radius 10 + 彩色底` 改回一行文字，`::before` 补 `·` 与标题同排，`High-risk` 经 `riskLabel()` 译成「高风险」，评分改 `.num` mono tabular
+- 五个数字：`stat-item` 由五块 `rgba(...,.03)` 圆角小格改成一排左对齐数字 + 1px 竖分隔（首格无分隔），数值 mono 17 tabular、**统一 `#eef0f5`**，语义色只留在标题的「高风险」一个词上；≤640 时 `.result-stats` 塌成「标签 …… 数值」+ 发丝横线的列表（390 下不再出现 3+2 错位、隔行悬空的竖线）
+- 风险因素：去掉 `•` 前缀与 11px 小字，改 12.5/20 `#a3a9b8` + 行间发丝线；`.risk-level` 14/600 → 13/500 只染一个词；`risk-recommendation` 的 `rgba(238,240,245,.06)` 圆角块 + `#C7D2FE` 淡紫字改左侧 2px 发丝线 + 12.5 正文
+- 同批收掉的旧词汇：`.thinking-block` 的底/框/12 圆角与 `#cfc8ff` 淡紫标题改一行说明；`.bc-item / .kb-item / .project-item` 的色底药丸行改 30 高发丝线行（`bc-sev` 10px 彩色药丸改 mono 11.5 + `sevTone()` 只染字）；`.formatted-result-*` 四种彩色块改文字 + 左侧 2px 线，`report` 的 `#cfc8ff` 改 `#cfd4de`
+- `formatGenericResult` 里最后一处 `JSON.stringify(data, null, 2)` 兜底删除，改 `kv-list` 键值对齐行（mono 键 132 宽 + 值，≤8 行），无标量字段时交给 `renderPayload` 说一句人话
+- `formatProjectList` 改为调 `renderProjectList`——步骤里那 7 个项目与最终答案的列表从此是同一个渲染，不再一个只有名字、一个有分数
+- 验证（Playwright，真实数据 Santos 10163/419/77/24/74、评分 75/100、三条因素）：1440 与 2264 下 `msgW 760`（原 1690）、`railWidth 1px`、`iconSizes ['15x15']`、`statValueColors` 只剩 1 种、`badgeBg rgba(0,0,0,0)`、`badgeRadius 0px`、`borderLeftOnStep 0px`、`bulletsLeft 0`、`jsonLeak false`、`overflowX false`、`pageerror` 空；390 下 `msgW 358`、五条数字行、`docW 390`、无横向溢出
+- 影响面核查：欢迎态（1440）复测未变，`_ci_local.py` `ALL_PASS`、`_jinja_check.py` `templates 51 bad 0`；`agent.css` `served 15176 / disk 15176 MATCH`（改完即重启，避开 WhiteNoise 启动时索引大小的旧长度截断）
+
 ## v10.1.3 — 2026-11-09
 
 ### /ai-agent 回答不再甩编排信封，且「列出所有已同步的项目」真能跑通
