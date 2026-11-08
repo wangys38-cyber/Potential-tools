@@ -481,7 +481,8 @@ async function loadDocs() {
     } catch (e) {}
 }
 
-/* 空态换成库的真实构成：篇数、片段数、按分类的字符刻度（`. · : | + ▪` 的 ▪） */
+/* 空态换成库的真实构成：篇数、片段数、按分类的竖条刻度
+   刻度按当前最大分类归一化：最多的一类永远满 10 格，其余按 n/max 取整，不足 1 格抬到 1 格 */
 function renderInventory(docs) {
     const box = document.getElementById('kbInventory');
     if (!box) return;
@@ -496,7 +497,7 @@ function renderInventory(docs) {
     document.getElementById('sideCount').textContent = total + ' 篇';
     document.getElementById('kbEmptyDesc').textContent =
         '库里已有 ' + total + ' 篇文档、' + chunks.toLocaleString() + ' 个片段，直接提问即可';
-    const max = rows.length ? rows[0][1] : 1;
+    const max = rows.reduce(function (m, r) { return Math.max(m, r[1]); }, 1);
     document.getElementById('kbInvRows').innerHTML = rows.map(function (r) {
         const name = r[0], n = r[1];
         const on = Math.max(1, Math.round(n / max * 10));

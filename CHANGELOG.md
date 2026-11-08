@@ -483,6 +483,7 @@
 - `templates/knowledge_base.html`：删掉两层 `<style>`（浅色玻璃主题 + 只补 7 个选择器的深色补丁）合并成单层 Ink 令牌样式；`.kb-fullpage` 整段换成 `.kb-shell` 两栏——左侧问答台 `flex:1`，右侧常驻 340px 文档库（`border-left` 发丝线），不再用浮动抽屉压主区；899px 以下右栏改回 `position:fixed` 抽屉 + 遮罩，宽屏在 `loadDocs()` 之后直接 `classList.add('open')`
 - 清掉审计出的全部 slop：`body` 紫→粉→米三色 `linear-gradient`、`h1 font-weight:700`、全 pill 圆角 + `backdrop-filter:blur(12px)`、hover `translateY(-1px)`、输入框白 .5 加 `blur(20px)`、抽屉白 .7 加 `blur(30px)`、麦克风红底 `pulse` 循环、`@keyframes kb-blink` 光标、六色马卡龙文档图标底（`renderDocs` 的 `colors` 表）、7 个分类共用同一个文件 SVG 的 `icons` 表、历史弹窗整块 `#fff`、消息气泡里的通配 `* { color: … !important }`。实测 `blurAny false`
 - 空态从「假设库里是空的」改成**真实库构成**：新增 `renderInventory()` 把 `/api/documents` 的真实结果算成 `28 篇文档 · 1,614 个片段`，再按分类降序画出 10 格刻度（项目计划 10 / 项目状态 7 / 其他 5 / CR数据 3 / 技术文档 2 / SOP操作指南 1）。沿用十九轮 PA 模块榜的刻度签名，但把字符改成 4px 竖条——12px 下 `▪` 与 `·` 的实际渲染分辨不出
+- 刻度按**当前最大分类归一化**：`max` 由依赖降序排序的 `rows[0][1]` 改为 `reduce` 显式取最大值，`on = max(1, round(n / max * 10))`——最多的一类永远满 10 格，其余按比例。当前真实数据最大类别恰好 10 篇，与「1 篇 1 格」结果相同；用 37 / 18 / 2 的伪造集实测渲染为 10 / 5 / 1 格
 - 文档行：54.25px 玻璃卡 → 44px 中性行（22px 线框图标无底色、13px 标题、等宽 `分类 · N 片段`），`历史/删除` 默认 `opacity:0`，`itemBg` 透明
 - 顶栏：全 pill 药丸 → 30px 发丝线按钮，主按钮米白底深字，`清缓存/重建索引` 走 `kb-btn-quiet`，中间加 1px×16px 竖分割，右侧补一个 `文档库` 开关；窄屏下 title 单行、actions 横向滚动、quiet 组收起
 - `templates/_navbar.html`：全局容器宽度重置规则里删掉 `body .kb-main`——它带 `padding-left/right:12px !important`，把本页的 24px 内边距压成 12px
