@@ -17,284 +17,318 @@
         * { box-sizing: border-box; }
         body {
             margin: 0;
-            font-family: 'Segoe UI Variable Text','Segoe UI Variable Display','Segoe UI',-apple-system,BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
-            background: linear-gradient(135deg, #e0e7ff 0%, #fce7f3 40%, #fef3c7 100%);
-            background-attachment: fixed;
+            font-family: 'Segoe UI Variable Text','Segoe UI Variable Display','Segoe UI',-apple-system,BlinkMacSystemFont,"SF Pro Display",Roboto,sans-serif;
+            background: #0b0d14;
+            color: #eef0f5;
             min-height: 100vh;
+            -webkit-font-smoothing: antialiased;
         }
 
-        .kb-fullpage {
-            display: flex;
-            flex-direction: column;
-            height: calc(100vh - 56px);
-            max-width: 900px;
-            margin: 0 auto;
-            padding: 0 20px;
-        }
+        /* ===== 外壳：问答台 + 文档库（右栏常驻，不再用浮动抽屉压住主区） ===== */
+        .kb-shell { display: flex; height: calc(100vh - 56px); overflow: hidden; }
+        .kb-main { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: 0 24px; }
 
         /* 顶栏 */
         .kb-topbar {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            padding: 16px 0 12px;
-            border-bottom: 1px solid rgba(255,255,255,.3);
+            display: flex; align-items: center; gap: 10px; flex-shrink: 0;
+            height: 56px; border-bottom: 1px solid rgba(238,240,245,.08);
         }
-        .kb-topbar h1 { font-size: 18px; font-weight: 700; margin: 0; color: #1e1b4b; letter-spacing: -.3px; }
-        .kb-topbar .actions { display: flex; gap: 6px; }
-        .kb-btn {
-            font-size: 12px; padding: 6px 14px; border: 1px solid rgba(255,255,255,.5); border-radius: 20px;
-            background: rgba(255,255,255,.4); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-            cursor: pointer; color: #4b5563; transition: all .2s; font-weight: 500;
+        .kb-topbar h1 { font-size: 20px; font-weight: 500; margin: 0; color: #eef0f5; letter-spacing: -.2px; }
+        .kb-topbar .actions { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+        .kb-shell .kb-btn {
+            font: inherit; font-size: 12px; font-weight: 500; height: 30px; padding: 0 12px;
+            border: 1px solid rgba(238,240,245,.10); border-radius: 8px; background: transparent;
+            color: #a3a9b8; cursor: pointer; white-space: nowrap;
+            transition: color 160ms cubic-bezier(.22,1,.36,1), background-color 160ms cubic-bezier(.22,1,.36,1), border-color 160ms cubic-bezier(.22,1,.36,1);
         }
-        .kb-btn:hover { background: rgba(255,255,255,.7); color: #111827; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(0,0,0,.08); }
-        .kb-btn-primary {
-            background: #eef0f5; color: #0b0d14; border-color: transparent;
-            backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
-        }
-        .kb-btn-primary:hover { background: rgba(79,70,229,.9); color: #fff; }
+        .kb-btn:hover { background: #1a1e28; color: #eef0f5; border-color: rgba(238,240,245,.16); }
+        .kb-shell .kb-btn-primary { background: #eef0f5; color: #0b0d14; border-color: #eef0f5; }
+        .kb-btn-primary:hover { background: #d6dbe4; color: #0b0d14; border-color: #d6dbe4; }
+        .kb-shell .kb-btn-quiet { border-color: transparent; color: #7a8296; padding: 0 8px; }
+        .kb-btn-quiet:hover { background: transparent; color: #eef0f5; border-color: transparent; }
+        .kb-rule { width: 1px; height: 16px; background: rgba(238,240,245,.10); margin: 0 4px; flex-shrink: 0; }
 
         /* 聊天区 */
         .kb-chat {
-            flex: 1;
-            overflow-y: auto;
-            padding: 24px 0;
+            flex: 1; overflow-y: auto; padding: 24px 0;
+            display: flex; flex-direction: column;
+            scrollbar-width: thin; scrollbar-color: rgba(238,240,245,.14) transparent;
         }
-        .kb-chat::-webkit-scrollbar { width: 5px; }
-        .kb-chat::-webkit-scrollbar-thumb { background: rgba(0,0,0,.15); border-radius: 3px; }
+        .kb-chat::-webkit-scrollbar { width: 6px; }
+        .kb-chat::-webkit-scrollbar-thumb { background: rgba(238,240,245,.14); border-radius: 3px; }
+        .kb-chat > .kb-msg { max-width: 760px; margin: 0 auto 20px; flex-shrink: 0; }
 
-        .kb-msg {
-            margin-bottom: 20px;
-            display: flex;
-            gap: 10px;
-            animation: fadeIn .25s ease-out;
-        }
-        @keyframes fadeIn { from { opacity:0; transform:translateY(6px); } to { opacity:1; transform:translateY(0); } }
+        .kb-msg { margin-bottom: 20px; display: flex; gap: 10px; animation: kbFadeIn .2s cubic-bezier(.22,1,.36,1); }
+        @keyframes kbFadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
         .kb-msg.user { flex-direction: row-reverse; }
         .kb-avatar {
-            width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0;
-            display: flex; align-items: center; justify-content: center; font-size: 15px;
-            background: rgba(255,255,255,.5); backdrop-filter: blur(12px);
-            border: 1px solid rgba(255,255,255,.6);
-            box-shadow: 0 2px 8px rgba(0,0,0,.06);
+            width: 28px; height: 28px; border-radius: 6px; flex-shrink: 0;
+            display: flex; align-items: center; justify-content: center;
+            background: #1a1e28; border: 1px solid rgba(238,240,245,.08); color: #7a8296;
         }
         .kb-bubble {
-            max-width: 75%; padding: 14px 18px; border-radius: 18px;
+            max-width: 78%; padding: 12px 16px; border-radius: 10px;
             font-size: 14px; line-height: 1.7; word-break: break-word;
         }
-        .kb-msg.ai .kb-bubble {
-            background: rgba(255,255,255,.55); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
-            border: 1px solid rgba(255,255,255,.6);
-            box-shadow: 0 4px 16px rgba(0,0,0,.06);
-            border-top-left-radius: 6px;
-            color: #111827 !important;
+        .kb-msg.ai .kb-bubble { background: #11141c; border: 1px solid rgba(238,240,245,.08); color: #eef0f5 !important; }
+        .kb-msg.ai .kb-bubble * { color: #eef0f5 !important; }
+        .kb-msg.ai .kb-bubble a { color: #8b7cf6 !important; text-decoration: underline; text-underline-offset: 2px; }
+        .kb-msg.user .kb-bubble { background: #1a1e28; border: 1px solid rgba(238,240,245,.10); color: #eef0f5; }
+        .kb-bubble h3 { margin: 10px 0 4px; font-size: 14px; font-weight: 500; }
+        .kb-bubble h2 { margin: 10px 0 4px; font-size: 15px; font-weight: 500; }
+        .kb-bubble p { margin: 4px 0; }
+        .kb-bubble hr { margin: 8px 0; border: none; border-top: 1px solid rgba(238,240,245,.08); }
+        .kb-bubble ul { margin: 4px 0; padding-left: 18px; }
+        .kb-bubble li { margin: 2px 0; }
+        .kb-bubble code {
+            background: rgba(238,240,245,.08); padding: 1px 5px; border-radius: 4px;
+            font-size: 13px; font-family: "SF Mono", Menlo, Consolas, monospace;
         }
-        .kb-msg.ai .kb-bubble * {
-            color: #111827 !important;
-        }
-        .kb-msg.ai .kb-bubble a {
-            color: #cfc8ff !important;
-        }
-        .kb-msg.user .kb-bubble {
-            background: #1a1e28;
-            color: #eef0f5; border-top-right-radius: 6px;
-            box-shadow: none;
-        }
-        .kb-bubble h3 { margin: 8px 0 4px; font-size: 14px; }
-        .kb-bubble h2 { margin: 6px 0 3px; font-size: 15px; }
-        .kb-bubble p { margin: 3px 0; }
-        .kb-bubble hr { margin: 4px 0; border: none; border-top: 1px solid rgba(0,0,0,.08); }
-        .kb-bubble br { line-height: 0; }
-        .kb-bubble ul { margin: 2px 0; padding-left: 18px; }
-        .kb-bubble li { margin: 1px 0; }
-        .kb-bubble code { background: rgba(0,0,0,.06); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
-        .dots::after { content: ''; animation: dots 1.5s steps(4) infinite; }
-        @keyframes dots { 0%{content:'';} 25%{content:'.';} 50%{content:'..';} 75%{content:'...';} }
+        .dots::after { content: ''; animation: kbDots 1.5s steps(4) infinite; }
+        @keyframes kbDots { 0%{content:'';} 25%{content:'.';} 50%{content:'..';} 75%{content:'...';} }
 
-        /* 反馈按钮 */
-        .kb-feedback {
-            display: flex; gap: 4px; margin-top: 6px;
-        }
+        /* 反馈 */
+        .kb-feedback { display: flex; gap: 4px; margin-top: 8px; }
         .kb-fb-btn {
-            font-size: 12px; padding: 3px 10px; border: 1px solid rgba(255,255,255,.5); border-radius: 12px;
-            background: rgba(255,255,255,.4); backdrop-filter: blur(8px); cursor: pointer; color: #7a8296; transition: all .15s;
+            font: inherit; font-size: 11px; height: 24px; padding: 0 8px; border: 1px solid rgba(238,240,245,.10);
+            border-radius: 6px; background: transparent; color: #7a8296; cursor: pointer;
+            transition: color 160ms cubic-bezier(.22,1,.36,1), border-color 160ms cubic-bezier(.22,1,.36,1);
         }
-        .kb-fb-btn:hover { color: #111827; background: rgba(255,255,255,.7); }
-        .kb-fb-btn.active-up { color: #4cc38a; border-color: rgba(76,195,138,.5); }
-        .kb-fb-btn.active-down { color: #ef4444; border-color: #ef4444; }
+        .kb-fb-btn:hover { color: #eef0f5; border-color: rgba(238,240,245,.20); }
+        .kb-fb-btn.active-up { color: #4cc38a; border-color: rgba(76,195,138,.40); }
+        .kb-fb-btn.active-down { color: #e5484d; border-color: rgba(229,72,77,.40); }
 
         .kb-context {
-            margin-top: 8px; padding: 10px 12px; background: rgba(255,255,255,.4);
-            backdrop-filter: blur(8px);
-            border-left: 1px solid rgba(238,240,245,.10); border-radius: 0 10px 10px 0;
-            font-size: 12px; color: #7a8296;
+            margin-top: 8px; padding: 8px 12px; background: #0b0d14;
+            border-left: 2px solid rgba(238,240,245,.14); border-radius: 0 6px 6px 0;
+            font-size: 11px; color: #7a8296;
         }
-        .kb-context-title { font-weight: 600; color: #a3a9b8; margin-bottom: 3px; }
+        .kb-context-title { font-weight: 500; color: #a3a9b8; margin-bottom: 2px; }
 
         /* 输入区 */
-        .kb-inputbar {
-            padding: 12px 0 20px;
-            border-top: 1px solid rgba(255,255,255,.3);
-        }
-        .kb-input-wrap {
-            display: flex; gap: 10px; align-items: center;
-        }
+        .kb-inputbar { flex-shrink: 0; padding: 12px 24px 20px; }
+        .kb-input-wrap { display: flex; align-items: center; gap: 8px; max-width: 760px; margin: 0 auto; }
         .kb-input {
-            flex: 1; padding: 14px 18px; border: 1px solid rgba(255,255,255,.5); border-radius: 18px;
-            font-size: 14px; outline: none; transition: all .2s;
-            background: rgba(255,255,255,.5); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
-            box-shadow: 0 4px 16px rgba(0,0,0,.06);
+            flex: 1; min-width: 0; height: 44px; padding: 0 14px;
+            border: 1px solid rgba(238,240,245,.10); border-radius: 8px;
+            font: inherit; font-size: 14px; color: #eef0f5; background: #11141c; outline: none;
+            transition: border-color 160ms cubic-bezier(.22,1,.36,1), background-color 160ms cubic-bezier(.22,1,.36,1);
         }
-        .kb-input:focus { border-color: rgba(238,240,245,.24); box-shadow: none; background: #1a1e28; }
-        .kb-mic {
-            padding: 13px 15px; background: rgba(255,255,255,.5); backdrop-filter: blur(20px);
-            border: 1px solid rgba(255,255,255,.5); border-radius: 18px;
-            font-size: 16px; cursor: pointer; transition: all .2s;
+        .kb-input::placeholder { color: #7a8296; }
+        .kb-input:focus { border-color: rgba(238,240,245,.22); background: #141822; box-shadow: none; }
+        .kb-shell .kb-mic {
+            width: 44px; height: 44px; flex-shrink: 0; display: grid; place-items: center;
+            background: #11141c; border: 1px solid rgba(238,240,245,.10); border-radius: 8px;
+            color: #7a8296; cursor: pointer;
+            transition: color 160ms, border-color 160ms, background-color 160ms;
         }
-        .kb-mic:hover { background: rgba(255,255,255,.8); }
-        .kb-mic.recording { background: #ef4444; border-color: #ef4444; animation: pulse 1.2s infinite; }
-        @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .6; } }
-        .kb-send {
-            padding: 13px 28px; background: #eef0f5; color: #0b0d14; border: none;
-            border-radius: 18px; font-size: 14px; font-weight: 600; cursor: pointer; transition: all .2s;
-            box-shadow: none;
+        .kb-mic:hover { color: #eef0f5; border-color: rgba(238,240,245,.20); }
+        .kb-mic.recording { color: #e5484d; border-color: rgba(229,72,77,.45); background: rgba(229,72,77,.08); }
+        .kb-shell .kb-send {
+            height: 44px; padding: 0 20px; flex-shrink: 0; border: 1px solid #eef0f5; border-radius: 8px;
+            background: #eef0f5; color: #0b0d14; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer;
+            transition: background-color 160ms cubic-bezier(.22,1,.36,1), border-color 160ms cubic-bezier(.22,1,.36,1);
         }
-        .kb-send:hover { transform: none; box-shadow: none; }
-        .kb-send:disabled { opacity: .5; cursor: not-allowed; transform: none; }
+        .kb-send:hover { background: #d6dbe4; border-color: #d6dbe4; }
+        .kb-send:disabled { opacity: .45; cursor: not-allowed; }
 
-        .kb-empty {
-            text-align: center; padding: 80px 20px; color: #7a8296;
+        /* 空态：把"空"换成库的真实构成 */
+        .kb-empty { max-width: 760px; margin: auto; padding: 0 0 24px; flex-shrink: 0; }
+        .kb-empty .icon { width: 40px; height: 40px; margin: 0 0 16px; color: #7a8296; display: block; }
+        .kb-empty .title { font-size: 20px; font-weight: 500; color: #eef0f5; margin: 0 0 6px; letter-spacing: -.2px; }
+        .kb-empty .desc { font-size: 13px; color: #7a8296; margin: 0; }
+        .kb-inventory {
+            margin-top: 28px; padding: 16px 0 4px;
+            border-top: 1px solid rgba(238,240,245,.08);
         }
-        .kb-empty .icon { font-size: 56px; margin-bottom: 12px; filter: drop-shadow(0 4px 12px rgba(0,0,0,.1)); }
-        .kb-empty .title { font-size: 18px; font-weight: 600; color: #1e1b4b; margin-bottom: 4px; }
-        .kb-empty .desc { font-size: 13px; }
+        .kb-inv-head { display: flex; align-items: baseline; gap: 6px; margin-bottom: 14px; }
+        .kb-inv-num {
+            font-family: "SF Mono", Menlo, Consolas, monospace; font-variant-numeric: tabular-nums;
+            font-size: 22px; font-weight: 500; color: #eef0f5; line-height: 1;
+        }
+        .kb-inv-unit { font-size: 13px; color: #7a8296; }
+        .kb-inv-sep { color: #3a4152; margin: 0 6px; }
+        .kb-inv-rows { display: grid; grid-template-columns: auto 1fr auto; gap: 4px 12px; align-items: center; }
+        .kb-inv-label { font-size: 12px; color: #a3a9b8; white-space: nowrap; }
+        .kb-inv-bar { display: flex; align-items: center; gap: 4px; }
+        .kb-inv-bar .seg { width: 4px; height: 10px; background: rgba(238,240,245,.10); border-radius: 1px; }
+        .kb-inv-bar .seg.on { background: #c9cfdc; }
+        .kb-inv-count {
+            font-family: "SF Mono", Menlo, Consolas, monospace; font-variant-numeric: tabular-nums;
+            font-size: 12px; color: #a3a9b8; text-align: right;
+        }
+        .kb-samples { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 20px; }
+        .kb-shell .kb-sample {
+            font: inherit; font-size: 12px; height: 28px; padding: 0 10px;
+            border: 1px solid rgba(238,240,245,.10); border-radius: 6px;
+            background: transparent; color: #a3a9b8; cursor: pointer;
+            transition: color 160ms, border-color 160ms, background-color 160ms;
+        }
+        .kb-sample:hover { color: #eef0f5; border-color: rgba(238,240,245,.20); background: #11141c; }
 
-        /* 抽屉 */
-        .kb-drawer-overlay {
-            display: none; position: fixed; inset: 0; background: rgba(30,27,75,.2); backdrop-filter: blur(4px); z-index: 100;
+        /* ===== 右栏：文档库 ===== */
+        .kb-side {
+            display: none; width: 340px; flex-shrink: 0; flex-direction: column;
+            border-left: 1px solid rgba(238,240,245,.08); background: #0b0d14;
         }
+        .kb-side.open { display: flex; }
+        .kb-drawer-overlay { display: none; position: fixed; inset: 0; background: rgba(7,8,13,.6); z-index: 100; }
         .kb-drawer-overlay.open { display: block; }
-        .kb-drawer {
-            position: fixed; top: 0; right: -420px; width: 400px; height: 100vh;
-            background: rgba(255,255,255,.7); backdrop-filter: blur(30px); -webkit-backdrop-filter: blur(30px);
-            z-index: 101; transition: right .3s cubic-bezier(.4,0,.2,1);
-            box-shadow: -8px 0 30px rgba(0,0,0,.1); display: flex; flex-direction: column;
+        @media (max-width: 899px) {
+            .kb-side.open {
+                position: fixed; top: 56px; right: 0; bottom: 0; z-index: 101;
+                width: min(340px, 92vw); box-shadow: -8px 0 24px rgba(0,0,0,.45);
+            }
+            .kb-main { padding: 0 16px; }
+            .kb-inputbar { padding: 8px 16px 16px; }
+            .kb-chat > .kb-msg { max-width: 100%; }
+            .kb-topbar { padding: 0 4px 0 0; gap: 8px; }
+            .kb-topbar h1 { font-size: 17px; white-space: nowrap; flex-shrink: 0; padding-left: 4px; }
+            .kb-topbar .actions {
+                overflow-x: auto; scrollbar-width: none; padding: 0 0 2px;
+            }
+            .kb-topbar .actions::-webkit-scrollbar { display: none; }
+            .kb-btn-quiet, .kb-rule { display: none; }
+            .kb-empty { padding: 0 4px 24px; }
+            .kb-inv-label, .kb-inv-count { font-size: 11px; }
         }
-        .kb-drawer.open { right: 0; }
-        .kb-drawer-header {
-            padding: 20px 20px 16px; border-bottom: 1px solid rgba(255,255,255,.4);
-            display: flex; justify-content: space-between; align-items: center;
+        .kb-side-head {
+            flex-shrink: 0; display: flex; align-items: center; gap: 8px;
+            height: 56px; padding: 0 16px; border-bottom: 1px solid rgba(238,240,245,.08);
         }
-        .kb-drawer-header h3 { margin: 0; font-size: 16px; font-weight: 600; color: #1e1b4b; }
-        .kb-drawer-body { flex: 1; overflow-y: auto; padding: 16px; }
+        .kb-side-head h3 { margin: 0; font-size: 14px; font-weight: 500; color: #eef0f5; }
+        .kb-side-count {
+            font-family: "SF Mono", Menlo, Consolas, monospace; font-variant-numeric: tabular-nums;
+            font-size: 11px; color: #7a8296;
+        }
+        .kb-shell .kb-side-close {
+            margin-left: auto; width: 28px; height: 28px; display: grid; place-items: center;
+            border: 0; border-radius: 6px; background: transparent; color: #7a8296; cursor: pointer;
+            transition: color 160ms, background-color 160ms;
+        }
+        .kb-side-close:hover { color: #eef0f5; background: #1a1e28; }
+        .kb-side-search {
+            flex-shrink: 0; padding: 12px 16px 8px;
+        }
+        .kb-search-input {
+            width: 100%; height: 32px; padding: 0 10px;
+            border: 1px solid rgba(238,240,245,.10); border-radius: 6px;
+            font: inherit; font-size: 12px; color: #eef0f5; background: #11141c; outline: none;
+            transition: border-color 160ms;
+        }
+        .kb-search-input::placeholder { color: #7a8296; }
+        .kb-search-input:focus { border-color: rgba(238,240,245,.22); }
+        .kb-side-body { flex: 1; overflow-y: auto; padding: 0 16px 12px; scrollbar-width: thin; scrollbar-color: rgba(238,240,245,.22) transparent; }
+        .kb-side-body::-webkit-scrollbar { width: 6px; }
+        .kb-side-body::-webkit-scrollbar-thumb { background: rgba(238,240,245,.22); border-radius: 3px; }
+
+        /* 文档行：中性图标 + 标题 + 等宽 meta，不再有彩色方块与胶囊 */
         .kb-doc-item {
-            padding: 8px 10px; border-radius: 12px; cursor: pointer; margin-bottom: 6px;
-            background: rgba(255,255,255,.5); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
-            border: 1px solid rgba(255,255,255,.6);
-            transition: all .2s cubic-bezier(.4,0,.2,1);
             display: flex; align-items: center; gap: 10px;
-            box-shadow: 0 1px 4px rgba(0,0,0,.04);
+            height: 44px; padding: 0 8px; margin-bottom: 2px; border-radius: 6px;
+            border: 1px solid transparent; cursor: pointer;
+            transition: background-color 160ms cubic-bezier(.22,1,.36,1), border-color 160ms cubic-bezier(.22,1,.36,1);
         }
-        .kb-doc-item:hover {
-            background: rgba(255,255,255,.75);
-            box-shadow: 0 4px 12px rgba(0,0,0,.08);
-            transform: translateY(-1px);
-        }
+        .kb-doc-item:hover { background: #141822; border-color: rgba(238,240,245,.08); }
         .kb-doc-icon {
-            width: 30px; height: 30px; border-radius: 8px; flex-shrink: 0;
-            display: flex; align-items: center; justify-content: center; font-size: 14px;
-            box-shadow: inset 0 1px 2px rgba(255,255,255,.5);
+            width: 22px; height: 22px; flex-shrink: 0; display: grid; place-items: center;
+            color: #7a8296; background: transparent; border: 0; border-radius: 4px;
         }
         .kb-doc-info { flex: 1; min-width: 0; }
-        .kb-doc-title { font-size: 12.5px; font-weight: 600; margin-bottom: 2px; color: #1e1b4b; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .kb-doc-meta { font-size: 10px; color: #7a8296; display: flex; gap: 6px; align-items: center; }
-        .kb-cat-tag { font-size: 10px; padding: 2px 8px; border-radius: 6px; font-weight: 500; }
-        .kb-delete { color: #ef4444; cursor: pointer; margin-left: auto; opacity: 0; transition: opacity .15s; font-size: 12px; }
-        .kb-doc-item:hover .kb-delete { opacity: .8; }
-        .kb-history { color: #a3a9b8; cursor: pointer; opacity: 0; transition: opacity .15s; font-size: 12px; margin-left: 8px; }
-        .kb-doc-item:hover .kb-history { opacity: .85; }
-        .kb-hist-modal { position: fixed; inset: 0; background: rgba(15,17,26,.45); display: none; align-items: center; justify-content: center; z-index: 1000; }
-        .kb-hist-modal.open { display: flex; }
-        .kb-hist-card { width: min(720px, 92vw); max-height: 78vh; background: #fff; border-radius: 16px; box-shadow: 0 24px 64px rgba(0,0,0,.18); display: flex; flex-direction: column; overflow: hidden; }
-        .kb-hist-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid #f0f0f3; }
-        .kb-hist-head h3 { margin: 0; font-size: 15px; color: #1e1b4b; }
-        .kb-hist-close { cursor: pointer; color: #7a8296; font-size: 18px; line-height: 1; }
-        .kb-hist-body { display: flex; min-height: 0; flex: 1; }
-        .kb-hist-list { width: 180px; border-right: 1px solid #f0f0f3; overflow-y: auto; padding: 8px; }
-        .kb-hist-date { padding: 8px 10px; border-radius: 8px; font-size: 12.5px; color: #374151; cursor: pointer; }
-        .kb-hist-date:hover, .kb-hist-date.active { background: #242935; color: #eef0f5; }
-        .kb-hist-content { flex: 1; overflow: auto; padding: 16px 20px; font-size: 12px; line-height: 1.7; white-space: pre-wrap; color: #374151; font-family: "SF Mono", Menlo, Consolas, monospace; }
-        .kb-hist-empty { padding: 32px; color: #7a8296; font-size: 13px; text-align: center; width: 100%; }
+        .kb-doc-title {
+            font-size: 13px; font-weight: 400; color: #eef0f5; line-height: 1.4;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0;
+        }
+        .kb-doc-meta {
+            display: flex; align-items: baseline; gap: 6px;
+            font-family: "SF Mono", Menlo, Consolas, monospace; font-variant-numeric: tabular-nums;
+            font-size: 11px; color: #7a8296; margin-top: 1px;
+        }
+        .kb-doc-cat { color: #7a8296; }
+        .kb-doc-dot { color: #3a4152; }
+        .kb-doc-acts { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+        .kb-history, .kb-delete {
+            font-size: 11px; cursor: pointer; opacity: 0; white-space: nowrap;
+            transition: opacity 160ms, color 160ms;
+        }
+        .kb-history { color: #7a8296; }
+        .kb-delete { color: #e5484d; }
+        .kb-doc-item:hover .kb-history { opacity: 1; }
+        .kb-doc-item:hover .kb-delete { opacity: .9; }
+
+        /* 右栏底部：导入区压成一条 + 两个动作 */
         .kb-upload-area {
-            padding: 16px; border-top: 1px solid rgba(255,255,255,.4);
+            flex-shrink: 0; padding: 12px 16px 16px;
+            border-top: 1px solid rgba(238,240,245,.08);
         }
-    </style>
-    <style>
-        /* ===== 深色主题统一（unslop · Ink ramp） ===== */
-        body, body.kb-centered { background: #0b0d14 !important; background-image: none !important; }
-        .kb-topbar { border-bottom-color: rgba(238,240,245,0.08); }
-        .kb-topbar h1 { color: #eef0f5; font-weight: 600; letter-spacing: 0; }
-        .kb-btn {
-            background: #1a1e28; border: 1px solid rgba(238,240,245,0.08);
-            border-radius: 9px; color: #a3a9b8; backdrop-filter: none;
-            transition: color 160ms cubic-bezier(0.22,1,0.36,1), background-color 160ms cubic-bezier(0.22,1,0.36,1), border-color 160ms cubic-bezier(0.22,1,0.36,1);
+        .kb-io-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
+        .kb-io-title { font-size: 12px; color: #a3a9b8; }
+        .kb-io-path { display: block; font-size: 11px; color: #7a8296; font-family: "SF Mono", Menlo, Consolas, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 8px; }
+        .kb-io-actions { display: flex; gap: 6px; }
+        .kb-shell .kb-io-btn {
+            flex: 1; height: 32px; display: flex; align-items: center; justify-content: center; gap: 6px;
+            border: 1px solid rgba(238,240,245,.10); border-radius: 6px; background: #11141c;
+            font: inherit; font-size: 12px; color: #a3a9b8; cursor: pointer;
+            transition: color 160ms, border-color 160ms, background-color 160ms;
         }
-        .kb-btn:hover { background: #242935; color: #eef0f5; box-shadow: none; transform: none; }
-        .kb-btn-primary { background: #eef0f5; color: #0b0d14; border-color: #eef0f5; }
-        .kb-btn-primary:hover { background: #d6dbe4; color: #0b0d14; }
-        .kb-avatar { background: #1a1e28; border-color: rgba(238,240,245,0.08); box-shadow: none; color: #a3a9b8; }
-        .kb-msg.ai .kb-bubble {
-            background: #11141c; border: 1px solid rgba(238,240,245,0.08);
-            box-shadow: none; color: #eef0f5 !important;
+        .kb-io-btn:hover { color: #eef0f5; border-color: rgba(238,240,245,.20); background: #141822; }
+        .kb-io-btn kbd {
+            font-family: "SF Mono", Menlo, Consolas, monospace; font-size: 10px; color: #7a8296;
+            border: 1px solid rgba(238,240,245,.10); border-radius: 3px; padding: 0 4px; line-height: 1.5;
         }
-        .kb-msg.ai .kb-bubble * { color: #eef0f5 !important; }
-        .kb-msg.ai .kb-bubble a { color: #cfc8ff !important; }
-        .kb-msg.user .kb-bubble {
-            background: #1a1e28; border: 1px solid rgba(238,240,245,0.10); color: #eef0f5;
-            box-shadow: none;
+        .kb-manual { margin-top: 8px; display: none; }
+        .kb-manual.open { display: block; }
+        .kb-manual textarea, .kb-manual input {
+            width: 100%; padding: 8px 10px; margin-bottom: 6px; resize: vertical;
+            border: 1px solid rgba(238,240,245,.10); border-radius: 6px;
+            font: inherit; font-size: 12px; color: #eef0f5; background: #11141c; outline: none;
+            transition: border-color 160ms;
         }
-        .kb-bubble code { background: rgba(238,240,245,0.08); color: #eef0f5; }
-        .kb-fb-btn { background: #1a1e28; border-color: rgba(238,240,245,0.08); color: #7a8296; backdrop-filter: none; }
-        .kb-fb-btn:hover { color: #eef0f5; background: #242935; }
-        .kb-context { background: #11141c; border-left: 1px solid rgba(238,240,245,0.08); color: #a3a9b8; backdrop-filter: none; }
-        .kb-context-title { color: #a3a9b8; }
-        .kb-inputbar { border-top-color: rgba(238,240,245,0.08); }
-        .kb-input, .kb-mic {
-            background: #1a1e28; border: 1px solid rgba(238,240,245,0.08); color: #eef0f5;
-            backdrop-filter: none; box-shadow: none;
+        .kb-manual textarea::placeholder, .kb-manual input::placeholder { color: #7a8296; }
+        .kb-manual textarea:focus, .kb-manual input:focus { border-color: rgba(238,240,245,.22); }
+        .kb-manual textarea { height: 56px; }
+        .kb-manual-submit { width: 100%; height: 32px; }
+
+        /* 历史版本弹窗 */
+        .kb-hist-modal { position: fixed; inset: 0; background: rgba(7,8,13,.72); display: none; align-items: center; justify-content: center; z-index: 1000; }
+        .kb-hist-modal.open { display: flex; }
+        .kb-hist-card {
+            width: min(720px, 92vw); max-height: 78vh; display: flex; flex-direction: column; overflow: hidden;
+            background: #11141c; border: 1px solid rgba(238,240,245,.10); border-radius: 12px;
+            box-shadow: 0 24px 64px rgba(0,0,0,.5);
         }
-        .kb-input:focus { border-color: rgba(238,240,245,0.24); box-shadow: 0 0 0 2px rgba(238,240,245,0.08); background: #1a1e28; }
-        .kb-input::placeholder { color: #7a8296; }
-        .kb-send {
-            background: #eef0f5; color: #0b0d14; border: none; border-radius: 12px; font-weight: 500;
-            box-shadow: none; transition: background-color 160ms cubic-bezier(0.22,1,0.36,1);
+        .kb-hist-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; border-bottom: 1px solid rgba(238,240,245,.08); }
+        .kb-hist-head h3 { margin: 0; font-size: 14px; font-weight: 500; color: #eef0f5; }
+        .kb-hist-close { cursor: pointer; color: #7a8296; font-size: 18px; line-height: 1; }
+        .kb-hist-close:hover { color: #eef0f5; }
+        .kb-hist-body { display: flex; min-height: 0; flex: 1; }
+        .kb-hist-list { width: 180px; border-right: 1px solid rgba(238,240,245,.08); overflow-y: auto; padding: 8px; }
+        .kb-hist-date { padding: 8px 10px; border-radius: 6px; font-size: 12px; color: #a3a9b8; cursor: pointer; }
+        .kb-hist-date:hover, .kb-hist-date.active { background: #1a1e28; color: #eef0f5; }
+        .kb-hist-content {
+            flex: 1; overflow: auto; padding: 16px 20px; white-space: pre-wrap;
+            font-size: 12px; line-height: 1.7; color: #c9cfdc;
+            font-family: "SF Mono", Menlo, Consolas, monospace;
         }
-        .kb-send:hover { background: #d6dbe4; box-shadow: none; transform: none; }
-        .kb-empty { color: #7a8296; }
-        .kb-empty .title { color: #eef0f5; font-weight: 600; }
-        .kb-empty .icon { filter: none; }
-        .kb-drawer { background: rgba(17,20,28,0.96); box-shadow: 0 20px 60px rgba(0,0,0,0.55); }
-        .kb-drawer-header { border-bottom-color: rgba(238,240,245,0.08); }
-        .kb-drawer-header h3 { color: #eef0f5; font-weight: 600; }
-        .kb-doc-item { background: #11141c; border-color: rgba(238,240,245,0.08); box-shadow: none; backdrop-filter: none; }
-        .kb-doc-item:hover { background: #242935; box-shadow: none; transform: none; }
-        .kb-doc-icon { box-shadow: none; border: 1px solid rgba(238,240,245,0.08); }
-        .kb-doc-title { color: #eef0f5; font-weight: 500; }
-        .kb-doc-meta { color: #7a8296; }
-        .kb-hist-card { background: #11141c; border: 1px solid rgba(238,240,245,0.08); }
-        .kb-hist-head { border-bottom-color: rgba(238,240,245,0.08); }
-        .kb-hist-head h3 { color: #eef0f5; }
-        .kb-hist-close { color: #7a8296; }
-        .kb-hist-list { border-right-color: rgba(238,240,245,0.08); }
-        .kb-hist-date { color: #a3a9b8; }
-        .kb-hist-date:hover, .kb-hist-date.active { background: #242935; color: #eef0f5; }
-        .kb-hist-content { color: #c9cfdc; }
-        .kb-upload-area { border-top-color: rgba(238,240,245,0.08); }
-        .kb-cursor { color: #9a8cff; }
-        .kb-loading-status, .kb-loading-steps { color: #a3a9b8; }
-        .kb-loading-spinner { border-color: rgba(139,124,246,0.2); border-top-color: #8b7cf6; }
-        .kb-loading-bar { background: rgba(139,124,246,0.1); }
-        .kb-loading-bar-inner { background: #8b7cf6; }
+        .kb-hist-empty { padding: 32px; color: #7a8296; font-size: 13px; text-align: center; width: 100%; }
+
+        /* 云盘绑定条 */
+        .kb-cloudbar { flex-shrink: 0; padding: 8px 16px; border-bottom: 1px solid rgba(238,240,245,.08); }
+        .kb-cloud-row { display: flex; align-items: center; gap: 8px; }
+        .kb-cloud-status { font-size: 11px; color: #7a8296; }
+        .kb-cloud-row .kb-btn { margin-left: auto; height: 24px; padding: 0 8px; font-size: 11px; }
+        .kb-cloud-form { margin-top: 8px; display: none; }
+        .kb-cloud-form.open { display: block; }
+        .kb-cloud-form input {
+            width: 100%; padding: 6px 8px; margin-bottom: 4px;
+            border: 1px solid rgba(238,240,245,.10); border-radius: 6px;
+            font: inherit; font-size: 11px; color: #eef0f5; background: #11141c; outline: none;
+        }
+        .kb-cloud-form input::placeholder { color: #7a8296; }
+        .kb-cloud-form .row { display: flex; gap: 4px; }
+        .kb-cloud-form .row .kb-btn { flex: 1; height: 26px; font-size: 11px; }
+        .kb-cloud-help { font-size: 11px; color: #7a8296; display: block; margin-top: 4px; text-decoration: none; }
+        .kb-cloud-help:hover { color: #a3a9b8; }
     </style>
     <meta name="theme-color" content="#0b0d14">
     <meta name="msapplication-TileColor" content="#0b0d14">
@@ -305,132 +339,138 @@
 <body>
 {% include '_navbar.html' %}
 
-<div class="kb-fullpage">
-    <div class="kb-topbar">
-        <h1>智能知识库</h1>
-        <div class="actions">
-            <button class="kb-btn" onclick="loadInsights()">洞察</button>
-            <button class="kb-btn" onclick="loadHistory()">历史</button>
-            <button class="kb-btn" onclick="exportChat()">导出</button>
-            <button class="kb-btn" onclick="clearChat()">清空</button>
-            <button class="kb-btn" onclick="clearCache()">清缓存</button>
-            <button class="kb-btn" onclick="reindexAll()">重建索引</button>
-            <button class="kb-btn kb-btn-primary" onclick="openDrawer()"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2z"/></svg> 文档</button>
-        </div>
-    </div>
-
-    <div class="kb-chat" id="chatArea">
-        <div class="kb-empty">
-            <div class="icon"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></div>
-            <div class="title">智能知识库问答</div>
-            <div class="desc">上传文档后在这里提问，AI自动检索关联</div>
-        </div>
-    </div>
-
-    <div class="kb-inputbar" id="inputBar">
-        <!-- 隐藏假输入框，吸收浏览器账号密码自动填充 -->
-        <input type="text" name="fakeusernameremembered" autocomplete="username" style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;" tabindex="-1" aria-hidden="true">
-        <input type="password" name="fakepasswordremembered" autocomplete="new-password" style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;" tabindex="-1" aria-hidden="true">
-        <div class="kb-input-wrap">
-            <input type="text" class="kb-input" id="questionInput" name="kb_query_field" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="输入问题，或Ctrl+V粘贴图片..." onkeypress="if(event.key==='Enter')sendQuestion()" onpaste="handlePaste(event)">
-            <button class="kb-mic" id="micBtn" onclick="toggleMic()" title="语音输入"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg></button>
-            <button class="kb-send" id="sendBtn" onclick="sendQuestion()">发送</button>
-        </div>
-    </div>
-</div>
-
-<style>
-/* 流式输出光标 */
-.kb-cursor { display:inline-block; color:#8b7cf6; animation: kb-blink 0.8s steps(2) infinite; margin-left:1px; font-weight:normal; }
-@keyframes kb-blink { 0%,50%{opacity:1;} 51%,100%{opacity:0;} }
-.kb-stream-content { line-height:1.7; word-break:break-word; }
-
-/* 加载进度条 */
-.kb-loading-wrap { padding: 8px 0; }
-.kb-loading-status { font-size: 13px; color: #7a8296; margin-bottom: 10px; display: flex; align-items: center; gap: 8px; }
-.kb-loading-spinner { width: 16px; height: 16px; border: 2px solid rgba(139,124,246,.2); border-top-color: #8b7cf6; border-radius: 50%; animation: kb-spin 0.8s linear infinite; flex-shrink: 0; }
-@keyframes kb-spin { to { transform: rotate(360deg); } }
-.kb-loading-bar { width: 100%; height: 6px; background: rgba(139,124,246,.10); border-radius: 3px; overflow: hidden; }
-.kb-loading-bar-inner { height: 100%; background: #8b7cf6; border-radius: 3px; animation: kb-progress 2s ease-in-out infinite; width: 40%; }
-@keyframes kb-progress { 0% { width: 10%; margin-left: 0; } 50% { width: 60%; margin-left: 20%; } 100% { width: 10%; margin-left: 90%; } }
-.kb-loading-steps { margin-top: 10px; font-size: 11px; color: #7a8296; }
-.kb-loading-step { padding: 2px 0; display: flex; align-items: center; gap: 6px; }
-.kb-loading-step.done { color: #4cc38a; }
-.kb-loading-step.active { color: #eef0f5; font-weight: 500; }
-.kb-loading-step .dot { width: 6px; height: 6px; border-radius: 50%; background: #242935; flex-shrink: 0; }
-.kb-loading-step.done .dot { background: #4cc38a; }
-.kb-loading-step.active .dot { background: #8b7cf6; animation: kb-pulse 1s ease-in-out infinite; }
-@keyframes kb-pulse { 0%,100% { opacity: 1; } 50% { opacity: .55; } }
-
-/* 豆包风格：首次进入输入框居中 */
-body.kb-centered .kb-fullpage { justify-content: flex-start; }
-body.kb-centered .kb-chat { flex: 1; display: flex; flex-direction: column; justify-content: center; overflow: visible; }
-body.kb-centered .kb-empty { padding: 0 0 24px; }
-body.kb-centered .kb-empty .icon { font-size: 64px; margin-bottom: 16px; }
-body.kb-centered .kb-empty .title { font-size: 22px; margin-bottom: 6px; }
-body.kb-centered .kb-empty .desc { font-size: 14px; margin-bottom: 24px; }
-body.kb-centered .kb-inputbar { border-top: none; padding-top: 0; padding-bottom: 20px; }
-body.kb-centered .kb-inputbar .kb-input-wrap { max-width: 700px; margin: 0 auto; }
-body.kb-centered .kb-input { padding: 16px 20px; font-size: 15px; }
-body.kb-centered .kb-send { padding: 16px 28px; }
-</style>
-
-<!-- 抽屉：文档管理 -->
-<div class="kb-drawer-overlay" id="drawerOverlay" onclick="closeDrawer()"></div>
-<div class="kb-drawer" id="drawer">
-    <div class="kb-drawer-header">
-        <h3>文档管理</h3>
-        <button class="kb-btn" onclick="closeDrawer()">✕</button>
-    </div>
-    <div style="padding:10px 16px;border-bottom:1px solid rgba(255,255,255,.4);font-size:12px;" id="cloudBar">
-        <div style="display:flex;align-items:center;gap:8px;">
-            <span id="cloudStatus" style="color:#999;">检查云盘...</span>
-            <button class="kb-btn" id="cloudBtn" style="margin-left:auto;font-size:11px;padding:3px 10px;">绑定</button>
-        </div>
-        <div id="cloudForm" style="display:none;margin-top:8px;">
-            <input type="text" id="cloudUser" placeholder="坚果云账号（邮箱）" style="width:100%;padding:6px 8px;margin-bottom:4px;border:1px solid rgba(255,255,255,.5);border-radius:8px;font-size:11px;box-sizing:border-box;background:rgba(255,255,255,.6);outline:none;">
-            <input type="password" id="cloudPass" placeholder="应用密码（非登录密码）" style="width:100%;padding:6px 8px;margin-bottom:4px;border:1px solid rgba(255,255,255,.5);border-radius:8px;font-size:11px;box-sizing:border-box;background:rgba(255,255,255,.6);outline:none;">
-            <div style="display:flex;gap:4px;">
-                <button class="kb-btn kb-btn-primary" style="flex:1;font-size:11px;padding:5px;" onclick="bindCloud()">确认绑定</button>
-                <button class="kb-btn" style="font-size:11px;padding:5px;" onclick="document.getElementById('cloudForm').style.display='none'">取消</button>
+<div class="kb-shell">
+    <div class="kb-main">
+        <div class="kb-topbar">
+            <h1>智能知识库</h1>
+            <div class="actions">
+                <button class="kb-btn" onclick="loadInsights()">洞察</button>
+                <button class="kb-btn" onclick="loadHistory()">历史</button>
+                <button class="kb-btn" onclick="exportChat()">导出</button>
+                <button class="kb-btn" onclick="clearChat()">清空</button>
+                <span class="kb-rule"></span>
+                <button class="kb-btn kb-btn-quiet" onclick="clearCache()">清缓存</button>
+                <button class="kb-btn kb-btn-quiet" onclick="reindexAll()">重建索引</button>
+                <span class="kb-rule"></span>
+                <button class="kb-btn" onclick="openDrawer()" title="展开文档库">文档库</button>
             </div>
-            <a href="https://help.jianguoyun.com/?p=2064" target="_blank" style="font-size:11px;color:#a3a9b8;display:block;margin-top:4px;">如何获取应用密码？</a>
+        </div>
+
+        <div class="kb-chat" id="chatArea">
+            <div class="kb-empty" id="kbEmpty">
+                <div class="icon"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></div>
+                <div class="title">智能知识库问答</div>
+                <div class="desc" id="kbEmptyDesc">直接提问，答案会标出引用的文档与片段</div>
+
+                <div class="kb-inventory" id="kbInventory" hidden>
+                    <div class="kb-inv-head">
+                        <span class="kb-inv-num" id="kbInvDocs">0</span><span class="kb-inv-unit">篇文档</span>
+                        <span class="kb-inv-sep">·</span>
+                        <span class="kb-inv-num" id="kbInvChunks">0</span><span class="kb-inv-unit">个片段</span>
+                    </div>
+                    <div class="kb-inv-rows" id="kbInvRows"></div>
+                </div>
+
+                <div class="kb-samples">
+                    <button class="kb-sample" onclick="fillSample(this)">Santos 还有多少未解决 CR</button>
+                    <button class="kb-sample" onclick="fillSample(this)">Harmony 27 的排期是怎么定的</button>
+                    <button class="kb-sample" onclick="fillSample(this)">MotoPIN 整机升级的 SOP 步骤</button>
+                    <button class="kb-sample" onclick="fillSample(this)">Atlas 现在的项目状态</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="kb-inputbar" id="inputBar">
+            <!-- 隐藏假输入框，吸收浏览器账号密码自动填充 -->
+            <input type="text" name="fakeusernameremembered" autocomplete="username" style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;" tabindex="-1" aria-hidden="true">
+            <input type="password" name="fakepasswordremembered" autocomplete="new-password" style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;" tabindex="-1" aria-hidden="true">
+            <div class="kb-input-wrap">
+                <input type="text" class="kb-input" id="questionInput" name="kb_query_field" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="提问，或 Ctrl+V 粘贴图片" onkeypress="if(event.key==='Enter')sendQuestion()" onpaste="handlePaste(event)">
+                <button class="kb-mic" id="micBtn" onclick="toggleMic()" title="语音输入"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg></button>
+                <button class="kb-send" id="sendBtn" onclick="sendQuestion()">发送</button>
+            </div>
         </div>
     </div>
-    <div class="kb-drawer-body">
-        <input type="text" id="docSearchInput" placeholder="全文搜索..." 
-               style="width:100%;padding:7px 10px;border:1px solid #e5e7eb;border-radius:6px;font-size:12px;box-sizing:border-box;outline:none;margin-bottom:8px;"
-               oninput="handleSearch(this.value)">
-        <div id="docList"></div>
-        <div id="searchResults" style="display:none;"></div>
-    </div>
-    <div class="kb-upload-area">
-        <div style="background:#1a1e28;border:1px solid rgba(238,240,245,.08);border-radius:12px;padding:8px 10px;margin-bottom:8px;font-size:11px;color:#a3a9b8;">
-            <div style="font-weight:600;margin-bottom:2px;">本地文件夹导入</div>
-            <div id="inboxPath" style="color:#7a8296;word-break:break-all;font-size:11px;margin-bottom:4px;">加载中...</div>
-            <button class="kb-btn kb-btn-primary" style="width:100%;padding:6px;font-size:11px;" onclick="scanFolder()">扫描并导入</button>
+
+    <aside class="kb-side" id="drawer">
+        <div class="kb-side-head">
+            <h3>文档库</h3>
+            <span class="kb-side-count" id="sideCount">—</span>
+            <button class="kb-side-close" onclick="closeDrawer()" title="收起文档库"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
         </div>
-        <label style="display:block;padding:12px;background:#1a1e28;border:1.5px dashed rgba(238,240,245,.16);border-radius:14px;text-align:center;cursor:pointer;font-size:12px;color:#a3a9b8;transition:background-color .16s ease,border-color .16s ease;" for="fileInput">
-            上传文件（TXT/PDF/Word/Excel/CSV/图片）
-        </label>
-        <input type="file" id="fileInput" accept=".txt,.md,.pdf,.docx,.xlsx,.xls,.csv,.png,.jpg,.jpeg" style="display:none" onchange="uploadFile(this)">
-        <textarea id="manualContent" placeholder="粘贴文本..." style="width:100%;padding:10px;margin-top:8px;border:1px solid rgba(255,255,255,.5);border-radius:12px;font-size:12px;box-sizing:border-box;height:40px;resize:vertical;background:rgba(255,255,255,.5);backdrop-filter:blur(12px);outline:none;"></textarea>
-        <input type="text" id="manualTitle" placeholder="标题" style="width:100%;padding:10px;margin-top:6px;border:1px solid rgba(255,255,255,.5);border-radius:12px;font-size:12px;box-sizing:border-box;background:rgba(255,255,255,.5);backdrop-filter:blur(12px);outline:none;">
-        <button class="kb-btn kb-btn-primary" style="width:100%;margin-top:8px;padding:10px;" onclick="uploadManual()">添加文档</button>
-    </div>
+
+        <div class="kb-cloudbar" id="cloudBar">
+            <div class="kb-cloud-row">
+                <span class="kb-cloud-status" id="cloudStatus">检查云盘…</span>
+                <button class="kb-btn" id="cloudBtn">绑定</button>
+            </div>
+            <div class="kb-cloud-form" id="cloudForm" style="display:none;">
+                <input type="text" id="cloudUser" placeholder="坚果云账号（邮箱）">
+                <input type="password" id="cloudPass" placeholder="应用密码（非登录密码）">
+                <div class="row">
+                    <button class="kb-btn kb-btn-primary" onclick="bindCloud()">确认绑定</button>
+                    <button class="kb-btn" onclick="document.getElementById('cloudForm').style.display='none'">取消</button>
+                </div>
+                <a class="kb-cloud-help" href="https://help.jianguoyun.com/?p=2064" target="_blank">如何获取应用密码</a>
+            </div>
+        </div>
+
+        <div class="kb-side-search">
+            <input type="text" class="kb-search-input" id="docSearchInput" placeholder="搜索文档" autocomplete="off" oninput="handleSearch(this.value)">
+        </div>
+
+        <div class="kb-side-body">
+            <div id="docList"></div>
+            <div id="searchResults" style="display:none;"></div>
+        </div>
+
+        <div class="kb-upload-area">
+            <div class="kb-io-head">
+                <span class="kb-io-title">导入</span>
+            </div>
+            <div class="kb-io-path" id="inboxPath">扫描后显示收件箱路径</div>
+            <div class="kb-io-actions">
+                <button class="kb-io-btn" onclick="scanFolder()">扫描文件夹</button>
+                <label class="kb-io-btn" for="fileInput">上传文件</label>
+            </div>
+            <input type="file" id="fileInput" accept=".txt,.md,.pdf,.docx,.xlsx,.xls,.csv,.png,.jpg,.jpeg" style="display:none" onchange="uploadFile(this)">
+            <div style="margin-top:6px;">
+                <button class="kb-io-btn" style="width:100%;" onclick="toggleManual()">粘贴文本</button>
+            </div>
+            <div class="kb-manual" id="kbManual">
+                <textarea id="manualContent" placeholder="粘贴正文"></textarea>
+                <input type="text" id="manualTitle" placeholder="标题">
+                <button class="kb-btn kb-btn-primary kb-manual-submit" onclick="uploadManual()">添加</button>
+            </div>
+        </div>
+    </aside>
 </div>
+
+<div class="kb-drawer-overlay" id="drawerOverlay" onclick="closeDrawer()"></div>
 
 <script>
 let lastMsgId = null;
 
+const KB_FILE_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="12" y2="17"/></svg>';
+
 function openDrawer() {
     document.getElementById('drawer').classList.add('open');
-    document.getElementById('drawerOverlay').classList.add('open');
+    if (window.innerWidth < 900) document.getElementById('drawerOverlay').classList.add('open');
     loadDocs();
 }
 function closeDrawer() {
     document.getElementById('drawer').classList.remove('open');
     document.getElementById('drawerOverlay').classList.remove('open');
+}
+function toggleManual() {
+    document.getElementById('kbManual').classList.toggle('open');
+    const t = document.getElementById('manualContent');
+    if (document.getElementById('kbManual').classList.contains('open')) t.focus();
+}
+function fillSample(btn) {
+    const input = document.getElementById('questionInput');
+    input.value = btn.textContent.trim();
+    input.focus();
 }
 
 async function loadDocs() {
@@ -441,24 +481,57 @@ async function loadDocs() {
     } catch (e) {}
 }
 
+/* 空态换成库的真实构成：篇数、片段数、按分类的字符刻度（`. · : | + ▪` 的 ▪） */
+function renderInventory(docs) {
+    const box = document.getElementById('kbInventory');
+    if (!box) return;
+    if (!docs || !docs.length) { box.hidden = true; return; }
+    const total = docs.length;
+    const chunks = docs.reduce((s, d) => s + (d.chunk_count || 0), 0);
+    const byCat = {};
+    docs.forEach(d => { const c = d.category || '其他'; byCat[c] = (byCat[c] || 0) + 1; });
+    const rows = Object.entries(byCat).sort((a, b) => b[1] - a[1]);
+    document.getElementById('kbInvDocs').textContent = total.toLocaleString();
+    document.getElementById('kbInvChunks').textContent = chunks.toLocaleString();
+    document.getElementById('sideCount').textContent = total + ' 篇';
+    document.getElementById('kbEmptyDesc').textContent =
+        '库里已有 ' + total + ' 篇文档、' + chunks.toLocaleString() + ' 个片段，直接提问即可';
+    const max = rows.length ? rows[0][1] : 1;
+    document.getElementById('kbInvRows').innerHTML = rows.map(function (r) {
+        const name = r[0], n = r[1];
+        const on = Math.max(1, Math.round(n / max * 10));
+        let segs = '';
+        for (let i = 0; i < 10; i++) segs += '<i class="seg' + (i < on ? ' on' : '') + '"></i>';
+        return '<span class="kb-inv-label">' + name + '</span>'
+             + '<span class="kb-inv-bar">' + segs + '</span>'
+             + '<span class="kb-inv-count">' + n + '</span>';
+    }).join('');
+    box.hidden = false;
+}
+
 function renderDocs(docs) {
+    renderInventory(docs);
     const el = document.getElementById('docList');
-    if (!docs || !docs.length) { el.innerHTML = '<div style="padding:40px;text-align:center;color:#999;font-size:13px;">暂无文档<br><span style="font-size:11px;color:#bbb;">点击下方上传文档</span></div>'; return; }
-    const colors = {'CR数据':'#fee2e2','SOP操作指南':'#dcfce7','项目计划':'#dbeafe','技术文档':'#f3e8ff','图片资料':'#fff7ed','测试文档':'#cffafe','其他':'#f3f4f6'};
-    const icons = {'CR数据':'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="12" y2="17"/></svg>','SOP操作指南':'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="12" y2="17"/></svg>','项目计划':'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="12" y2="17"/></svg>','技术文档':'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="12" y2="17"/></svg>','图片资料':'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="12" y2="17"/></svg>','测试文档':'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="12" y2="17"/></svg>','其他':'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="12" y2="17"/></svg>'};
-    el.innerHTML = docs.map(d => `
-        <div class="kb-doc-item">
-            <div class="kb-doc-icon" style="background:${colors[d.category]||'#f3f4f6'}">${icons[d.category]||'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="12" y2="17"/></svg>'}</div>
-            <div class="kb-doc-info">
-                <div class="kb-doc-title">${d.title}</div>
-                <div class="kb-doc-meta">
-                    <span class="kb-cat-tag" style="background:${colors[d.category]||'#f3f4f6'}">${d.category||'其他'}</span>
-                    <span>${d.chunk_count}片段</span>
-                </div>
-            </div>
-            <span class="kb-history" onclick="showHistory('${d.doc_id}')">历史</span>
-            <span class="kb-delete" onclick="deleteDoc('${d.doc_id}')">删除</span>
-        </div>`).join('');
+    if (!docs || !docs.length) {
+        el.innerHTML = '<div style="padding:32px 8px;font-size:13px;color:#7a8296;">还没有文档<br><span style="font-size:11px;color:#5c6478;">在下方导入文件夹或上传文件</span></div>';
+        return;
+    }
+    el.innerHTML = docs.map(function (d) {
+        const title = (d.title || '').replace(/"/g, '&quot;');
+        return '<div class="kb-doc-item">'
+            + '<div class="kb-doc-icon">' + KB_FILE_ICON + '</div>'
+            + '<div class="kb-doc-info">'
+            + '<div class="kb-doc-title" title="' + title + '">' + d.title + '</div>'
+            + '<div class="kb-doc-meta">'
+            + '<span class="kb-doc-cat">' + (d.category || '其他') + '</span>'
+            + '<span class="kb-doc-dot">·</span>'
+            + '<span>' + d.chunk_count + '</span><span>片段</span>'
+            + '</div></div>'
+            + '<div class="kb-doc-acts">'
+            + '<span class="kb-history" onclick="showHistory(\'' + d.doc_id + '\')">历史</span>'
+            + '<span class="kb-delete" onclick="deleteDoc(\'' + d.doc_id + '\')">删除</span>'
+            + '</div></div>';
+    }).join('');
 }
 
 // ===== 历史版本（覆盖写前自动归档，只读回溯） =====
@@ -987,10 +1060,10 @@ function handleSearch(val) {
                 document.getElementById('docList').style.display = 'none';
                 const sr = document.getElementById('searchResults');
                 sr.style.display = '';
-                sr.innerHTML = '<div style="font-size:11px;color:#7a8296;margin-bottom:4px;">' + data.count + '条结果</div>' +
-                    data.results.map(r => `<div style="padding:6px 8px;margin-bottom:2px;background:#f9fafb;border-radius:4px;font-size:12px;">
-                        <div style="font-weight:600;">${r.title}</div>
-                        <div style="color:#a3a9b8;font-size:11px;">${r.content.substring(0,120)}...</div>
+                sr.innerHTML = '<div style="font-size:11px;color:#7a8296;margin-bottom:6px;">' + data.count + ' 条结果</div>' +
+                    data.results.map(r => `<div style="padding:8px;margin-bottom:4px;background:#11141c;border:1px solid rgba(238,240,245,.08);border-radius:6px;font-size:12px;">
+                        <div style="color:#eef0f5;">${r.title}</div>
+                        <div style="color:#7a8296;font-size:11px;margin-top:2px;line-height:1.6;">${r.content.substring(0,120)}…</div>
                     </div>`).join('');
             }
         } catch (e) {}
@@ -998,6 +1071,7 @@ function handleSearch(val) {
 }
 
 loadDocs();
+if (window.innerWidth >= 900) document.getElementById('drawer').classList.add('open');
 loadChatHistory();
 checkReindexStatus();
 loadCloudStatus();
@@ -1026,7 +1100,7 @@ async function scanFolder() {
 }
 
 // 收件箱路径在首次扫描后显示
-document.getElementById('inboxPath').textContent = '点击扫描后显示路径，将文件复制进去即可';
+document.getElementById('inboxPath').textContent = '扫描后显示收件箱路径';
 
 async function loadCloudStatus() {
     try {

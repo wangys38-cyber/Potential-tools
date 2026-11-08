@@ -476,6 +476,20 @@
 
 遗留：邮件由 QQ 个人邮箱 `smtp.qq.com` / `3906818942@qq.com` 发往用户的企业邮箱（收件地址已脱敏），SMTP 接受成功不等于进收件箱，企业网关拦截/延迟投递未验证（无收件箱访问能力）。同一天再次手动触发会被 20 小时幂等键挡掉、不再重发，手动触发是否绕过 dedupe 属产品口径，未定。
 
+### 二十轮：知识库改成两栏外壳，空态换成真实库构成
+
+审计结论：`/knowledge-base` 的问题在**布局**，不在配色。`.kb-fullpage` 用 `max-width:900px; margin:0 auto` 把整个应用缩成居中的窄列，400px 抽屉只在 `openDrawer()` 时浮在主区上面——1440 下主区只剩 900、右栏直接叠压；中间的 `.kb-empty` 是一个 56px 线框气泡加两行字，却占掉 712px 高的滚动区。
+
+- `templates/knowledge_base.html`：删掉两层 `<style>`（浅色玻璃主题 + 只补 7 个选择器的深色补丁）合并成单层 Ink 令牌样式；`.kb-fullpage` 整段换成 `.kb-shell` 两栏——左侧问答台 `flex:1`，右侧常驻 340px 文档库（`border-left` 发丝线），不再用浮动抽屉压主区；899px 以下右栏改回 `position:fixed` 抽屉 + 遮罩，宽屏在 `loadDocs()` 之后直接 `classList.add('open')`
+- 清掉审计出的全部 slop：`body` 紫→粉→米三色 `linear-gradient`、`h1 font-weight:700`、全 pill 圆角 + `backdrop-filter:blur(12px)`、hover `translateY(-1px)`、输入框白 .5 加 `blur(20px)`、抽屉白 .7 加 `blur(30px)`、麦克风红底 `pulse` 循环、`@keyframes kb-blink` 光标、六色马卡龙文档图标底（`renderDocs` 的 `colors` 表）、7 个分类共用同一个文件 SVG 的 `icons` 表、历史弹窗整块 `#fff`、消息气泡里的通配 `* { color: … !important }`。实测 `blurAny false`
+- 空态从「假设库里是空的」改成**真实库构成**：新增 `renderInventory()` 把 `/api/documents` 的真实结果算成 `28 篇文档 · 1,614 个片段`，再按分类降序画出 10 格刻度（项目计划 10 / 项目状态 7 / 其他 5 / CR数据 3 / 技术文档 2 / SOP操作指南 1）。沿用十九轮 PA 模块榜的刻度签名，但把字符改成 4px 竖条——12px 下 `▪` 与 `·` 的实际渲染分辨不出
+- 文档行：54.25px 玻璃卡 → 44px 中性行（22px 线框图标无底色、13px 标题、等宽 `分类 · N 片段`），`历史/删除` 默认 `opacity:0`，`itemBg` 透明
+- 顶栏：全 pill 药丸 → 30px 发丝线按钮，主按钮米白底深字，`清缓存/重建索引` 走 `kb-btn-quiet`，中间加 1px×16px 竖分割，右侧补一个 `文档库` 开关；窄屏下 title 单行、actions 横向滚动、quiet 组收起
+- `templates/_navbar.html`：全局容器宽度重置规则里删掉 `body .kb-main`——它带 `padding-left/right:12px !important`，把本页的 24px 内边距压成 12px
+- `static/css/mobile.css` 的 `[data-theme="dark"] button { color: inherit }` 带属性选择器（0,1,1），压过 `.kb-btn` / `.kb-send`（0,1,0），把发送按钮文字色继承成与背景同色（`#eef0f5` 底 + `#eef0f5` 字）。把按钮规则作用域到 `.kb-shell` 下（0,2,0）修掉，**没有用 `!important`**
+
+实测（`_kb_after.py` / `_kb_diag2.py` / `_kb_sendcolor.py` / `_kb_smoke.py`）：1440 下 `mainW 1100 / sideW 340` 并排、`itemH 44`、`iconBg rgba(0,0,0,0)`、`blurAny false`、`docCount 28`、`sideCount "28 篇"`、`mainPad 0px 24px`、`sendColor rgb(11,13,20)`、`histOpacity 0`；390 下 `sideOpen false`、`mainW 390`、标题单行不折。功能冒烟：抽屉关→开重载 28 条、搜索 `20 条结果` 底色 `rgb(17,20,28)`、示例按钮填充正常、`ERRORS []`。`_jinja_check.py` `templates 51 bad 0`，`_ci_local.py` `ALL_PASS`
+
 ## v10.0.0 — 2026-11-05
 
 ### 阶段十：可信交付（数据契约 / 无人值守 / 证据链 / 工程基线）
