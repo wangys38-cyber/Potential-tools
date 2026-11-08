@@ -597,7 +597,6 @@
         .quick-commands {
             display: flex;
             gap: 8px;
-            margin-bottom: 12px;
             flex-wrap: wrap;
         }
         /* @提及下拉菜单 */
@@ -630,17 +629,22 @@
             background: rgba(238,240,245,.08);
         }
         .quick-cmd {
-            padding: 6px 12px;
-            background: rgba(238,240,245,.06);
+            height: 28px;
+            display: inline-flex;
+            align-items: center;
+            padding: 0 12px;
+            background: transparent;
             border: 1px solid rgba(238,240,245,.10);
-            border-radius: 16px;
+            border-radius: 6px;
             font-size: 12px;
-            color: #cfc8ff;
+            color: #a3a9b8;
             cursor: pointer;
-            transition: all 0.15s;
+            transition: color .14s cubic-bezier(.22,1,.36,1), border-color .14s cubic-bezier(.22,1,.36,1), background-color .14s cubic-bezier(.22,1,.36,1);
         }
         .quick-cmd:hover {
-            background: rgba(238,240,245,.10);
+            color: #eef0f5;
+            border-color: rgba(238,240,245,.20);
+            background: rgba(238,240,245,.04);
         }
         /* 多Agent协作状态 */
         .multi-agent-panel {
@@ -887,10 +891,14 @@
         <div class="main-content">
             <div class="chat-header">
                 <div class="chat-header-left">
-                    <a href="/" class="back-home-btn">
-                        <span>←</span>
-                        <span>返回主页</span>
+                    <a href="/" class="back-home-btn" title="返回首页" aria-label="返回首页">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11 18l-6-6 6-6"/></svg>
                     </a>
+                    <span class="ch-sep" aria-hidden="true"></span>
+                    <span class="ch-name">AI Agent</span>
+                    <span class="chat-title" id="chatTitle">新对话</span>
+                </div>
+                <div class="chat-header-right">
                     <div class="agent-role-selector">
                         <div class="agent-role-btn" onclick="toggleRoleDropdown()">
                             <span id="currentRoleIcon"></span>
@@ -951,11 +959,10 @@
                             </div>
                         </div>
                     </div>
-                    <div class="chat-title" id="chatTitle">新对话</div>
-                </div>
-                <div class="agent-status">
-                    <div class="status-dot" id="statusDot"></div>
-                    <span id="statusText">就绪</span>
+                    <div class="agent-status">
+                        <div class="status-dot" id="statusDot"></div>
+                        <span id="statusText">就绪</span>
+                    </div>
                 </div>
             </div>
 
@@ -968,11 +975,11 @@
                                 <div class="ag-eyebrow"><i></i><span>项目状态 · 本地快照</span></div>
                                 <h1 class="ag-h1">七个项目的状态，一句话问清</h1>
                                 <p class="ag-sub">数据从本地快照直接读，不用等重新拉取。复杂任务会拆给项目管理、CR 分析、数据、报告四个专家并行处理。</p>
-                                <div class="ag-can">
-                                    <span>查项目状态与缺口</span>
-                                    <span>生成日报、周报</span>
-                                    <span>CR 趋势与根因</span>
-                                    <span>发飞书、写知识库</span>
+                                <div class="quick-commands">
+                                    <div class="quick-cmd" onclick="useQuickCmd('检查Santos项目状态并生成报告')">检查Santos项目状态</div>
+                                    <div class="quick-cmd" onclick="useQuickCmd('分析当前项目的CR趋势')">分析CR趋势</div>
+                                    <div class="quick-cmd" onclick="useQuickCmd('评估项目风险等级')">风险评估</div>
+                                    <div class="quick-cmd" onclick="useQuickCmd('列出所有已同步的项目')">列出所有项目</div>
                                 </div>
                             </div>
                             <aside class="ag-live">
@@ -986,12 +993,6 @@
             </div>
 
             <div class="input-area">
-                <div class="quick-commands">
-                    <div class="quick-cmd" onclick="useQuickCmd('检查Santos项目状态并生成报告')">检查Santos项目状态</div>
-                    <div class="quick-cmd" onclick="useQuickCmd('分析当前项目的CR趋势')">分析CR趋势</div>
-                    <div class="quick-cmd" onclick="useQuickCmd('评估项目风险等级')">风险评估</div>
-                    <div class="quick-cmd" onclick="useQuickCmd('列出所有已同步的项目')">列出所有项目</div>
-                </div>
                 <div class="input-wrapper">
                     <div style="position: relative;">
                         <textarea class="input-box" id="messageInput" placeholder="输入任务，@ 指定专家" rows="1" onkeydown="handleKeyDown(event)" oninput="handleMentionInput(event)"></textarea>

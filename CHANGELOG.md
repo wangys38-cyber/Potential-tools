@@ -1,5 +1,16 @@
 # Potential-tools 更新日志
 
+## v10.1.2 — 2026-11-08
+
+### /ai-agent 收尾：顶栏归一 + 干掉讲两遍的能力清单
+
+- 顶栏改为全站导航栏形态：`34×34` 图标框（左箭头）+ `1×20` 竖分割 + `AI Agent`（15/500）+ 当前会话名（mono 12），页内控件全部收到右侧 `chat-header-right`（角色选择器 34 高透明发丝线、状态为 5×5 点 + mono 11 文本）；高度 56 → 52，padding 24 → 16，与他页 `pt-nav-bar` 同构
+- 删除欢迎消息里的 `.ag-can` 4 项能力清单（与底部 4 个快捷指令语义重合，同一批能力讲两遍），能力说明统一由 `ag-sub` 段承担
+- 4 个快捷指令从输入框上方移到标题下方，成为首屏唯一的可点列（仍是同一批文案，点一下填进输入框）；样式由 `padding 6/12 + radius 16 药丸 + #cfc8ff 淡紫` 改 `28 高 / radius 6 / 透明底 / 10% 发丝线 / #a3a9b8`，hover 才转 `#eef0f5`；输入区上方不再有指令条，只剩一个输入框
+- 文案块高度 182（eyebrow + 30px 标题 + 说明 + 指令列），与 420×380 的快照卡垂直居中（两者中心同在 y 418），左右两栏不再一高一低
+- 验证（Playwright）：1440×900 下 `header 52`、`homeBox 34×34`、`sep 1×20`、`chName 15px`、`roleBtn 34`、`statusText 11px`、`quickCmds h28 r6 rgb(163,169,184)`、`ag-can 0 处`、`copy 644×182`、`rowH 40`/7 行、`toolClipped []`、`overflowX false`；390×844 下 `docW 390`、`.chat-title` 隐藏、`copy 358×211`（指令折 3+1 行）、`live 358×380`、`tinyText []`、无横向溢出
+- 说明：顶栏是"照全站导航栏的形态重绘"，本页仍未 `{% include '_navbar.html' %}`——该 partial 会带 `body .main-content { width:100% !important; padding-left:12px !important }` 与 `overflow-x:hidden`，直接引入会压坏 264px 侧栏的 flex 外壳
+
 ## v10.1.1 — 2026-11-08
 
 ### /ai-agent 首屏与侧栏：从"浮块 + 清单"改成项目值班台
