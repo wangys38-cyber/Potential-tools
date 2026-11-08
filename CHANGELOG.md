@@ -16,6 +16,7 @@
 - 同批收掉的旧词汇：`.thinking-block` 的底/框/12 圆角与 `#cfc8ff` 淡紫标题改一行说明；`.bc-item / .kb-item / .project-item` 的色底药丸行改 30 高发丝线行（`bc-sev` 10px 彩色药丸改 mono 11.5 + `sevTone()` 只染字）；`.formatted-result-*` 四种彩色块改文字 + 左侧 2px 线，`report` 的 `#cfc8ff` 改 `#cfd4de`
 - `formatGenericResult` 里最后一处 `JSON.stringify(data, null, 2)` 兜底删除，改 `kv-list` 键值对齐行（mono 键 132 宽 + 值，≤8 行），无标量字段时交给 `renderPayload` 说一句人话
 - `formatProjectList` 改为调 `renderProjectList`——步骤里那 7 个项目与最终答案的列表从此是同一个渲染，不再一个只有名字、一个有分数
+- 思考过程收口：`settleThinking()` 在 `execution_completed` / `execution_failed` / 流结束三处调用（幂等）。有步骤时标题变「思考过程 · N 步（· M 步失败）」、正文 160ms 淡出后隐藏，整块从 43 高收到 18 高一行灰字；没有步骤的单发回答保留正文但压成单行省略号，不再是一块停在「正在分析…」的过期文案
 - 验证（Playwright，真实数据 Santos 10163/419/77/24/74、评分 75/100、三条因素）：1440 与 2264 下 `msgW 760`（原 1690）、`railWidth 1px`、`iconSizes ['15x15']`、`statValueColors` 只剩 1 种、`badgeBg rgba(0,0,0,0)`、`badgeRadius 0px`、`borderLeftOnStep 0px`、`bulletsLeft 0`、`jsonLeak false`、`overflowX false`、`pageerror` 空；390 下 `msgW 358`、五条数字行、`docW 390`、无横向溢出
 - 影响面核查：欢迎态（1440）复测未变，`_ci_local.py` `ALL_PASS`、`_jinja_check.py` `templates 51 bad 0`；`agent.css` `served 15176 / disk 15176 MATCH`（改完即重启，避开 WhiteNoise 启动时索引大小的旧长度截断）
 

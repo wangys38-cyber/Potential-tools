@@ -268,6 +268,19 @@
             color: #a3a9b8;
             line-height: 20px;
         }
+        /* 跑完之后思考过程不再占版面：收成一行灰字 */
+        .thinking-block.is-settled .thinking-content {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            transition: opacity 160ms ease;
+        }
+        .thinking-block.is-settled.is-summarized .thinking-content {
+            display: none;
+        }
+        .thinking-block.is-settled.is-summarized .thinking-header {
+            margin-bottom: 0;
+        }
         /* 执行步骤：一条发丝线轴 + 细环勾，颜色只在状态变化时出现 */
         .steps-block {
             position: relative;
@@ -1596,6 +1609,8 @@
                     function read() {
                         reader.read().then(({ done, value }) => {
                             if (done) {
+                                // 流结束（无论有没有 execution_completed）都收一次
+                                settleThinking(bubbleEl);
                                 resolve();
                                 return;
                             }
@@ -1733,10 +1748,12 @@
 
                 case 'execution_completed':
                     updateStatus('完成', 'completed');
+                    settleThinking(bubbleEl);
                     break;
 
                 case 'execution_failed':
                     updateStatus('失败', 'error');
+                    settleThinking(bubbleEl);
                     const errorDiv = document.createElement('div');
                     errorDiv.style.color = '#e5484d';
                     errorDiv.style.marginTop = '12px';
@@ -1744,6 +1761,30 @@
                     bubbleEl.appendChild(errorDiv);
                     break;
             }
+        }
+
+        // 执行结束：思考过程收成一行灰字，不再和下面的步骤讲同一件事
+        function settleThinking(bubbleEl) {
+            const block = bubbleEl.querySelector('.thinking-block');
+            if (!block || block.classList.contains('is-settled')) return;
+            const head = block.querySelector('.thinking-header');
+            const content = block.querySelector('.thinking-content');
+            const total = bubbleEl.querySelectorAll('.step-item').length;
+            const failed = bubbleEl.querySelectorAll('.step-item.failed').length;
+
+            if (total) {
+                if (head) {
+                    head.textContent = `思考过程 · ${total} 步${failed ? ` · ${failed} 步失败` : ''}`;
+                }
+                block.classList.add('is-summarized');
+                if (content) {
+                    content.style.opacity = '0';
+                    setTimeout(() => { content.style.display = 'none'; }, 180);
+                }
+            } else if (head) {
+                head.textContent = '思考过程';
+            }
+            block.classList.add('is-settled');
         }
 
         // 创建步骤元素
