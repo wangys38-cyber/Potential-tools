@@ -484,6 +484,10 @@
 - 清掉审计出的全部 slop：`body` 紫→粉→米三色 `linear-gradient`、`h1 font-weight:700`、全 pill 圆角 + `backdrop-filter:blur(12px)`、hover `translateY(-1px)`、输入框白 .5 加 `blur(20px)`、抽屉白 .7 加 `blur(30px)`、麦克风红底 `pulse` 循环、`@keyframes kb-blink` 光标、六色马卡龙文档图标底（`renderDocs` 的 `colors` 表）、7 个分类共用同一个文件 SVG 的 `icons` 表、历史弹窗整块 `#fff`、消息气泡里的通配 `* { color: … !important }`。实测 `blurAny false`
 - 空态从「假设库里是空的」改成**真实库构成**：新增 `renderInventory()` 把 `/api/documents` 的真实结果算成 `28 篇文档 · 1,614 个片段`，再按分类降序画出 10 格刻度（项目计划 10 / 项目状态 7 / 其他 5 / CR数据 3 / 技术文档 2 / SOP操作指南 1）。沿用十九轮 PA 模块榜的刻度签名，但把字符改成 4px 竖条——12px 下 `▪` 与 `·` 的实际渲染分辨不出
 - 刻度按**当前最大分类归一化**：`max` 由依赖降序排序的 `rows[0][1]` 改为 `reduce` 显式取最大值，`on = max(1, round(n / max * 10))`——最多的一类永远满 10 格，其余按比例。当前真实数据最大类别恰好 10 篇，与「1 篇 1 格」结果相同；用 37 / 18 / 2 的伪造集实测渲染为 10 / 5 / 1 格
+- 对话态三处修复：`.kb-chat > .kb-msg` 在纵向 flex 里被 `margin:0 auto` 压成 shrink-to-fit，用户气泡只剩 198px、问题折两行，补 `width:100%`；`createStreamBubble` 的 `.kb-loading-*` 整套样式在重写时漏搬，进度区只剩裸 block（「正在分析上下」逐字折行），按 Ink 重写为一行状态 + 横排三步，并删掉那条假进度条；`renderMD` 的行首锚点被后端 `\r\n` 顶掉，`- ` 项目符号原样漏在正文里，改为先归一行尾、允许前导空白，连续空行压到两个
+- 回答里的浅色残渣收口：`[来源N]` 标签从 `#f5f5f5` 白底改成 Ink 半透明底；参考来源的 `⬇ 下载` 蓝色药丸（`#3b82f6` / `#eff6ff` / `#bfdbfe`）改成无底色下划线链接，并从块外移进列表行内（原来逐个掉到下一行）
+
+实测（`_kb_chat.py` / `_kb_chat2.py` / `_kb_chat3.py`）：1440 下 `.kb-msg` 760、用户气泡一行 198、加载态气泡 354 且三步横排 320×20、真实回答 `• [CR单号] …` 列表成立、参考来源三条各一行；390 下 `docW 390` 无横向溢出、加载态气泡 320 单行。`pageerror` 为空
 - 文档行：54.25px 玻璃卡 → 44px 中性行（22px 线框图标无底色、13px 标题、等宽 `分类 · N 片段`），`历史/删除` 默认 `opacity:0`，`itemBg` 透明
 - 顶栏：全 pill 药丸 → 30px 发丝线按钮，主按钮米白底深字，`清缓存/重建索引` 走 `kb-btn-quiet`，中间加 1px×16px 竖分割，右侧补一个 `文档库` 开关；窄屏下 title 单行、actions 横向滚动、quiet 组收起
 - `templates/_navbar.html`：全局容器宽度重置规则里删掉 `body .kb-main`——它带 `padding-left/right:12px !important`，把本页的 24px 内边距压成 12px

@@ -56,9 +56,9 @@
         }
         .kb-chat::-webkit-scrollbar { width: 6px; }
         .kb-chat::-webkit-scrollbar-thumb { background: rgba(238,240,245,.14); border-radius: 3px; }
-        .kb-chat > .kb-msg { max-width: 760px; margin: 0 auto 20px; flex-shrink: 0; }
+        .kb-chat > .kb-msg { width: 100%; max-width: 760px; margin: 0 auto 20px; flex-shrink: 0; }
 
-        .kb-msg { margin-bottom: 20px; display: flex; gap: 10px; animation: kbFadeIn .2s cubic-bezier(.22,1,.36,1); }
+        .kb-msg { margin-bottom: 20px; display: flex; gap: 10px; align-items: flex-start; animation: kbFadeIn .2s cubic-bezier(.22,1,.36,1); }
         @keyframes kbFadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
         .kb-msg.user { flex-direction: row-reverse; }
         .kb-avatar {
@@ -67,13 +67,29 @@
             background: #1a1e28; border: 1px solid rgba(238,240,245,.08); color: #7a8296;
         }
         .kb-bubble {
-            max-width: 78%; padding: 12px 16px; border-radius: 10px;
+            max-width: 78%; min-width: 0; padding: 12px 16px; border-radius: 10px;
             font-size: 14px; line-height: 1.7; word-break: break-word;
         }
-        .kb-msg.ai .kb-bubble { background: #11141c; border: 1px solid rgba(238,240,245,.08); color: #eef0f5 !important; }
-        .kb-msg.ai .kb-bubble * { color: #eef0f5 !important; }
-        .kb-msg.ai .kb-bubble a { color: #8b7cf6 !important; text-decoration: underline; text-underline-offset: 2px; }
+        .kb-msg.ai .kb-bubble { max-width: 100%; background: #11141c; border: 1px solid rgba(238,240,245,.08); color: #eef0f5; }
+        .kb-msg.ai .kb-bubble a { color: #8b7cf6; text-decoration: underline; text-underline-offset: 2px; }
         .kb-msg.user .kb-bubble { background: #1a1e28; border: 1px solid rgba(238,240,245,.10); color: #eef0f5; }
+
+        /* 问答进度：真实加载状态，不铺装饰 */
+        .kb-loading-wrap { display: flex; flex-direction: column; gap: 12px; min-width: 320px; }
+        .kb-loading-status { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #a3a9b8; }
+        .kb-loading-spinner {
+            width: 6px; height: 6px; border-radius: 50%; background: #8b7cf6; flex-shrink: 0;
+            animation: kbPulse 1.1s ease-in-out infinite;
+        }
+        @keyframes kbPulse { 0%, 100% { opacity: .3 } 50% { opacity: 1 } }
+        .kb-loading-steps { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; font-size: 12px; color: #7a8296; }
+        .kb-loading-step { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+        .kb-loading-step .dot { width: 5px; height: 5px; border-radius: 1px; background: rgba(238,240,245,.14); }
+        .kb-loading-step.active { color: #c9cfdc; }
+        .kb-loading-step.active .dot { background: #8b7cf6; }
+        .kb-loading-step.done { color: #a3a9b8; }
+        .kb-loading-step.done .dot { background: rgba(238,240,245,.34); }
+        .kb-stream-content { line-height: 1.75; }
         .kb-bubble h3 { margin: 10px 0 4px; font-size: 14px; font-weight: 500; }
         .kb-bubble h2 { margin: 10px 0 4px; font-size: 15px; font-weight: 500; }
         .kb-bubble p { margin: 4px 0; }
@@ -83,6 +99,20 @@
         .kb-bubble code {
             background: rgba(238,240,245,.08); padding: 1px 5px; border-radius: 4px;
             font-size: 13px; font-family: "SF Mono", Menlo, Consolas, monospace;
+        }
+        /* 参考来源：作为回答的脚注列出，不另起卡片 */
+        .kb-context { margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(238,240,245,.06); }
+        .kb-context-title { font-size: 11px; color: #7a8296; margin-bottom: 6px; }
+        .kb-ctx-item { display: block; font-size: 11px; color: #7a8296; line-height: 2; }
+        .kb-ctx-idx { color: #a3a9b8; font-variant-numeric: tabular-nums; margin-right: 6px; }
+        .kb-ctx-dl {
+            color: #a3a9b8; text-decoration: none; margin-left: 8px;
+            border-bottom: 1px solid rgba(238,240,245,.16);
+        }
+        .kb-ctx-dl:hover { color: #eef0f5; border-bottom-color: rgba(238,240,245,.34); }
+        .kb-srctag {
+            font-size: 11px; color: #a3a9b8; background: rgba(238,240,245,.06);
+            padding: 1px 5px; border-radius: 4px; margin: 0 2px;
         }
         .dots::after { content: ''; animation: kbDots 1.5s steps(4) infinite; }
         @keyframes kbDots { 0%{content:'';} 25%{content:'.';} 50%{content:'..';} 75%{content:'...';} }
@@ -832,8 +862,7 @@ function createStreamBubble() {
     div.id = id;
     div.innerHTML = '<div class="kb-avatar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 4v4"/><circle cx="12" cy="2" r="1.5"/><line x1="8" y1="12" x2="8" y2="14"/><line x1="16" y1="12" x2="16" y2="14"/></svg></div><div class="kb-bubble">' +
         '<div class="kb-loading-wrap">' +
-            '<div class="kb-loading-status"><span class="kb-loading-spinner"></span><span id="' + id + '_status">正在检索相关文档...</span></div>' +
-            '<div class="kb-loading-bar"><div class="kb-loading-bar-inner"></div></div>' +
+            '<div class="kb-loading-status"><span class="kb-loading-spinner"></span><span id="' + id + '_status">正在检索相关文档…</span></div>' +
             '<div class="kb-loading-steps">' +
                 '<div class="kb-loading-step active" id="' + id + '_step1"><span class="dot"></span>检索知识库</div>' +
                 '<div class="kb-loading-step" id="' + id + '_step2"><span class="dot"></span>分析上下文</div>' +
@@ -851,7 +880,7 @@ function createStreamBubble() {
         const status = document.getElementById(id + '_status');
         if (s1) { s1.classList.remove('active'); s1.classList.add('done'); }
         if (s2) { s2.classList.add('active'); }
-        if (status) status.textContent = '正在分析上下文...';
+        if (status) status.textContent = '正在分析上下文…';
     }, 2000);
     return id;
 }
@@ -931,13 +960,15 @@ async function sendQuestion() {
 
 function renderMD(text) {
     if (!text) return '';
-    let h = text.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    // 先归一行尾：后端返回 \r\n 时行首锚点匹配不上，列表符号会原样漏出来
+    let h = text.replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n');
+    h = h.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
     h = h.replace(/^### (.*)$/gm, '<h4 style="margin:8px 0 4px;font-size:14px;">$1</h4>');
     h = h.replace(/^## (.*)$/gm, '<h3 style="margin:10px 0 6px;font-size:15px;">$1</h3>');
     h = h.replace(/^# (.*)$/gm, '<h2 style="margin:12px 0 8px;font-size:16px;">$1</h2>');
     h = h.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
     h = h.replace(/`([^`]+)`/g, '<code>$1</code>');
-    h = h.replace(/^[-*] (.*)$/gm, '<li>$1</li>');
+    h = h.replace(/^[ \t]*[-*] (.*)$/gm, '<li>$1</li>');
     h = h.replace(/(<li>.*<\/li>\n?)+/g, '<ul style="margin:4px 0;padding-left:18px;">$&</ul>');
     h = h.replace(/\n/g, '<br>');
     h = h.replace(/<\/li><br>/g, '</li>').replace(/<br><li/g, '<li');
@@ -962,7 +993,7 @@ function addMessage(role, content, contexts) {
             const title = contexts[i].title || '文档' + n;
             // 转义HTML
             const safeTitle = title.replace(/</g,'&lt;').replace(/>/g,'&gt;');
-            const tag = `<span style="color:#999;font-size:11px;background:#f5f5f5;padding:1px 4px;border-radius:3px;margin:0 1px;">${safeTitle}</span>`;
+            const tag = `<span class="kb-srctag">${safeTitle}</span>`;
             answerHtml = answerHtml.replace(new RegExp('\\[来源' + n + '\\]', 'g'), tag);
             // 也处理[1][2]这种简写
             answerHtml = answerHtml.replace(new RegExp('\\[' + n + '\\]', 'g'), tag);
@@ -972,12 +1003,12 @@ function addMessage(role, content, contexts) {
     if (contexts && contexts.length) {
         html += '<div class="kb-context"><div class="kb-context-title">参考来源</div>' +
             contexts.map((c,i) => {
-                let line = `<span style="color:#999;font-size:11px;">[${i+1}] ${c.title}</span>`;
+                let line = `<div class="kb-ctx-item"><span class="kb-ctx-idx">${i+1}</span>${c.title}`;
                 if (c.doc_id && !c.doc_id.startsWith('cr_')) {
-                    line += ` <a href="/knowledge-base/api/download/${c.doc_id}" style="display:inline-flex;align-items:center;gap:2px;font-size:10px;color:#3b82f6;background:#eff6ff;padding:1px 6px;border-radius:4px;text-decoration:none;margin-left:4px;border:1px solid #bfdbfe;">⬇ 下载</a>`;
+                    line += `<a class="kb-ctx-dl" href="/knowledge-base/api/download/${c.doc_id}">下载</a>`;
                 }
-                return line;
-            }).join('<br>') + '</div>';
+                return line + '</div>';
+            }).join('') + '</div>';
     }
     if (role === 'ai') {
         html += `<div class="kb-feedback">
