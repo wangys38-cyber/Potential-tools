@@ -1722,11 +1722,69 @@
         }
 
         // 格式化结果
+        // ===== 结果渲染 =====
+        // 多 Agent 协作返回的是一层"编排信封"（task/subtasks/success/…），
+        // 真正的答案在 subtasks[].result 里。这里只取人看得懂的部分，
+        // 任何情况下都不把整包 JSON 贴到气泡上。
+        function escText(s) {
+            return escapeHtml(String(s)).replace(/\n/g, '<br>');
+        }
+
+        function scoreTone(n) {
+            const v = Number(n);
+            if (!isFinite(v)) return '';
+            if (v < 50) return 'warm';
+            if (v < 80) return 'mid';
+            return 'pos';
+        }
+
+        function renderProjectList(payload) {
+            const rows = (payload.projects || []).map(p => {
+                const score = p.health_score;
+                return `<div class="res-proj">` +
+                    `<span class="res-key">${escText(p.key || '')}</span>` +
+                    `<span class="res-name">${escText(p.name || '')}</span>` +
+                    `<span class="res-score ${scoreTone(score)}">${score === undefined || score === null ? '' : escText(score)}</span>` +
+                    `</div>`;
+            }).join('');
+            const head = `<div class="res-meta">${escText(payload.count !== undefined ? payload.count : (payload.projects || []).length)} 个已同步项目 · 按健康分排序</div>`;
+            return head + `<div class="res-proj-list">${rows}</div>`;
+        }
+
+        function renderPayload(r) {
+            if (r === null || r === undefined) return '';
+            if (typeof r === 'string') return escText(r);
+            if (typeof r !== 'object') return escText(r);
+            if (r.error) return `<div class="res-hint">${escText(r.error)}</div>`;
+            if (Array.isArray(r.projects)) return renderProjectList(r);
+            const keys = ['content', 'answer', 'text', 'message', 'report', 'summary', 'markdown'];
+            for (const k of keys) {
+                if (typeof r[k] === 'string' && r[k].trim()) return escText(r[k]);
+            }
+            // 认不出的形状也不甩 JSON：给一句可读的说明，细节留在执行记录里
+            const n = r.count !== undefined ? `共 ${r.count} 条` : '';
+            return `<div class="res-meta">已返回结构化结果${n}，可在执行记录中查看明细</div>`;
+        }
+
         function formatResult(result) {
-            if (!result) return '';
-            if (typeof result === 'string') return result;
-            if (result.error) return `${result.error}`;
-            return JSON.stringify(result, null, 2);
+            if (result === null || result === undefined || result === '') return '';
+            // 编排信封：拆出每条子任务的可读结果
+            if (typeof result === 'object' && Array.isArray(result.subtasks)) {
+                const blocks = result.subtasks.map(st => {
+                    if (!st || typeof st !== 'object') return '';
+                    if (st.error) return `<div class="res-err">${escText(st.error)}</div>`;
+                    const body = renderPayload(st.result);
+                    if (!body) return '';
+                    const multi = result.subtasks.length > 1;
+                    const label = multi && st.description
+                        ? `<div class="res-label">${escText(st.description)}</div>` : '';
+                    return label + body;
+                }).filter(Boolean);
+                if (blocks.length) return blocks.join('');
+                const failed = result.subtasks.filter(st => st && st.error).length;
+                return `<div class="res-meta">本次执行没有返回可读结果${failed ? `（${failed} 条子任务失败）` : ''}</div>`;
+            }
+            return renderPayload(result);
         }
 
         // 复制消息内容

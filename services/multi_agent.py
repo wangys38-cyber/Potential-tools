@@ -315,6 +315,12 @@ class MultiAgentOrchestrator:
 
         available_tools = tool_mapping.get(agent_role, ['query_project_status'])
 
+        # 通用助手默认走 query_project_status（依赖项目 Key，没有 Key 必然失败）；
+        # 「列出所有项目」这类任务不需要项目 Key，改走 list_projects
+        if agent_role == 'general' and any(
+                k in subtask.description for k in ('所有项目', '列出', '有哪些项目', '项目列表')):
+            available_tools = ['list_projects']
+
         # 选择第一个可用工具
         for tool_name in available_tools:
             tool = tool_registry.get(tool_name)

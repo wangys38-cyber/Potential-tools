@@ -87,6 +87,66 @@ def list_projects(force=False):
     return projects
 
 
+def list_snapshot_summaries():
+    """扫描本地快照目录，返回已同步项目的摘要（只读磁盘，不请求 Jira）。
+
+    字段与 /api/project/overview 完全一致，健康分算法收敛在这里，
+    页面接口与 Agent 工具共用同一份口径，避免两边各算一遍导致漂移。
+    """
+    try:
+        names = sorted(os.listdir(CACHE_DIR))
+    except OSError:
+        return []
+
+    out = []
+    for name in names:
+        if not name.endswith('.json') or name.startswith('_'):
+            continue
+        path = os.path.join(CACHE_DIR, name)
+        try:
+            with open(path, 'r', encoding='utf-8') as f:
+                snap = json.load(f)
+        except Exception:
+            logger.warning('快照摘要读取失败: %s', path, exc_info=True)
+            continue
+        if not isinstance(snap, dict) or not snap.get('project_key'):
+            continue
+        stats = snap.get('stats') or {}
+        total = snap.get('total') or stats.get('total') or 0
+        unresolved = stats.get('unresolved') or 0
+        bc = stats.get('bc_unresolved') or 0
+        fail = stats.get('fail') or 0
+        pass_modules = stats.get('pass') or 0
+        total_modules = fail + pass_modules
+        # 快照不含 crs，因此 blocker 扣分项在两处都为 0
+        score = 100 - min(bc * 5, 40)
+        if total:
+            score -= min(unresolved / total * 100 * 0.2, 20)
+        if total_modules:
+            score -= min(fail / total_modules * 100 * 0.25, 25)
+        score = max(0, min(100, int(score)))
+        out.append({
+            'key': snap.get('project_key'),
+            'name': snap.get('project_name') or '',
+            'total': total,
+            'unresolved': unresolved,
+            'bc_unresolved': bc,
+            'fail_modules': fail,
+            'pass_modules': pass_modules,
+            'modules': total_modules,
+            'resolve_rate': round((total - unresolved) / total * 100, 1) if total else 0,
+            'pass_rate': round(pass_modules / total_modules * 100, 1) if total_modules else 0,
+            'generated_at': snap.get('generated_at') or '',
+            'age_hours': snapshot_age_hours(snap),
+            'health_score': score,
+            'health_status': 'good' if score >= 80 else ('warning' if score >= 60 else 'danger'),
+            'source_base_url': snap.get('source_base_url') or '',
+        })
+
+    out.sort(key=lambda x: x['health_score'])
+    return out
+
+
 def resolve_project(text, projects=None):
     client, _ = _client()
     if projects is None:

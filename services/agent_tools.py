@@ -227,7 +227,8 @@ def register_builtin_tools():
 
     tool_registry.register(Tool(
         name='query_project_status',
-        description='查询项目的CR状态、未解决问题、模块风险等数据',
+        description='查询单个项目的CR状态、未解决问题、模块风险等数据；必须先有明确的项目Key（如 EKSANTOS）。'
+                    '只是要列出所有项目时不要用这个，改用 list_projects',
         parameters={
             'type': 'object',
             'properties': {
@@ -872,16 +873,27 @@ def register_builtin_tools():
     def _list_projects(params, ctx):
         """列出所有已同步的项目"""
         try:
-            from services.project_assistant import list_snapshots
-            projects = list_snapshots()
+            from services.pa_snapshot import list_snapshot_summaries
+            projects = list_snapshot_summaries()
             ctx.data['available_projects'] = projects
-            return {'count': len(projects), 'projects': projects[:20]}
+            rows = [{
+                'key': p.get('key'),
+                'name': p.get('name'),
+                'health_score': p.get('health_score'),
+                'total': p.get('total'),
+                'unresolved': p.get('unresolved'),
+                'bc_unresolved': p.get('bc_unresolved'),
+                'fail_modules': p.get('fail_modules'),
+                'age_hours': p.get('age_hours'),
+            } for p in projects[:20]]
+            return {'count': len(projects), 'projects': rows}
         except Exception as e:
             return {'error': str(e)}
 
     tool_registry.register(Tool(
         name='list_projects',
-        description='列出所有已同步的项目及其状态概览',
+        description='列出所有已同步的项目及其健康分与未解决数量；不需要项目Key。'
+                    '用户问「有哪些项目」「列出所有项目」「哪个项目最差」时用这个',
         parameters={
             'type': 'object',
             'properties': {}

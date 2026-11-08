@@ -1,5 +1,20 @@
 # Potential-tools 更新日志
 
+## v10.1.3 — 2026-11-09
+
+### /ai-agent 回答不再甩编排信封，且「列出所有已同步的项目」真能跑通
+
+一条 "列出所有已同步的项目" 的输出是一整行横向溢出的 JSON：`{"task":…,"subtasks":[{"result":{"error":"未指定项目名称…"}}]}`。三层病叠在一起——编排层的 `success` 只看子任务跑完不看结果、`list_projects` 导入了一个不存在的函数、前端兜底直接 `JSON.stringify` 整包。
+
+- 服务端：`services/pa_snapshot.py` 新增 `list_snapshot_summaries()`，把 `/api/project/overview` 原本内联 50 行的读盘与健康分计算搬进服务层（口径逐字段不变：`100 - min(bc*5,40) - min(unresolved/total*100*0.2,20) - min(fail/modules*100*0.25,25)`，按分数升序）；路由改为直接调它，页面卡片与 Agent 回答从此是同一份数
+- `services/agent_tools.py`：`_list_projects` 由 `from services.project_assistant import list_snapshots`（该函数全仓不存在，必然 ImportError）改为读 `list_snapshot_summaries()`，输出 `key/name/health_score/total/unresolved/bc_unresolved/fail_modules/age_hours` 紧凑行；两个工具描述改成可判别的口径——`list_projects` 注明"不需要项目Key…问'有哪些项目''列出所有项目'时用这个"，`query_project_status` 注明"必须先有明确项目Key…只是列出所有项目时不要用这个"
+- `services/multi_agent.py`：`general` 角色原写死 `query_project_status` 且 `tool_input` 硬塞 `AUTO_DETECT`，必然返错；描述含 `所有项目/列出/有哪些项目/项目列表` 时改走 `list_projects`
+- 前端 `formatResult` 重写：不再 stringify。`escText`（转义 + `\n → <br>`）、`scoreTone`、`renderProjectList`（`{N} 个已同步项目 · 按健康分排序` + 30 高 mono 行 `key | name | 分数`）、`renderPayload`（依次取 `content/answer/text/message/report/summary/markdown`，遇 `projects` 走列表，遇 `error` 走提示色，认不出的形状给一句"已返回结构化结果…可在执行记录中查看明细"）、`formatResult`（识别 `subtasks` 信封逐条取可读体，`st.error` 走负色、`result.error` 走暖色提示，全无可读体时写"本次执行没有返回可读结果（N 条子任务失败）"）
+- `static/css/agent.css` 新增 `.res-meta / .res-label / .res-err(--ag-neg) / .res-hint(--ag-warm) / .res-proj-list / .res-proj(30 高发丝线行) / .res-key(mono 11.5,104 宽) / .res-name / .res-score(mono 12 tabular,右对齐)`，列表 `max-width:560` 与聊天列同宽，分数不再被甩到面板边缘
+- 验证（后端直测）：`list_projects` 返 7 个项目（Harmony 30 / Andes 34 / Atlas 46 / Pasha Row 53 / Santos 53 / Pasha 54 / Arceau_lite 82）；协作编排 `env_agents ['general']`、`env_result_count 7`、无 error；`/api/project/overview` 与 helper 逐项目健康分比对 `PARITY OK n=7`，字段集与顺序完全一致
+- 验证（前端 Playwright）：1440 下 7 行 × 30 高、`listW 560`、`rawJsonLeak false`、`overflowX false`；390 下 `listW 304`、无截断、`tinyText 0`、`docW 390`；错误信封渲染为 13px 暖色一句、不含 `subtasks`；未知形状 48 字符说明、不含花括号
+- 排查记录：改完 CSS 后 `served 14307 / disk 14347`，diff 显示服务端返回的是磁盘内容的**前缀**（在 `@media` 里被切断于 `.app-con`）。根因是 WhiteNoise 在启动时索引文件大小、之后按旧长度截取；重启令其重扫后 `14347/14347 MATCH`。这也解释了 v10.1.1 记录的"`@media (max-width:960px)` 整段失效"——当时看到的就是被截断的副本，不全是陈旧缓存
+
 ## v10.1.2 — 2026-11-08
 
 ### /ai-agent 收尾：顶栏归一 + 干掉讲两遍的能力清单

@@ -36,6 +36,7 @@ from services.pa_snapshot import (  # noqa: F401
     ROOT, DATA_DIR, CACHE_DIR, UPLOAD_DIR, SNAP_TTL, PROJECTS_TTL, _SEV_CN,
     _ensure_dirs, _client, _snap_path, _projects_cache_path,
     list_projects, resolve_project, load_snapshot, _save_snapshot, snapshot_age_hours,
+    list_snapshot_summaries,
     structure_modules, build_label_index, get_label_index, find_labels_in_question,
     _norm_label_key, _split_label_tokens, _issue_sev_level,
     extract_label_keywords, close_labels, build_project_snapshot,

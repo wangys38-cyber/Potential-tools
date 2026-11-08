@@ -356,6 +356,80 @@ body {
   border-radius: 0;
 }
 
+/* ---------- 执行结果：人看的答案，不是编排信封 ---------- */
+.app-container .res-meta {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ag-t3);
+  margin-bottom: 6px;
+  max-width: 560px;
+}
+
+.app-container .res-label {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ag-t3);
+  margin-bottom: 4px;
+}
+
+.app-container .res-err {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ag-neg);
+}
+
+.app-container .res-hint {
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ag-warm);
+}
+
+.app-container .res-proj-list {
+  border-top: 1px solid rgba(238, 240, 245, 0.06);
+  max-width: 560px;
+}
+
+.app-container .res-proj {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 30px;
+  border-bottom: 1px solid rgba(238, 240, 245, 0.06);
+}
+
+.app-container .res-key {
+  flex: 0 0 104px;
+  font-family: var(--ag-mono);
+  font-size: 11.5px;
+  color: var(--ag-fact);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-container .res-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12.5px;
+  color: var(--ag-t2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.app-container .res-score {
+  flex: 0 0 28px;
+  text-align: right;
+  font-family: var(--ag-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ag-fact);
+}
+
+.app-container .res-score.warm { color: var(--ag-warm); }
+.app-container .res-score.mid { color: var(--ag-t2); }
+.app-container .res-score.pos { color: var(--ag-pos); }
+
 /* ---------- 首屏开场：左文案 + 右真实快照 ---------- */
 .ag-intro {
   display: grid;
