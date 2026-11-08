@@ -18,6 +18,13 @@
     <meta name="msapplication-navbutton-color" content="#0b0d14">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<!-- first-screen-compose -->
+<style>
+/* 内容不足一屏时垂直居中，避免底部死空带；内容超出一屏时该规则自动失效 */
+@media (min-height: 640px) {
+  .container { min-height: calc(100vh - 116px); display: flex; flex-direction: column; justify-content: center; }
+}
+</style>
 </head>
 <body>
 {% include '_navbar.html' %}

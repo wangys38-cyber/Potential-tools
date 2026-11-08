@@ -24,13 +24,13 @@ _call_ai = ai_utils.call_ai
 
 # 节点类型定义
 NODE_TYPES = {
-    'bug': {'label': 'Bug/问题', 'color': '#ff3b30', 'icon': '🐛'},
-    'requirement': {'label': '需求/Feature', 'color': '#007aff', 'icon': '📋'},
-    'module': {'label': '模块', 'color': '#34c759', 'icon': '📦'},
-    'person': {'label': '人员/研发', 'color': '#af52de', 'icon': '👤'},
-    'version': {'label': '版本', 'color': '#ff9500', 'icon': '🏷️'},
-    'testcase': {'label': '测试用例', 'color': '#5ac8fa', 'icon': '✅'},
-    'risk': {'label': '风险', 'color': '#ff2d55', 'icon': '⚠️'}
+    'bug': {'label': 'Bug/问题', 'color': '#e5484d', 'icon': '🐛'},
+    'requirement': {'label': '需求/Feature', 'color': '#6f9bb5', 'icon': '📋'},
+    'module': {'label': '模块', 'color': '#4cc38a', 'icon': '📦'},
+    'person': {'label': '人员/研发', 'color': '#b08d57', 'icon': '👤'},
+    'version': {'label': '版本', 'color': '#d9a05b', 'icon': '🏷️'},
+    'testcase': {'label': '测试用例', 'color': '#7fa3bb', 'icon': '✅'},
+    'risk': {'label': '风险', 'color': '#a8363a', 'icon': '⚠️'}
 }
 
 # 关系类型定义

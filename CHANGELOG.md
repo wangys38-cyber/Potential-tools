@@ -1,5 +1,62 @@
 # Potential-tools 更新日志
 
+# v10.1.6 — 2026-11-09
+
+## 图表层去 AI 紫：`chart-library` 调色板统一到信息蓝
+
+`static/js/chart-library.js` 的 `PALETTE` 以 `#8b7cf6`（靛紫）打头，甘特条的「进行中」也用同一紫色，
+`static/js/page/dashboard.js` 的 MTTF 折线则是 `#8b7cf6` 线 + `rgba(139,124,246,.10)` 面积，
+三处在深色 Ink 主题里读作「AI 味紫」，且与同页 Bug 趋势的红绿、效率趋势的绿同一层级互相抢注意力。
+
+- `chart-library.js`：`PALETTE.primary` 首色、`severity.info`、`renderGantt` 的 `progress>50` 分支
+  三处 `#8b7cf6` → `#6f9bb5`（Ink 信息蓝），`PALETTE` 里的淡紫 `#cfc8ff` → `#b9c3d1`。
+  甘特条因此变为「未开始灰 / 进行中信息蓝 / 已完成绿 / 延期红」四态，一色一义。
+- `page/dashboard.js`：MTTF 折线 `borderColor #8b7cf6` + `rgba(139,124,246,.10)` →
+  `#6f9bb5` + `rgba(111,155,181,.10)`，与「134.2h / +4.4% 较上次」的数字层级一致。
+- 验证：`node --check` 两个文件均通过；`/dashboard` 1440 重拍后折线为信息蓝、甘特条四态分明，
+  `docW 1440` 无溢出、无 pageerror。
+
+## 首屏构图：工具页空态垂直居中，消除底部死空带
+
+`/test-report`、`/excel-analysis`、`/cr-analysis`、`/bug-trend`、`/project-info`、`/md2pdf`
+在未上传文件时只有一个上传卡，卡片贴在顶部，下方留出 380~430px 的纯空区域
+（unslop Layout 明令禁止的 first-screen dead empty band）。
+
+改法是在各模板 `<head>` 末尾追加一段带标记 `<!-- first-screen-compose -->` 的样式，
+只对 `.container` 生效，不动结构与逻辑：
+
+```css
+@media (min-height: 640px) {
+  .container { min-height: calc(100vh - 116px); display: flex; flex-direction: column; justify-content: center; }
+}
+```
+
+内容超出一屏时（md2pdf 起底 1258px、有结果后）该规则自然失效，不会把结果区推到屏幕外。
+实测 1440×900：test-report 卡上下留白各约 253px（原为上贴导航、下留 420px），
+excel-analysis 上下各约 239px，bug-trend / project-info 分别为 214 / 201px；`docH` 均回到 900，无横向溢出。
+
+## `knowledge-graph` 图谱配色：从 iOS 糖果色改回 Ink 仪器视图
+
+节点原本由后端 `NODE_TYPES` 的 iOS 系统色（`#ff3b30` 红 / `#34c759` 绿 / `#007aff` 蓝 / `#af52de` 紫）
+直接填充为直径 32~44px 的实心圆，外加 2px 纯白描边与 10px 白色粗体字，96 个节点（其中 82 个 Bug）
+在画布上铺成一片红绿噪点，属于「每个元素都在高亮，于是没有一个突出」。
+
+前后端一起收口：
+
+- `routes/knowledge_graph.py` 的 `NODE_TYPES` 色值收敛到 Ink：Bug `#e5484d`、需求 `#6f9bb5`、
+  模块 `#4cc38a`、人员 `#b08d57`、版本 `#d9a05b`、用例 `#7fa3bb`、风险 `#a8363a`。
+  这些色只用于描边与图例色点，不再作为大面积填充。
+- `static/js/knowledge_graph.js` 节点绘制：实心类型色填充 → 中性面 `#1a1e28` + 1.5px 类型色描边；
+  选中/悬停才升到 `#242935` 填充 + `#6f9bb5` 2px 描边，光晕由 15px 硬投影降为 8px 淡蓝；
+  去掉纯白描边（原 2px `#fff` 是「糖果感」主因）。
+- 节点半径 18/22/16 → 20/24/18（命中判定同步 24/20），标签 10px 粗体 → 11px/500 且不越过 11px 下限。
+- 标签密度：有关联的节点、模块节点、悬停/选中节点才显示名称，其余只留节点本身；
+  实测当前数据 0 条关系，画布从「96 个标签互相压字」变成 14 个模块名可读、其余节点可悬停查看。
+- 关系线去掉类型色：默认 `rgba(163,169,184,.55)` 1px、`.45` 透明度，高亮才用 `#6f9bb5` 2px；
+  原实现是 8 种关系各自一个 iOS 色。
+- `导出 PNG` 底色 `#ffffff` → `#0b0d14`（原来导出的是一张白底图）。
+- 研发能力画像表去掉 `👤 ` 前缀 emoji，`assigned_count` 的 `#8b7cf6` 紫字 → `#6f9bb5`。
+
 ## v10.1.5 补充（全局污染源清理）
 
 ### `static/css/de-ai.css` — 浅色清理表改为 Ink
