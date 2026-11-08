@@ -644,32 +644,37 @@
         }
         /* 多Agent协作状态 */
         .multi-agent-panel {
-            padding: 16px;
+            padding: 12px 16px;
             border-top: 1px solid rgba(238,240,245,0.06);
         }
         .agent-status-item {
             display: flex;
             align-items: center;
             gap: 10px;
-            padding: 8px 10px;
-            border-radius: 8px;
-            margin-bottom: 6px;
-            background: rgba(238,240,245,0.02);
+            height: 32px;
+            padding: 0 8px;
+            border-radius: 6px;
+            margin-bottom: 2px;
+            background: none;
+            transition: background-color 140ms var(--ag-ease);
         }
+        .agent-status-item:hover { background: rgba(238,240,245,0.03); }
         .agent-status-item.active {
             background: rgba(238,240,245,.06);
             border: 1px solid rgba(238,240,245,.10);
         }
         .agent-avatar {
-            width: 28px;
-            height: 28px;
-            border-radius: 50%;
+            width: 20px;
+            height: 20px;
+            flex: 0 0 20px;
+            border-radius: 4px;
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 11px;
-            color: #a3a9b8;
-            background: #1a1e28;
+            font-family: var(--ag-mono);
+            font-size: 10px;
+            color: #6f7789;
+            background: none;
             border: 1px solid rgba(238,240,245,.08);
         }
         .agent-info { flex: 1; min-width: 0; }
@@ -677,8 +682,9 @@
         .agent-name { font-size: 12px; font-weight: 500; color: #eef0f5; }
         .agent-status-text { font-size: 11px; color: #7a8296; }
         .agent-status-dot {
-            width: 8px;
-            height: 8px;
+            width: 5px;
+            height: 5px;
+            flex: 0 0 5px;
             border-radius: 50%;
             background: #242935;
         }
@@ -710,25 +716,34 @@
         .msg-action-btn:hover { background: rgba(238,240,245,0.1); color: #eef0f5; }
         /* 工具列表 */
         .tools-panel {
-            padding: 16px;
+            padding: 12px 16px 16px;
             border-top: 1px solid rgba(238,240,245,0.06);
         }
         .tools-title {
-            font-size: 12px;
-            color: #7a8296;
-            font-weight: 600;
-            margin-bottom: 10px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
+            font-size: 11px;
+            color: #6f7789;
+            font-weight: 400;
+            margin-bottom: 8px;
+            letter-spacing: 0;
+            text-transform: none;
+        }
+        #toolsList {
+            max-height: 264px;
+            overflow-y: auto;
         }
         .tool-tag {
-            display: inline-block;
-            padding: 4px 8px;
-            background: rgba(238,240,245,0.04);
-            border-radius: 6px;
+            display: block;
+            padding: 0;
+            background: none;
+            border-radius: 0;
+            font-family: var(--ag-mono);
             font-size: 11px;
-            color: #a3a9b8;
-            margin: 2px;
+            line-height: 20px;
+            color: #6f7789;
+            margin: 0;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
         }
         /* 确认弹窗 */
         .confirm-overlay {
@@ -946,24 +961,24 @@
 
             <div class="chat-messages" id="chatMessages">
                 <!-- 欢迎消息 -->
-                <div class="message agent">
+                <div class="message agent ag-welcome">
                     <div class="message-bubble">
                         <div class="ag-intro">
                             <div class="ag-copy">
-                                <div class="ag-eyebrow"><i></i><span>AI Agent · 值班台</span></div>
+                                <div class="ag-eyebrow"><i></i><span>项目状态 · 本地快照</span></div>
                                 <h1 class="ag-h1">七个项目的状态，一句话问清</h1>
                                 <p class="ag-sub">数据从本地快照直接读，不用等重新拉取。复杂任务会拆给项目管理、CR 分析、数据、报告四个专家并行处理。</p>
                                 <div class="ag-can">
-                                    <div><span>01</span>查项目状态与缺口</div>
-                                    <div><span>02</span>生成日报、周报</div>
-                                    <div><span>03</span>CR 趋势与根因</div>
-                                    <div><span>04</span>发飞书、写知识库</div>
+                                    <span>查项目状态与缺口</span>
+                                    <span>生成日报、周报</span>
+                                    <span>CR 趋势与根因</span>
+                                    <span>发飞书、写知识库</span>
                                 </div>
                             </div>
                             <aside class="ag-live">
                                 <div class="ag-live-head"><b>当前快照</b><em id="agLiveStamp">读取中</em></div>
                                 <div id="agLiveList"></div>
-                                <div class="ag-live-foot">输入框里提问，或直接用下面的指令</div>
+                                <div class="ag-live-foot">健康分取自最近一次同步</div>
                             </aside>
                         </div>
                     </div>
@@ -979,7 +994,7 @@
                 </div>
                 <div class="input-wrapper">
                     <div style="position: relative;">
-                        <textarea class="input-box" id="messageInput" placeholder="输入任务，或用 @ 指定专家" rows="1" onkeydown="handleKeyDown(event)" oninput="handleMentionInput(event)"></textarea>
+                        <textarea class="input-box" id="messageInput" placeholder="输入任务，@ 指定专家" rows="1" onkeydown="handleKeyDown(event)" oninput="handleMentionInput(event)"></textarea>
                         <div class="mention-dropdown" id="mentionDropdown">
                             <div class="mention-option" onclick="insertMention('项目管理专家')">项目管理专家</div>
                             <div class="mention-option" onclick="insertMention('CR分析专家')">CR分析专家</div>
@@ -1868,13 +1883,20 @@
                 const data = await response.json();
                 const list = document.getElementById('toolsList');
                 list.innerHTML = '';
-                (data.tools || []).forEach(tool => {
+                const all = data.tools || [];
+                all.slice(0, 8).forEach(tool => {
                     const tag = document.createElement('span');
                     tag.className = 'tool-tag';
                     tag.textContent = String(tool.name || '').replace(/\s+/g, '_');
                     tag.title = tool.description || '';
                     list.appendChild(tag);
                 });
+                if (all.length > 8) {
+                    const more = document.createElement('span');
+                    more.className = 'tool-more';
+                    more.textContent = '还有 ' + (all.length - 8) + ' 个';
+                    list.appendChild(more);
+                }
             } catch (e) {
                 console.error('加载工具列表失败:', e);
             }

@@ -42,8 +42,19 @@ body {
 
 .app-container .sidebar > .sidebar-header,
 .app-container .sidebar > .new-chat-btn,
-.app-container .sidebar > .history-list,
 .app-container .sidebar > .multi-agent-panel {
+  flex: 0 0 auto;
+}
+
+/* 历史多时自己滚，不把下面的多 Agent / 工具顶出侧栏 */
+.app-container .sidebar > .history-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* 没有历史时不占位，避免把下面两块挤到侧栏底部 */
+.app-container .sidebar > .history-list:not(:has(*)) {
   flex: 0 0 auto;
 }
 
@@ -133,7 +144,7 @@ body {
   width: 20px;
   height: 20px;
   border-radius: 4px;
-  background: var(--ag-ink-3);
+  background: transparent;
   border: 1px solid rgba(238, 240, 245, 0.08);
   color: var(--ag-t2);
   font-size: 11px;
@@ -178,16 +189,14 @@ body {
 .app-container .tools-panel {
   padding: 10px 8px 14px;
   border-top: 1px solid rgba(238, 240, 245, 0.06);
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   min-height: 0;
   max-height: none;
-  overflow-y: auto;
+  overflow: hidden;
 }
 
 .app-container #toolsList {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0 2px;
+  display: block;
 }
 
 .app-container .tool-tag {
@@ -210,6 +219,15 @@ body {
 .app-container .tool-tag:hover {
   color: var(--ag-t2);
   background: rgba(238, 240, 245, 0.04);
+}
+
+.app-container .tool-more {
+  display: block;
+  padding: 2px 6px;
+  font-family: var(--ag-mono);
+  font-size: 11px;
+  line-height: 17px;
+  color: #565d6d;
 }
 
 /* ---------- 顶栏 ---------- */
@@ -291,6 +309,10 @@ body {
   background: var(--ag-ink-1);
 }
 
+.app-container .message.ag-welcome {
+  max-width: 100%;
+}
+
 .app-container .message.agent .message-bubble {
   background: transparent;
   border: 0;
@@ -302,11 +324,13 @@ body {
 /* ---------- 首屏开场：左文案 + 右真实快照 ---------- */
 .ag-intro {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 384px;
-  gap: 48px;
+  grid-template-columns: minmax(0, 1fr) 420px;
+  gap: 56px;
   align-items: center;
   min-height: calc(100vh - 216px);
-  max-width: 1120px;
+  max-width: 1160px;
+  width: 100%;
+  margin: 0 auto;
 }
 
 .ag-copy .ag-eyebrow {
@@ -347,31 +371,28 @@ body {
 }
 
 .ag-can {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1px;
-  border: 1px solid rgba(238, 240, 245, 0.06);
-  border-radius: 10px;
-  overflow: hidden;
-  background: rgba(238, 240, 245, 0.06);
-}
-
-.ag-can div {
-  background: var(--ag-ink-1);
-  padding: 10px 12px;
   display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  line-height: 18px;
-  color: var(--ag-t2);
+  flex-wrap: wrap;
+  gap: 4px 18px;
 }
 
-.ag-can div span {
-  font-family: var(--ag-mono);
-  font-size: 11px;
+.ag-can span {
+  position: relative;
+  padding-left: 11px;
+  font-size: 12.5px;
+  line-height: 20px;
   color: var(--ag-t3);
-  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ag-can span::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 9px;
+  width: 3px;
+  height: 3px;
+  background: rgba(238, 240, 245, 0.22);
 }
 
 .ag-live {
@@ -409,24 +430,28 @@ body {
 
 .ag-live-row {
   display: grid;
-  grid-template-columns: 8px minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr) 56px 26px;
   align-items: center;
-  gap: 10px;
-  height: 34px;
+  gap: 12px;
+  height: 40px;
   padding: 0 16px;
   border-bottom: 1px solid rgba(238, 240, 245, 0.04);
 }
 
 .ag-live-row:last-child { border-bottom: 0; }
 
-.ag-live-row i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--ag-warm);
+/* 健康分：条按满分 100 取宽，颜色只在越过阈值时变 */
+.ag-live-row .bar {
+  height: 3px;
+  background: rgba(238, 240, 245, 0.07);
+  border-radius: 2px;
+  overflow: hidden;
 }
 
-.ag-live-row i.good { background: var(--ag-pos); }
+.ag-live-row .bar b { display: block; height: 100%; border-radius: 2px; }
+.ag-live-row .bar b.low { background: var(--ag-warm); }
+.ag-live-row .bar b.mid { background: var(--ag-t2); }
+.ag-live-row .bar b.high { background: var(--ag-pos); }
 
 .ag-live-row .k {
   font-family: var(--ag-mono);
@@ -443,16 +468,14 @@ body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 88px;
 }
 
 .ag-live-row .s {
   font-family: var(--ag-mono);
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-variant-numeric: tabular-nums;
   color: var(--ag-fact);
   text-align: right;
-  min-width: 24px;
 }
 
 .ag-live-foot {

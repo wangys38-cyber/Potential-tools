@@ -25,12 +25,14 @@
       return;
     }
     box.innerHTML = projects.slice(0, 7).map(function (p) {
-      var good = (p.health_status || '') === 'good';
+      var score = p.health_score != null ? Number(p.health_score) : null;
+      var pct = score == null || isNaN(score) ? 0 : Math.max(0, Math.min(100, score));
+      var lvl = score == null || isNaN(score) ? '' : (score < 50 ? 'low' : (score < 80 ? 'mid' : 'high'));
       return '<div class="ag-live-row">' +
-        '<i class="' + (good ? 'good' : '') + '"></i>' +
         '<span class="k" title="' + esc(p.key) + '">' + esc(p.key) + '</span>' +
-        '<span class="n">' + esc(p.name || '') + '</span>' +
-        '<span class="s">' + esc(p.health_score != null ? p.health_score : '–') + '</span>' +
+        '<span class="n" title="' + esc(p.name || '') + '">' + esc(p.name || '') + '</span>' +
+        '<span class="bar"><b class="' + lvl + '" style="width:' + pct + '%"></b></span>' +
+        '<span class="s">' + esc(score == null || isNaN(score) ? '–' : score) + '</span>' +
         '</div>';
     }).join('');
     var s = $('agLiveStamp');
