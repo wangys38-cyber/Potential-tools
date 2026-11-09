@@ -4237,9 +4237,14 @@ html body div.pa-page #paSend:disabled { opacity: 0.5 !important; cursor: defaul
   html body div.pa-page .pa-chat-modal { height: 90vh !important; max-height: 90vh !important; width: 96vw !important; }
   html body div.pa-page .pa-chat-modal-header { padding: 16px 16px 12px !important; }
   html body div.pa-page .pa-chat-alert { margin: 10px 16px 0; }
-  html body div.pa-page .pa-chat-tools { padding: 10px 16px !important; }
-  html body div.pa-page .pa-quick-questions { padding: 0 16px 10px !important; }
+  /* 窄屏上 chip 墙占掉半屏，快捷提问已覆盖同样场景，直接收起 */
+  html body div.pa-page .pa-chat-tools { display: none !important; }
+  html body div.pa-page .pa-quick-questions { padding: 10px 16px 10px !important; }
   html body div.pa-page .pa-msgs { padding: 16px !important; }
+  html body div.pa-page .pa-chat-modal .pa-msg.bot .pa-bubble table,
+  html body div.pa-page .pa-chat-modal .pa-md-table { display: block !important; overflow-x: auto !important; }
+  html body div.pa-page .pa-chat-modal .pa-msg.bot .pa-bubble td,
+  html body div.pa-page .pa-chat-modal .pa-md-table td { font-size: 12px !important; }
   html body div.pa-page .pa-chat-modal-footer { padding: 10px 16px 14px !important; }
 }
 
