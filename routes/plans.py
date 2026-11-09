@@ -200,7 +200,7 @@ def _parse_any_date(raw, default_year=None):
     m = re.search(r'(\d{4})[-/年.](\d{1,2})[-/月.](\d{1,2})', s)
     if m:
         return f'{int(m.group(1)):04d}-{int(m.group(2)):02d}-{int(m.group(3)):02d}'
-    m = re.search(r'(\d{1,2})[-/月](\d{1,2})日?', s)
+    m = re.search(r'(\d{1,2})[-/.月](\d{1,2})日?', s)
     if m:
         y = default_year or datetime.now().year
         return f'{y:04d}-{int(m.group(1)):02d}-{int(m.group(2)):02d}'
@@ -211,6 +211,54 @@ def _next_workday(d):
     while d.weekday() >= 5:
         d += timedelta(days=1)
     return d
+
+
+_EXPLICIT_YEAR_RE = re.compile(r'(\d{4})\s*[-/年.]\s*\d{1,2}')
+
+
+def _normalize_dates(nodes, start_date=''):
+    """统一整理节点日期：年份兜底、丢弃解析不了的日期，再交给 _fill_dates 补齐空档。
+
+    截图 OCR 出来的日期常常只有「10/30」，模型容易顺手编一个 2021。
+    规则：
+    - 原文写了年份：只接受 [基准年, 基准年+1]，越界按基准年重算；
+      重算后若该月日已比今天早 45 天以上，算跨年计划，落到基准年+1。
+    - 原文没写年份：先按基准年补；若该月日已比今天早 45 天以上，补基准年+1。
+    """
+    today = datetime.now().date()
+    base = today.year
+    if start_date:
+        try:
+            base = int(str(start_date)[:4])
+        except ValueError:
+            base = today.year
+
+    for n in nodes:
+        raw = str(n.get('date') or '').strip()
+        if not raw:
+            n['date'] = ''
+            continue
+        parsed = _parse_any_date(raw, default_year=base)
+        if not parsed:
+            n['date'] = ''
+            continue
+        m = _EXPLICIT_YEAR_RE.search(raw)
+        explicit_year = int(m.group(1)) if m else None
+        y, mo, dd = (int(x) for x in parsed.split('-'))
+        try:
+            candidate = date(base, mo, dd)
+        except ValueError:
+            n['date'] = ''
+            continue
+
+        if explicit_year is not None and base <= explicit_year <= base + 1:
+            n['date'] = candidate.replace(year=explicit_year).strftime('%Y-%m-%d')
+            continue
+
+        if candidate < today - timedelta(days=45):
+            candidate = date(base + 1, mo, dd)
+        n['date'] = candidate.strftime('%Y-%m-%d')
+    return nodes
 
 
 def _fill_dates(nodes, start_date):
@@ -350,6 +398,7 @@ def parse_excel(file_bytes, filename, start_date=''):
     rows = [r for r in rows if any(str(c).strip() for c in r if c is not None)]
     nodes, info = _rows_to_nodes(rows)
     nodes = [_clean_node(n, i) for i, n in enumerate(nodes)]
+    nodes = _normalize_dates(nodes, start_date)
     nodes = _fill_dates(nodes, start_date)
     return nodes, info, {'sheet': sheet_name, 'rawRows': len(rows), 'fileName': filename}
 
@@ -357,10 +406,14 @@ def parse_excel(file_bytes, filename, start_date=''):
 # ==================== 文本解析 ====================
 
 def _strip_date_from_name(name):
-    """节点名里混着的日期去掉，避免「Bring up - 2026-11-09」这种脏名字"""
+    """节点名里混着的日期去掉，避免「Bring up - 2026-11-09」「Kickoff - 10/30」这种脏名字"""
     out = re.sub(r'\d{4}[-/年.]\d{1,2}[-/月.]\d{1,2}日?', '', name)
+    out = re.sub(r'\s*[-—–:：|]\s*\d{1,2}[-/.月]\d{1,2}日?', '', out)
     out = re.sub(r'\s*[-—–:：|]\s*$', '', out)
     return out.strip(' -—–')
+
+
+_DATE_TOKEN_RE = re.compile(r'(\d{4}[-/年.]\d{1,2}[-/月.]\d{1,2}日?|\d{1,2}[-/.月]\d{1,2}日?)')
 
 
 def _deterministic_text_nodes(text, start_date=''):
@@ -394,8 +447,8 @@ def _deterministic_text_nodes(text, start_date=''):
             continue
         cells = re.split(r'\s*[|\t]\s*', raw)
         if len(cells) == 1:
-            # "节点名 - 2026-11-09" / "节点名：2026-11-09" 这类行
-            m = re.match(r'^(.+?)\s*[-—–:：]\s*(\d{4}[-/年.]\d{1,2}[-/月.]\d{1,2}日?)', raw)
+            # "节点名 - 2026-11-09" / "节点名 - 10/30" 这类行
+            m = re.match(r'^(.+?)\s*[-—–:：]\s*(\d{4}[-/年.]\d{1,2}[-/月.]\d{1,2}日?|\d{1,2}[-/.月]\d{1,2}日?)', raw)
             if m:
                 cells = [m.group(1).strip(), m.group(2).strip()]
         name = cells[0].strip()
@@ -408,10 +461,11 @@ def _deterministic_text_nodes(text, start_date=''):
         if not name or len(name) > 120:
             continue
         node = {'name': name}
-        # 行内日期 / 周数（"节点名 2周 2026-11-09"）
-        d_inline = _parse_any_date(name)
-        if d_inline:
-            node['date'] = d_inline
+        # 行内日期 / 周数（"节点名 2周 2026-11-09"、"Kickoff - 10/30"）
+        # 保留原文，年份统一交给 _normalize_dates 兜底
+        m_inline = _DATE_TOKEN_RE.search(l.strip())
+        if m_inline:
+            node['date'] = m_inline.group(1)
         w_inline = re.search(r'(\d+(?:\.\d+)?)\s*(?:周|weeks?|w)\b', name, re.I)
         if w_inline:
             node['duration'] = float(w_inline.group(1))
@@ -422,8 +476,9 @@ def _deterministic_text_nodes(text, start_date=''):
             if not c:
                 continue
             cd = _parse_any_date(c)
-            if cd and not node.get('date'):
-                node['date'] = cd
+            if cd:
+                if not node.get('date'):
+                    node['date'] = c
                 continue
             m_dur = re.match(r'^(\d+(?:\.\d+)?)\s*(?:周|周数|weeks?|w)$', c, re.I)
             if m_dur and 'duration' not in node:
@@ -443,6 +498,12 @@ def _deterministic_text_nodes(text, start_date=''):
 def _llm_text_nodes(text, start_date=''):
     """让模型把自由文本抽成结构化节点；失败返回 None 由调用方回退"""
     from services.ai.knowledge_base import get_llm_response
+    today = datetime.now().date()
+    try:
+        base_year = int(str(start_date)[:4]) if start_date else today.year
+    except ValueError:
+        base_year = today.year
+    weekday_cn = '一二三四五六日'[today.weekday()]
     prompt = f"""把下面这段项目计划文本抽成结构化节点，只输出 JSON，不要任何解释。
 
 {{
@@ -453,11 +514,17 @@ def _llm_text_nodes(text, start_date=''):
   ]
 }}
 
-规则：按原文顺序；不要编造原文没有的节点；日期只有原文写了才填；里程碑只判断 CP/Exit/CF/RRR 这类评审节点。
+今天是 {today.isoformat()}，星期{weekday_cn}，本次计划的基准年份是 {base_year} 年。
+
+日期规则（务必遵守）：
+1. 原文日期没有写年份时，不要自己编年份，一律补 {base_year} 年；如果补出来的月日比今天早 45 天以上，说明是跨年计划，补 {base_year + 1} 年。
+2. 原文写成 10/30、10.30、10月30日 这类，也按第 1 条补年份，输出统一为 YYYY-MM-DD。
+3. 原文完全没写日期就留空，交给后续按工期顺推；绝对不要用 2021、2022 这种与今天无关的年份，也不要重复用同一个日期凑数。
+4. 按原文顺序；不要编造原文没有的节点；里程碑只判断 CP/Exit/CF/RRR 这类评审节点。
 
 文本：
 {text[:4000]}"""
-    result = get_llm_response(prompt, system='你是项目计划结构化助手，只输出 JSON。', temperature=0.1)
+    result = get_llm_response(prompt, system=f'你是项目计划结构化助手，只输出 JSON。当前日期是 {today.isoformat()}。', temperature=0.1)
     if not result or '未配置' in result or '失败' in result[:20]:
         return None
     m = re.search(r'\{[\s\S]*\}', result)
@@ -471,6 +538,7 @@ def _llm_text_nodes(text, start_date=''):
     if not isinstance(nodes, list) or not nodes:
         return None
     nodes = [_clean_node(n, i) for i, n in enumerate(nodes)]
+    nodes = _normalize_dates(nodes, start_date)
     nodes = _fill_dates(nodes, start_date)
     return obj.get('projectName') or '', nodes
 
@@ -486,10 +554,31 @@ def parse_text(text, start_date='', use_llm=True):
         except Exception as e:
             logger.warning(f'文本解析走模型失败，回退规则解析: {e}')
     if not nodes:
-        nodes = _deterministic_text_nodes(text, start_date)
+        body, title = _split_title_line(text)
+        nodes = _deterministic_text_nodes(body, start_date)
         nodes = [_clean_node(n, i) for i, n in enumerate(nodes)]
+        nodes = _normalize_dates(nodes, start_date)
         nodes = _fill_dates(nodes, start_date)
+        name = name or title
     return name, nodes
+
+
+def _split_title_line(text):
+    """首行若只是标题（无日期、无工期、无分隔符），当作计划名而不是节点"""
+    lines = [l for l in str(text or '').splitlines() if l.strip()]
+    if not lines:
+        return text, ''
+    first = lines[0].strip()
+    looks_title = (
+        len(first) <= 40
+        and not re.search(r'\d{1,4}[-/.月]\d{1,2}', first)
+        and not re.search(r'\d+(?:\.\d+)?\s*(?:周|weeks?|w)\b', first, re.I)
+        and not re.search(r'[|\t]', first)
+        and not re.search(r'\s[-—–:：]\s', first)
+    )
+    if looks_title and len(lines) > 1:
+        return '\n'.join(lines[1:]), first
+    return text, ''
 
 
 # ==================== 接口 ====================

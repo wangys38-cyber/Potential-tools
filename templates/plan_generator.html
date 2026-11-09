@@ -907,7 +907,7 @@
         try {
             const resp = await fetch('/api/ocr', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ image: imageData, prompt: '识别图片中的项目计划内容：项目名称、每个节点名称与日期。按顺序一行一个节点，格式「节点名称 - 日期」；没有日期的只写节点名称。只输出内容本身。' })
+                body: JSON.stringify({ image: imageData, prompt: '识别图片中的项目计划内容：项目名称、每个节点名称与日期。按顺序一行一个节点，格式「节点名称 - 日期」；没有日期的只写节点名称。只输出内容本身。重要：图上日期没有写年份时，只输出「月/日」（如 10/30），绝对不要自己补年份，也不要写 2021、2022 这类猜测的年份。' })
             });
             const data = await resp.json();
             if (data.status !== 'success' || !data.text) throw new Error(data.error || '识别失败');
