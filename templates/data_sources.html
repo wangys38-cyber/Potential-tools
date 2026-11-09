@@ -59,15 +59,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 </head>
 <body>
-    <!-- 顶部导航栏 -->
-    <div style="position:sticky;top:0;z-index:100;background:rgba(11,13,20,0.92);backdrop-filter:blur(10px);border-bottom:1px solid #1a1e28;padding:10px 20px;display:flex;align-items:center;gap:16px;">
-        <a href="/" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none;color:#8b7cf6;font-size:14px;font-weight:500;">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
-            返回首页
-        </a>
-        <div style="width:1px;height:20px;background:#1a1e28;"></div>
-        <span style="font-size:15px;font-weight:600;color:#eef0f5;">数据源管理</span>
-    </div>
+{% include '_navbar.html' %}
 
     <div class="container">
         <div class="header">

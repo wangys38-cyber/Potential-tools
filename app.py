@@ -547,13 +547,13 @@ def agent_page():
 @app.route('/data-sources')
 def data_sources_page():
     """数据源管理页面"""
-    return render_template('data_sources.html')
+    return render_template('data_sources.html', nav_title='数据源管理')
 
 
 @app.route('/workspaces')
 def workspaces_page():
     """团队协作空间页面"""
-    return render_template('workspaces.html')
+    return render_template('workspaces.html', nav_title='团队协作空间')
 
 
 @app.route('/alerts')
@@ -1400,7 +1400,7 @@ def network_3d():
     return render_template('3d_network.html')
 @app.route('/scheduler')
 def scheduler_page():
-    return render_template('scheduler.html')
+    return render_template('scheduler.html', nav_title='定时任务管理')
 
 # ==================== Excel 周报自动生成 ====================
 @app.route('/api/excel-weekly/config', methods=['GET', 'POST'])
@@ -1451,7 +1451,7 @@ def excel_weekly_preview():
 @app.route('/excel-weekly')
 def excel_weekly_page():
     """Excel 周报页面"""
-    return render_template('excel_weekly.html')
+    return render_template('excel_weekly.html', nav_title='Excel 周报自动生成')
 
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5000))

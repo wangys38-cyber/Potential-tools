@@ -1,5 +1,49 @@
 # Potential-tools 更新日志
 
+# v10.1.10 — 2026-11-09
+
+## 登录与同步审计后的三项修复
+
+审计报告见 `docs/登录与同步审计-2026-11-09.md`（第七节为修复记录）。
+
+### 1. 五个工具页接入统一导航与同步
+
+`workflow_editor.html`、`data_sources.html`、`scheduler.html`、`workspaces.html`、
+`excel_weekly.html` 原来各自画了一根「返回首页 + 标题」的顶栏，既不 include
+`_navbar.html`、也没有 `_USER_PREFIX`，于是这五个页面上看不到登录 / 退出 / 通知铃，
+`v5-sync.js` 也不加载（访客与登录拿到同一份 HTML）。
+
+- 四个普通页：删掉自带顶栏（含 `返回首页` / `返回工作台` 链接与标题块），
+  `<body>` 后 `{% include '_navbar.html' %}`；
+- `workflow_editor.html`（整屏应用布局）：加 include、删 `header-left`（返回按钮 + `<h1>`），
+  `.header` 由 `space-between` 改 `flex-end` 只留右侧工具栏，
+  `.main` 由 `calc(100vh - 56px)` 改 `calc(100vh - 108px)`（52px 导航 + 56px 工具栏）；
+- `app.py` 四处 `render_template` 补 `nav_title`：`数据源管理` / `团队协作空间` /
+  `定时任务管理` / `Excel 周报自动生成`。
+
+验证：5 页逐页两种身份抓包，`nav=Y / gLogin=Y / uLogout=Y / bell=Y / syncJS=Y /
+prefix="u1_"`，`PAGES_OK 5/5`；Playwright 1440×900 渲染五页导航 52px、内容紧接导航、
+无横向溢出。
+
+### 2. 更正：后台页对访客本来就是 302，不是 200
+
+审计脚本用 requests 默认跟随 302，把 `/admin/users`、`/admin/performance` 的跳转后登录页
+记成了「200 直出」。`allow_redirects=False` 重测为 `302 → /login`，登录后 `200`。
+`auth.admin_required` 无需改动，报告里那节已改写。
+
+### 3. 知识库两个 LLM 接口加结果缓存
+
+`/knowledge-base/api/graph`（37.9s）、`/knowledge-base/api/insights`（46.7s）每次请求都在
+请求内同步调 LLM。`routes/knowledge_base.py` 新增按「用户 + 文档签名」的缓存：
+
+- `_KN_LLM_CACHE` / `_KN_LLM_LOCK` / `_KN_LLM_TTL = 900`；
+- `_kb_signature(docs)` = `(文档数, sorted(标题, 分类, chunk_count))`；
+- `_cached_llm_payload(kind, user_id, docs, compute)`：签名相同且未过期直接返回；签名相同
+  但已过期则先返回旧结果、daemon 线程后台刷新；签名变化同步重算。
+
+实测：`graph 37.89s → 0.06s`、`insights 46.65s → 0.08s`，响应新增 `"cached"` 字段，
+两次 payload 除该标志外完全一致。首次请求仍需等模型往返，此后 15 分钟内秒回。
+
 # v10.1.9 — 2026-11-09
 
 ## 修「进 /plan-generator 显示未登录」：页面缓存把一个人的导航发给所有人

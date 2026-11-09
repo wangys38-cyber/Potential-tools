@@ -8,6 +8,8 @@ import csv
 import io
 import logging
 import sqlite3
+import threading
+import time
 from datetime import datetime
 from flask import Blueprint, request, jsonify, render_template, g, Response, current_app
 from werkzeug.exceptions import RequestEntityTooLarge
@@ -16,6 +18,58 @@ from services.ai.knowledge_base import get_knowledge_base, analyze_image_with_ai
 logger = logging.getLogger(__name__)
 
 DB_PATH = r'D:\app\data\users.db'
+
+
+# ==================== LLM 结果缓存 ====================
+# 知识洞察 / 图谱每次请求都要调 LLM，单次 40~60s。
+# 这里按「用户 + 文档集合签名 + 结果类型」缓存结果：
+#   文档集合没变且缓存新鲜 -> 直接返回；
+#   文档集合没变但缓存过期 -> 先返回旧结果，后台线程刷新（stale-while-revalidate）；
+#   文档集合变了 -> 同步重算（保证新文档立刻能被反映）。
+_KN_LLM_CACHE = {}
+_KN_LLM_LOCK = threading.Lock()
+_KN_LLM_TTL = 900  # 15 分钟
+
+
+def _kb_signature(docs):
+    """文档集合签名：标题/分类/片段数量任一变化即视为知识库变了"""
+    return (
+        len(docs),
+        tuple(sorted(
+            (str(d.get('title', '')), str(d.get('category', '')), int(d.get('chunk_count', 0) or 0))
+            for d in docs
+        )),
+    )
+
+
+def _cached_llm_payload(kind, user_id, docs, compute):
+    """取缓存或计算。返回 (payload, cached_flag)。"""
+    key = (kind, user_id)
+    sig = _kb_signature(docs)
+    now = time.time()
+    with _KN_LLM_LOCK:
+        entry = _KN_LLM_CACHE.get(key)
+
+    if entry and entry['sig'] == sig:
+        if now - entry['ts'] < _KN_LLM_TTL:
+            return entry['payload'], True
+
+        def _refresh():
+            try:
+                payload = compute()
+            except Exception as e:  # 后台刷新失败不影响已返回的旧结果
+                logger.warning(f"知识库 {kind} 后台刷新失败: {e}")
+                return
+            with _KN_LLM_LOCK:
+                _KN_LLM_CACHE[key] = {'sig': sig, 'ts': time.time(), 'payload': payload}
+
+        threading.Thread(target=_refresh, daemon=True).start()
+        return entry['payload'], True
+
+    payload = compute()
+    with _KN_LLM_LOCK:
+        _KN_LLM_CACHE[key] = {'sig': sig, 'ts': time.time(), 'payload': payload}
+    return payload, False
 
 def _get_db():
     conn = sqlite3.connect(DB_PATH)
@@ -867,11 +921,12 @@ def get_insights():
         for d in docs:
             cat = d.get('category', '其他')
             cat_count[cat] = cat_count.get(cat, 0) + 1
-        
-        # 用LLM生成洞察
-        doc_list_text = "\n".join([f"- {d['title']} ({d['category']}, {d['chunk_count']}片段)" for d in docs])
-        
-        prompt = f"""你是研发知识库分析专家。根据以下已上传的文档列表，分析：
+
+        def _compute():
+            # 用LLM生成洞察
+            doc_list_text = "\n".join([f"- {d['title']} ({d['category']}, {d['chunk_count']}片段)" for d in docs])
+
+            prompt = f"""你是研发知识库分析专家。根据以下已上传的文档列表，分析：
 
 {doc_list_text}
 
@@ -886,20 +941,21 @@ def get_insights():
 }}
 
 只输出JSON，不要其他内容。"""
-        
-        from services.ai.knowledge_base import get_llm_response
-        import json as json_lib
-        result = get_llm_response(prompt, system="你是知识库分析专家，只输出JSON。", temperature=0.1)
-        
-        try:
-            insights = json_lib.loads(result)
-        except:
-            insights = {"coverage": f"共{len(docs)}个文档", "gaps": [], "suggestions": [], "entities": []}
-        
-        insights['doc_count'] = len(docs)
-        insights['categories'] = cat_count
-        
-        return jsonify({"status": "success", "insights": insights})
+
+            import json as json_lib
+            result = get_llm_response(prompt, system="你是知识库分析专家，只输出JSON。", temperature=0.1)
+
+            try:
+                payload = json_lib.loads(result)
+            except Exception:
+                payload = {"coverage": f"共{len(docs)}个文档", "gaps": [], "suggestions": [], "entities": []}
+
+            payload['doc_count'] = len(docs)
+            payload['categories'] = cat_count
+            return payload
+
+        insights, cached = _cached_llm_payload('insights', user_id, docs, _compute)
+        return jsonify({"status": "success", "insights": insights, "cached": cached})
     except Exception as e:
         logger.error(f"洞察分析失败: {e}")
         return jsonify({"status": "error", "error": str(e)}), 500
@@ -1190,27 +1246,28 @@ def knowledge_graph():
         docs = kb.list_documents()
         
         # 收集文档标题和分类作为节点
-        nodes = []
-        edges = []
-        node_set = set()
-        
-        for d in docs:
-            cat = d.get('category', '其他')
-            # 分类节点
-            if cat not in node_set:
-                nodes.append({"id": cat, "type": "category", "label": cat})
-                node_set.add(cat)
-            # 文档节点
-            title = d.get('title', '')
-            if title not in node_set:
-                nodes.append({"id": title, "type": "document", "label": title})
-                node_set.add(title)
-            edges.append({"source": cat, "target": title})
-        
-        # 用LLM提取关键实体
-        if docs:
-            doc_list = "\n".join([f"- {d['title']} ({d['category']})" for d in docs])
-            prompt = f"""从以下文档列表中提取关键实体（人名、模块名、项目名），输出JSON：
+        def _compute():
+            nodes = []
+            edges = []
+            node_set = set()
+
+            for d in docs:
+                cat = d.get('category', '其他')
+                # 分类节点
+                if cat not in node_set:
+                    nodes.append({"id": cat, "type": "category", "label": cat})
+                    node_set.add(cat)
+                # 文档节点
+                title = d.get('title', '')
+                if title not in node_set:
+                    nodes.append({"id": title, "type": "document", "label": title})
+                    node_set.add(title)
+                edges.append({"source": cat, "target": title})
+
+            # 用LLM提取关键实体
+            if docs:
+                doc_list = "\n".join([f"- {d['title']} ({d['category']})" for d in docs])
+                prompt = f"""从以下文档列表中提取关键实体（人名、模块名、项目名），输出JSON：
 {{
   "entities": [
     {{"name": "实体名", "type": "人/模块/项目", "from": "来源文档"}}
@@ -1221,23 +1278,26 @@ def knowledge_graph():
 {doc_list}
 
 只输出JSON。"""
-            result = get_llm_response(prompt, system="只输出JSON。", temperature=0.1)
-            import json as j
-            try:
-                data = j.loads(result)
-                for e in data.get('entities', []):
-                    name = e.get('name', '')
-                    if name and name not in node_set:
-                        nodes.append({"id": name, "type": e.get('type', '其他'), "label": name})
-                        node_set.add(name)
-                        # 连到来源文档
-                        frm = e.get('from', '')
-                        if frm in node_set:
-                            edges.append({"source": frm, "target": name})
-            except:
-                pass
-        
-        return jsonify({"status": "success", "graph": {"nodes": nodes, "edges": edges}})
+                result = get_llm_response(prompt, system="只输出JSON。", temperature=0.1)
+                import json as j
+                try:
+                    data = j.loads(result)
+                    for e in data.get('entities', []):
+                        name = e.get('name', '')
+                        if name and name not in node_set:
+                            nodes.append({"id": name, "type": e.get('type', '其他'), "label": name})
+                            node_set.add(name)
+                            # 连到来源文档
+                            frm = e.get('from', '')
+                            if frm in node_set:
+                                edges.append({"source": frm, "target": name})
+                except Exception:
+                    pass
+
+            return {"nodes": nodes, "edges": edges}
+
+        graph, cached = _cached_llm_payload('graph', user_id, docs, _compute)
+        return jsonify({"status": "success", "graph": graph, "cached": cached})
     except Exception as e:
         return jsonify({"status": "error", "error": str(e)}), 500
 
