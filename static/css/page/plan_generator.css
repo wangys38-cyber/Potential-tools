@@ -135,15 +135,8 @@ body.pg-body{padding:0;background:var(--bg-primary);color:var(--text-primary)}
 .pg-suggest-act{display:flex;gap:8px}
 .pg-suggest-empty{padding:16px;text-align:center;font-size:12.5px;color:var(--text-tertiary)}
 
-/* 空态 */
-.pg-intro{padding:72px 8px 8px}
-.pg-intro-inner{max-width:640px}
-.pg-intro-kicker{font-size:11px;color:var(--text-tertiary);letter-spacing:.08em;text-transform:uppercase;margin-bottom:12px}
-.pg-intro-line{font-size:30px;line-height:1.2;font-weight:400;color:var(--text-primary);letter-spacing:-.4px;margin-bottom:32px}
-.pg-intro-grid{display:flex;flex-direction:column;gap:0;border-top:1px solid rgba(238,240,245,.08)}
-.pg-intro-cell{display:flex;align-items:baseline;gap:16px;padding:14px 0;border-bottom:1px solid rgba(238,240,245,.08);font-size:13px;color:var(--text-secondary)}
-.pg-intro-n{font-family:ui-monospace,'Geist Mono',Menlo,monospace;font-size:12px;color:var(--text-tertiary)}
-.pg-intro-note{margin-top:20px;font-size:12px;color:var(--text-tertiary);line-height:1.7}
+/* ---------- 空态 ---------- */
+.pg-compose-note{margin-top:14px;font-size:11.5px;line-height:1.7;color:var(--text-tertiary)}
 
 /* 表格列识别 */
 .pg-sheet-cols{margin-top:2px}
@@ -179,8 +172,6 @@ body.pg-body{padding:0;background:var(--bg-primary);color:var(--text-primary)}
     .pg-name-input{width:100%}
     .pg-seg{width:100%;justify-content:space-between}
     .pg-seg-btn{flex:1}
-    .pg-intro{padding:40px 0 0}
-    .pg-intro-line{font-size:24px}
     .pg-drawer{width:100%}
     .pg-canvas .plan-table{display:block;overflow-x:auto}
     .pg-plan-name-input{width:100%}
@@ -271,6 +262,82 @@ body.pg-body{padding:0;background:var(--bg-primary);color:var(--text-primary)}
 }
 
 @media (max-width:900px){
-  .pg-rail{border-right:none;border-bottom:1px solid rgba(238,240,245,.08);padding-bottom:12px}
-  .pg-rail-list{max-height:220px;overflow-y:auto}
+    .pg-rail{border-right:none;border-bottom:1px solid rgba(238,240,245,.08);padding-bottom:12px}
+    .pg-rail-list{max-height:220px;overflow-y:auto}
+}
+
+/* ============================================================
+   v10.3 布局：两栏工作台，右侧不留白
+   unslop pass：spacing / layout / details
+   - 主区不再受 1400px 宽度限制，宽屏下工作区铺满
+   - 输入区收成左栏，画布在右栏，空态用真实表头 + 占位行承接
+   ============================================================ */
+.pg-wrap{--pg-line:rgba(238,240,245,.08);--pg-line-2:rgba(238,240,245,.16);--pg-ease:cubic-bezier(.22,1,.36,1)}
+.pg-main{flex:1;min-width:0;max-width:none;padding:20px 24px 40px}
+.pg-workspace{display:grid;grid-template-columns:minmax(340px,380px) minmax(0,1fr);gap:20px;align-items:start}
+.pg-workspace>.pg-compose{padding:18px 20px 16px}
+.pg-workspace>.pg-canvas{margin-top:0;padding:18px 20px 20px;min-height:calc(100vh - 112px);display:flex;flex-direction:column}
+.pg-canvas.is-empty{background:var(--bg-card)}
+.pg-canvas.is-empty .plan-table{margin-top:14px}
+.pg-skel-row td{color:var(--text-tertiary)!important;border-bottom-color:rgba(238,240,245,.04)!important}
+.pg-skel-row .node-name{font-weight:400!important;color:var(--text-tertiary)!important}
+.pg-skel-row .duration,.pg-skel-row .pg-date,.pg-skel-row .pg-week{color:var(--text-tertiary)!important}
+.pg-skel-row .status-badge{color:var(--text-tertiary)!important;border-color:rgba(238,240,245,.08)!important}
+.pg-canvas .pg-empty-row td{padding:16px 12px!important;text-align:left!important;font-size:12.5px;color:var(--text-tertiary)}
+.pg-plan-name,.pg-plan-name-input{font-size:18px}
+.pg-compose .pg-drop{height:148px}
+.pg-compose-note{margin-top:14px;padding-top:12px;border-top:1px solid var(--pg-line)}
+
+@media (max-width:1180px){
+    .pg-workspace{grid-template-columns:minmax(0,1fr);gap:16px}
+    .pg-workspace>.pg-canvas{min-height:0}
+}
+@media (max-width:900px){
+    .pg-compose .pg-drop{height:132px}
+}
+
+/* 输入区收窄后：分段控件独占一行，名称输入铺满 */
+.pg-workspace>.pg-compose .pg-compose-head{flex-direction:column;align-items:stretch;gap:12px}
+.pg-workspace>.pg-compose .pg-seg{width:100%}
+.pg-workspace>.pg-compose .pg-seg-btn{flex:1}
+.pg-workspace>.pg-compose .pg-name-input{width:100%}
+
+/* 拖放区：实心面 + 发丝线，去掉纯虚线的占位感 */
+.pg-drop{border:1px solid var(--pg-line);background:#0f1219;border-radius:12px}
+.pg-drop:hover,.pg-drop.dragover{background:#161a23;border-color:var(--pg-line-2);color:var(--text-secondary)}
+
+/* 空态标题只留「新计划」，不摆三个破折号 */
+.pg-canvas.is-empty #displayProjectType,.pg-canvas.is-empty #displayStartDate,.pg-canvas.is-empty .pg-meta-dot{display:none}
+
+/* 表格：固定列宽，节点列独占剩余宽度 */
+.pg-canvas .plan-table{table-layout:fixed}
+.pg-canvas .plan-table .node-name{overflow:hidden;text-overflow:ellipsis}
+.pg-ms{display:inline-block;margin-right:6px;font-size:10px;line-height:1;color:var(--text-primary);vertical-align:1px}
+
+/* 空态时间轴骨架：真实周刻度，生成后换成节点时间线 */
+.pg-canvas.is-empty{min-height:0}
+.pg-scaffold{display:none;flex-direction:column;gap:10px;padding:24px 0 4px}
+.pg-canvas.is-empty .pg-scaffold{display:flex}
+.pg-scaffold-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;font-size:12px;color:var(--text-secondary)}
+.pg-scaffold-hint{font-size:11.5px;color:var(--text-tertiary)}
+.pg-ruler{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));border-top:1px solid var(--pg-line);height:88px}
+.pg-tick{display:flex;flex-direction:column;gap:2px;padding:10px 0 0 8px;border-left:1px solid var(--pg-line)}
+.pg-tick:first-child{border-left:0;padding-left:0}
+.pg-tick-w{font-family:ui-monospace,'Geist Mono',Menlo,monospace;font-size:12px;font-variant-numeric:tabular-nums;color:var(--text-secondary)}
+.pg-tick-d{font-family:ui-monospace,'Geist Mono',Menlo,monospace;font-size:11px;font-variant-numeric:tabular-nums;color:var(--text-tertiary)}
+@media (max-width:900px){
+    .pg-ruler{grid-template-columns:repeat(6,minmax(0,1fr));height:92px}
+    .pg-tick:nth-child(n+7){display:none}
+    .pg-scaffold{min-height:0;padding:20px 0 4px}
+}
+
+/* 宽屏：列宽按比例铺开，避免节点列吃掉全部余量后工期/日期被甩到最右 */
+@media (min-width:1500px){
+    .pg-canvas .plan-table th:nth-child(1){width:6%}
+    .pg-canvas .plan-table th:nth-child(2){width:44%}
+    .pg-canvas .plan-table th:nth-child(3){width:9%}
+    .pg-canvas .plan-table th:nth-child(4){width:14%}
+    .pg-canvas .plan-table th:nth-child(5){width:9%}
+    .pg-canvas .plan-table th:nth-child(6){width:10%}
+    .pg-canvas .plan-table th:nth-child(7){width:8%}
 }

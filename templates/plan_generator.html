@@ -42,6 +42,7 @@
 
     <!-- 右：工作区 -->
     <main class="pg-main">
+    <div class="pg-workspace">
         <section class="pg-compose">
             <div class="pg-compose-head">
                 <div class="pg-seg" id="modeSeg">
@@ -126,14 +127,15 @@
             </div>
 
             <div class="pg-status pg-hidden" id="composeStatus"></div>
+            <p class="pg-compose-note">也可以在 AI Agent 窗口丢截图或表格，生成结果会进左侧计划库</p>
         </section>
 
         <!-- 画布 -->
-        <section class="pg-canvas pg-hidden" id="canvasSection">
+        <section class="pg-canvas is-empty" id="canvasSection">
             <div class="pg-canvas-head">
                 <div class="pg-canvas-id">
                     <div class="pg-plan-name-wrap">
-                        <span class="pg-plan-name" id="projectNameDisplay" onclick="toggleEditName()">未命名项目</span>
+                        <span class="pg-plan-name" id="projectNameDisplay" onclick="toggleEditName()">新计划</span>
                         <input type="text" class="pg-plan-name-input pg-hidden" id="projectNameInput" onkeydown="if(event.key==='Enter')saveProjectName();if(event.key==='Escape')toggleEditName()" onblur="saveProjectName()">
                     </div>
                     <div class="pg-plan-meta">
@@ -141,11 +143,11 @@
                         <span class="pg-meta-dot"></span>
                         <span id="displayStartDate">—</span>
                         <span class="pg-meta-dot"></span>
-                        <span id="displayNodeCount">0 节点</span>
+                        <span id="displayNodeCount">还没有节点</span>
                         <span class="pg-save-state" id="saveState"></span>
                     </div>
                 </div>
-                <div class="pg-canvas-actions">
+                <div class="pg-canvas-actions pg-hidden">
                     <button class="pg-btn-ghost" onclick="pushToFeishu()">推送飞书</button>
                     <button class="pg-btn-ghost" onclick="aiAdjustPlan()">调整建议</button>
                     <button class="pg-btn-ghost" onclick="downloadPlan()">CSV</button>
@@ -175,16 +177,27 @@
                     <tr><th style="width:56px;">序号</th><th>节点</th><th style="width:88px;">工期</th><th style="width:132px;">计划日期</th><th style="width:80px;">周数</th><th style="width:104px;">状态</th><th style="width:56px;"></th></tr>
                 </thead>
                 <tbody>
-                    <tr class="pg-empty-row"><td colspan="7">选择一种输入方式生成计划</td></tr>
+                    <tr class="pg-skel-row"><td class="pg-seq">01</td><td class="node-name">—</td><td class="duration">—</td><td class="pg-date">—</td><td class="pg-week">—</td><td><span class="status-badge pending">待开始</span></td><td class="pg-detail-cell"></td></tr>
+                    <tr class="pg-skel-row"><td class="pg-seq">02</td><td class="node-name">—</td><td class="duration">—</td><td class="pg-date">—</td><td class="pg-week">—</td><td><span class="status-badge pending">待开始</span></td><td class="pg-detail-cell"></td></tr>
+                    <tr class="pg-skel-row"><td class="pg-seq">03</td><td class="node-name">—</td><td class="duration">—</td><td class="pg-date">—</td><td class="pg-week">—</td><td><span class="status-badge pending">待开始</span></td><td class="pg-detail-cell"></td></tr>
+                    <tr class="pg-empty-row"><td colspan="7">识别或导入后，节点会出现在这里</td></tr>
                 </tbody>
             </table>
+
+            <div class="pg-scaffold pg-hidden" id="canvasScaffold">
+                <div class="pg-scaffold-head">
+                    <span>时间轴</span>
+                    <span class="pg-scaffold-hint">生成后按节点工期排到这一列周上</span>
+                </div>
+                <div class="pg-ruler" id="pgRuler"></div>
+            </div>
 
             <div class="pg-timeline pg-hidden" id="timelineSection">
                 <div class="pg-section-label">时间线</div>
                 <div class="timeline-container"><div class="timeline" id="timeline"></div></div>
             </div>
 
-            <div class="pg-enhance" id="planEnhancementSection">
+            <div class="pg-enhance pg-hidden" id="planEnhancementSection">
                 <div class="pg-seg pg-seg-sm">
                     <button class="pg-seg-btn on" onclick="PlanEnhancement.switchSubTab('dependency')" id="subtab-dependency">依赖</button>
                     <button class="pg-seg-btn" onclick="PlanEnhancement.switchSubTab('resource')" id="subtab-resource">资源</button>
@@ -197,20 +210,7 @@
                 <div id="baselineSection" class="pg-enhance-body pg-hidden"></div>
             </div>
         </section>
-
-        <!-- 空态 -->
-        <section class="pg-intro" id="introSection">
-            <div class="pg-intro-inner">
-                <div class="pg-intro-kicker">计划生成器</div>
-                <p class="pg-intro-line">截图、表格、文本，进来就是可编辑的节点计划</p>
-                <div class="pg-intro-grid">
-                    <div class="pg-intro-cell"><span class="pg-intro-n">01</span><span>上传评审排期截图，识别节点与日期</span></div>
-                    <div class="pg-intro-cell"><span class="pg-intro-n">02</span><span>导入 Excel 分工表，直接变成时间轴</span></div>
-                    <div class="pg-intro-cell"><span class="pg-intro-n">03</span><span>点开任一节点补负责人、说明与子任务</span></div>
-                </div>
-                <div class="pg-intro-note">也可以让 AI Agent 窗口丢截图或表格，生成结果会出现在这里的计划库里</div>
-            </div>
-        </section>
+    </div>
     </main>
 </div>
 
@@ -472,6 +472,16 @@
     }
 
     function normalizeWeeks() {
+        // 有日期就按日期算周序号（W0 = 首个节点那周），没日期才退回按工期累加
+        const dated = currentPlan.filter(n => n.date && !isNaN(Date.parse(n.date)));
+        if (dated.length) {
+            const base = Math.min(...dated.map(n => Date.parse(n.date)));
+            currentPlan.forEach(n => {
+                const t = n.date ? Date.parse(n.date) : NaN;
+                n.totalWeeks = isNaN(t) ? (n.totalWeeks || 0) : Math.round((t - base) / (7 * 86400000));
+            });
+            return;
+        }
         let acc = 0;
         currentPlan.forEach((n, i) => {
             if (i === 0) { n.totalWeeks = 0; return; }
@@ -481,9 +491,32 @@
     }
 
     // ==================== 画布渲染 ====================
+    function renderScaffold() {
+        const ruler = document.getElementById('pgRuler');
+        if (!ruler || ruler.dataset.ready === '1') return;
+        ruler.dataset.ready = '1';
+        const start = new Date();
+        const dow = (start.getDay() + 6) % 7;
+        start.setDate(start.getDate() - dow);
+        let html = '';
+        for (let i = 0; i < 12; i++) {
+            const d = new Date(start);
+            d.setDate(d.getDate() + i * 7);
+            const md = String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+            html += '<div class="pg-tick"><span class="pg-tick-w">W' + (i + 1) + '</span><span class="pg-tick-d">' + md + '</span><i></i></div>';
+        }
+        ruler.innerHTML = html;
+    }
+
     function showCanvas() {
-        document.getElementById('introSection').classList.toggle('pg-hidden', currentPlan.length > 0);
-        document.getElementById('canvasSection').classList.toggle('pg-hidden', currentPlan.length === 0);
+        const empty = currentPlan.length === 0;
+        document.getElementById('canvasSection').classList.toggle('is-empty', empty);
+        const actions = document.querySelector('.pg-canvas-actions');
+        if (actions) actions.classList.toggle('pg-hidden', empty);
+        document.getElementById('planEnhancementSection').classList.toggle('pg-hidden', empty);
+        const scaffold = document.getElementById('canvasScaffold');
+        if (scaffold) scaffold.classList.toggle('pg-hidden', !empty);
+        if (empty) renderScaffold();
     }
 
     const STATUS_TEXT = { pending: '待开始', 'in-progress': '进行中', done: '已完成', delayed: '已延期' };
@@ -497,16 +530,29 @@
         document.getElementById('projectNameDisplay').textContent = currentProjectName;
 
         if (currentPlan.length === 0) {
-            tbody.innerHTML = '<tr class="pg-empty-row"><td colspan="7">选择一种输入方式生成计划</td></tr>';
+            document.getElementById('projectNameDisplay').textContent = '新计划';
+            document.getElementById('displayNodeCount').textContent = '还没有节点';
+            tbody.innerHTML = Array.from({ length: 4 }, (_, i) =>
+                '<tr class="pg-skel-row">'
+                + '<td class="pg-seq">' + String(i + 1).padStart(2, '0') + '</td>'
+                + '<td class="node-name">—</td>'
+                + '<td class="duration">—</td>'
+                + '<td class="pg-date">—</td>'
+                + '<td class="pg-week">—</td>'
+                + '<td><span class="status-badge pending">待开始</span></td>'
+                + '<td class="pg-detail-cell"></td>'
+                + '</tr>').join('')
+                + '<tr class="pg-empty-row"><td colspan="7">识别或导入后，节点会出现在这里</td></tr>';
             document.getElementById('timelineSection').classList.add('pg-hidden');
+            showCanvas();
             return;
         }
         tbody.innerHTML = currentPlan.map((item, i) => {
             const status = item.status || 'pending';
             const detailFlag = (item.note || item.owner || (item.subtasks || []).length) ? '<span class="pg-detail-dot"></span>' : '';
             return '<tr class="pg-node-row' + (item.isMilestone ? ' milestone' : '') + '" onclick="openNodeDrawer(' + i + ')">'
-                + '<td class="pg-seq">' + (item.isMilestone ? '◆' : String(i + 1).padStart(2, '0')) + '</td>'
-                + '<td class="node-name">' + escapeHtml(item.name) + (item.owner ? '<span class="pg-owner">' + escapeHtml(item.owner) + '</span>' : '') + '</td>'
+                + '<td class="pg-seq">' + String(i + 1).padStart(2, '0') + '</td>'
+                + '<td class="node-name">' + (item.isMilestone ? '<span class="pg-ms">◆</span>' : '') + escapeHtml(item.name) + (item.owner ? '<span class="pg-owner">' + escapeHtml(item.owner) + '</span>' : '') + '</td>'
                 + '<td class="duration">' + (item.duration ? item.duration + ' 周' : '—') + '</td>'
                 + '<td class="pg-date">' + (item.date || '—') + '</td>'
                 + '<td class="pg-week">W' + item.totalWeeks + '</td>'
@@ -1095,6 +1141,7 @@
             }
         });
         document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeNodeDrawer(); document.getElementById('moreMenu').classList.add('pg-hidden'); } });
+        showCanvas();
     });
 </script>
 
