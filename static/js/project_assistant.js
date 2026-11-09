@@ -920,14 +920,17 @@
     // 先保护表格分隔符，避免被误判为列表
     raw = raw.replace(/\|[-:\s]+\|/g, function (m) { return m.replace(/-/g, '\u0001'); });
     // 在列表项前插入换行（前面不是行首或不是 |）
-    raw = raw.replace(/(.)\s+([-*]\s+\S)/g, function (m, p1, p2) {
-      if (p1 === '|') return m; // 表格中的不拆
-      return p1 + '\n' + p2;
-    });
-    raw = raw.replace(/(.)\s+(\d+[.)]\s+\S)/g, function (m, p1, p2) {
-      if (p1 === '|') return m;
-      return p1 + '\n' + p2;
-    });
+    // 逐行处理：表格整行不参与拆分，否则模块名里的 " - "（如 Apps - iOS、Watch - Firmware）会被当成列表项断行
+    raw = raw.split('\n').map(function (line) {
+      if (/\|/.test(line)) return line;
+      line = line.replace(/(.)\s+([-*]\s+\S)/g, function (m, p1, p2) {
+        return p1 + '\n' + p2;
+      });
+      line = line.replace(/(.)\s+(\d+[.)]\s+\S)/g, function (m, p1, p2) {
+        return p1 + '\n' + p2;
+      });
+      return line;
+    }).join('\n');
     // 恢复表格分隔符
     raw = raw.replace(/\u0001/g, '-');
 
@@ -1411,16 +1414,46 @@
     runRCA(issue, '请分析该 CR 的根因（自动拉取描述、评论与日志附件，给出根因结论、关键证据、责任模块和修复建议）。');
   }
 
+  function chatAlert(msg) {
+    var box = $('paChatAlert');
+    if (!box) { showError(msg); return; }
+    box.textContent = msg;
+    box.classList.add('show');
+    clearTimeout(chatAlert._t);
+    chatAlert._t = setTimeout(function () { box.classList.remove('show'); }, 6000);
+  }
+  function chatAlertClear() {
+    var box = $('paChatAlert');
+    if (box) { box.classList.remove('show'); box.textContent = ''; }
+  }
+
+  /* 弹窗里的提问也要能定位到项目：优先当前已加载快照，其次左侧选中的项目 */
+  function ensureProjectKey() {
+    if (state.key && state.snap) return Promise.resolve(state.key);
+    var on = document.querySelector('.ops-index-row.is-on');
+    var key = (on && on.getAttribute('data-key')) || (input.value || '').trim();
+    if (!key) return Promise.reject(new Error('先选一个项目，或输入项目 Key 后点查询'));
+    return fetchSnapshot(key).then(function (snap) {
+      state.snap = snap;
+      state.key = snap.project_key;
+      state.name = snap.project_name || key;
+      window._paCurrentSnap = snap;
+      return state.key;
+    });
+  }
+
   function sendQuestion(q) {
     var question = (q != null ? q : chatInput.value).trim();
-    if (!question) return;
+    if (!question) { chatAlert('请输入问题，或点下面的快捷提问'); return; }
+    chatAlertClear();
     var rcaKey = detectRca(question);
     if (rcaKey) { if (!q) chatInput.value = ''; runRCA(rcaKey, question); return; }
-    if (!state.key) {
-      showError('请先生成项目状态，或直接输入 CR 单号（如 EKSANTOS-9047）做根因分析');
-      return;
-    }
     if (!q) chatInput.value = '';
+    ensureProjectKey().then(function () { chatRequest(question); })
+      .catch(function (e) { chatAlert(e.message || '无法确定要分析的项目'); });
+  }
+
+  function chatRequest(question) {
     appendMessage('user', question, false);
     state.history.push({ role: 'user', content: question });
     var botBubble = appendMessage('assistant', '', false);
@@ -1566,7 +1599,12 @@
     if (chatModalOverlay) {
       chatModalOverlay.classList.add('active');
       document.body.style.overflow = 'hidden';
-      // 聚焦输入框
+      var sub = $('paChatModalSub');
+      if (sub) {
+        var on = document.querySelector('.ops-index-row.is-on');
+        var key = state.key || (on && on.getAttribute('data-key')) || (input.value || '').trim();
+        sub.textContent = key ? (state.name && state.key ? state.name + ' · ' + key : key) : '未选择项目 · 发送时会自动按选中的项目加载';
+      }
       setTimeout(function() {
         if (chatInput) chatInput.focus();
       }, 300);

@@ -1426,9 +1426,13 @@
   <div class="pa-modal-overlay" id="paChatModalOverlay">
     <div class="pa-chat-modal" id="paChatModal">
       <div class="pa-chat-modal-header">
-        <h3>就这个项目继续追问</h3>
+        <div>
+          <h3>就这个项目继续追问</h3>
+          <div class="pa-chat-modal-sub" id="paChatModalSub">未选择项目</div>
+        </div>
         <button class="pa-chat-modal-close" id="paChatModalClose">×</button>
       </div>
+      <div class="pa-chat-alert" id="paChatAlert"></div>
       <div class="pa-chat-modal-body">
         <div class="pa-chat-tools">
           <div class="pa-chips" id="paChips">
@@ -1441,22 +1445,21 @@
           <button class="pa-chip" data-q="哪些问题是用户无法忍受影响使用的功能性问题？列出Top10">无法忍受问题</button>
           <button class="pa-chip" data-q="列出所有带有blocker标签的问题，这些是影响过点的关键问题">影响过点问题</button>
           <button class="pa-chip" data-q="按经办人统计未解决问题数量，谁的问题最多？">经办人统计</button>
+          </div>
         </div>
-        <button class="pa-clear-btn" id="paClearChat" title="清空对话记录">清空</button>
-      </div>
-        <div class="pa-msgs" id="paMsgs">
-          <div class="pa-empty-tip">输入问题开始对话，或点击模块 Top BC 的根因按钮。</div>
-        </div>
-        <!-- 快捷问题按钮 -->
         <div class="pa-quick-questions">
-          <span class="pa-quick-label">快捷提问：</span>
+          <span class="pa-quick-label">换一种问法</span>
           <button class="pa-quick-btn" data-q="整体状态怎么样？">整体状态</button>
-          <button class="pa-quick-btn" data-q="有多少个未解决的Blocker？">Blocker问题</button>
+          <button class="pa-quick-btn" data-q="有多少个未解决的Blocker？">Blocker 数量</button>
           <button class="pa-quick-btn" data-q="健康度评分多少？">健康度</button>
-          <button class="pa-quick-btn" data-q="哪些模块FAIL了？">FAIL模块</button>
+          <button class="pa-quick-btn" data-q="哪些模块FAIL了？">FAIL 模块</button>
           <button class="pa-quick-btn" data-q="哪个模块问题最多？">问题最多模块</button>
-          <button class="pa-quick-btn" data-q="最近趋势怎么样？">趋势分析</button>
-          <button class="pa-quick-btn" data-q="谁负责的问题最多？">负责人统计</button>
+          <button class="pa-quick-btn" data-q="最近趋势怎么样？">趋势</button>
+          <button class="pa-quick-btn" data-q="谁负责的问题最多？">负责人</button>
+          <button class="pa-clear-btn" id="paClearChat" title="清空对话记录">清空</button>
+        </div>
+        <div class="pa-msgs" id="paMsgs">
+          <div class="pa-empty-tip">问项目现状、某个模块、某个人，或直接输入 CR 单号做根因分析</div>
         </div>
       </div>
       <div class="pa-chat-modal-footer">
@@ -3756,5 +3759,519 @@ html body div.pa-page .pa-stat::before,html body div.pa-page .pa-stat-featured::
 
 </style>
 <link rel="stylesheet" href="/static/css/ops.css?v={{ STATIC_VERSION }}">
+<style>
+/* ============================================================
+   unslop pass — 项目状态值班台
+   唯一强调色 = 信号蓝 #6f9bb5；其余全部 Ink 中性阶
+   ============================================================ */
+html body div.pa-page {
+  --pa-accent: #6f9bb5;
+  --pa-ink: #eef0f5;
+  --pa-2: #a3a9b8;
+  --pa-3: #7a8296;
+  --pa-card: #11141c;
+  --pa-raised: #1a1e28;
+  --pa-line-1: rgba(238, 240, 245, 0.06);
+  --pa-line-2: rgba(238, 240, 245, 0.10);
+  --pa-mono: 'Cascadia Mono', Consolas, ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: #0b0d14 !important;
+}
+
+/* ---------- 工具条 ---------- */
+html body div.pa-page .pa-top-toolbar {
+  padding: 20px 32px 16px !important;
+  border-bottom: 1px solid var(--pa-line-1) !important;
+}
+html body div.pa-page .pa-mode {
+  gap: 0 !important;
+  padding: 2px !important;
+  border: 1px solid var(--pa-line-1) !important;
+  border-radius: 10px !important;
+  background: #11141c !important;
+}
+html body div.pa-page .pa-mode button { height: 28px !important; padding: 0 12px !important; border-radius: 8px !important; }
+html body div.pa-page .pa-mode button.on { background: #1a1e28 !important; color: var(--pa-ink) !important; }
+html body div.pa-page .pa-ops-search { width: 300px !important; max-width: 300px !important; }
+html body div.pa-page .pa-ops-query {
+  height: 34px !important;
+  border-radius: 8px !important;
+  padding: 0 16px !important;
+  font-size: 13px !important;
+  letter-spacing: 0 !important;
+}
+
+/* ---------- 左栏：已生成快照 ---------- */
+html body div.pa-page .ops-index {
+  border-radius: 14px !important;
+  background: #11141c !important;
+  border: 1px solid var(--pa-line-1) !important;
+}
+html body div.pa-page .ops-index-head { padding: 14px 16px 12px !important; }
+html body div.pa-page .ops-index-head .ops-panel-title {
+  font-size: 12px !important;
+  color: var(--pa-3) !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.01em !important;
+}
+html body div.pa-page .ops-index-row {
+  grid-template-columns: 6px minmax(0, 1fr) 34px !important;
+  gap: 12px !important;
+  min-height: 46px !important;
+  padding: 8px 16px !important;
+  border-left: 0 !important;
+  border-radius: 0 !important;
+}
+html body div.pa-page .ops-index-row.is-on {
+  background: #1a1e28 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+}
+html body div.pa-page .ops-index-key { font-size: 12px !important; letter-spacing: 0.01em !important; color: #cfd4de !important; }
+html body div.pa-page .ops-index-sub { font-size: 11px !important; margin-top: 2px !important; }
+html body div.pa-page .ops-index-score,
+html body div.pa-page .ops-index-score.bad,
+html body div.pa-page .ops-index-score.warn,
+html body div.pa-page .ops-index-score.good,
+html body div.pa-page .ops-index-score.danger {
+  color: var(--pa-3) !important;
+  font-size: 12px !important;
+  text-align: right !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+html body div.pa-page .ops-index-row.is-on .ops-index-score { color: var(--pa-2) !important; }
+html body div.pa-page .ops-dot.is-good { background: #4cc38a !important; }
+html body div.pa-page .ops-dot.is-warn { background: #d9a05b !important; }
+html body div.pa-page .ops-dot.is-bad { background: #e5484d !important; }
+
+/* ---------- 详情头部 ---------- */
+html body div.pa-page .ops-h1 {
+  font-size: 26px !important;
+  font-weight: 500 !important;
+  letter-spacing: -0.015em !important;
+  color: var(--pa-ink) !important;
+}
+html body div.pa-page .ops-meta { margin-top: 8px !important; font-size: 12px !important; }
+html body div.pa-page .ops-meta .ops-mono { color: var(--pa-2) !important; }
+html body div.pa-page .ops-btn-ghost {
+  height: 30px !important;
+  border-radius: 8px !important;
+  font-size: 12px !important;
+  color: var(--pa-2) !important;
+}
+html body div.pa-page .ops-btn-ghost:hover { color: var(--pa-ink) !important; }
+
+/* ---------- KPI ---------- */
+html body div.pa-page .ops-stats { border-radius: 14px !important; }
+html body div.pa-page .ops-stat {
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: flex-start !important;
+  gap: 6px !important;
+  padding: 22px 24px 18px !important;
+}
+html body div.pa-page .ops-stat-num {
+  font-size: 34px !important;
+  font-weight: 500 !important;
+  letter-spacing: -0.02em !important;
+  color: var(--pa-ink) !important;
+  line-height: 1.1 !important;
+}
+html body div.pa-page .ops-stat-num.is-accent { color: var(--pa-accent) !important; }
+html body div.pa-page .ops-stat-num small { font-size: 13px !important; color: var(--pa-3) !important; letter-spacing: 0 !important; }
+html body div.pa-page .ops-stat-label { margin-top: 0 !important; font-size: 12px !important; color: var(--pa-3) !important; }
+
+/* ---------- 面板 ---------- */
+html body div.pa-page .ops-panel { border-radius: 14px !important; background: #11141c !important; }
+html body div.pa-page .ops-panel-head { padding: 16px 24px 12px !important; }
+html body div.pa-page .ops-panel-title { font-size: 13px !important; color: var(--pa-2) !important; font-weight: 500 !important; }
+html body div.pa-page .ops-panel-note { font-size: 12px !important; color: var(--pa-3) !important; }
+
+/* ---------- 趋势图 ---------- */
+html body div.pa-page .ops-trend-legend { padding: 14px 24px 2px !important; gap: 18px !important; color: var(--pa-2) !important; font-size: 12px !important; }
+html body div.pa-page .ops-keyline { height: 2px !important; width: 16px !important; border-radius: 1px !important; margin-right: 8px !important; }
+html body div.pa-page .ops-keyline.is-new { background: #5c6478 !important; }
+html body div.pa-page .ops-keyline.is-done { background: var(--pa-accent) !important; }
+html body div.pa-page .ops-trend { height: 264px !important; padding: 12px 0 0 24px !important; }
+html body div.pa-page .ops-trend-grid { stroke: rgba(238, 240, 245, 0.08) !important; }
+html body div.pa-page .ops-trend-line.is-new { stroke: #5c6478 !important; stroke-width: 1.25 !important; stroke-dasharray: 4 3 !important; }
+html body div.pa-page .ops-trend-line.is-done { stroke: var(--pa-accent) !important; stroke-width: 1.75 !important; }
+html body div.pa-page .ops-trend-tick {
+  font-family: var(--pa-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  fill: #7a8296;
+}
+html body div.pa-page .ops-trend-axis { padding: 0 52px 16px 24px !important; font-size: 11px !important; color: var(--pa-3) !important; }
+html body div.pa-page .ops-trend-last { color: var(--pa-3) !important; font-size: 12px !important; }
+
+/* ---------- FAIL 模块排行：真条形，不再用字符堆叠 ---------- */
+html body div.pa-page .ops-modlist { padding: 4px 0 8px !important; }
+html body div.pa-page .ops-modrow {
+  grid-template-columns: minmax(0, 232px) minmax(0, 1fr) 40px !important;
+  gap: 20px !important;
+  min-height: 38px !important;
+  padding: 0 24px !important;
+}
+html body div.pa-page .ops-modname { font-size: 13px !important; color: #cfd4de !important; }
+html body div.pa-page .ops-modbar {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(238, 240, 245, 0.06);
+  overflow: hidden;
+}
+html body div.pa-page .ops-modbar > i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--pa-accent);
+  opacity: 0.85;
+}
+html body div.pa-page .ops-modnum { font-size: 12px !important; color: var(--pa-2) !important; }
+
+/* ---------- BC 表格 ---------- */
+html body div.pa-page .ops-bc-head { padding: 0 24px !important; height: 32px !important; font-size: 11px !important; }
+html body div.pa-page .ops-bc-row { padding: 0 24px !important; min-height: 40px !important; }
+html body div.pa-page .ops-bc-id { color: var(--pa-2) !important; }
+html body div.pa-page .ops-bc-title { color: #cfd4de !important; font-size: 13px !important; }
+html body div.pa-page .ops-bc-status { color: var(--pa-2) !important; }
+
+/* ============================================================
+   AI 问答弹窗
+   ============================================================ */
+html body div.pa-page .pa-modal-overlay { background: rgba(7, 8, 13, 0.75) !important; }
+html body div.pa-page .pa-chat-modal {
+  width: min(880px, 92vw) !important;
+  max-width: min(880px, 92vw) !important;
+  height: min(78vh, 760px) !important;
+  max-height: 88vh !important;
+  display: flex !important;
+  flex-direction: column !important;
+  border-radius: 16px !important;
+  background: #11141c !important;
+  border: 1px solid rgba(238, 240, 245, 0.10) !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55) !important;
+  overflow: hidden !important;
+}
+html body div.pa-page .pa-chat-modal-header,
+html body div.pa-page .pa-chat-modal-head {
+  display: flex !important;
+  align-items: flex-start !important;
+  justify-content: space-between !important;
+  gap: 16px !important;
+  padding: 20px 24px 16px !important;
+  border-bottom: 1px solid var(--pa-line-1) !important;
+  background: transparent !important;
+}
+html body div.pa-page .pa-chat-modal-header h3,
+html body div.pa-page .pa-chat-modal-head h3 {
+  margin: 0 !important;
+  font-size: 16px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+  color: var(--pa-ink) !important;
+}
+html body div.pa-page .pa-chat-modal-header > div {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+html body div.pa-page .pa-chat-modal-sub {
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: var(--pa-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--pa-3);
+}
+html body div.pa-page .pa-chat-modal-close {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--pa-line-1) !important;
+  background: transparent !important;
+  color: var(--pa-3) !important;
+  font-size: 16px !important;
+  line-height: 26px !important;
+}
+html body div.pa-page .pa-chat-modal-close:hover { background: #1a1e28 !important; color: var(--pa-ink) !important; }
+
+/* 弹窗内的提示条：贴着内容走，不再依赖页面顶部那条 */
+html body div.pa-page .pa-chat-alert {
+  display: none;
+  margin: 12px 24px 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(229, 72, 77, 0.35);
+  border-radius: 8px;
+  background: rgba(229, 72, 77, 0.08);
+  color: #f2b8ba;
+  font-size: 12px;
+  line-height: 18px;
+}
+html body div.pa-page .pa-chat-alert.show { display: block; }
+
+html body div.pa-page .pa-chat-modal-body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+
+html body div.pa-page .pa-chat-tools {
+  display: flex !important;
+  align-items: flex-start !important;
+  gap: 12px !important;
+  padding: 12px 24px 10px !important;
+  border-bottom: 0 !important;
+}
+html body div.pa-page .pa-chips {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+  overflow: visible !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+  scrollbar-width: none;
+}
+html body div.pa-page .pa-chips::-webkit-scrollbar { display: none; }
+html body div.pa-page .pa-chip {
+  flex: 0 0 auto !important;
+  height: 28px !important;
+  padding: 0 10px !important;
+  border-radius: 6px !important;
+  border: 1px solid var(--pa-line-1) !important;
+  background: transparent !important;
+  color: var(--pa-2) !important;
+  font-size: 12px !important;
+  line-height: 26px !important;
+  font-weight: 400 !important;
+  box-shadow: none !important;
+}
+html body div.pa-page .pa-chip:hover { background: #1a1e28 !important; color: var(--pa-ink) !important; border-color: var(--pa-line-2) !important; }
+html body div.pa-page .pa-clear-btn {
+  flex: none !important;
+  margin-left: auto !important;
+  height: 22px !important;
+  padding: 0 6px !important;
+  border: 0 !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: var(--pa-3) !important;
+  font-size: 12px !important;
+  box-shadow: none !important;
+  white-space: nowrap;
+}
+html body div.pa-page .pa-clear-btn:hover { color: var(--pa-2) !important; background: #1a1e28 !important; }
+
+html body div.pa-page .pa-quick-questions {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 4px 14px !important;
+  margin: 0 !important;
+  padding: 0 24px 12px !important;
+  border-bottom: 1px solid var(--pa-line-1) !important;
+}
+html body div.pa-page .pa-quick-label { font-size: 12px !important; color: var(--pa-3) !important; margin-right: 2px !important; }
+html body div.pa-page .pa-quick-btn {
+  height: 22px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--pa-2) !important;
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  box-shadow: none !important;
+  border-radius: 4px !important;
+  white-space: nowrap;
+}
+html body div.pa-page .pa-quick-btn:hover { color: var(--pa-ink) !important; text-decoration: underline; text-underline-offset: 3px; }
+
+html body div.pa-page .pa-msgs {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow-y: auto !important;
+  padding: 20px 24px !important;
+  gap: 16px !important;
+  background: transparent !important;
+}
+html body div.pa-page .pa-msg { margin: 0 0 16px !important; }
+html body div.pa-page .pa-msg-actions {
+  display: flex !important;
+  gap: 6px !important;
+  margin-top: 10px !important;
+  flex-wrap: wrap !important;
+}
+html body div.pa-page .pa-msg-actions button {
+  height: 26px !important;
+  padding: 0 10px !important;
+  border-radius: 6px !important;
+  border: 1px solid rgba(238, 240, 245, 0.08) !important;
+  background: transparent !important;
+  color: var(--pa-3) !important;
+  font-size: 11.5px !important;
+  font-weight: 400 !important;
+  box-shadow: none !important;
+}
+html body div.pa-page .pa-msg-actions button:hover { color: var(--pa-ink) !important; border-color: var(--pa-line-2) !important; }
+html body div.pa-page .pa-msg.bot .pa-bubble {
+  max-width: 100% !important;
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+  color: #cfd4de !important;
+  font-size: 13px !important;
+  box-shadow: none !important;
+}
+html body div.pa-page .pa-msg.user .pa-bubble {
+  background: #1a1e28 !important;
+  border: 1px solid rgba(238, 240, 245, 0.10) !important;
+  border-radius: 10px !important;
+  padding: 10px 14px !important;
+  color: #eef0f5 !important;
+  font-size: 13px !important;
+  box-shadow: none !important;
+}
+/* 表格跟着 Ink 走：灭掉 renderMD 里写死的浅色底 */
+html body div.pa-page .pa-bubble table,
+html body div.pa-page .pa-md-table {
+  background: #0f1218 !important;
+  border: 1px solid rgba(238, 240, 245, 0.08) !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+  overflow: hidden !important;
+}
+html body div.pa-page .pa-bubble tr,
+html body div.pa-page .pa-md-table tr,
+html body div.pa-page .pa-bubble tr:nth-child(even) td,
+html body div.pa-page .pa-bubble tr:nth-child(odd) td {
+  background: transparent !important;
+}
+html body div.pa-page .pa-bubble th,
+html body div.pa-page .pa-md-table th {
+  background: #1a1e28 !important;
+  color: #eef0f5 !important;
+  border: 0 !important;
+  border-bottom: 1px solid rgba(238, 240, 245, 0.10) !important;
+  font-weight: 500 !important;
+  font-size: 12px !important;
+  padding: 10px 14px !important;
+}
+html body div.pa-page .pa-bubble td,
+html body div.pa-page .pa-md-table td {
+  background: transparent !important;
+  color: #cfd4de !important;
+  border: 0 !important;
+  border-bottom: 1px solid rgba(238, 240, 245, 0.06) !important;
+  padding: 8px 12px !important;
+  font-size: 12.5px !important;
+  white-space: nowrap !important;
+}
+html body div.pa-page .pa-bubble th,
+html body div.pa-page .pa-md-table th { white-space: nowrap !important; }
+html body div.pa-page .pa-bubble td:nth-child(4),
+html body div.pa-page .pa-md-table td:nth-child(4) {
+  white-space: normal !important;
+  min-width: 220px !important;
+  color: #cfd4de !important;
+}
+html body div.pa-page .pa-bubble tr:hover td { background: rgba(238, 240, 245, 0.03) !important; }
+html body div.pa-page .pa-empty-tip { color: var(--pa-3) !important; font-size: 13px !important; text-align: left !important; padding: 8px 0 !important; }
+html body div.pa-page .pa-msg { font-size: 13px !important; line-height: 1.7 !important; }
+
+html body div.pa-page .pa-chat-modal-footer {
+  flex: none !important;
+  padding: 12px 24px 16px !important;
+  border-top: 1px solid var(--pa-line-1) !important;
+  background: transparent !important;
+}
+html body div.pa-page .pa-input-row {
+  display: flex !important;
+  align-items: flex-end !important;
+  gap: 8px !important;
+  padding: 0 !important;
+  border: 1px solid var(--pa-line-2) !important;
+  border-radius: 10px !important;
+  background: #1a1e28 !important;
+}
+html body div.pa-page .pa-input-row:focus-within { border-color: rgba(238, 240, 245, 0.24) !important; }
+html body div.pa-page #paInput {
+  flex: 1 1 auto !important;
+  min-height: 40px !important;
+  padding: 11px 14px !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--pa-ink) !important;
+  font-size: 13px !important;
+  line-height: 18px !important;
+  resize: none !important;
+  box-shadow: none !important;
+}
+html body div.pa-page #paInput::placeholder { color: var(--pa-3) !important; }
+html body div.pa-page #paSend {
+  flex: none !important;
+  height: 36px !important;
+  margin: 2px 4px 2px 0 !important;
+  padding: 0 18px !important;
+  border-radius: 8px !important;
+  border: 1px solid #eef0f5 !important;
+  background: #eef0f5 !important;
+  color: #0b0d14 !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+}
+html body div.pa-page #paSend:hover { background: #ffffff !important; border-color: #ffffff !important; }
+html body div.pa-page #paSend:disabled { opacity: 0.5 !important; cursor: default !important; }
+
+/* 移动端 */
+@media (max-width: 900px) {
+  html body div.pa-page .pa-chat-modal { height: 90vh !important; max-height: 90vh !important; width: 96vw !important; }
+  html body div.pa-page .pa-chat-modal-header { padding: 16px 16px 12px !important; }
+  html body div.pa-page .pa-chat-alert { margin: 10px 16px 0; }
+  html body div.pa-page .pa-chat-tools { padding: 10px 16px !important; }
+  html body div.pa-page .pa-quick-questions { padding: 0 16px 10px !important; }
+  html body div.pa-page .pa-msgs { padding: 16px !important; }
+  html body div.pa-page .pa-chat-modal-footer { padding: 10px 16px 14px !important; }
+}
+
+/* 终局覆盖：压过模板早期 [class*="modal"] 与 .pa-msg.bot .pa-bubble td 的 !important */
+html body div.pa-page .pa-chat-modal-header .pa-chat-modal-sub {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  width: auto !important;
+  height: auto !important;
+  transform: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html body div.pa-page .pa-chat-modal .pa-msg.bot .pa-bubble table td,
+html body div.pa-page .pa-chat-modal .pa-md-table td {
+  color: #cfd4de !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 1px solid rgba(238, 240, 245, 0.06) !important;
+}
+html body div.pa-page .pa-chat-modal .pa-msg.bot .pa-bubble table th,
+html body div.pa-page .pa-chat-modal .pa-md-table th {
+  color: #eef0f5 !important;
+  background: #1a1e28 !important;
+  border: 0 !important;
+  border-bottom: 1px solid rgba(238, 240, 245, 0.10) !important;
+}
+html body div.pa-page .pa-chat-modal .pa-msg.bot .pa-bubble table tr:nth-child(even) td { background: transparent !important; }
+/* 消息右侧的裸复制按钮与动作行重复，收掉 */
+html body div.pa-page .pa-chat-modal .pa-msg .pa-copy { display: none !important; }
+</style>
 </body>
 </html>

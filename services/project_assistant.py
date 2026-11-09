@@ -13,6 +13,7 @@
 """
 import os
 import json
+import re
 import time
 import hashlib
 import logging
@@ -100,6 +101,25 @@ def build_system_prompt(snap):
                           for d in recent)
         lines.append(f'近 {len(recent)} 天每日（新增/解决）：{trend}。')
 
+    # 范围汇总：模块级 总量/未解决/未解决BC，供带范围的问题直接引用，避免模型自行加总算错
+    mods = snap.get('modules') or []
+    if mods:
+        lines.append('\n===== 范围汇总（每行：模块 / 总CR / 未解决 / 未解决BC(Blocker·Critical)）=====')
+        for m in mods:
+            bc_n = int(m.get('bc') or m.get('open_bc_count') or 0)
+            lines.append(f"{m.get('module','')} / {m.get('total',0)} / {m.get('unresolved',0)} / "
+                         f"{bc_n}({m.get('b',0)}·{m.get('c',0)})")
+        ios_mods = [m for m in mods if 'ios' in str(m.get('module', '')).lower()]
+        if ios_mods:
+            it = sum(int(m.get('total') or 0) for m in ios_mods)
+            iu = sum(int(m.get('unresolved') or 0) for m in ios_mods)
+            ib = sum(int(m.get('b') or 0) for m in ios_mods)
+            ic = sum(int(m.get('c') or 0) for m in ios_mods)
+            lines.append('iOS 范围（' + '、'.join(str(m.get('module', '')) for m in ios_mods) +
+                         f'）：总 {it}，未解决 {iu}，未解决BC {ib + ic}（Blocker {ib} · Critical {ic}）。')
+        lines.append('引用规则：带范围的数字只用上面这几行，不要自己把多个模块相加；'
+                     '汇总里没有的维度，说明快照里没有这项数据，不要估算。')
+
     lines.append('\n===== 模块状态明细（含每个 FAIL 模块 Top 未解决 BC 单）=====\n'
                  + snap.get('module_md', ''))
 
@@ -117,7 +137,7 @@ def build_system_prompt(snap):
             lines.append(f'（仅显示前60个，完整列表可用 search_by_label 工具精确查询）')
 
     lines.append(f'\n===== 全部未解决 BC 清单（共 {len(bc)} 条；'
-                 '格式：[严重度][模块][状态] ID @经办人 {Labels}，为节省token不含标题）=====')
+                 '格式：[严重度][模块][状态] ID @经办人 {Labels} 标题（标题截断）)=====')
     for r in bc:
         dev = r.get('developer') or '未指派'
         labels = r.get('labels', '')
@@ -126,8 +146,29 @@ def build_system_prompt(snap):
         else:
             label_str = str(labels or '').strip()
         label_part = f' {{{label_str}}}' if label_str else ''
+        title = str(r.get('title') or '').replace('\n', ' ').strip()
+        if len(title) > 44:
+            title = title[:44] + '…'
         lines.append(f"[{_SEV_CN.get(r.get('sev',''), '未知')}][{r.get('module','')}]"
-                     f"[{r.get('status','')}] {r.get('id','')} @{dev}{label_part}")
+                     f"[{r.get('status','')}] {r.get('id','')} @{dev}{label_part}"
+                     f" {title}")
+
+    # 未解决 BC 按经办人汇总，便于「谁的 BC 最多 / 某人还有几个」这类问题直接引用
+    dev_count = {}
+    for r in bc:
+        dev = (r.get('developer') or '未指派').split('@')[0]
+        d = dev_count.setdefault(dev, {'total': 0, 'b': 0, 'c': 0, 'unresolved': 0})
+        d['total'] += 1
+        if r.get('sev') == 'blocker':
+            d['b'] += 1
+        elif r.get('sev') == 'critical':
+            d['c'] += 1
+    if dev_count:
+        ranked = sorted(dev_count.items(), key=lambda kv: (-kv[1]['total'], kv[0]))[:12]
+        lines.append('\n===== 未解决 BC 按经办人 Top12（格式：经办人 总数(Blocker/Critical)）=====')
+        lines.append('；'.join(
+            f"{dev} {v['total']}({v['b']}/{v['c']})" for dev, v in ranked
+        ))
 
     lines.append(
         '\n===== 交互与回答规范（请严格遵守，让对话自然智能）=====\n'
@@ -135,7 +176,8 @@ def build_system_prompt(snap):
         '1. 只依据上面的数据作答，所有数字、CR ID、模块名、标签名、状态必须来自数据，严禁编造；数据里没有就明确说没有，不要猜。\n'
         '2. 结论先行：先用1-2句话给核心结论/数字，再展开细节。去掉空泛套话和免责声明。\n'
         '3. 默认中文，口语化自然表达，不要太机械。比如不说"经查询，共有..."，直接说"有X个"。\n'
-        '4. 默认输出不带CR标题，只带ID；用户明确说"带标题"时才提示去CR分析页查看。\n'
+        '4. 默认输出不带CR标题，只带ID；但上面未解决 BC 清单已附带截断标题，'
+        '当用户问「哪些问题/具体是什么/风险」时，可直接引用标题帮助判断，不要另编标题。\n'
         '5. ⚠️ 重要：状态列必须使用上面清单中提供的实际状态（New/In Progress/Verified/Open/Reopened等），严禁默认写成New！如果清单中某个CR的状态是Verified，就写Verified，不能写New！\n'
         '\n【意图识别（重要）】\n'
         '5. 先判断用户意图，再决定输出格式：\n'
@@ -281,11 +323,23 @@ def generate_stat_answer(snap, question, context=None):
     # 收集所有未解决问题用于高级分析
     all_unresolved = []
     bc_list = snap.get('unresolved_bc', []) or []
+    seen_ids = set()
     for m in modules:
         top = m.get('top_list', []) or []
         for it in top:
             if it.get('status') not in ('Resolved', 'Closed', 'Done'):
+                iid = it.get('id')
+                if iid:
+                    if iid in seen_ids:
+                        continue
+                    seen_ids.add(iid)
                 all_unresolved.append(it)
+    # top_list 只是每个模块的抽样，BC 全量清单才是准数：把没出现在 top_list 里的 BC 补进来
+    for r in bc_list:
+        iid = r.get('id')
+        if iid and iid not in seen_ids:
+            seen_ids.add(iid)
+            all_unresolved.append(r)
     
     # 判断问题类型
     # 标签查询识别必须优先：避免 "mr0_blocker" 被下面 is_blocker_q 的子串匹配误判成严重度 Blocker
@@ -348,10 +402,10 @@ def generate_stat_answer(snap, question, context=None):
     
     # ===== 新增：谁负责的问题最多 =====
     elif is_owner_q:
-        # 按负责人统计
+        # 按负责人统计：以 unresolved_bc 全量为准（modules.top_list 只是抽样，会让总数偏小）
         owner_stats = {}
-        for it in all_unresolved:
-            dev = it.get('developer') or '未指派'
+        for it in bc_list:
+            dev = (it.get('developer') or '未指派').split('@')[0] or '未指派'
             if dev not in owner_stats:
                 owner_stats[dev] = {'total': 0, 'blocker': 0, 'critical': 0, 'major': 0}
             owner_stats[dev]['total'] += 1
@@ -362,17 +416,16 @@ def generate_stat_answer(snap, question, context=None):
                 owner_stats[dev]['critical'] += 1
             elif sev == 'major':
                 owner_stats[dev]['major'] += 1
-        
+
         sorted_owners = sorted(owner_stats.items(), key=lambda x: -x[1]['total'])
         if sorted_owners:
-            lines.append(f"未解决问题按负责人统计（Top 5）：")
+            lines.append(f"未解决 BC 按负责人统计（Top 5，共 {len(bc_list)} 条 BC）：")
             lines.append("")
             for i, (dev, stats) in enumerate(sorted_owners[:5], 1):
                 bc_count = stats['blocker'] + stats['critical']
-                lines.append(f"{i}. **{dev}**：{stats['total']} 个未解决（其中 BC {bc_count} 个：B {stats['blocker']} / C {stats['critical']}）")
+                lines.append(f"{i}. **{dev}**：{bc_count} 条未解决 BC（B {stats['blocker']} / C {stats['critical']}）")
             lines.append("")
-            total_with_owner = sum(s['total'] for _, s in sorted_owners)
-            lines.append(f"已指派的未解决问题共 {total_with_owner} 个，还有 {unresolved - total_with_owner} 个未指派。")
+            lines.append(f"全项目未解决 CR {unresolved} 条，其中 BC {len(bc_list)} 条；其余为非 BC 问题，未按负责人细分。")
             lines.append("")
         else:
             lines.append("暂无未解决问题的负责人统计数据。")
@@ -385,7 +438,7 @@ def generate_stat_answer(snap, question, context=None):
         in_progress = sum(1 for it in all_unresolved if it.get('status') in ('In Progress', 'Open', 'Reopened'))
         other = len(all_unresolved) - new_count - in_progress
         
-        lines.append(f"未解决问题状态分布（共 {len(all_unresolved)} 个抽样）：")
+        lines.append(f"未解决问题状态分布（已采集明细共 {len(all_unresolved)} 条，含全部未解决 BC）：")
         lines.append("")
         lines.append(f"- 🆕 New（新建未处理）：**{new_count} 个**")
         lines.append(f"- 🔄 In Progress（处理中）：**{in_progress} 个**")
@@ -1344,6 +1397,123 @@ def generate_report_markdown(snap):
 # 放行报告/日报关键词
 _REPORT_KEYWORDS = ('放行报告', '日报', '周报', '生成牛马笔记', '放行', '报告')
 
+# 带范围的计数问题：直接从模块汇总算，保证数字准确，不让模型自己加总
+_IOS_SCOPE_RE = re.compile(r'\bios\b|iphone|ipad|苹果', re.I)
+_COUNT_INTENT_RE = re.compile(
+    r'(多少|几个|几条|几笔|还剩|剩余|余量|数量|总数|一共|合计|统计'
+    r'|还有什么|有哪些问题|什么问题|哪些问题|未解决的有)')
+
+
+def _mod_norm(s):
+    return re.sub(r'[\s_\-·•/&,]+', ' ', str(s or '').lower()).strip()
+
+
+def match_scope_modules(snap, question):
+    """从问题里认出范围：iOS 或具体模块名。返回 (命中的模块列表, 范围名)。"""
+    modules = snap.get('modules') or []
+    q = question or ''
+    qn = _mod_norm(q)
+    if _IOS_SCOPE_RE.search(q):
+        hits = [m for m in modules if 'ios' in _mod_norm(m.get('module'))]
+        return hits, 'iOS'
+    hits = []
+    for m in modules:
+        name = _mod_norm(m.get('module'))
+        if not name:
+            continue
+        if name in qn or name.replace(' ', '') in qn.replace(' ', ''):
+            hits.append(m)
+            continue
+        core = re.sub(r'^(fw|apps|app|uxd|localization|sw|hw)\s*', '', name)
+        core = re.sub(r'^.*?[_ ]', '', core).strip()
+        if len(core) >= 3 and core in qn:
+            hits.append(m)
+    scope = '、'.join(str(m.get('module', '')) for m in hits[:3]) + ('…' if len(hits) > 3 else '')
+    return hits, scope
+
+
+def match_scope_person(snap, question):
+    """从问题里认出经办人（支持名字片段，如 zhaoyankai / wangys38）。返回 (命中的BC行, 名字)。"""
+    rows = snap.get('unresolved_bc') or []
+    q_raw = str(question or '').lower()
+    if not q_raw.strip():
+        return [], ''
+    devs = {}
+    for r in rows:
+        full = str(r.get('developer') or '')
+        short = full.split('@')[0].strip()
+        if short:
+            devs.setdefault(short.lower(), short)
+    q_compact = re.sub(r'[\s\-_·•/&,]+', '', q_raw)
+    tokens = [t for t in re.findall(r'[a-z0-9.]{5,}', q_raw) if t not in ('blocker', 'critical', 'status', 'module')]
+    for short_l, short in sorted(devs.items(), key=lambda kv: -len(kv[0])):
+        if short_l in q_compact or (tokens and any(t in short_l for t in tokens)):
+            hits = [r for r in rows if str(r.get('developer') or '').split('@')[0].lower() == short_l]
+            return hits, short
+    return [], ''
+
+
+def generate_person_answer(snap, question):
+    """回答「某个人还有多少问题 / BC」。命中经办人时返回 Markdown，否则 None。"""
+    hits, name = match_scope_person(snap, question)
+    if not hits:
+        return None
+    b = sum(1 for r in hits if str(r.get('sev', '')).lower() == 'blocker')
+    c = sum(1 for r in hits if str(r.get('sev', '')).lower() == 'critical')
+    lines = [f"**{name}：未解决 BC {len(hits)} 条**（Blocker {b} · Critical {c}）。", '']
+    lines.append('| 严重度 | 单号 | 模块 | 标题 | 状态 |')
+    lines.append('|--------|------|------|------|------|')
+    rank = {'blocker': 0, 'critical': 1}
+    for r in sorted(hits, key=lambda x: rank.get(str(x.get('sev', '')).lower(), 9))[:12]:
+        title = str(r.get('title', '')).replace('|', '\\|').replace('\n', ' ')[:80]
+        lines.append(f"| {_SEV_CN.get(r.get('sev',''), r.get('sev',''))} | {r.get('id','')} | "
+                     f"{r.get('module','')} | {title} | {r.get('status','')} |")
+    if len(hits) > 12:
+        lines.append(f'| … | 其余 {len(hits) - 12} 条 | | | |')
+    lines.append('')
+    lines.append(f"数据来自 {snap.get('generated_at','')} 的快照。")
+    return '\n'.join(lines)
+
+
+def generate_scope_answer(snap, question):
+    """回答「某个范围（模块 / iOS）还有多少问题」。命中范围时返回 Markdown，否则 None。"""
+    hits, scope = match_scope_modules(snap, question)
+    if not hits:
+        return None
+    total = sum(int(m.get('total') or 0) for m in hits)
+    unresolved = sum(int(m.get('unresolved') or 0) for m in hits)
+    b = sum(int(m.get('b') or 0) for m in hits)
+    c = sum(int(m.get('c') or 0) for m in hits)
+    bc = b + c
+    lines = []
+    lines.append(f"**{scope}：未解决 {unresolved} 条**，其中未解决 BC {bc}（Blocker {b} · Critical {c}）；"
+                 f"该范围累计 {total} 条 CR。")
+    lines.append('')
+    lines.append('| 模块 | 总 CR | 未解决 | 未解决 BC | Blocker | Critical |')
+    lines.append('|------|-------|--------|-----------|---------|----------|')
+    for m in sorted(hits, key=lambda x: -(int(x.get('bc') or x.get('open_bc_count') or 0)))[:10]:
+        lines.append(f"| {m.get('module','')} | {m.get('total',0)} | {m.get('unresolved',0)} | "
+                     f"{int(m.get('bc') or m.get('open_bc_count') or 0)} | {m.get('b',0)} | {m.get('c',0)} |")
+    mod_names = {str(m.get('module', '')) for m in hits}
+    bc_rows = [r for r in (snap.get('unresolved_bc') or []) if str(r.get('module', '')) in mod_names]
+    if bc_rows:
+        lines.append('')
+        lines.append(f'**未解决 BC 明细（共 {len(bc_rows)} 条，按严重度排序）**')
+        lines.append('')
+        lines.append('| 严重度 | 单号 | 模块 | 标题 | 状态 | 经办人 |')
+        lines.append('|--------|------|------|------|------|--------|')
+        rank = {'blocker': 0, 'critical': 1}
+        for r in sorted(bc_rows, key=lambda x: rank.get(str(x.get('sev', '')).lower(), 9))[:12]:
+            title = str(r.get('title', '')).replace('|', '\\|').replace('\n', ' ')[:80]
+            dev = str(r.get('developer', '') or '未指派').split('@')[0]
+            lines.append(f"| {_SEV_CN.get(r.get('sev',''), r.get('sev',''))} | {r.get('id','')} | "
+                         f"{r.get('module','')} | {title} | {r.get('status','')} | @{dev} |")
+        if len(bc_rows) > 12:
+            lines.append(f'| … | 其余 {len(bc_rows) - 12} 条 | | | | |')
+    lines.append('')
+    lines.append(f"数据来自 {snap.get('generated_at','')} 的快照；要更细的按状态 / 经办人拆分，直接接着问。")
+    return '\n'.join(lines)
+
 # 数量/统计关键词（直接用代码生成准确回答，绕过AI避免数据错误）
 _STAT_KEYWORDS = (
     # 核心严重级别关键词（宽泛匹配，各种语序都能命中）
@@ -1379,6 +1549,16 @@ def answer_stream(snap, history, question):
             return
         except Exception as e:
             logger.exception('generate_report_markdown failed, fallback to AI: %s', e)
+    # 带范围的计数问题（iOS / 某模块 / 某经办人 还有多少问题）：直接用快照算，避免模型加总出错
+    if _COUNT_INTENT_RE.search(q):
+        try:
+            scoped = generate_scope_answer(snap, q) or generate_person_answer(snap, q)
+        except Exception as e:
+            scoped = None
+            logger.exception('scoped answer failed: %s', e)
+        if scoped:
+            yield scoped
+            return
     # 检测是否为数量/统计问题，如果是直接用 Python 生成准确回答，绕过 AI 避免数据错误
     q_lower = q.lower()
     if any(kw in q_lower for kw in _STAT_KEYWORDS):

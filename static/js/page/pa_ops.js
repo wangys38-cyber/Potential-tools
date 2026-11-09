@@ -96,7 +96,9 @@
 
     var grid = [0, 0.5, 1].map(function (t) {
       var gy = padT + innerH * t;
-      return '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + gy.toFixed(1) + '" y2="' + gy.toFixed(1) + '" class="ops-trend-grid"/>';
+      var val = Math.round(top * (1 - t));
+      return '<line x1="' + padL + '" x2="' + (W - padR) + '" y1="' + gy.toFixed(1) + '" y2="' + gy.toFixed(1) + '" class="ops-trend-grid"/>' +
+        '<text x="' + (W - padR + 8) + '" y="' + (gy + 3).toFixed(1) + '" class="ops-trend-tick" text-anchor="start">' + val + '</text>';
     }).join('');
 
     var axes = [0, 1, 2, 3, 4].map(function (i) {
@@ -131,11 +133,10 @@
 
     return head.map(function (m) {
       var n = m.open_bc_count || 0;
-      var filled = new Array(n + 1).join('▪');
-      var rest = new Array(Math.max(0, max - n) + 1).join('·');
+      var pct = Math.max(2, Math.round((n / max) * 100));
       return '<div class="ops-modrow">' +
         '<span class="ops-modname" title="' + esc(m.module) + '">' + esc(m.module) + '</span>' +
-        '<span class="ops-moddots" aria-label="' + fmt(n) + ' 个未解决 BC">' + filled + (rest ? '<i>' + rest + '</i>' : '') + '</span>' +
+        '<span class="ops-modbar" aria-label="' + fmt(n) + ' 个未解决 BC"><i style="width:' + pct + '%"></i></span>' +
         '<span class="ops-modnum">' + fmt(m.open_bc_count) + '</span>' +
         '</div>';
     }).join('') +
