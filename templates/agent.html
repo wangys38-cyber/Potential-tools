@@ -568,20 +568,9 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 </head>
 <body>
-    <!-- 顶部导航栏 -->
-    <div class="top-nav">
-        <div class="nav-left">
-            <a href="/" class="nav-back">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg>
-                返回工作台
-            </a>
-            <div class="nav-divider"></div>
-            <span class="nav-title">AI Agent 2.0</span>
-        </div>
-        <div class="nav-right">
-            <button class="btn btn-secondary" onclick="toggleMemoryPanel()">记忆管理</button>
-        </div>
-    </div>
+{% set nav_title = 'Agent 工作台' %}
+{% set nav_extra_html = '<button class="pt-nav-text-btn" onclick="toggleMemoryPanel()">记忆管理</button>' %}
+{% include '_navbar.html' %}
 
     <div class="container">
         <div class="header">
