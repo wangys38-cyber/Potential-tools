@@ -1058,6 +1058,8 @@ def execute_agent_task():
     agent_role = request.form.get('agent_role', 'auto')  # auto, general, project_manager, cr_analyst, data_engineer, reporter, multi
     image_data = request.form.get('image_data', '')
     image_name = request.form.get('image_name', '')
+    file_data = request.form.get('file_data', '')
+    file_name = request.form.get('file_name', '')
     if not task:
         return jsonify({'status': 'error', 'error': '任务内容不能为空'}), 400
 
@@ -1117,6 +1119,24 @@ def execute_agent_task():
                 except Exception as _ae:
                     ctx.data['image_error'] = str(_ae)
 
+            # 附带表格（xlsx / csv）：解析成文本注入上下文，供 create_plan 等工具使用
+            sheet_text = ''
+            if file_data:
+                try:
+                    import base64 as _b64
+                    from routes.plans import parse_excel
+                    raw = _b64.b64decode(file_data)
+                    nodes, _info, _meta = parse_excel(raw, file_name or 'attachment.xlsx')
+                    header = '节点 | 工期(周) | 日期 | 负责人 | 说明'
+                    rows = [header] + [
+                        f"{n['name']} | {n['duration']} | {n['date']} | {n['owner']} | {(n['note'] or '')[:60]}"
+                        for n in nodes
+                    ]
+                    sheet_text = '\n'.join(rows)
+                    ctx.data['sheet_text'] = sheet_text
+                except Exception as _fe:
+                    ctx.data['sheet_error'] = str(_fe)
+
             # 发送开始事件（包含Agent角色信息）
             role_names = {
                 'general': '通用助手',
@@ -1139,7 +1159,11 @@ def execute_agent_task():
             # 使用AI生成计划（带图时把识别结果拼进任务，让规划器能填出 create_cr 标题等）
             plan_task = task
             if pre_ocr:
-                plan_task = task + '\n\n[用户附带图片，已识别出如下内容]\n' + pre_ocr
+                plan_task = task + '\n\n[用户附带图片，已识别出如下内容]\n' + pre_ocr + \
+                    '\n（要做计划请调用 create_plan：节点名、工期、日期必须逐条照抄上面的真实内容，禁止使用「节点 1」这类占位名；不确定就直接把上面这段原文放进 text 参数）'
+            if sheet_text:
+                plan_task = plan_task + '\n\n[用户附带表格，已解析出如下节点数据]\n' + sheet_text + \
+                    '\n（要做计划请调用 create_plan，nodes 必须逐条复制上面的节点名/工期/日期/负责人，禁止使用占位名；也可以把这段原文放进 text 参数让服务端解析）'
             plan = planner.generate_plan(plan_task, tools_info)
             steps = [
                 {

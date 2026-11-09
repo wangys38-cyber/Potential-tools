@@ -1,5 +1,53 @@
 # Potential-tools 更新日志
 
+# v10.2.0 — 2026-11-09
+
+## 计划生成器闭环重做（截图 / 表格 / 文本 / 模板四路 + Agent 同库 + 服务端同步）
+
+设计与实现记录见 `docs/计划生成器重构-2026-11-09.md`。
+
+### 1. 新增服务端计划库 `routes/plans.py`
+
+独立 `plans` 表（`id / user_id / name / project_type / start_date / source / nodes(JSON) /
+meta(JSON) / created_at / updated_at`，索引 `idx_plans_user`），与页面共用同一份数据：
+
+- `GET /api/plans`、`POST /api/plans`、`GET|PUT|DELETE /api/plans/<id>`，未登录 401「请先登录」；
+- `POST /api/plans/parse`：文本 → 节点（优先模型结构化，失败回退规则解析）；
+- `POST /api/plans/import`：CSV / XLSX 上传解析，中英文表头别名匹配，无表头退化为
+  「第0列节点名 / 第1列工期 / 第2列日期」；
+- `save_plan` 统一补日期：有起始日期或任一节点已有日期时按「上一节点 + 工期×7 自然日、
+  跳周末」只补空不覆盖。
+
+### 2. 前端整体重写 `templates/plan_generator.html`
+
+两栏结构：左栏计划库（服务端列表 + 新建空计划 + 同步状态），右侧「生成区 + 画布」。
+
+- 四路输入共用一套生成流程：截图 OCR、Excel/CSV、自由文本、模板；
+- 生成即落库（`POST /api/plans`），后续编辑走 `PUT`，800ms 去抖自动保存；
+- 未登录时回退 `localStorage`，登录后一次性迁移旧数据并清 key；
+- 节点抽屉：节点名 / 负责人 / 状态 / 工期 / 日期 / 依赖 / 说明 / 子任务增删勾选 / 删除节点；
+- 表格整行点开抽屉，主表 7 列，里程碑与状态用中性徽标，时间线改灰轴。
+
+### 3. 视觉按 unslop 重做
+
+4px 栅格、Ink 深色令牌（页底 `#0b0d14` / 卡 `#11141c` / raised `#1a1e28`）、单一米白强调、
+发丝边 `rgba(238,240,245,.08)`、无渐变无发光、圆角分级、唯一 easing
+`cubic-bezier(.22,1,.36,1)`；同时清掉旧样式泄漏（里程碑棕橙行、橙色时间线卡、表头底色、
+左栏吸顶压住按钮、抽屉被导航条盖住标题、390 档横向溢出）。
+
+### 4. Agent 窗口同能力同库
+
+- `services/agent_tools.py` 新增两个 Tool：`create_plan`（按 nodes 或 text/sheet_text/image_text
+  生成并落库，占位节点名自动丢弃、漏填的日期/负责人用原文补齐、一次任务重复调用会被提示）与
+  `list_plans`（工具总数 17 → 19）；
+- `routes/ai.py`：`/agent/execute` 读取 `file_data`（base64）+ `file_name`，在作用域内用
+  `parse_excel` 解析成节点制表文本注入，任务尾部追加「要用 create_plan，禁止占位名」的提示；
+- `templates/agent_chat.html`：附件选择支持 `image/*,.xlsx,.xlsm,.csv`，标签改「上传图片 / 表格」，
+  按扩展名分流到识图或表格通道。
+
+验证（详见重构文档）：后端解析自测、HTTP CRUD、浏览器端到端（生成 / 落库 / 抽屉写回 / 390）、
+Agent SSE 两次真实会话（文本与 xlsx 附件）都落进同一份计划库。
+
 # v10.1.10 — 2026-11-09
 
 ## 登录与同步审计后的三项修复

@@ -1069,8 +1069,8 @@
                     </div>
                     <div class="input-actions" style="display:flex;align-items:center;gap:10px;padding:4px 12px;">
                         <label style="cursor:pointer;display:flex;align-items:center;gap:5px;font-size:12px;color:#a3a9b8;user-select:none;">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg> 上传图片
-                            <input type="file" id="imageFileInput" accept="image/*" style="display:none;" onchange="onImagePicked(event)">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg> 上传图片 / 表格
+                            <input type="file" id="imageFileInput" accept="image/*,.xlsx,.xlsm,.csv" style="display:none;" onchange="onImagePicked(event)">
                         </label>
                         <img id="imagePreview" src="" alt="" style="display:none;height:38px;width:auto;border-radius:6px;border:1px solid rgba(139,92,246,.45);">
                         <span id="attachHint" style="font-size:12px;color:#a3a9b8;"></span>
@@ -1485,19 +1485,36 @@
         // ===== 图片粘贴 / 上传（识图）=====
         let selectedImageData = '';
         let selectedImageName = '';
+        let selectedFileData = '';
+        let selectedFileName = '';
 
         function setAttachedImage(dataUrl, name) {
             selectedImageData = dataUrl;
             selectedImageName = name || 'paste.png';
+            selectedFileData = '';
+            selectedFileName = '';
             const preview = document.getElementById('imagePreview');
             const hint = document.getElementById('attachHint');
             if (preview) { preview.src = dataUrl; preview.style.display = 'inline-block'; }
             if (hint) hint.textContent = '已附加: ' + selectedImageName;
         }
 
+        function setAttachedSheet(dataUrl, name) {
+            selectedFileData = dataUrl.split(',')[1] || dataUrl;
+            selectedFileName = name;
+            selectedImageData = '';
+            selectedImageName = '';
+            const preview = document.getElementById('imagePreview');
+            const hint = document.getElementById('attachHint');
+            if (preview) { preview.src = ''; preview.style.display = 'none'; }
+            if (hint) hint.textContent = '已附加表格: ' + name;
+        }
+
         function clearAttachedImage() {
             selectedImageData = '';
             selectedImageName = '';
+            selectedFileData = '';
+            selectedFileName = '';
             const preview = document.getElementById('imagePreview');
             const hint = document.getElementById('attachHint');
             if (preview) { preview.src = ''; preview.style.display = 'none'; }
@@ -1508,7 +1525,11 @@
             const file = event.target.files && event.target.files[0];
             if (!file) return;
             const reader = new FileReader();
-            reader.onload = function (e) { setAttachedImage(e.target.result, file.name); };
+            const isSheet = /\.(xlsx|xlsm|csv)$/i.test(file.name);
+            reader.onload = function (e) {
+                if (isSheet) setAttachedSheet(e.target.result, file.name);
+                else setAttachedImage(e.target.result, file.name);
+            };
             reader.readAsDataURL(file);
         }
 
@@ -1586,6 +1607,10 @@
                 if (selectedImageData) {
                     formData.append('image_data', selectedImageData.split(',')[1] || selectedImageData);
                     formData.append('image_name', selectedImageName || 'paste.png');
+                }
+                if (selectedFileData) {
+                    formData.append('file_data', selectedFileData);
+                    formData.append('file_name', selectedFileName || 'attachment.xlsx');
                 }
                 clearAttachedImage();
 

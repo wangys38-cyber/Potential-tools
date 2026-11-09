@@ -1269,6 +1269,141 @@ def register_builtin_tools():
         category='analysis'
     ))
 
+    # ===== 计划生成 / 计划库（与 /plan-generator 同一份数据） =====
+    def _create_plan(params, ctx):
+        from routes.plans import parse_text, save_plan
+        import re as _re
+        uid = (ctx.data or {}).get('user_id')
+        if not uid:
+            return {'error': '未登录，无法写入计划库'}
+        start_date = (params.get('start_date') or '').strip()
+        name = (params.get('name') or '').strip()
+        nodes = params.get('nodes') if isinstance(params.get('nodes'), list) else []
+        # 模型偶尔会给出「节点 1 / 节点 2」这类占位节点，视为没有给出结构
+        def _placeholder(n):
+            return bool(_re.fullmatch(r'(节点|node|task)\s*\d*', str((n or {}).get('name') or '').strip(), _re.I))
+        if nodes and all(_placeholder(n) for n in nodes):
+            nodes = []
+        text_in = (params.get('text') or '').strip()
+        if not text_in:
+            # 对话里附带的图片/表格内容会落在 ctx.data，作为兜底输入
+            text_in = str((ctx.data or {}).get('sheet_text') or (ctx.data or {}).get('image_text') or '').strip()
+        if not nodes and text_in:
+            parsed_name, nodes = parse_text(text_in, start_date)
+            if parsed_name and name in ('', 'AI 生成计划', 'AI生成计划', '未命名项目', '计划', '排期计划'):
+                name = parsed_name
+        elif nodes and text_in:
+            # 模型给了节点骨架但漏了日期/负责人时，用原文兜底补齐（只填空，不覆盖）
+            try:
+                parsed_name, parsed_nodes = parse_text(text_in, start_date, use_llm=False)
+            except TypeError:
+                parsed_name, parsed_nodes = parse_text(text_in, start_date)
+            if parsed_name and name in ('', 'AI 生成计划', 'AI生成计划', '未命名项目', '计划', '排期计划'):
+                name = parsed_name
+            by_name = {str(p.get('name') or '').strip().lower(): p for p in parsed_nodes}
+            for n in nodes:
+                p = by_name.get(str(n.get('name') or '').strip().lower())
+                if not p:
+                    continue
+                for k in ('duration', 'date', 'owner', 'note'):
+                    if not n.get(k) and p.get(k):
+                        n[k] = p[k]
+                if p.get('isMilestone'):
+                    n['isMilestone'] = True
+        if not nodes:
+            return {'error': '没有可写入的节点：请给出节点列表，或提供一段可解析的计划文本/表格'}
+        if len(nodes) > 200:
+            nodes = nodes[:200]
+        plan = save_plan(uid, {
+            'projectName': name or 'AI 生成计划',
+            'projectType': params.get('project_type') or '',
+            'startDate': start_date or (nodes[0].get('date') or ''),
+            'source': params.get('source') or 'agent',
+            'nodes': nodes,
+        })
+        return {
+            'plan_id': plan['id'],
+            'name': plan['projectName'],
+            'node_count': len(plan['nodes']),
+            'start_date': plan['startDate'],
+            'end_date': (plan['nodes'][-1] or {}).get('date'),
+            'milestones': len([n for n in plan['nodes'] if n.get('isMilestone')]),
+            'preview': [{'name': n['name'], 'date': n['date'], 'owner': n.get('owner') or ''} for n in plan['nodes'][:12]],
+            'url': '/plan-generator',
+            'message': f"已生成并保存计划「{plan['projectName']}」，共 {len(plan['nodes'])} 个节点，可到 /plan-generator 继续编辑或补明细",
+        }
+
+    tool_registry.register(Tool(
+        name='create_plan',
+        description='把排期信息生成一份项目计划并写入计划库（与 /plan-generator 页面同一份数据）。'
+                    '适合「把这个排期/这张表/这段文字做成计划」这类请求。'
+                    'nodes 必须逐条照抄真实节点名、工期、日期、负责人，禁止写成「节点 1/节点 2」这类占位名；'
+                    '拿不到结构时把原文放进 text，由服务端解析。'
+                    '一次任务只调用一次本工具，返回成功后不要重复调用。',
+        parameters={
+            'type': 'object',
+            'properties': {
+                'name': {'type': 'string', 'description': '计划名称，如「Santos MR1 软件计划」'},
+                'project_type': {'type': 'string', 'description': '项目类型，可空，如 IOT-watch / TWS / AIW-PIN / AIW-Glasses'},
+                'start_date': {'type': 'string', 'description': '首个节点日期 YYYY-MM-DD，可空'},
+                'nodes': {
+                    'type': 'array',
+                    'description': '节点列表，按时间顺序；日期可空，空则按工期顺排',
+                    'items': {
+                        'type': 'object',
+                        'properties': {
+                            'name': {'type': 'string'},
+                            'duration': {'type': 'number', 'description': '工期，单位周'},
+                            'date': {'type': 'string'},
+                            'owner': {'type': 'string'},
+                            'note': {'type': 'string'},
+                            'isMilestone': {'type': 'boolean'},
+                        },
+                        'required': ['name'],
+                    },
+                },
+                'text': {'type': 'string', 'description': '原始排期文本（截图识别结果、表格粘贴内容等），没有 nodes 时由服务端解析'},
+                'source': {'type': 'string', 'description': '来源标记：image / sheet / text / agent'},
+            },
+            'required': [],
+        },
+        handler=_create_plan,
+        category='project'
+    ))
+
+    def _list_plans(params, ctx):
+        from routes.plans import list_plans
+        uid = (ctx.data or {}).get('user_id')
+        if not uid:
+            return {'error': '未登录，无法读取计划库'}
+        plans = list_plans(uid, limit=int(params.get('limit') or 20))
+        return {
+            'count': len(plans),
+            'plans': [{
+                'plan_id': p['id'],
+                'name': p['projectName'],
+                'project_type': p['projectType'],
+                'start_date': p['startDate'],
+                'nodes': len(p['nodes']),
+                'milestones': len([n for n in p['nodes'] if n.get('isMilestone')]),
+                'updated': p['updatedAt'],
+                'url': '/plan-generator',
+            } for p in plans],
+        }
+
+    tool_registry.register(Tool(
+        name='list_plans',
+        description='列出当前用户计划库里的计划（名称/节点数/起始日期/更新时间）。问「我有哪些计划」「上周排的计划在哪」时用。',
+        parameters={
+            'type': 'object',
+            'properties': {
+                'limit': {'type': 'integer', 'description': '返回条数，默认 20'}
+            }
+        },
+        handler=_list_plans,
+        category='project'
+    ))
+
     logger.info(f"Agent内置工具注册完成，共 {len(tool_registry.list_tools())} 个工具")
 
 

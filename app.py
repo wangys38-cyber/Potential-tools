@@ -1301,6 +1301,10 @@ app.register_blueprint(create_analysis_blueprint())
 # 云端同步
 app.register_blueprint(create_sync_blueprint())
 
+# 计划库（截图 / 表格 / 文本 → 计划，服务端存储）
+from routes.plans import create_plans_blueprint  # noqa: E402
+app.register_blueprint(create_plans_blueprint())
+
 # 协作功能（v5.3）
 app.register_blueprint(create_collab_blueprint())
 
