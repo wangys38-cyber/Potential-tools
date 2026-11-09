@@ -120,8 +120,10 @@ def save_plan(user_id, payload, plan_id=None):
     if not isinstance(meta, dict):
         meta = {}
 
-    # 只补空日期、不覆盖已有；给了开始日期才顺推
-    if start_date or any(n.get('date') for n in nodes):
+    # 只补空日期、不覆盖已有；矩阵板（带 Plan/CWV 两列日期）本身就是离散里程碑，
+    # 顺推只会编出一串假日期，所以不补
+    board = any(n.get('planDate') or n.get('cwvDate') for n in nodes)
+    if not board and (start_date or any(n.get('date') for n in nodes)):
         nodes = _fill_dates(nodes, start_date)
 
     now = _now()
@@ -177,8 +179,11 @@ def _clean_node(node, idx):
     return {
         'index': idx + 1,
         'name': name[:120],
+        'category': str(node.get('category') or '')[:60],
         'duration': duration,
         'date': str(node.get('date') or '')[:10],
+        'planDate': str(node.get('planDate') or '')[:10],
+        'cwvDate': str(node.get('cwvDate') or '')[:10],
         'isMilestone': bool(node.get('isMilestone')),
         'owner': str(node.get('owner') or '')[:60],
         'note': str(node.get('note') or '')[:2000],
@@ -233,31 +238,34 @@ def _normalize_dates(nodes, start_date=''):
         except ValueError:
             base = today.year
 
-    for n in nodes:
-        raw = str(n.get('date') or '').strip()
+    def _norm_one(raw):
+        raw = str(raw or '').strip()
         if not raw:
-            n['date'] = ''
-            continue
+            return ''
         parsed = _parse_any_date(raw, default_year=base)
         if not parsed:
-            n['date'] = ''
-            continue
+            return ''
         m = _EXPLICIT_YEAR_RE.search(raw)
         explicit_year = int(m.group(1)) if m else None
         y, mo, dd = (int(x) for x in parsed.split('-'))
         try:
             candidate = date(base, mo, dd)
         except ValueError:
-            n['date'] = ''
-            continue
-
+            return ''
         if explicit_year is not None and base <= explicit_year <= base + 1:
-            n['date'] = candidate.replace(year=explicit_year).strftime('%Y-%m-%d')
-            continue
-
+            return candidate.replace(year=explicit_year).strftime('%Y-%m-%d')
         if candidate < today - timedelta(days=45):
             candidate = date(base + 1, mo, dd)
-        n['date'] = candidate.strftime('%Y-%m-%d')
+        return candidate.strftime('%Y-%m-%d')
+
+    for n in nodes:
+        n['date'] = _norm_one(n.get('date'))
+        if 'planDate' in n or 'cwvDate' in n:
+            n['planDate'] = _norm_one(n.get('planDate'))
+            n['cwvDate'] = _norm_one(n.get('cwvDate'))
+            # 矩阵板的节点以 Plan 为准，没有 Plan 才用 CWV
+            if not n['date']:
+                n['date'] = n['planDate'] or n['cwvDate']
     return nodes
 
 
@@ -508,13 +516,19 @@ def _llm_text_nodes(text, start_date=''):
 
 {{
   "projectName": "计划名称（没有就留空）",
-  "nodes": [
-    {{"name": "节点名", "duration": 工期周数(数字, 可空), "date": "YYYY-MM-DD(可空)",
-      "isMilestone": true/false, "owner": "负责人(可空)", "note": "该节点的说明(可空)"}}
+  "groups": [
+    {{"name": "分类/分组名（原文没有分组就留空）", "items": [
+      {{"name": "里程碑或节点名", "plan": "YYYY-MM-DD(可空)", "cwv": "YYYY-MM-DD(可空)"}}
+    ]}}
   ]
 }}
 
 今天是 {today.isoformat()}，星期{weekday_cn}，本次计划的基准年份是 {base_year} 年。
+
+结构规则（务必遵守）：
+0. 如果原文带分组（例如 Device HW / Device SW / Companion APP / IOS APP 这类分类行，或「分类：xxx」），必须按分组输出，
+   禁止把所有行拍平成一串；原文没有分组时才用一个空名分组。每个节点保留它所属的分组名。
+   若原文同一节点既有 Plan 又有 CWV 两个日期，分别填 plan 与 cwv（对应同一个节点的两行日期）；只有一个日期就填 plan。
 
 日期规则（务必遵守）：
 1. 原文日期没有写年份时，不要自己编年份，一律补 {base_year} 年；如果补出来的月日比今天早 45 天以上，说明是跨年计划，补 {base_year + 1} 年。
@@ -536,10 +550,17 @@ def _llm_text_nodes(text, start_date=''):
         return None
     nodes = obj.get('nodes') or []
     if not isinstance(nodes, list) or not nodes:
+        groups = obj.get('groups') if isinstance(obj.get('groups'), list) else None
+        if groups:
+            board_nodes = _groups_to_nodes(groups, start_date)
+            if board_nodes:
+                return obj.get('projectName') or '', board_nodes
         return None
     nodes = [_clean_node(n, i) for i, n in enumerate(nodes)]
     nodes = _normalize_dates(nodes, start_date)
-    nodes = _fill_dates(nodes, start_date)
+    board = any(n.get('planDate') or n.get('cwvDate') for n in nodes)
+    if not board:
+        nodes = _fill_dates(nodes, start_date)
     return obj.get('projectName') or '', nodes
 
 
@@ -579,6 +600,463 @@ def _split_title_line(text):
     if looks_title and len(lines) > 1:
         return '\n'.join(lines[1:]), first
     return text, ''
+
+
+# ==================== 截图：矩阵板识别 ====================
+
+_GATE_RE = re.compile(
+    r'^(?:tr|evb|evt|dvt\d?|dvt\s*start|pvt|ok2p|ok2r|ok2s|cp\d|fc\d?|fc2|sr\d|cf|rrr|'
+    r'launch|mp\d?|df|mr\d|lc|lc2|ui-cp\d?|jl-cp\d?|jl-lock|bring\s*up|bring\s*up\s*finish|'
+    r'ca\s*ready|test|of\s*start|of\s*start\s*row|df\s*start|df\s*start\s*row)',
+    re.I)
+
+
+def _looks_gate(name):
+    return bool(_GATE_RE.match(str(name or '').strip()))
+
+
+def _plan_board_prompt(today, base_year):
+    return f"""你收到一张硬件研发项目节点表截图。它是「分类 × 里程碑」矩阵板：
+- 最左一列是分类（例如 Device HW / Device SW / Companion APP / Moto Fit / IOS APP / Strap Wearing Guide / MR0），一个分类常常向下合并跨好几行；
+- 分类右侧最上面一行是这个分类下的里程碑名（例如 TR / EVB / EVT / DVT1 / DVT2 / PVT / OK2P / CP1 / SR4/FC / Launch…）；
+- 里程碑名下面通常有「Plan」一行日期和「CWV」一行日期（CWV 常是蓝色字），与上面的里程碑名上下对齐；也有的分类只有 Plan 或只有 CWV。
+
+请严格按原表结构输出 JSON（用紧凑数组，不要多加字段名，省 token），不要输出任何解释或多余文字：
+{{"projectName": "", "groups": [{{"name": "分类名", "items": [["里程碑名", "M/D 或 YYYY-MM-DD 或空", "M/D 或 YYYY-MM-DD 或空"]]}}]}}
+每个 items 元素固定三个值：里程碑名、Plan 日期、CWV 日期。
+
+规则：
+1. 必须保留分类：每个里程碑归到它所在的分类，禁止把所有里程碑拍平成一个不含分类的长列表。
+2. 同一列的 Plan 日期与 CWV 日期分别填 plan 和 cwv；只有一个日期就填 plan，cwv 留空；两行都没有就都留空，不要猜。
+   每个里程碑格子里通常上下两行日期都要读（CWV 常是蓝色小字），不要只读 Plan 就跳过 CWV。
+2b. 一个里程碑只属于它正上方那一行的分类，不要因为列对不齐就把下一分类的里程碑挂到上一个分类下。里程碑名和日期都要取同一列。
+2c. 有的里程碑表头横跨两列（例如 Device HW 的 EVT / DVT1 / DVT2 / PVT / OK2P / OK2R / OK2S），这两列都填了日期：同一个里程碑只输出一条，取这两列里更早的那个日期。
+2d. 表头里换行的小字（例如 DF START 下面的 drc）是说明文字，不是里程碑名，也不要拆成第二条。
+3. 日期照原样抄：图上写 2/12 就写 "2/12"，图上写了年份才写完整年份。不要自己补年份，不要写 2021、2022 这类与今天无关的年份，也不要把同一个日期复制给多个里程碑凑数。今天参考：{today}，本次计划基准年：{base_year}。
+4. 里程碑名照抄原文，不翻译、不改写、不缩写；空单元格不输出条目；不要新增图上不存在的分类或里程碑。
+   最左侧的 Plan / CWV（以及「计划」「CWV 日期」这类行名）是行标签，绝对不能当成里程碑名输出。
+5. 顺序按原表：分类从左列从上到下，里程碑在分类内从左到右。
+6. 数量自检：输出的 items 总数应与图中日期单元格数量相当，不要只挑几个。
+7. 响应里只放这一个 JSON，前面不要写推理过程、不要写「先看第一行」这类思考文字，也不要重复输出多份 JSON。"""
+
+
+def _month_day(raw):
+    """取出 (年, 月, 日)，原文没写年时年为 None"""
+    s = str(raw or '').strip()
+    if not s:
+        return None
+    m = re.search(r'(\d{4})[-/年.](\d{1,2})[-/月.](\d{1,2})', s)
+    if m:
+        return int(m.group(1)), int(m.group(2)), int(m.group(3))
+    m = re.search(r'(\d{1,2})[-/.月](\d{1,2})日?', s)
+    if m:
+        return None, int(m.group(1)), int(m.group(2))
+    return None
+
+
+def _groups_to_nodes(groups, start_date=''):
+    """把「分类 → 里程碑(plan/cwv)」结构转成节点数组。
+
+    矩阵板上的年份由服务端按「同一分类内从左到右的时间线」推断：
+    原文写了年份就用原文；没写年份就从基准年顺数，遇到月份比上一个小 6 个月以上
+    才算跨年 —— 这样 2/12…12/10 这种同年计划不会被推成 2027。
+    """
+    nodes = []
+    if not isinstance(groups, list):
+        return nodes
+    today = datetime.now().date()
+    try:
+        anchor = int(str(start_date)[:4]) if start_date else today.year
+    except ValueError:
+        anchor = today.year
+
+    for g in groups:
+        if not isinstance(g, dict):
+            continue
+        gname = str(g.get('name') or '').strip()
+        items = g.get('items') if isinstance(g.get('items'), list) else []
+        year = anchor
+        prev_mo = None
+
+        def resolve(raw):
+            nonlocal year, prev_mo
+            md = _month_day(raw)
+            if not md:
+                return ''
+            y, mo, dd = md
+            if not (1 <= mo <= 12 and 1 <= dd <= 31):
+                return ''
+            if y is None:
+                if prev_mo is not None and mo < prev_mo - 6:
+                    year += 1
+                prev_mo = mo
+                y = year
+            else:
+                prev_mo = mo
+                year = y
+            try:
+                return date(y, mo, dd).strftime('%Y-%m-%d')
+            except ValueError:
+                return ''
+
+        for it in items:
+            if isinstance(it, str):
+                it = {'name': it}
+            elif isinstance(it, (list, tuple)):
+                # 紧凑格式：["里程碑", "plan", "cwv"]
+                vals = list(it) + ['', '']
+                it = {'name': vals[0], 'plan': vals[1], 'cwv': vals[2]}
+            if not isinstance(it, dict):
+                continue
+            name = _fix_ocr_name(str(it.get('name') or it.get('milestone') or '').strip())
+            if not name:
+                continue
+            plan = resolve(it.get('plan') or it.get('planDate') or it.get('date') or '')
+            cwv = resolve(it.get('cwv') or it.get('cwvDate') or '')
+            nodes.append({
+                'name': name[:120],
+                'category': gname[:60],
+                'planDate': plan,
+                'cwvDate': cwv,
+                'date': plan or cwv,
+                'duration': 0,
+                'isMilestone': _looks_gate(name),
+                'owner': '',
+                'note': '',
+                'status': 'pending',
+            })
+    nodes = [_clean_node(n, i) for i, n in enumerate(nodes)]
+    nodes = _normalize_dates(nodes, start_date)
+    return nodes
+
+
+def _board_preview(nodes):
+    """把分组结果排成给人看的预览文本（前端贴在识别结果里）"""
+    lines, last = [], None
+    for n in nodes:
+        cat = n.get('category') or '未分类'
+        if cat != last:
+            lines.append(f'【{cat}】')
+            last = cat
+        bits = [n.get('name', '')]
+        if n.get('planDate'):
+            bits.append(f'计划 {n["planDate"]}')
+        if n.get('cwvDate'):
+            bits.append(f'CWV {n["cwvDate"]}')
+        lines.append(' · '.join(bits))
+    return '\n'.join(lines)
+
+
+def _crop_content(image_bytes):
+    """把截图裁到真正有内容的区域：Excel 截图右侧常带一大片空网格，
+    不裁掉的话模型会把大半个画面当成空白，读出来的列会错位、还会瞎编。"""
+    try:
+        from PIL import Image
+        im = Image.open(io.BytesIO(image_bytes)).convert('RGB')
+    except Exception:
+        return image_bytes
+    w, h = im.size
+    gray = im.convert('L')
+    px = gray.load()
+    step = 2
+    min_x, max_x, min_y, max_y = w, -1, h, -1
+    for y in range(0, h, step):
+        for x in range(0, w, step):
+            if px[x, y] < 150:
+                if x < min_x:
+                    min_x = x
+                if x > max_x:
+                    max_x = x
+                if y < min_y:
+                    min_y = y
+                if y > max_y:
+                    max_y = y
+    if max_x < 0:
+        return image_bytes
+    pad = 14
+    box = (max(0, min_x - pad), max(0, min_y - pad), min(w, max_x + pad), min(h, max_y + pad))
+    if box[2] - box[0] < 40 or box[3] - box[1] < 40:
+        return image_bytes
+    crop = im.crop(box)
+    buf = io.BytesIO()
+    crop.save(buf, format='PNG')
+    return buf.getvalue()
+
+
+def _item_dict(it):
+    """统一成 {'name','plan','cwv'}；兼容对象和紧凑数组两种模型输出"""
+    if isinstance(it, str):
+        return {'name': it, 'plan': '', 'cwv': ''}
+    if isinstance(it, (list, tuple)):
+        vals = list(it) + ['', '']
+        return {'name': vals[0], 'plan': vals[1], 'cwv': vals[2]}
+    if isinstance(it, dict):
+        return {
+            'name': it.get('name') or it.get('milestone') or '',
+            'plan': it.get('plan') or it.get('planDate') or it.get('date') or '',
+            'cwv': it.get('cwv') or it.get('cwvDate') or '',
+        }
+    return None
+
+
+def _item_key(name):
+    return re.sub(r'[^a-z0-9\u4e00-\u9fa5]', '', str(name or '').lower())
+
+
+def _fix_ocr_name(name):
+    """纠正常见的形近字误读（0/O、l/1、row/rov、UI-/JL- 这类），不改语义"""
+    s = str(name or '').strip()
+    s = re.sub(r'\bMRO\b', 'MR0', s, flags=re.I)
+    s = re.sub(r'\bJI-', 'JL-', s)
+    s = re.sub(r'^UI-lock', 'JL-lock', s, flags=re.I)
+    s = re.sub(r'^UI-FC', 'JL-CP', s, flags=re.I)
+    s = re.sub(r'^O[FV]\s*START', 'DF START', s, flags=re.I)
+    s = re.sub(r'\brov$', 'row', s, flags=re.I)
+    return s.strip()
+
+
+def _merge_groups(acc, groups):
+    """把多段截图的结果并进同一个分类结构：同名分类合并，同名里程碑去重（保留信息更全的一份）"""
+    for g in groups or []:
+        if not isinstance(g, dict):
+            continue
+        gname = str(g.get('name') or '').strip()
+        target = next((x for x in acc if x['name'] == gname), None)
+        if target is None:
+            target = {'name': gname, 'items': []}
+            acc.append(target)
+        for raw in g.get('items') or []:
+            item = _item_dict(raw)
+            if not item or not str(item['name'] or '').strip():
+                continue
+            item['name'] = _fix_ocr_name(item['name'])
+            if re.fullmatch(r'(?:plan|cwv|计划|cwv\s*日期|里程碑)', item['name'], re.I):
+                continue
+            key = _item_key(item['name'])
+            existing = next((x for x in target['items'] if _item_key(x['name']) == key), None)
+            if existing is None:
+                target['items'].append(item)
+            else:
+                if not existing.get('plan') and item.get('plan'):
+                    existing['plan'] = item['plan']
+                if not existing.get('cwv') and item.get('cwv'):
+                    existing['cwv'] = item['cwv']
+    return acc
+
+
+def extract_plan_board(image_bytes, image_format='png', start_date=''):
+    """截图 → 视觉模型 → 分组节点。失败抛 ValueError，调用方回退到 OCR+文本路径。
+
+    宽表（2200px 以上）按横向切成 3 段分别识别再合并：整张图直接喂模型时
+    里程碑列会被压缩到几像素，分类和里程碑会串行、CWV 整行丢失。
+    """
+    import base64
+    import requests
+    from services.ai.knowledge_base import get_ai_config
+    from ai_utils import resolve_vision_models, is_model_missing, is_quota_limited
+
+    config = get_ai_config()
+    if not config or not config.get('api_key'):
+        raise ValueError('AI 服务未配置，无法结构识别截图')
+    today = datetime.now().date()
+    try:
+        base_year = int(str(start_date)[:4]) if start_date else today.year
+    except ValueError:
+        base_year = today.year
+
+    fmt = (image_format or 'png').lower().replace('jpg', 'jpeg')
+
+    def _tiles():
+        try:
+            from PIL import Image
+            im = Image.open(io.BytesIO(_crop_content(image_bytes))).convert('RGB')
+        except Exception:
+            return [(image_bytes, fmt, '')]
+        w, h = im.size
+        # 表格字号很小，直接按原尺寸喂模型几乎读不准 CWV 那行小字，先放大再识别
+        scale = 2.0 if w < 1600 else 1.0
+        if scale > 1:
+            im = im.resize((int(w * scale), int(h * scale)), Image.LANCZOS)
+            w, h = im.size
+        out = []
+        if w <= 2600:
+            buf = io.BytesIO()
+            im.save(buf, format='PNG')
+            return [(buf.getvalue(), 'png', '')]
+        n = 2
+        step = w // n
+        for i in range(n):
+            x0 = max(0, i * step - (30 if i else 0))
+            x1 = min(w, (i + 1) * step + (30 if i < n - 1 else 0))
+            tile = im.crop((x0, 0, x1, h))
+            buf = io.BytesIO()
+            tile.save(buf, format='PNG')
+            tip = (f'这是整张宽表的第 {i + 1}/{n} 段（从左到右）。只输出在这一段里能完整看到的里程碑列，'
+                   f'被切断的半个列忽略；分类行在这一段里仍然都有。')
+            out.append((buf.getvalue(), 'png', tip))
+        return out
+
+    url = config['base_url'].rstrip('/') + '/chat/completions'
+    headers = {'Authorization': f'Bearer {config["api_key"]}', 'Content-Type': 'application/json'}
+
+    def _vision_chain(cfg):
+        """优先用思维链视觉模型（读密集表格明显更准），不可用时退回普通视觉模型"""
+        chain = []
+        for m in ('glm-4.1v-thinking-flash',):
+            chain.append((m, 16384))
+        for m in resolve_vision_models(cfg):
+            chain.append((m, 1024))
+        return chain
+
+    def _ask(tile_bytes, tile_fmt, tile_tip):
+        b64 = base64.b64encode(tile_bytes).decode('utf-8')
+        prompt = _plan_board_prompt(today.isoformat(), base_year) + ('\n' + tile_tip if tile_tip else '')
+        payload = {
+            'messages': [
+                {'role': 'system', 'content': '你是硬件研发项目排期表的结构化解析器，只输出 JSON，不编造数据。'},
+                {'role': 'user', 'content': [
+                    {'type': 'image_url', 'image_url': {'url': f'data:image/{tile_fmt};base64,{b64}'}},
+                    {'type': 'text', 'text': prompt},
+                ]},
+            ],
+            'temperature': 0.1,
+            'max_tokens': 1024,
+        }
+        last_err = None
+        for model, max_tokens in _vision_chain(config):
+            payload['model'] = model
+            payload['max_tokens'] = max_tokens
+            for attempt in range(5):
+                try:
+                    resp = requests.post(url, headers=headers, json=payload, timeout=90)
+                    resp.raise_for_status()
+                    content = resp.json()['choices'][0]['message']['content']
+                    if content:
+                        return content
+                except requests.exceptions.HTTPError as e:
+                    last_err = e
+                    status = e.response.status_code if e.response is not None else 0
+                    body = e.response.text[:300] if e.response is not None else ''
+                    logger.warning(f'视觉模型 {model} 失败({status}): {body}')
+                    if is_model_missing(status, body):
+                        break
+                    if (is_quota_limited(status, body) or '1113' in body
+                            or '余额不足' in body or status >= 500) and attempt < 4:
+                        time.sleep(4 + 5 * attempt)
+                        continue
+                    raise ValueError(f'视觉模型调用失败：{body or status}')
+                except (KeyError, IndexError, ValueError) as e:
+                    last_err = e
+                    time.sleep(2)
+                    continue
+        raise ValueError(f'视觉模型没有返回内容：{last_err}')
+
+    def _parse_objs(content):
+        """思维链模型会把推理过程写进正文，可能一次吐出好几个 JSON 片段：全部解出来交给合并逻辑去重"""
+        raw = re.sub(r'```(?:json)?', '', content).strip()
+        dec = json.JSONDecoder()
+        objs, i = [], 0
+        while True:
+            i = raw.find('{', i)
+            if i < 0:
+                break
+            try:
+                cand, end = dec.raw_decode(raw[i:])
+            except json.JSONDecodeError:
+                i += 1
+                continue
+            if isinstance(cand, dict) and (cand.get('groups') or cand.get('nodes')):
+                objs.append(cand)
+            i += max(end, 1)
+        if objs:
+            return objs
+        # 被 max_tokens 截断：从最后一个 { 起按括号栈补齐再解
+        start = raw.rfind('{')
+        if start < 0:
+            raise ValueError('模型没有按 JSON 返回')
+        s = raw[start:]
+        stack, in_str, esc = [], False, False
+        for ch in s:
+            if in_str:
+                if esc:
+                    esc = False
+                elif ch == '\\':
+                    esc = True
+                elif ch == '"':
+                    in_str = False
+                continue
+            if ch == '"':
+                in_str = True
+            elif ch in '{[':
+                stack.append('}' if ch == '{' else ']')
+            elif ch in '}]':
+                if stack:
+                    stack.pop()
+        repaired = s.rstrip()
+        if in_str:
+            repaired += '"'
+        repaired = re.sub(r'[,:]\s*$', '', repaired)
+        repaired += ''.join(reversed(stack))
+        try:
+            obj = json.loads(repaired)
+            logger.warning('截图 JSON 被截断，已按括号补齐解析')
+            return [obj]
+        except json.JSONDecodeError as e:
+            raise ValueError(f'返回的 JSON 解析失败：{e}')
+
+    def _read_once():
+        merged = []
+        project_name = ''
+        errors = []
+        for tile_bytes, tile_fmt, tile_tip in _tiles():
+            try:
+                objs = _parse_objs(_ask(tile_bytes, tile_fmt, tile_tip))
+            except ValueError as e:
+                errors.append(str(e))
+                continue
+            for obj in objs:
+                if not isinstance(obj, dict):
+                    continue
+                project_name = project_name or (obj.get('projectName') or '')
+                groups = obj.get('groups') if isinstance(obj.get('groups'), list) else None
+                if not groups and obj.get('nodes'):
+                    # 模型偶尔退回扁平结构：按 category 字段重新分组
+                    flat = []
+                    for n in obj['nodes']:
+                        if not isinstance(n, dict):
+                            continue
+                        cat = str(n.get('category') or '').strip()
+                        item = _item_dict(n)
+                        target = next((x for x in flat if x['name'] == cat), None)
+                        if target is None:
+                            flat.append({'name': cat, 'items': [item]})
+                        else:
+                            target['items'].append(item)
+                    groups = flat
+                if groups:
+                    _merge_groups(merged, groups)
+        return project_name, merged, errors
+
+    project_name, merged, errors = '', [], []
+    nodes = []
+    best = (0, None, '', [])
+    for attempt in range(3):
+        project_name, merged, errors = _read_once()
+        nodes = _groups_to_nodes(merged, start_date)
+        if not nodes:
+            continue
+        # 思维链模型的推理过程也会吃掉 token，偶尔只吐前几个分类：按「节点多 + 有 CWV」挑最好的一次
+        score = len(nodes) + (20 if any(n.get('cwvDate') for n in nodes) else 0)
+        if score > best[0]:
+            best = (score, nodes, project_name, merged)
+        if len(nodes) >= 40 and any(n.get('cwvDate') for n in nodes):
+            break
+        logger.warning('截图识别不完整（%s 个节点），第 %s 次重读', len(nodes), attempt + 2)
+    if best[1]:
+        nodes, project_name = best[1], best[2]
+    if not nodes:
+        raise ValueError(errors[0] if errors else '没有从截图里读出节点')
+    return (project_name or '').strip(), nodes
 
 
 # ==================== 接口 ====================
@@ -647,6 +1125,48 @@ def create_plans_blueprint():
         if not deleted:
             return jsonify({'status': 'error', 'error': '计划不存在'}), 404
         return jsonify({'status': 'success'})
+
+    @bp.route('/api/plans/parse-image', methods=['POST'])
+    def api_parse_plan_image():
+        """截图 → 视觉模型直接出「分类 + 里程碑(Plan/CWV)」结构，不再走 OCR 拍平"""
+        user = _user()
+        if not user:
+            return jsonify({'status': 'error', 'error': '请先登录'}), 401
+        f = request.files.get('file')
+        if not f or not f.filename:
+            return jsonify({'status': 'error', 'error': '请上传计划截图'}), 400
+        raw = f.read()
+        if not raw:
+            return jsonify({'status': 'error', 'error': '图片是空的'}), 400
+        if len(raw) > 10 * 1024 * 1024:
+            return jsonify({'status': 'error', 'error': '图片不能超过 10MB'}), 400
+        ext = (f.filename.rsplit('.', 1)[-1] if '.' in f.filename else 'png').lower()
+        start_date = _parse_any_date(request.form.get('startDate') or '')
+        try:
+            name, nodes = extract_plan_board(raw, ext, start_date)
+        except ValueError as e:
+            return jsonify({'status': 'error', 'error': str(e), 'fallback': 'ocr'}), 422
+        except Exception as e:
+            logger.error(f'截图结构化失败: {e}')
+            return jsonify({'status': 'error', 'error': f'截图结构化失败：{e}', 'fallback': 'ocr'}), 500
+        groups = []
+        for n in nodes:
+            cat = n.get('category') or '未分类'
+            if not groups or groups[-1]['name'] != cat:
+                groups.append({'name': cat, 'count': 0})
+            groups[-1]['count'] += 1
+        return jsonify({
+            'status': 'success',
+            'draft': {
+                'projectName': name or f'截图导入 {datetime.now().strftime("%m-%d")}',
+                'projectType': request.form.get('projectType') or '',
+                'startDate': start_date,
+                'source': 'image',
+                'groups': groups,
+                'nodes': nodes,
+            },
+            'text': _board_preview(nodes),
+        })
 
     @bp.route('/api/plans/parse', methods=['POST'])
     def api_parse_plan():

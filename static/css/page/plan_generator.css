@@ -333,11 +333,24 @@ body.pg-body{padding:0;background:var(--bg-primary);color:var(--text-primary)}
 
 /* 宽屏：列宽按比例铺开，避免节点列吃掉全部余量后工期/日期被甩到最右 */
 @media (min-width:1500px){
-    .pg-canvas .plan-table th:nth-child(1){width:6%}
-    .pg-canvas .plan-table th:nth-child(2){width:44%}
-    .pg-canvas .plan-table th:nth-child(3){width:9%}
-    .pg-canvas .plan-table th:nth-child(4){width:14%}
-    .pg-canvas .plan-table th:nth-child(5){width:9%}
-    .pg-canvas .plan-table th:nth-child(6){width:10%}
-    .pg-canvas .plan-table th:nth-child(7){width:8%}
+    .pg-canvas .plan-table th:nth-child(1){width:5%}
+    .pg-canvas .plan-table th:nth-child(2){width:38%}
+    .pg-canvas .plan-table th:nth-child(3){width:8%}
+    .pg-canvas .plan-table th:nth-child(4){width:13%}
+    .pg-canvas .plan-table th:nth-child(5){width:12%}
+    .pg-canvas .plan-table th:nth-child(6){width:8%}
+    .pg-canvas .plan-table th:nth-child(7){width:10%}
+    .pg-canvas .plan-table th:nth-child(8){width:5%}
+}
+
+/* 分类分组行：还原矩阵板的分类带，不做整行高亮，只用一条浅带 + 左侧细线 */
+.pg-canvas .plan-table tbody tr.pg-group-row{background:#0f131b!important;cursor:default}
+.pg-canvas .plan-table tbody tr.pg-group-row:hover{background:#0f131b!important}
+.pg-canvas .plan-table tbody tr.pg-group-row td{padding:9px 16px;text-align:left;border-bottom:1px solid rgba(238,240,245,.14)}
+.pg-group-name{font-size:13px;font-weight:500;color:#eef0f5}
+.pg-group-count{margin-left:10px;font-size:11px;color:#6b7487;font-family:ui-monospace,'Geist Mono',Menlo,monospace;font-variant-numeric:tabular-nums}
+.pg-canvas .plan-table tbody tr.pg-group-row td:first-child{box-shadow:inset 2px 0 0 rgba(238,240,245,.22)}
+@media (max-width:900px){
+    .pg-group-name{font-size:12.5px}
+    .pg-group-count{display:none}
 }

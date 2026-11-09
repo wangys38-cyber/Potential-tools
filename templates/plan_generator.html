@@ -174,13 +174,13 @@
 
             <table class="plan-table" id="planTable">
                 <thead>
-                    <tr><th style="width:56px;">序号</th><th>节点</th><th style="width:88px;">工期</th><th style="width:132px;">计划日期</th><th style="width:80px;">周数</th><th style="width:104px;">状态</th><th style="width:56px;"></th></tr>
+                    <tr><th style="width:56px;">序号</th><th>节点</th><th style="width:84px;">工期</th><th style="width:120px;">计划日期</th><th style="width:120px;">CWV</th><th style="width:72px;">周数</th><th style="width:96px;">状态</th><th style="width:44px;"></th></tr>
                 </thead>
                 <tbody>
-                    <tr class="pg-skel-row"><td class="pg-seq">01</td><td class="node-name">—</td><td class="duration">—</td><td class="pg-date">—</td><td class="pg-week">—</td><td><span class="status-badge pending">待开始</span></td><td class="pg-detail-cell"></td></tr>
-                    <tr class="pg-skel-row"><td class="pg-seq">02</td><td class="node-name">—</td><td class="duration">—</td><td class="pg-date">—</td><td class="pg-week">—</td><td><span class="status-badge pending">待开始</span></td><td class="pg-detail-cell"></td></tr>
-                    <tr class="pg-skel-row"><td class="pg-seq">03</td><td class="node-name">—</td><td class="duration">—</td><td class="pg-date">—</td><td class="pg-week">—</td><td><span class="status-badge pending">待开始</span></td><td class="pg-detail-cell"></td></tr>
-                    <tr class="pg-empty-row"><td colspan="7">识别或导入后，节点会出现在这里</td></tr>
+                    <tr class="pg-skel-row"><td class="pg-seq">01</td><td class="node-name">—</td><td class="duration">—</td><td class="pg-date">—</td><td class="pg-date">—</td><td class="pg-week">—</td><td><span class="status-badge pending">待开始</span></td><td class="pg-detail-cell"></td></tr>
+                    <tr class="pg-skel-row"><td class="pg-seq">02</td><td class="node-name">—</td><td class="duration">—</td><td class="pg-date">—</td><td class="pg-date">—</td><td class="pg-week">—</td><td><span class="status-badge pending">待开始</span></td><td class="pg-detail-cell"></td></tr>
+                    <tr class="pg-skel-row"><td class="pg-seq">03</td><td class="node-name">—</td><td class="duration">—</td><td class="pg-date">—</td><td class="pg-date">—</td><td class="pg-week">—</td><td><span class="status-badge pending">待开始</span></td><td class="pg-detail-cell"></td></tr>
+                    <tr class="pg-empty-row"><td colspan="8">识别或导入后，节点会按分类分组出现在这里</td></tr>
                 </tbody>
             </table>
 
@@ -227,7 +227,10 @@
     <div class="pg-drawer-body">
         <label class="pg-field pg-field-block"><span>节点名称</span><input type="text" id="dn_name"></label>
         <div class="pg-form-row">
+            <label class="pg-field"><span>分类</span><input type="text" id="dn_category" placeholder="如 Device HW"></label>
             <label class="pg-field"><span>负责人</span><input type="text" id="dn_owner" placeholder="留空表示待定"></label>
+        </div>
+        <div class="pg-form-row">
             <label class="pg-field"><span>状态</span>
                 <select id="dn_status">
                     <option value="pending">待开始</option>
@@ -236,10 +239,11 @@
                     <option value="delayed">已延期</option>
                 </select>
             </label>
+            <label class="pg-field"><span>工期（周）</span><input type="number" id="dn_duration" min="0" step="0.5"></label>
         </div>
         <div class="pg-form-row">
-            <label class="pg-field"><span>工期（周）</span><input type="number" id="dn_duration" min="0" step="0.5"></label>
             <label class="pg-field"><span>计划日期</span><input type="date" id="dn_date"></label>
+            <label class="pg-field"><span>CWV 日期</span><input type="date" id="dn_cwv"></label>
         </div>
         <label class="pg-field pg-field-block"><span>依赖节点（逗号分隔）</span><input type="text" id="dn_deps" placeholder="如 CP0, FC"></label>
         <label class="pg-field pg-field-block"><span>说明</span><textarea id="dn_note" rows="4" placeholder="验收标准、风险、上下游约定…"></textarea></label>
@@ -452,9 +456,12 @@
         currentPlan = (draft.nodes || []).map((n, i) => ({
             index: i + 1,
             name: n.name,
+            category: n.category || '',
             duration: Number(n.duration || 0),
             date: n.date || '',
             dateObj: n.date ? new Date(n.date) : new Date(),
+            planDate: n.planDate || (n.cwvDate ? '' : (n.date || '')),
+            cwvDate: n.cwvDate || '',
             totalWeeks: n.totalWeeks != null ? n.totalWeeks : 0,
             isMilestone: !!n.isMilestone,
             status: n.status || 'pending',
@@ -538,28 +545,46 @@
                 + '<td class="node-name">—</td>'
                 + '<td class="duration">—</td>'
                 + '<td class="pg-date">—</td>'
+                + '<td class="pg-date">—</td>'
                 + '<td class="pg-week">—</td>'
                 + '<td><span class="status-badge pending">待开始</span></td>'
                 + '<td class="pg-detail-cell"></td>'
                 + '</tr>').join('')
-                + '<tr class="pg-empty-row"><td colspan="7">识别或导入后，节点会出现在这里</td></tr>';
+                + '<tr class="pg-empty-row"><td colspan="8">识别或导入后，节点会按分类分组出现在这里</td></tr>';
             document.getElementById('timelineSection').classList.add('pg-hidden');
             showCanvas();
             return;
         }
-        tbody.innerHTML = currentPlan.map((item, i) => {
+        // 有分类就按分类分段渲染，没有分类（手输文本 / 模板）保持一张平表
+        const grouped = currentPlan.some(n => n.category);
+        let lastCat = null;
+        const rows = [];
+        currentPlan.forEach((item, i) => {
+            if (grouped) {
+                const cat = item.category || '未分类';
+                if (cat !== lastCat) {
+                    const count = currentPlan.filter(n => (n.category || '未分类') === cat).length;
+                    rows.push('<tr class="pg-group-row"><td colspan="8">'
+                        + '<span class="pg-group-name">' + escapeHtml(cat) + '</span>'
+                        + '<span class="pg-group-count">' + count + ' 个节点</span>'
+                        + '</td></tr>');
+                    lastCat = cat;
+                }
+            }
             const status = item.status || 'pending';
             const detailFlag = (item.note || item.owner || (item.subtasks || []).length) ? '<span class="pg-detail-dot"></span>' : '';
-            return '<tr class="pg-node-row' + (item.isMilestone ? ' milestone' : '') + '" onclick="openNodeDrawer(' + i + ')">'
+            rows.push('<tr class="pg-node-row' + (item.isMilestone ? ' milestone' : '') + '" onclick="openNodeDrawer(' + i + ')">'
                 + '<td class="pg-seq">' + String(i + 1).padStart(2, '0') + '</td>'
                 + '<td class="node-name">' + (item.isMilestone ? '<span class="pg-ms">◆</span>' : '') + escapeHtml(item.name) + (item.owner ? '<span class="pg-owner">' + escapeHtml(item.owner) + '</span>' : '') + '</td>'
                 + '<td class="duration">' + (item.duration ? item.duration + ' 周' : '—') + '</td>'
-                + '<td class="pg-date">' + (item.date || '—') + '</td>'
+                + '<td class="pg-date">' + (item.planDate || item.date || '—') + '</td>'
+                + '<td class="pg-date">' + (item.cwvDate || '—') + '</td>'
                 + '<td class="pg-week">W' + item.totalWeeks + '</td>'
                 + '<td><span class="status-badge ' + status + '">' + (STATUS_TEXT[status] || status) + '</span></td>'
                 + '<td class="pg-detail-cell">' + detailFlag + '<span class="pg-chev">›</span></td>'
-                + '</tr>';
-        }).join('');
+                + '</tr>');
+        });
+        tbody.innerHTML = rows.join('');
         renderTimeline();
     }
 
@@ -588,13 +613,17 @@
         _openNodeIndex = i;
         const n = currentPlan[i];
         if (!n) return;
-        document.getElementById('drawerKicker').textContent = '节点 ' + (i + 1) + (n.isMilestone ? ' · 里程碑' : '');
+        document.getElementById('drawerKicker').textContent = '节点 ' + (i + 1)
+            + (n.category ? ' · ' + n.category : '')
+            + (n.isMilestone ? ' · 里程碑' : '');
         document.getElementById('drawerTitle').textContent = n.name;
         document.getElementById('dn_name').value = n.name;
+        document.getElementById('dn_category').value = n.category || '';
         document.getElementById('dn_owner').value = n.owner || '';
         document.getElementById('dn_status').value = n.status || 'pending';
         document.getElementById('dn_duration').value = n.duration || 0;
-        document.getElementById('dn_date').value = n.date || '';
+        document.getElementById('dn_date').value = n.planDate || n.date || '';
+        document.getElementById('dn_cwv').value = n.cwvDate || '';
         document.getElementById('dn_deps').value = (n.deps || []).join(', ');
         document.getElementById('dn_note').value = n.note || '';
         renderSubtaskRows(n.subtasks || []);
@@ -638,10 +667,14 @@
         if (i < 0 || !currentPlan[i]) { closeNodeDrawer(); return; }
         const n = currentPlan[i];
         n.name = document.getElementById('dn_name').value.trim() || n.name;
+        n.category = document.getElementById('dn_category').value.trim();
         n.owner = document.getElementById('dn_owner').value.trim();
         n.status = document.getElementById('dn_status').value;
         n.duration = Number(document.getElementById('dn_duration').value || 0);
         n.date = document.getElementById('dn_date').value;
+        n.planDate = n.date;
+        n.cwvDate = document.getElementById('dn_cwv').value;
+        if (!n.date && n.cwvDate) n.date = n.cwvDate;
         n.dateObj = n.date ? new Date(n.date) : new Date();
         n.deps = document.getElementById('dn_deps').value.split(/[,，、]/).map(s => s.trim()).filter(Boolean);
         n.note = document.getElementById('dn_note').value.trim();
@@ -912,19 +945,19 @@
     // ==================== 导出 ====================
     function copyPlan() {
         if (currentPlan.length === 0) { showToast('请先生成计划'); return; }
-        let text = '序号\t节点名称\t工期\t计划日期\t周数\t状态\t负责人\t说明\n';
+        let text = '序号\t分类\t节点名称\t工期\t计划日期\tCWV\t周数\t状态\t负责人\t说明\n';
         currentPlan.forEach(item => {
-            text += [item.index, item.name, (item.duration || 0) + ' 周', item.date, 'W' + item.totalWeeks, STATUS_TEXT[item.status] || '待开始', item.owner || '', (item.note || '').replace(/\n/g, ' ')].join('\t') + '\n';
+            text += [item.index, item.category || '', item.name, (item.duration || 0) + ' 周', item.planDate || item.date || '', item.cwvDate || '', 'W' + item.totalWeeks, STATUS_TEXT[item.status] || '待开始', item.owner || '', (item.note || '').replace(/\n/g, ' ')].join('\t') + '\n';
         });
         navigator.clipboard.writeText(text).then(() => showToast('表格已复制', 'success')).catch(() => showToast('复制失败', 'error'));
     }
 
     function downloadPlan() {
         if (currentPlan.length === 0) { showToast('请先生成计划'); return; }
-        let csv = '\uFEFF序号,节点名称,工期,计划日期,周数,状态,负责人,说明\n';
+        let csv = '\uFEFF序号,分类,节点名称,工期,计划日期,CWV,周数,状态,负责人,说明\n';
         const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
         currentPlan.forEach(item => {
-            csv += [item.index, q(item.name), q((item.duration || 0) + ' 周'), item.date, 'W' + item.totalWeeks, q(STATUS_TEXT[item.status] || '待开始'), q(item.owner || ''), q((item.note || '').replace(/\n/g, ' '))].join(',') + '\n';
+            csv += [item.index, q(item.category || ''), q(item.name), q((item.duration || 0) + ' 周'), item.planDate || item.date || '', item.cwvDate || '', 'W' + item.totalWeeks, q(STATUS_TEXT[item.status] || '待开始'), q(item.owner || ''), q((item.note || '').replace(/\n/g, ' '))].join(',') + '\n';
         });
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
@@ -935,22 +968,65 @@
 
     function printPlan() { if (currentPlan.length === 0) { showToast('请先生成计划'); return; } window.print(); }
 
-    // ==================== 截图 OCR ====================
+    // ==================== 截图识别（结构化优先） ====================
     let _ocrText = '';
+    let _ocrFile = null;
+
     function handleOCRFile(file) {
         if (!file || !file.type.startsWith('image/')) { showToast('请选择图片文件', 'warning'); return; }
         if (file.size > 10 * 1024 * 1024) { showToast('图片不能超过 10MB', 'warning'); return; }
-        const reader = new FileReader();
-        reader.onload = e => recognizeImage(e.target.result);
-        reader.readAsDataURL(file);
+        _ocrFile = file;
+        recognizeImage(file);
     }
 
-    async function recognizeImage(imageData) {
-        document.getElementById('ocrLoading').classList.remove('pg-hidden');
-        document.getElementById('ocrResult').classList.add('pg-hidden');
-        document.getElementById('ocrUploadArea').classList.add('pg-hidden');
-        setStatus('正在识别截图', 'busy');
+    function _ocrBusy(on) {
+        document.getElementById('ocrLoading').classList.toggle('pg-hidden', !on);
+        document.getElementById('ocrUploadArea').classList.toggle('pg-hidden', on);
+        if (on) document.getElementById('ocrResult').classList.add('pg-hidden');
+    }
+
+    function _ocrPreview(text, hint) {
+        document.getElementById('ocrResultContent').textContent = text || '';
+        document.getElementById('ocrLoading').classList.add('pg-hidden');
+        document.getElementById('ocrResult').classList.remove('pg-hidden');
+        document.getElementById('imageHint').textContent = hint || '识别完成';
+    }
+
+    async function recognizeImage(file) {
+        _ocrBusy(true);
+        setStatus('正在按分类读这张节点表', 'busy');
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('startDate', document.getElementById('firstNode').value || '');
+        fd.append('projectType', currentProjectType || '');
         try {
+            const resp = await fetch('/api/plans/parse-image', { method: 'POST', body: fd });
+            const data = await resp.json();
+            if (data.status === 'success' && data.draft) {
+                _ocrText = data.text || '';
+                _ocrPreview(_ocrText, '识别完成，已按分类排好');
+                setStatus('');
+                applyDraft(data.draft, 'image');
+                const groups = (data.draft.groups || []).map(g => g.name).filter(Boolean);
+                showToast('已识别 ' + data.draft.nodes.length + ' 个节点 · ' + (groups.length || 1) + ' 个分类', 'success');
+                return;
+            }
+            // 视觉结构化不可用时退回「OCR 文本 → 解析」，行为与旧版一致
+            await recognizeViaOcr(file, data.error);
+        } catch (err) {
+            await recognizeViaOcr(file, err.message);
+        }
+    }
+
+    async function recognizeViaOcr(file, reason) {
+        setStatus('正在识别截图文字', 'busy');
+        try {
+            const imageData = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = e => resolve(e.target.result);
+                reader.onerror = () => reject(new Error('图片读取失败'));
+                reader.readAsDataURL(file);
+            });
             const resp = await fetch('/api/ocr', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ image: imageData, prompt: '识别图片中的项目计划内容：项目名称、每个节点名称与日期。按顺序一行一个节点，格式「节点名称 - 日期」；没有日期的只写节点名称。只输出内容本身。重要：图上日期没有写年份时，只输出「月/日」（如 10/30），绝对不要自己补年份，也不要写 2021、2022 这类猜测的年份。' })
@@ -958,18 +1034,14 @@
             const data = await resp.json();
             if (data.status !== 'success' || !data.text) throw new Error(data.error || '识别失败');
             _ocrText = data.text;
-            document.getElementById('ocrResultContent').textContent = data.text;
-            document.getElementById('ocrLoading').classList.add('pg-hidden');
-            document.getElementById('ocrResult').classList.remove('pg-hidden');
-            document.getElementById('imageHint').textContent = '识别完成，可继续生成';
+            _ocrPreview(data.text, '识别完成（按文字排布，分类可能不准）');
             setStatus('');
-            // 识别即生成，省掉一次点击
             buildFromImage();
         } catch (err) {
+            _ocrBusy(false);
             document.getElementById('ocrLoading').classList.add('pg-hidden');
-            document.getElementById('ocrUploadArea').classList.remove('pg-hidden');
             setStatus(escapeHtml('识别失败：' + err.message), 'error');
-            showToast('识别失败：' + err.message, 'error');
+            showToast('识别失败：' + err.message + (reason ? '（' + reason + '）' : ''), 'error');
         }
     }
 
