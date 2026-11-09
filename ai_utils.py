@@ -64,6 +64,59 @@ def get_ai_config(user_id=None):
     return config
 
 
+# 各服务商可用的视觉（多模态）模型。OCR / 识图不能用纯文本模型，
+# 也不该写死某一家的模型 id —— 换服务商时会直接报「模型不存在」。
+VISION_MODELS_BY_PROVIDER = {
+    'dashscope': 'qwen-vl-plus',
+    'bigmodel': 'glm-4v-flash',
+    'zhipu': 'glm-4v-flash',
+    'volces': 'doubao-seed-1-6-vision-250815',
+    'ark.cn': 'doubao-seed-1-6-vision-250815',
+}
+
+
+def resolve_vision_models(config=None):
+    """按服务商给出视觉模型候选：显式配置 > 服务商默认 > 当前文本模型（兜底）。
+
+    config 可传 get_ai_config() 的返回值，省略时自动读取。
+    """
+    if config is None:
+        config = get_ai_config()
+    base_url = (config.get('base_url') or '').lower()
+    configured = (config.get('vision_model') or '').strip()
+    provider_default = ''
+    for key, model in VISION_MODELS_BY_PROVIDER.items():
+        if key in base_url:
+            provider_default = model
+            break
+    candidates = []
+    for model in (configured, provider_default):
+        if model and model not in candidates:
+            candidates.append(model)
+    # 认不出服务商时（通用 OpenAI 兼容网关）才用当前模型兜底；
+    # 已知服务商下文本模型接不了图片输入，混进候选只会多一次必然失败的请求。
+    if not provider_default:
+        current = (config.get('model') or '').strip()
+        if current and current not in candidates:
+            candidates.append(current)
+    return candidates or ['qwen-vl-plus']
+
+
+def is_quota_limited(status, body):
+    """服务商限流/额度瞬时不足（智谱 1113、标准 429）。"""
+    return status == 429 or '1113' in (body or '') or '余额不足' in (body or '')
+
+
+def is_model_missing(status, body):
+    """服务商报「模型不存在」的常见形态（智谱 1211 / OpenAI invalid model）。"""
+    text = (body or '').lower()
+    return ('1211' in (body or '')
+            or '模型不存在' in (body or '')
+            or 'model not found' in text
+            or 'invalid model' in text
+            or 'does not exist' in text)
+
+
 def call_ai(messages, model=None, max_tokens=2000, temperature=0.7, timeout=60):
     """统一的 AI 文本生成调用（非流式），支持 DashScope 和 OpenAI 兼容格式"""
     ai_config = get_ai_config()

@@ -228,34 +228,43 @@ def analyze_image_with_ai(image_bytes: bytes, image_format: str = 'png') -> str:
     b64 = base64.b64encode(image_bytes).decode('utf-8')
     url = config['base_url'].rstrip('/') + '/chat/completions'
     headers = {'Authorization': f'Bearer {config["api_key"]}', 'Content-Type': 'application/json'}
+    prompt = ('请详细描述这张图片的内容，包括：1.图片类型 2.所有文字内容(OCR) '
+              '3.如果是Bug截图描述错误 4.如果是图表描述数据 5.如果是流程图描述步骤。用结构化方式输出。')
     payload = {
-        'model': 'glm-4v-flash',
         'messages': [{'role': 'user', 'content': [
             {'type': 'image_url', 'image_url': {'url': f'data:image/{image_format};base64,{b64}'}},
-            {'type': 'text', 'text': '请详细描述这张图片的内容，包括：1.图片类型 2.所有文字内容(OCR) 3.如果是Bug截图描述错误 4.如果是图表描述数据 5.如果是流程图描述步骤。用结构化方式输出。'}
+            {'type': 'text', 'text': prompt}
         ]}],
         'temperature': 0.3, 'max_tokens': 1024
     }
     try:
         import time
+        from ai_utils import resolve_vision_models, is_model_missing, is_quota_limited
         last_err = None
-        for attempt in range(3):
-            try:
-                resp = requests.post(url, headers=headers, json=payload, timeout=60)
-                resp.raise_for_status()
-                return resp.json()['choices'][0]['message']['content']
-            except requests.exceptions.HTTPError as e:
-                last_err = e
-                if e.response is not None and e.response.status_code in (429, 500, 502, 503, 504) and attempt < 2:
-                    time.sleep(5 * (attempt + 1))
-                    continue
-                raise
-            except (KeyError, IndexError, requests.exceptions.RequestException) as e:
-                last_err = e
-                if attempt < 2:
-                    time.sleep(3 * (attempt + 1))
-                    continue
-                raise
+        # 视觉模型按服务商解析：显式配置 > 服务商默认 >（未知服务商时）文本模型兜底
+        for model in resolve_vision_models(config):
+            payload['model'] = model
+            for attempt in range(5):
+                try:
+                    resp = requests.post(url, headers=headers, json=payload, timeout=60)
+                    resp.raise_for_status()
+                    return resp.json()['choices'][0]['message']['content']
+                except requests.exceptions.HTTPError as e:
+                    last_err = e
+                    status = e.response.status_code if e.response is not None else 0
+                    body = e.response.text[:300] if e.response is not None else ''
+                    if is_model_missing(status, body):
+                        break  # 该模型不可用，换下一个候选
+                    if (is_quota_limited(status, body) or status >= 500) and attempt < 4:
+                        time.sleep(4 + 5 * attempt)
+                        continue
+                    raise
+                except (KeyError, IndexError, requests.exceptions.RequestException) as e:
+                    last_err = e
+                    if attempt < 2:
+                        time.sleep(3 * (attempt + 1))
+                        continue
+                    raise
         raise last_err if last_err else Exception('unknown')
     except Exception as e:
         return f"图片识别失败: {e}"

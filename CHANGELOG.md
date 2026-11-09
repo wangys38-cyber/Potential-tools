@@ -1,5 +1,32 @@
 # Potential-tools 更新日志
 
+# v10.1.8 — 2026-11-09
+
+## 修掉 OCR「模型不存在（1211）」：视觉模型不再写死成豆包
+
+截图识别计划、Ctrl+V 粘贴识图两条入口都打 `/api/ocr`，后端把视觉模型写死成
+`doubao-seed-1-6-250615`，而当前账号的 AI 配置是智谱 `open.bigmodel.cn` + `glm-4-flash`，
+智谱不认识豆包模型名，于是返回 `1211 模型不存在`，界面再把上游 JSON 原样弹出来。
+
+- `ai_utils.py` 新增 `VISION_MODELS_BY_PROVIDER` 与 `resolve_vision_models()`：
+  候选顺序为「用户显式配置的 `vision_model`」→「服务商默认视觉模型」→
+  （仅在认不出服务商时）当前文本模型兜底。智谱 → `glm-4v-flash`、DashScope → `qwen-vl-plus`、
+  火山方舟 → `doubao-seed-1-6-vision-250815`。已知服务商下不再把文本模型混进候选，
+  纯文本模型接不了 `image_url`，混进去只会多一次必然失败的请求（实测智谱回 1210）。
+- `routes/tools.py` 的 `/api/ocr` 改为按候选逐个尝试，`max_tokens` 按模型给上限
+  （`glm-4v` 系列上限 1024，其余 2000）。
+- 免费视觉模型是瞬时限额：`glm-4v-flash` 会间歇返回 `429 / 1113 余额不足或无可用资源包`，
+  实测 8 次里 5 次成功、失败后 10~25 秒恢复。因此 429/1113/5xx 走长退避重试
+  （4s → 9s → 14s → 19s，最多 5 次），而不是直接把错误抛给用户。
+- 错误文案改成中文可读：模型不可用 / 请求太频繁 / 鉴权失败 / 服务不可用 / 没识别出来，
+  上游原始 JSON 只进日志；未预期异常也不再外露异常文本。
+- `services/ai/knowledge_base.py` 的 `analyze_image_with_ai`（AI Agent 识图工具）原本也写死
+  `glm-4v-flash`，改成同一套候选解析，换服务商不会再踩同一个坑；限流同样退避重试。
+- `static/js/components.js` 的 OCR 弹窗：识别失败时禁用「复制文字」，避免复制到错误文案。
+
+验证：用 user_id=1 的真实智谱配置打 `/api/ocr`，FormData 入参 200（识别出「生成计划 / 我的计划」）、
+JSON 入参 200；同图直连旧模型名仍复现 `400 / 1211`，新模型 `glm-4v-flash` 200。服务已重启。
+
 # v10.1.7 — 2026-11-09
 
 ## 全局修一个误伤：`[class*="title"]` 把副标题一起染白加粗

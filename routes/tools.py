@@ -284,6 +284,24 @@ def create_tools_blueprint(sock=None):
 
     # ==================== OCR ====================
 
+    _vision_model_candidates = ai_utils.resolve_vision_models
+
+    def _ocr_error_message(status, body, model):
+        """把服务商的机器错误翻成人话，原始响应只进日志。"""
+        body_text = (body or '').lower()
+        model_missing = ('1211' in (body or '') or '模型不存在' in (body or '')
+                         or 'model not found' in body_text or 'invalid model' in body_text)
+        if model_missing:
+            return f'当前 AI 服务用不了这个视觉模型（{model}），请在设置里换成支持图片的模型后重试'
+        if ai_utils.is_quota_limited(status, body):
+            return '识别请求太频繁，AI 服务限流中，请等十几秒再试'
+        if status in (401, 403):
+            return 'AI 服务鉴权失败，请到设置里检查 API Key'
+        if status >= 500:
+            return 'AI 服务暂时不可用，请稍后重试'
+        return f'这张图片没识别出来（服务返回 {status}），可以换一张更清晰的再试'
+
+
     @bp.route('/api/ocr', methods=['POST'])
     @login_required_or_guest
     def api_ocr():
@@ -315,26 +333,35 @@ def create_tools_blueprint(sock=None):
         try:
             is_openai = 'dashscope' not in ai_config.get('base_url', '')
             if is_openai:
-                response = requests.post(
-                    f"{ai_config.get('base_url', '').rstrip('/')}/chat/completions",
-                    headers={'Authorization': f'Bearer {ai_config.get("api_key", "")}', 'Content-Type': 'application/json'},
-                    json={
-                        'model': ai_config.get('vision_model', 'doubao-seed-1-6-250615'),
-                        'messages': [{'role': 'user', 'content': [
-                            {'type': 'image_url', 'image_url': {'url': image_data_url}},
-                            {'type': 'text', 'text': prompt}
-                        ]}],
-                        'max_tokens': 2000
-                    },
-                    timeout=60
-                )
-                if response.status_code == 200:
-                    result = response.json()
-                    text = result.get('choices', [{}])[0].get('message', {}).get('content', '')
-                    return jsonify({'status': 'success', 'text': text.strip()})
-                else:
-                    logger.error(f"OCR失败: {response.status_code} - {response.text[:200]}")
-                    return jsonify({'error': f'OCR服务错误({response.status_code}): {response.text[:100]}'}), 502
+                last_status, last_body, last_model = None, '', ''
+                for model in _vision_model_candidates(ai_config):
+                    for attempt in range(5):
+                        response = requests.post(
+                            f"{ai_config.get('base_url', '').rstrip('/')}/chat/completions",
+                            headers={'Authorization': f'Bearer {ai_config.get("api_key", "")}', 'Content-Type': 'application/json'},
+                            json={
+                                'model': model,
+                                'messages': [{'role': 'user', 'content': [
+                                    {'type': 'image_url', 'image_url': {'url': image_data_url}},
+                                    {'type': 'text', 'text': prompt}
+                                ]}],
+                                'max_tokens': 1024 if 'glm-4v' in model else 2000
+                            },
+                            timeout=60
+                        )
+                        if response.status_code == 200:
+                            result = response.json()
+                            text = result.get('choices', [{}])[0].get('message', {}).get('content', '')
+                            return jsonify({'status': 'success', 'text': (text or '').strip()})
+                        last_status, last_body, last_model = response.status_code, response.text[:500], model
+                        logger.error(f"OCR失败({model}): {response.status_code} - {response.text[:200]}")
+                        # 免费视觉模型是瞬时限额（1113 与 429 同义），实测 10~25s 内恢复，长退避重试
+                        if (ai_utils.is_quota_limited(response.status_code, response.text)
+                                or response.status_code >= 500) and attempt < 4:
+                            time.sleep(4 + 5 * attempt)
+                            continue
+                        break
+                return jsonify({'error': _ocr_error_message(last_status, last_body, last_model)}), 502
             else:
                 response = requests.post(
                     f"{ai_config.get('base_url', 'https://dashscope.aliyuncs.com/api/v1')}/services/aigc/multimodal-generation/generation",
@@ -355,12 +382,12 @@ def create_tools_blueprint(sock=None):
                     return jsonify({'status': 'success', 'text': text.strip()})
                 else:
                     logger.error(f"OCR失败: {response.status_code} - {response.text[:200]}")
-                    return jsonify({'error': f'OCR服务错误({response.status_code})'}), 502
+                    return jsonify({'error': _ocr_error_message(response.status_code, response.text, 'qwen-vl-plus')}), 502
         except requests.exceptions.Timeout:
             return jsonify({'error': 'OCR服务响应超时'}), 504
-        except Exception as e:
+        except Exception:
             logger.error(f"OCR异常: {traceback.format_exc()}")
-            return jsonify({'error': str(e)}), 500
+            return jsonify({'error': '图片识别失败，请稍后重试'}), 500
 
     # ==================== 周报 ====================
 
