@@ -172,14 +172,22 @@
                 <div id="aiSuggestionList" class="pg-suggest-list"></div>
             </div>
 
+            <div class="pg-compare pg-hidden" id="planCompare">
+                <div class="pg-compare-item"><span class="pg-compare-label">里程碑</span><span class="pg-compare-value" id="cmpTotal">—</span></div>
+                <div class="pg-compare-item"><span class="pg-compare-label">与 CWV 一致</span><span class="pg-compare-value" id="cmpSame">—</span></div>
+                <div class="pg-compare-item"><span class="pg-compare-label">CWV 晚于 Plan</span><span class="pg-compare-value is-late" id="cmpLate">—</span></div>
+                <div class="pg-compare-item"><span class="pg-compare-label">CWV 早于 Plan</span><span class="pg-compare-value is-early" id="cmpEarly">—</span></div>
+                <div class="pg-compare-item"><span class="pg-compare-label">最大延后</span><span class="pg-compare-value pg-mono" id="cmpMax">—</span></div>
+            </div>
+
             <table class="plan-table" id="planTable">
                 <thead>
-                    <tr><th style="width:56px;">序号</th><th>节点</th><th style="width:84px;">工期</th><th style="width:120px;">计划日期</th><th style="width:120px;">CWV</th><th style="width:72px;">周数</th><th style="width:96px;">状态</th><th style="width:44px;"></th></tr>
+                    <tr><th style="width:56px;">序号</th><th>节点</th><th style="width:104px;">Plan / CWV 偏差</th><th style="width:120px;">Plan 日期</th><th style="width:120px;">CWV 日期</th><th style="width:72px;">周数</th><th style="width:96px;">状态</th><th style="width:44px;"></th></tr>
                 </thead>
                 <tbody>
-                    <tr class="pg-skel-row"><td class="pg-seq">01</td><td class="node-name">—</td><td class="duration">—</td><td class="pg-date">—</td><td class="pg-date">—</td><td class="pg-week">—</td><td><span class="status-badge pending">待开始</span></td><td class="pg-detail-cell"></td></tr>
-                    <tr class="pg-skel-row"><td class="pg-seq">02</td><td class="node-name">—</td><td class="duration">—</td><td class="pg-date">—</td><td class="pg-date">—</td><td class="pg-week">—</td><td><span class="status-badge pending">待开始</span></td><td class="pg-detail-cell"></td></tr>
-                    <tr class="pg-skel-row"><td class="pg-seq">03</td><td class="node-name">—</td><td class="duration">—</td><td class="pg-date">—</td><td class="pg-date">—</td><td class="pg-week">—</td><td><span class="status-badge pending">待开始</span></td><td class="pg-detail-cell"></td></tr>
+                    <tr class="pg-skel-row"><td class="pg-seq">01</td><td class="node-name">—</td><td class="pg-diff">—</td><td class="pg-date">—</td><td class="pg-date">—</td><td class="pg-week">—</td><td><span class="status-badge pending">待开始</span></td><td class="pg-detail-cell"></td></tr>
+                    <tr class="pg-skel-row"><td class="pg-seq">02</td><td class="node-name">—</td><td class="pg-diff">—</td><td class="pg-date">—</td><td class="pg-date">—</td><td class="pg-week">—</td><td><span class="status-badge pending">待开始</span></td><td class="pg-detail-cell"></td></tr>
+                    <tr class="pg-skel-row"><td class="pg-seq">03</td><td class="node-name">—</td><td class="pg-diff">—</td><td class="pg-date">—</td><td class="pg-date">—</td><td class="pg-week">—</td><td><span class="status-badge pending">待开始</span></td><td class="pg-detail-cell"></td></tr>
                     <tr class="pg-empty-row"><td colspan="8">识别或导入后，节点会按分类分组出现在这里</td></tr>
                 </tbody>
             </table>
@@ -193,7 +201,8 @@
             </div>
 
             <div class="pg-timeline pg-hidden" id="timelineSection">
-                <div class="pg-section-label">时间线</div>
+                <div class="pg-section-label">Plan / CWV 对比</div>
+                <div class="pg-section-note">每个点是一个里程碑：空心是 Plan，实心是 CWV，横线就是这张表被压后的天数</div>
                 <div class="timeline-container"><div class="timeline" id="timeline"></div></div>
             </div>
 
@@ -239,11 +248,12 @@
                     <option value="delayed">已延期</option>
                 </select>
             </label>
-            <label class="pg-field"><span>工期（周）</span><input type="number" id="dn_duration" min="0" step="0.5"></label>
+            <label class="pg-field"><span>Plan → CWV</span><input type="text" id="dn_diff" readonly placeholder="两边都填才有偏差"></label>
+            <input type="hidden" id="dn_duration">
         </div>
         <div class="pg-form-row">
-            <label class="pg-field"><span>计划日期</span><input type="date" id="dn_date"></label>
-            <label class="pg-field"><span>CWV 日期</span><input type="date" id="dn_cwv"></label>
+            <label class="pg-field"><span>Plan 日期</span><input type="date" id="dn_date" onchange="refreshDrawerDiff()"></label>
+            <label class="pg-field"><span>CWV 日期</span><input type="date" id="dn_cwv" onchange="refreshDrawerDiff()"></label>
         </div>
         <label class="pg-field pg-field-block"><span>依赖节点（逗号分隔）</span><input type="text" id="dn_deps" placeholder="如 CP0, FC"></label>
         <label class="pg-field pg-field-block"><span>说明</span><textarea id="dn_note" rows="4" placeholder="验收标准、风险、上下游约定…"></textarea></label>
@@ -539,11 +549,12 @@
         if (currentPlan.length === 0) {
             document.getElementById('projectNameDisplay').textContent = '新计划';
             document.getElementById('displayNodeCount').textContent = '还没有节点';
+            document.getElementById('planCompare').classList.add('pg-hidden');
             tbody.innerHTML = Array.from({ length: 4 }, (_, i) =>
                 '<tr class="pg-skel-row">'
                 + '<td class="pg-seq">' + String(i + 1).padStart(2, '0') + '</td>'
                 + '<td class="node-name">—</td>'
-                + '<td class="duration">—</td>'
+                + '<td class="pg-diff">—</td>'
                 + '<td class="pg-date">—</td>'
                 + '<td class="pg-date">—</td>'
                 + '<td class="pg-week">—</td>'
@@ -555,6 +566,29 @@
             showCanvas();
             return;
         }
+        // Plan 与 CWV 是两个要对看的日期：差值为正说明 CWV 往后压，为负说明提前
+        const diffDays = item => {
+            if (!item.planDate || !item.cwvDate) return null;
+            const a = Date.parse(item.planDate), b = Date.parse(item.cwvDate);
+            if (isNaN(a) || isNaN(b)) return null;
+            return Math.round((b - a) / 86400000);
+        };
+        const allDiff = currentPlan.map(diffDays).filter(d => d !== null);
+        const lateCount = allDiff.filter(d => d > 0).length;
+        const earlyCount = allDiff.filter(d => d < 0).length;
+        const sameCount = allDiff.filter(d => d === 0).length;
+        const maxLate = lateCount ? Math.max(...allDiff) : 0;
+        const compareBar = document.getElementById('planCompare');
+        if (allDiff.length) {
+            compareBar.classList.remove('pg-hidden');
+            document.getElementById('cmpTotal').textContent = currentPlan.length;
+            document.getElementById('cmpSame').textContent = sameCount;
+            document.getElementById('cmpLate').textContent = lateCount;
+            document.getElementById('cmpEarly').textContent = earlyCount;
+            document.getElementById('cmpMax').textContent = maxLate ? '+' + maxLate + ' 天' : '0 天';
+        } else {
+            compareBar.classList.add('pg-hidden');
+        }
         // 有分类就按分类分段渲染，没有分类（手输文本 / 模板）保持一张平表
         const grouped = currentPlan.some(n => n.category);
         let lastCat = null;
@@ -563,20 +597,30 @@
             if (grouped) {
                 const cat = item.category || '未分类';
                 if (cat !== lastCat) {
-                    const count = currentPlan.filter(n => (n.category || '未分类') === cat).length;
+                    const members = currentPlan.filter(n => (n.category || '未分类') === cat);
+                    const diffs = members.map(diffDays).filter(d => d !== null);
+                    const gMax = diffs.filter(d => d > 0);
                     rows.push('<tr class="pg-group-row"><td colspan="8">'
                         + '<span class="pg-group-name">' + escapeHtml(cat) + '</span>'
-                        + '<span class="pg-group-count">' + count + ' 个节点</span>'
+                        + '<span class="pg-group-count">' + members.length + ' 个节点</span>'
+                        + (gMax.length ? '<span class="pg-group-diff">最大延后 +' + Math.max(...gMax) + ' 天</span>' : '<span class="pg-group-diff is-quiet">与 CWV 一致</span>')
                         + '</td></tr>');
                     lastCat = cat;
                 }
             }
             const status = item.status || 'pending';
             const detailFlag = (item.note || item.owner || (item.subtasks || []).length) ? '<span class="pg-detail-dot"></span>' : '';
+            const diff = diffDays(item);
+            let diffHtml = '<span class="pg-diff-none">—</span>';
+            if (diff !== null) {
+                if (diff > 0) diffHtml = '<span class="pg-diff-late">晚 ' + diff + ' 天</span>';
+                else if (diff < 0) diffHtml = '<span class="pg-diff-early">早 ' + Math.abs(diff) + ' 天</span>';
+                else diffHtml = '<span class="pg-diff-same">一致</span>';
+            }
             rows.push('<tr class="pg-node-row' + (item.isMilestone ? ' milestone' : '') + '" onclick="openNodeDrawer(' + i + ')">'
                 + '<td class="pg-seq">' + String(i + 1).padStart(2, '0') + '</td>'
-                + '<td class="node-name">' + (item.isMilestone ? '<span class="pg-ms">◆</span>' : '') + escapeHtml(item.name) + (item.owner ? '<span class="pg-owner">' + escapeHtml(item.owner) + '</span>' : '') + '</td>'
-                + '<td class="duration">' + (item.duration ? item.duration + ' 周' : '—') + '</td>'
+                + '<td class="node-name">' + escapeHtml(item.name) + (item.owner ? '<span class="pg-owner">' + escapeHtml(item.owner) + '</span>' : '') + '</td>'
+                + '<td class="pg-diff">' + diffHtml + '</td>'
                 + '<td class="pg-date">' + (item.planDate || item.date || '—') + '</td>'
                 + '<td class="pg-date">' + (item.cwvDate || '—') + '</td>'
                 + '<td class="pg-week">W' + item.totalWeeks + '</td>'
@@ -593,19 +637,63 @@
         const timeline = document.getElementById('timeline');
         if (!section || !timeline || currentPlan.length === 0) return;
         section.classList.remove('pg-hidden');
-        timeline.innerHTML = '';
-        currentPlan.forEach((item, index) => {
-            const node = document.createElement('div');
-            node.className = 'timeline-node' + (item.isMilestone ? ' milestone' : '');
-            node.innerHTML = '<div class="timeline-dot"></div><div class="timeline-card"><span class="node-name">' + escapeHtml(item.name) + '</span><span class="node-date">' + item.date + '</span><span class="node-duration">' + (item.duration || 0) + '周</span></div>';
-            if (index < currentPlan.length - 1) {
-                const arrow = document.createElement('div');
-                arrow.className = 'timeline-arrow';
-                arrow.style.left = '115px';
-                node.appendChild(arrow);
-            }
-            timeline.appendChild(node);
+        const dated = currentPlan.filter(n => n.planDate || n.cwvDate);
+        if (!dated.length) { timeline.innerHTML = '<div class="pg-drift-empty">这张表没有可用日期，先补 Plan / CWV 才能对比</div>'; return; }
+        const stamps = [];
+        dated.forEach(n => {
+            if (n.planDate) stamps.push(Date.parse(n.planDate));
+            if (n.cwvDate) stamps.push(Date.parse(n.cwvDate));
         });
+        let min = Math.min(...stamps);
+        let max = Math.max(...stamps);
+        if (max - min < 7 * 86400000) max = min + 7 * 86400000;
+        const pct = t => ((t - min) / (max - min)) * 100;
+        // 月份刻度：整月起点，跨年头标出年份
+        const ticks = [];
+        const first = new Date(min);
+        let cursor = new Date(first.getFullYear(), first.getMonth(), 1);
+        while (cursor.getTime() <= max) {
+            ticks.push(new Date(cursor));
+            cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1);
+        }
+        // 按分类分泳道，没有分类就一条
+        const laneMap = {};
+        dated.forEach(n => { const k = n.category || '全部节点'; (laneMap[k] = laneMap[k] || []).push(n); });
+        const lanes = Object.keys(laneMap);
+        let html = '<div class="pg-drift-axis">';
+        ticks.forEach(t => {
+            const p = pct(Math.max(t.getTime(), min));
+            const label = (t.getMonth() === 0 ? t.getFullYear() + '年' : '') + (t.getMonth() + 1) + '月';
+            html += '<span class="pg-drift-tick" style="left:' + p.toFixed(2) + '%">' + label + '</span>';
+        });
+        html += '</div>';
+        lanes.forEach(cat => {
+            html += '<div class="pg-drift-row"><span class="pg-drift-name">' + escapeHtml(cat) + '</span><div class="pg-drift-track">';
+            ticks.forEach(t => {
+                const p = pct(Math.max(t.getTime(), min));
+                if (p > 0 && p < 100) html += '<i class="pg-drift-grid" style="left:' + p.toFixed(2) + '%"></i>';
+            });
+            laneMap[cat].forEach(n => {
+                const a = n.planDate ? Date.parse(n.planDate) : NaN;
+                const b = n.cwvDate ? Date.parse(n.cwvDate) : NaN;
+                if (isNaN(a) && isNaN(b)) return;
+                const pa = isNaN(a) ? pct(b) : pct(a);
+                const pb = isNaN(b) ? pa : pct(b);
+                const late = !isNaN(a) && !isNaN(b) ? (b > a) : null;
+                const cls = late === null ? ' is-none' : late ? ' is-late' : (b < a ? ' is-early' : ' is-same');
+                const left = Math.min(pa, pb).toFixed(2), width = Math.abs(pb - pa).toFixed(2);
+                html += '<a class="pg-drift-item' + cls + '" style="left:' + left + '%;width:' + width + '%" title="'
+                    + escapeHtml(n.name) + ' · Plan ' + (n.planDate || '—') + ' · CWV ' + (n.cwvDate || '—') + '">'
+                    + (width > 2 ? '<i class="pg-drift-line"></i>' : '')
+                    + '<i class="pg-drift-plan" style="left:0"></i>'
+                    + (isNaN(b) ? '' : '<i class="pg-drift-cwv" style="left:100%"></i>')
+                    + '<b class="pg-drift-label">' + escapeHtml(n.name) + '</b>'
+                    + '</a>';
+            });
+            html += '</div></div>';
+        });
+        html += '<div class="pg-drift-legend"><span><i class="pg-drift-plan"></i>Plan</span><span><i class="pg-drift-cwv is-late"></i>CWV</span><span class="pg-drift-key">横线越长，日期被压得越远</span></div>';
+        timeline.innerHTML = html;
     }
 
     function openNodeDrawer(i) {
@@ -624,11 +712,23 @@
         document.getElementById('dn_duration').value = n.duration || 0;
         document.getElementById('dn_date').value = n.planDate || n.date || '';
         document.getElementById('dn_cwv').value = n.cwvDate || '';
+        refreshDrawerDiff();
         document.getElementById('dn_deps').value = (n.deps || []).join(', ');
         document.getElementById('dn_note').value = n.note || '';
         renderSubtaskRows(n.subtasks || []);
         document.getElementById('nodeDrawer').classList.remove('pg-hidden');
         document.getElementById('drawerMask').classList.remove('pg-hidden');
+    }
+
+    function refreshDrawerDiff() {
+        const box = document.getElementById('dn_diff');
+        if (!box) return;
+        const a = document.getElementById('dn_date').value;
+        const b = document.getElementById('dn_cwv').value;
+        if (!a || !b) { box.value = '—'; box.className = ''; return; }
+        const d = Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+        box.value = d > 0 ? '晚 ' + d + ' 天' : d < 0 ? '早 ' + Math.abs(d) + ' 天' : '一致';
+        box.className = d > 0 ? 'is-late' : d < 0 ? 'is-early' : 'is-same';
     }
 
     let _openNodeIndex = -1;
@@ -870,8 +970,10 @@
         if (currentStartDate && startInput) startInput.value = currentStartDate;
         if (plan.projectType && projectConfigs[plan.projectType]) document.getElementById('projectType').value = plan.projectType;
         currentPlan = (plan.nodes || []).map((n, i) => ({
-            index: i + 1, name: n.name, duration: Number(n.duration || 0), date: n.date || '',
+            index: i + 1, name: n.name, category: n.category || '', duration: Number(n.duration || 0), date: n.date || '',
             dateObj: n.date ? new Date(n.date) : new Date(), totalWeeks: n.totalWeeks != null ? n.totalWeeks : 0,
+            planDate: n.planDate || (n.cwvDate ? '' : (n.date || '')),
+            cwvDate: n.cwvDate || '',
             isMilestone: !!n.isMilestone, status: n.status || 'pending', owner: n.owner || '', note: n.note || '',
             deps: n.deps || [], subtasks: n.subtasks || []
         }));
@@ -942,22 +1044,30 @@
         if (menu && !menu.contains(e.target) && !e.target.closest('.pg-more')) menu.classList.add('pg-hidden');
     });
 
+    function diffText(item) {
+        if (!item.planDate || !item.cwvDate) return '—';
+        const a = Date.parse(item.planDate), b = Date.parse(item.cwvDate);
+        if (isNaN(a) || isNaN(b)) return '—';
+        const d = Math.round((b - a) / 86400000);
+        return d > 0 ? '晚 ' + d + ' 天' : d < 0 ? '早 ' + Math.abs(d) + ' 天' : '一致';
+    }
+
     // ==================== 导出 ====================
     function copyPlan() {
         if (currentPlan.length === 0) { showToast('请先生成计划'); return; }
-        let text = '序号\t分类\t节点名称\t工期\t计划日期\tCWV\t周数\t状态\t负责人\t说明\n';
+        let text = '序号\t分类\t节点名称\tPlan 日期\tCWV 日期\t偏差\t周数\t状态\t负责人\t说明\n';
         currentPlan.forEach(item => {
-            text += [item.index, item.category || '', item.name, (item.duration || 0) + ' 周', item.planDate || item.date || '', item.cwvDate || '', 'W' + item.totalWeeks, STATUS_TEXT[item.status] || '待开始', item.owner || '', (item.note || '').replace(/\n/g, ' ')].join('\t') + '\n';
+            text += [item.index, item.category || '', item.name, item.planDate || item.date || '', item.cwvDate || '', diffText(item), 'W' + item.totalWeeks, STATUS_TEXT[item.status] || '待开始', item.owner || '', (item.note || '').replace(/\n/g, ' ')].join('\t') + '\n';
         });
         navigator.clipboard.writeText(text).then(() => showToast('表格已复制', 'success')).catch(() => showToast('复制失败', 'error'));
     }
 
     function downloadPlan() {
         if (currentPlan.length === 0) { showToast('请先生成计划'); return; }
-        let csv = '\uFEFF序号,分类,节点名称,工期,计划日期,CWV,周数,状态,负责人,说明\n';
+        let csv = '\uFEFF序号,分类,节点名称,Plan 日期,CWV 日期,偏差,周数,状态,负责人,说明\n';
         const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
         currentPlan.forEach(item => {
-            csv += [item.index, q(item.category || ''), q(item.name), q((item.duration || 0) + ' 周'), item.planDate || item.date || '', item.cwvDate || '', 'W' + item.totalWeeks, q(STATUS_TEXT[item.status] || '待开始'), q(item.owner || ''), q((item.note || '').replace(/\n/g, ' '))].join(',') + '\n';
+            csv += [item.index, q(item.category || ''), q(item.name), item.planDate || item.date || '', item.cwvDate || '', q(diffText(item)), 'W' + item.totalWeeks, q(STATUS_TEXT[item.status] || '待开始'), q(item.owner || ''), q((item.note || '').replace(/\n/g, ' '))].join(',') + '\n';
         });
         const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);

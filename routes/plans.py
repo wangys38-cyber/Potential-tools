@@ -631,6 +631,7 @@ def _plan_board_prompt(today, base_year):
    每个里程碑格子里通常上下两行日期都要读（CWV 常是蓝色小字），不要只读 Plan 就跳过 CWV。
 2b. 一个里程碑只属于它正上方那一行的分类，不要因为列对不齐就把下一分类的里程碑挂到上一个分类下。里程碑名和日期都要取同一列。
 2c. 有的里程碑表头横跨两列（例如 Device HW 的 EVT / DVT1 / DVT2 / PVT / OK2P / OK2R / OK2S），这两列都填了日期：同一个里程碑只输出一条，取这两列里更早的那个日期。
+2c-1. Plan 与 CWV 必须成对取自同一列（上下相邻两格）：不要用左边一列的 Plan 配右边一列的 CWV。这一列只有上格有日期、下格空着时，就把这个日期填在 plan、cwv 留空，不要从旁边一列借日期凑对；也不要因为下格空着就把整条丢掉。
 2d. 表头里换行的小字（例如 DF START 下面的 drc）是说明文字，不是里程碑名，也不要拆成第二条。
 3. 日期照原样抄：图上写 2/12 就写 "2/12"，图上写了年份才写完整年份。不要自己补年份，不要写 2021、2022 这类与今天无关的年份，也不要把同一个日期复制给多个里程碑凑数。今天参考：{today}，本次计划基准年：{base_year}。
 4. 里程碑名照抄原文，不翻译、不改写、不缩写；空单元格不输出条目；不要新增图上不存在的分类或里程碑。
@@ -812,6 +813,9 @@ def _fix_ocr_name(name):
     s = re.sub(r'^UI-FC', 'JL-CP', s, flags=re.I)
     s = re.sub(r'^O[FV]\s*START', 'DF START', s, flags=re.I)
     s = re.sub(r'\brov$', 'row', s, flags=re.I)
+    # 表头小字（drc / 注释）被模型拼进里程碑名时剥掉，它不是节点名的一部分
+    s = re.sub(r'[\s·\-–—]*(?:drc|\(drc\)|（drc）)$', '', s, flags=re.I)
+    s = re.sub(r'\s{2,}', ' ', s)
     return s.strip()
 
 
@@ -1040,18 +1044,55 @@ def extract_plan_board(image_bytes, image_format='png', start_date=''):
     project_name, merged, errors = '', [], []
     nodes = []
     best = (0, None, '', [])
+
+    def _score_board(cand):
+        """挑「读得最完整又最不像瞎编」的一次：重复节点、多出来的分类、编出来的下一年都要扣分。"""
+        cats = {}
+        for n in cand:
+            cats[n.get('category') or ''] = cats.get(n.get('category') or '', 0) + 1
+        uniq = len({(n.get('category') or '', n.get('name') or '') for n in cand})
+        dupes = len(cand) - uniq
+        cwv = sum(1 for n in cand if n.get('cwvDate'))
+        sizes = sorted(cats.values()) or [1]
+        median = sizes[len(sizes) // 2] or 1
+        over = max(sizes) / median
+        spill = 0
+        for n in cand:
+            d = str(n.get('date') or '')
+            if d[:4].isdigit() and int(d[:4]) > base_year:
+                spill += 1
+        # 排期表在一个分类里是从左往右推进的：日期倒退、或连续多行凑成同一个日期，都说明读串了列
+        disorder, repeated = 0, 0
+        for cat in cats:
+            seq = [n.get('planDate') or n.get('cwvDate') or '' for n in cand
+                   if (n.get('category') or '') == cat]
+            seq = [s for s in seq if s]
+            for a, b in zip(seq, seq[1:]):
+                if b < a:
+                    disorder += 1
+            run = 1
+            for a, b in zip(seq, seq[1:]):
+                run = run + 1 if a == b else 1
+                if run == 3:
+                    repeated += 1
+        return (uniq + cwv * 0.5 + (10 if cwv else 0)
+                - dupes * 4 - max(0, spill - 3) * 3 - max(0, over - 1.6) * 6
+                - disorder * 2 - repeated * 2)
+
     for attempt in range(3):
         project_name, merged, errors = _read_once()
         nodes = _groups_to_nodes(merged, start_date)
         if not nodes:
             continue
-        # 思维链模型的推理过程也会吃掉 token，偶尔只吐前几个分类：按「节点多 + 有 CWV」挑最好的一次
-        score = len(nodes) + (20 if any(n.get('cwvDate') for n in nodes) else 0)
+        score = _score_board(nodes)
         if score > best[0]:
             best = (score, nodes, project_name, merged)
-        if len(nodes) >= 40 and any(n.get('cwvDate') for n in nodes):
+        # 思维链模型偶尔只吐前几个分类、偶尔把同一块读两遍：够完整且没有重复就收工
+        uniq = len({(n.get('category') or '', n.get('name') or '') for n in nodes})
+        if uniq >= 40 and len(nodes) - uniq == 0 and any(n.get('cwvDate') for n in nodes):
             break
-        logger.warning('截图识别不完整（%s 个节点），第 %s 次重读', len(nodes), attempt + 2)
+        logger.warning('截图识别不完整（%s 个节点，%s 个唯一），第 %s 次重读',
+                       len(nodes), uniq, attempt + 2)
     if best[1]:
         nodes, project_name = best[1], best[2]
     if not nodes:
