@@ -591,6 +591,12 @@
         }
         // 有分类就按分类分段渲染，没有分类（手输文本 / 模板）保持一张平表
         const grouped = currentPlan.some(n => n.category);
+        const today = new Date(); today.setHours(0, 0, 0, 0);
+        const isDone = item => {
+            if ((item.status || '') === 'done') return true;
+            const d = Date.parse(item.date || item.planDate || '');
+            return !isNaN(d) && d < today.getTime();
+        };
         let lastCat = null;
         const rows = [];
         currentPlan.forEach((item, i) => {
@@ -617,9 +623,9 @@
                 else if (diff < 0) diffHtml = '<span class="pg-diff-early">早 ' + Math.abs(diff) + ' 天</span>';
                 else diffHtml = '<span class="pg-diff-same">一致</span>';
             }
-            rows.push('<tr class="pg-node-row' + (item.isMilestone ? ' milestone' : '') + '" onclick="openNodeDrawer(' + i + ')">'
+            rows.push('<tr class="pg-node-row' + (item.isMilestone ? ' milestone' : '') + (isDone(item) ? ' is-done' : '') + '" onclick="openNodeDrawer(' + i + ')">'
                 + '<td class="pg-seq">' + String(i + 1).padStart(2, '0') + '</td>'
-                + '<td class="node-name">' + escapeHtml(item.name) + (item.owner ? '<span class="pg-owner">' + escapeHtml(item.owner) + '</span>' : '') + '</td>'
+                + '<td class="node-name">' + (isDone(item) ? '<span class="pg-done-dot"></span>' : '') + escapeHtml(item.name) + (item.owner ? '<span class="pg-owner">' + escapeHtml(item.owner) + '</span>' : '') + '</td>'
                 + '<td class="pg-diff">' + diffHtml + '</td>'
                 + '<td class="pg-date">' + (item.planDate || item.date || '—') + '</td>'
                 + '<td class="pg-date">' + (item.cwvDate || '—') + '</td>'

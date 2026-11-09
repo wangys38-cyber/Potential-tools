@@ -212,9 +212,18 @@ body.pg-body{padding:0;background:var(--bg-primary);color:var(--text-primary)}
 #timelineSection .timeline-card .node-duration{font-size:11px;color:var(--text-tertiary);text-align:left}
 #timelineSection .timeline-arrow{top:25px;border-top-width:4px;border-bottom-width:4px;border-left:6px solid rgba(238,240,245,.24)}
 
-/* 表头与列：数字右对齐一列，节点左对齐 */
-.pg-canvas .plan-table thead th:nth-child(3),.pg-canvas .plan-table thead th:nth-child(5){text-align:right}
+/* 表头与列：偏差与周数右对齐，日期与数据同一起始线，表头才压在各自那一列上 */
+.pg-canvas .plan-table thead th:nth-child(3),
+.pg-canvas .plan-table thead th:nth-child(6){text-align:right}
+.pg-canvas .plan-table thead th:nth-child(4),
+.pg-canvas .plan-table thead th:nth-child(5){text-align:left}
 .pg-canvas .plan-table tbody td.duration,.pg-canvas .plan-table tbody td.pg-week{text-align:right;font-variant-numeric:tabular-nums;color:var(--text-secondary);font-size:12.5px}
+.pg-canvas .plan-table tbody td.pg-date{text-align:left}
+
+/* 已经走完的节点：名字压成次级色 + 前面一个绿点，日期照常可读，整片不会灰成一片 */
+.pg-done-dot{display:inline-block;width:5px;height:5px;border-radius:50%;background:#4cc38a;margin-right:7px;vertical-align:2px;opacity:.75}
+.pg-canvas .plan-table tbody tr.is-done td.pg-seq{color:#5b6270}
+.pg-canvas .plan-table tbody tr.is-done td.node-name{color:#a3a9b8;font-weight:500}
 
 /* 增强区子 tab 已用 pg-seg，去掉旧 .tabs 影响 */
 #planEnhancementSection .pg-enhance-body{border:0;background:transparent;padding:0}
