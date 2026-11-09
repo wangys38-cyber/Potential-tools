@@ -1227,11 +1227,11 @@ def _tc_set(key, mtime, etag, html):
     while len(_template_cache) > _TEMPLATE_CACHE_MAX:
         _template_cache.popitem(last=False)
 
-# 不含动态用户信息的模板 — 可全局缓存
-_STATIC_TEMPLATES = frozenset({
-    'excel_analysis.html', 'md2pdf.html',
-    'plan_generator.html',
-})
+# 曾经把 excel_analysis / md2pdf / plan_generator 当「不含动态用户信息」做全局缓存，
+# 但三个模板都 include 了 _navbar.html，导航里的登录态（登录按钮 / 用户名 / 通知）随人而变：
+# 谁先访问谁的那份 HTML 就被全站复用 —— 访客先访问，之后登录用户进来看到的是「未登录」导航。
+# 现统一改为按用户缓存（cache_key 带 uid），两个身份各存一份。
+_STATIC_TEMPLATES = frozenset()
 
 def _get_template_mtime(template_name):
     """获取模板文件的修改时间，用于缓存失效检测"""
