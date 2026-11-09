@@ -85,6 +85,26 @@
             font-weight: 400;
         }
 
+        /* 头部层级：标题 28 → 8 → 说明 13，再 24 到表格。
+           用 html body 抬一级特异性，压掉 _navbar 与全局标题收敛的 !important。 */
+        html body .mm-page {
+            min-height: calc(100vh - 48px);
+            padding: 32px 56px 80px !important;
+        }
+        html body .mm-page .mm-header { margin: 0 0 24px !important; }
+        html body .mm-page .mm-title {
+            font-size: 28px !important; line-height: 34px !important; font-weight: 500 !important;
+            letter-spacing: 0 !important; margin: 0 0 8px !important; color: #eef0f5 !important;
+        }
+        html body .mm-page .mm-subtitle {
+            font-size: 13px !important; line-height: 20px !important; font-weight: 400 !important;
+            color: #a3a9b8 !important; margin: 0 !important; max-width: 680px !important;
+        }
+        @media (max-width: 720px) {
+            html body .mm-page { padding: 24px 16px 64px !important; }
+            html body .mm-page .mm-title { font-size: 24px !important; line-height: 30px !important; }
+        }
+
         /* 搜索区域 - 玻璃拟态 */
         .mm-search {
             background: rgba(30,41,59,0.5);

@@ -13,9 +13,13 @@
             height: 100vh;
             overflow: hidden;
         }
+        body.ag-shell { display: flex; flex-direction: column; }
+        body.ag-shell > #ptNavBar { flex: 0 0 auto; }
+        body.ag-shell > .app-container { flex: 1 1 auto; min-height: 0; height: auto; }
         .app-container {
             display: flex;
-            height: 100vh;
+            height: calc(100vh - 48px);
+            min-height: 0;
         }
         /* 侧边栏 */
         .sidebar {
@@ -78,7 +82,7 @@
         }
         .history-item.active {
             background: rgba(238,240,245,.08);
-            color: #cfc8ff;
+            color: #eef0f5;
         }
         /* 主内容区 */
         .main-content {
@@ -87,7 +91,7 @@
             flex-direction: column;
         }
         .chat-header {
-            padding: 16px 24px;
+            padding: 10px 24px;
             border-bottom: 1px solid rgba(238,240,245,0.06);
             display: flex;
             align-items: center;
@@ -131,7 +135,7 @@
             border: 1px solid rgba(238,240,245,.12);
             border-radius: 6px;
             font-size: 13px;
-            color: #cfc8ff;
+            color: #eef0f5;
             cursor: pointer;
             transition: all 0.2s;
         }
@@ -201,11 +205,7 @@
             height: 8px;
             border-radius: 50%;
             background: #4cc38a;
-            animation: pulse 2s infinite;
-        }
-        @keyframes pulse {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.5; }
+            opacity: .9;
         }
         /* 对话区域 */
         .chat-messages {
@@ -315,14 +315,14 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 10px;
+            font-size: 11px;
             line-height: 1;
             color: #7a8296;
             z-index: 1;
         }
         .step-item.running .step-icon {
-            border-color: rgba(139, 124, 246, 0.55);
-            color: #8b7cf6;
+            border-color: rgba(111, 155, 181, 0.55);
+            color: #6f9bb5;
             animation: spin 1.1s linear infinite;
         }
         @keyframes spin {
@@ -617,7 +617,7 @@
             font-family: inherit;
         }
         .input-box:focus {
-            border-color: #8b7cf6;
+            border-color: #6f9bb5;
             box-shadow: 0 0 0 3px rgba(238,240,245,.06);
         }
         .input-box::placeholder {
@@ -728,7 +728,7 @@
             align-items: center;
             justify-content: center;
             font-family: var(--ag-mono);
-            font-size: 10px;
+            font-size: 11px;
             color: #6f7789;
             background: none;
             border: 1px solid rgba(238,240,245,.08);
@@ -792,15 +792,29 @@
             padding: 0;
             background: none;
             border-radius: 0;
-            font-family: var(--ag-mono);
-            font-size: 11px;
+            font-size: 12px;
             line-height: 20px;
-            color: #6f7789;
+            color: #a3a9b8;
             margin: 0;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
         }
+        .tool-more {
+            display: block;
+            margin: 4px 0 0;
+            padding: 0;
+            background: none;
+            border: 0;
+            font-family: inherit;
+            font-size: 12px;
+            line-height: 20px;
+            color: #6f7789;
+            text-align: left;
+            cursor: pointer;
+            transition: color 160ms cubic-bezier(.22,1,.36,1);
+        }
+        .tool-more:hover { color: #eef0f5; }
         /* 确认弹窗 */
         .confirm-overlay {
             position: fixed;
@@ -878,7 +892,8 @@
         }
     </style>
 </head>
-<body>
+<body class="is-quiet-nav ag-shell">
+    {% include '_navbar.html' %}
     <script>window.__AG_SIGNED_IN={% if current_user %}true{% else %}false{% endif %};</script>
     <div class="app-container">
         <!-- 侧边栏 -->
@@ -943,11 +958,6 @@
         <div class="main-content">
             <div class="chat-header">
                 <div class="chat-header-left">
-                    <a href="/" class="back-home-btn" title="返回首页" aria-label="返回首页">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11 18l-6-6 6-6"/></svg>
-                    </a>
-                    <span class="ch-sep" aria-hidden="true"></span>
-                    <span class="ch-name">AI Agent</span>
                     <span class="chat-title" id="chatTitle">新对话</span>
                 </div>
                 <div class="chat-header-right">
@@ -1976,7 +1986,7 @@
                 case 'thinking':
                 case 'planning':
                 case 'executing':
-                    dot.style.background = '#8b7cf6';
+                    dot.style.background = '#6f9bb5';
                     break;
                 case 'waiting':
                     dot.style.background = '#d9a05b';
@@ -2023,17 +2033,24 @@
                 const list = document.getElementById('toolsList');
                 list.innerHTML = '';
                 const all = data.tools || [];
-                all.slice(0, 8).forEach(tool => {
+                const makeTag = tool => {
                     const tag = document.createElement('span');
                     tag.className = 'tool-tag';
-                    tag.textContent = String(tool.name || '').replace(/\s+/g, '_');
+                    tag.textContent = tool.display_name || String(tool.name || '').replace(/\s+/g, '_');
                     tag.title = tool.description || '';
-                    list.appendChild(tag);
-                });
+                    return tag;
+                };
+                all.slice(0, 8).forEach(tool => list.appendChild(makeTag(tool)));
                 if (all.length > 8) {
-                    const more = document.createElement('span');
+                    const more = document.createElement('button');
+                    more.type = 'button';
                     more.className = 'tool-more';
-                    more.textContent = '还有 ' + (all.length - 8) + ' 个';
+                    more.textContent = '其余 ' + (all.length - 8) + ' 个';
+                    more.setAttribute('aria-expanded', 'false');
+                    more.onclick = () => {
+                        all.slice(8).forEach(tool => list.insertBefore(makeTag(tool), more));
+                        more.remove();
+                    };
                     list.appendChild(more);
                 }
             } catch (e) {

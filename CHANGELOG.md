@@ -1,5 +1,64 @@
 # Potential-tools 更新日志
 
+# v10.1.7 — 2026-11-09
+
+## 全局修一个误伤：`[class*="title"]` 把副标题一起染白加粗
+
+`templates/_navbar.html` 里那条全站标题收敛把 `color / font-weight:600 / letter-spacing:normal`
+用 `!important` 套在 `[class*="title"]` 上，于是任何 class 里含 `title` 子串的元素都被当成标题：
+`.mm-subtitle`（multi-monitor 副标题）、`.plugins-subtitle`、`.reports-subtitle`、`.page-subtitle`
+全部拿到主文字色 + 600 字重，和正标题拉成同一层，说明文字读起来像第二个标题。
+
+- 选择器收窄成 `[class*="title"]:not([class*="subtitle"]):not([class*="sub-title"]):not([class*="Title"])`，
+  `[class*="Title"]` 同样排除 `Subtitle`。
+- 新增一条副标题排版：`color #a3a9b8 / font-weight 400 / 13px / line-height 20px`。
+- 实测受影响页面：`/multi-monitor`、`/plugins`、`/ai-reports`、`/label-filter` 的副标题从
+  「#eef0f5 / 600」变成「#a3a9b8 / 400 / 13px」，标题 → 说明的层级重新成立；`/login` 自带的 14px 副标题保留。
+
+## multi-monitor 头部：标题 → 8px → 说明 → 24px → 表
+
+- `html body .mm-page` 抬一级特异性，`min-height: calc(100vh - 48px)`（页面已挂 48px 静默导航，
+  原来的 `100vh` 会让页面多出一屏 48px 的滚动），上内边距 48 → 32。
+- 标题 28px / 500 / 行高 34 / `margin-bottom 8`；副标题 13px / 400 / `#a3a9b8` / `margin 0`。
+  这些值都带 `!important`，因为全局标题收敛与 `mobile.css` 里对 `h2`、`[class*="title"]` 的
+  `!important` 规则会把页面自身的 `margin-bottom:12px`、`font-weight` 压掉。
+- 小屏（≤720px）：页边距 24/16/64，标题降到 24px / 行高 30。
+
+## /ai-agent 接上全站统一导航，并去掉重复的身份层
+
+原来 `/ai-agent` 是唯一没有 `_navbar.html` 的自建壳：页面自己拼了「← / AI Agent / 新对话」三条信息，
+和侧栏的「AI Agent / 智能任务执行助手」重复，且全站导航缺席。
+
+- `templates/agent_chat.html` 的 `<body>` 改为 `class="is-quiet-nav ag-shell"` 并 `{% include '_navbar.html' %}`，
+  与 `/multi-monitor` 使用同一套 48px 静默导航。
+- `body.ag-shell` 立成 `display:flex; flex-direction:column`，`.app-container` 改 `flex:1 1 auto; min-height:0`，
+  底部输入框不再被挤到视口外（改前 1440×900 下 `docH 921`，输入框下半截被裁）。
+- 顶栏删掉重复的返回箭头与「AI Agent」产品名，只留当前对话名 + 角色选择器 + 状态点；内边距 16 → 10。
+- 就绪状态点去掉 `animation: pulse 2s infinite`（常亮），改 `opacity:.9`。
+- 残色收口：`.history-item.active`、`.agent-role-btn` 的 `#cfc8ff` → `#eef0f5`；
+  步骤条 running 态 `#8b7cf6` + `rgba(139,124,246,.55)` → `#6f9bb5` + `rgba(111,155,181,.55)`；
+  输入框 focus 边框与状态点 JS 赋值同步改信息蓝；两处 `font-size:10px` → 11px。
+
+## 工具名不再把内部 id 当界面文案
+
+侧栏「可用工具」直接渲染 `query_project_status`、`search_by_label` 这类 snake_case tool id，
+且只列前 8 个、后面是一句不可点的「还有 9 个」。
+
+- `routes/ai.py` 的 `list_agent_tools()` 增加 `display_name` 字段，由模块级
+  `TOOL_DISPLAY_NAMES`（17 条 tool id → 中文动作名：查项目状态 / 列出项目 / 按标签查问题 /
+  查模块状态 / 查未解决 BC / 分析 CR 趋势 / 评估项目风险 / 生成报告 / 生成周报 / 建 CR /
+  识别图片 / 检索知识库 / 搜索笔记 / 新建笔记 / 发邮件 / 发飞书通知 / 查系统状态）产出；
+  缺失时回退到 `TOOL_CATEGORY_NAMES` 的中文分类名，不再露 id。
+- `agent_chat.html` 的 `loadTools()` 改用 `tool.display_name`；「其余 N 个」改成可点开的按钮，
+  点击后追加剩余 9 个（17 个全部可见，按钮自身移除）。
+- 工具标签不再是 `--ag-mono` 等宽字体（中文用等宽读起来很散），改 12px / `#a3a9b8`；
+  展开入口做成无底色文本按钮，hover 转 `#eef0f5`。
+
+## /login 链接紫色收口
+
+`static/css/page/login.css` 的 `.switch-link a` 与 `.privacy-agree a` 仍是 `#8b7cf6`，
+在 Ink 深色登录页上是唯一一处紫色，改 `#6f9bb5`。
+
 # v10.1.6 — 2026-11-09
 
 ## 图表层去 AI 紫：`chart-library` 调色板统一到信息蓝

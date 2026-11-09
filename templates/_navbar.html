@@ -226,7 +226,8 @@ body div[style*="background: #fff"] {
 /* ===== unslop · 全站长尾页统一深色收敛（Ink ramp） ===== */
 html, body { background: #0b0d14 !important; color: #eef0f5 !important; }
 h1, h2, h3, h4, .title, .page-title, .hero-title, .section-title, .tool-title,
-[class*="title"], [class*="Title"] {
+[class*="title"]:not([class*="subtitle"]):not([class*="sub-title"]):not([class*="Title"]),
+[class*="Title"]:not([class*="Subtitle"]) {
   color: #eef0f5 !important;
   font-weight: 600 !important;
   text-transform: none !important;
@@ -267,6 +268,19 @@ body .upload-card h3, body .upload-zone h3, body .upload-card .upload-text,
 body .upload-container h3 { font-size: 15px !important; line-height: 22px !important; font-weight: 600 !important; color: #eef0f5 !important; }
 body .upload-card p, body .upload-hint, body .upload-zone .upload-hint,
 body .upload-container p { font-size: 12px !important; line-height: 18px !important; color: #7a8296 !important; }
+
+/* 副标题：标题同一层的白字/600 权重会把标题和说明拉平成一段，
+   副标题只做说明，用次级文字色与常规字重。 */
+html body [class*="subtitle"], html body [class*="sub-title"],
+html body [class*="Subtitle"] {
+  color: #a3a9b8 !important;
+  font-weight: 400 !important;
+  letter-spacing: 0 !important;
+  font-size: 13px !important;
+  line-height: 20px !important;
+  text-transform: none !important;
+}
+html body .mm-header .mm-subtitle { max-width: 680px; }
 
 /* ===== unslop · 工具按钮语义分级 ===== */
 body .tool-btn.primary {

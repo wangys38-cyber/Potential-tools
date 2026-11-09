@@ -941,6 +941,41 @@ def execute_full_workflow():
 
 # ==================== 对话式 Agent 2.0 ====================
 
+# 工具 id 只用于调度与日志，界面上给人看的是动作本身。
+# 新增工具时在这里补一条；缺失时前端回退到 category 的中文名，不会再露出 snake_case。
+TOOL_DISPLAY_NAMES = {
+    'query_project_status': '查项目状态',
+    'list_projects': '列出项目',
+    'query_module_status': '查模块状态',
+    'query_unresolved_bc': '查未解决 BC',
+    'search_by_label': '按标签查问题',
+    'analyze_cr_trend': '分析 CR 趋势',
+    'assess_project_risk': '评估项目风险',
+    'generate_report': '生成报告',
+    'generate_weekly_report': '生成周报',
+    'create_cr': '建 CR',
+    'analyze_image': '识别图片',
+    'knowledge_search': '检索知识库',
+    'search_notes': '搜索笔记',
+    'create_note': '新建笔记',
+    'send_email': '发邮件',
+    'send_feishu_notification': '发飞书通知',
+    'get_system_status': '查系统状态',
+}
+
+TOOL_CATEGORY_NAMES = {
+    'project': '项目',
+    'analysis': '分析',
+    'report': '报告',
+    'knowledge': '知识库',
+    'notes': '笔记',
+    'communication': '沟通',
+    'notification': '通知',
+    'system': '系统',
+    'general': '通用',
+}
+
+
 @bp.route('/agent/tools', methods=['GET'])
 def list_agent_tools():
     """获取所有可用的Agent工具"""
@@ -948,7 +983,12 @@ def list_agent_tools():
     tools = tool_registry.list_tools()
     return jsonify({
         'status': 'ok',
-        'tools': [{'name': t.name, 'description': t.description, 'category': t.category} for t in tools]
+        'tools': [{
+            'name': t.name,
+            'display_name': TOOL_DISPLAY_NAMES.get(t.name) or TOOL_CATEGORY_NAMES.get(t.category, '工具'),
+            'description': t.description,
+            'category': t.category,
+        } for t in tools]
     })
 
 
