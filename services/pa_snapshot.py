@@ -551,3 +551,181 @@ def analyze_issue_aging(project_key, force=False):
     return result, None
 
 
+# ============================ 单模块 CR 明细（模块榜抽屉用） ============================
+# 快照里只有 top_list[:5]，抽屉要整模块必须在原始 CSV 上再算一次。
+# 直接解析快照指向的 uploads/excel_<file_id>.csv（10k 行约 30ms），不重新拉 Jira，
+# 也就不需要用户为了看明细重新生成一次快照。
+_MODULE_CR_CACHE = {}
+_MODULE_CR_TTL = 600
+_MODULE_CR_LIMIT = 200
+
+# 表头可能是中文/英文（随 eDart 字段发现结果变化），按关键词定位而不是写死列名
+_COL_HINTS = {
+    'id': ('issue key', 'issue_key', 'key', '问题单号', '单号'),
+    'title': ('summary', 'title', '标题'),
+    'status': ('status', '状态'),
+    'assignee': ('assignee', 'developer', '负责人', '经办人'),
+    'module': ('component', '模块'),
+    'created': ('created', '创建'),
+    'resolved': ('resolved', '解决'),
+    'severity': ('severity', '严重'),
+}
+
+
+def _map_csv_columns(headers):
+    """按关键词把实际表头映射到逻辑列，容忍中英文与顺序变化。"""
+    cols = {}
+    lower = [(h or '').strip().lower() for h in headers]
+    for key, hints in _COL_HINTS.items():
+        for hint in hints:
+            for i, h in enumerate(lower):
+                if hint in h and i not in cols.values():
+                    cols[key] = i
+                    break
+            if key in cols:
+                break
+    return cols
+
+
+def _load_module_rows(csv_path):
+    """读 CSV，返回 {module: [row, ...]}（只含未解决），按 file mtime 缓存。"""
+    import csv as _csv
+
+    try:
+        mtime = os.path.getmtime(csv_path)
+    except OSError:
+        return None
+    cached = _MODULE_CR_CACHE.get(csv_path)
+    if cached and cached['mtime'] == mtime and time.time() - cached['ts'] < _MODULE_CR_TTL:
+        return cached['modules']
+
+    modules = defaultdict(list)
+    total = 0
+    try:
+        with open(csv_path, 'r', encoding='utf-8-sig', newline='') as f:
+            reader = _csv.reader(f)
+            headers = next(reader, [])
+            cols = _map_csv_columns(headers)
+            if 'id' not in cols or 'status' not in cols:
+                logger.warning('模块明细解析失败：表头无法识别 %s', headers[:8])
+                return None
+
+            def cell(row, key):
+                i = cols.get(key)
+                return (row[i] if i is not None and i < len(row) else '').strip()
+
+            for row in reader:
+                if not row:
+                    continue
+                total += 1
+                if _is_resolved(cell(row, 'status')):
+                    continue
+                module = cell(row, 'module') or '(未分类)'
+                iid = cell(row, 'id')
+                if not iid:
+                    continue
+                modules[module].append({
+                    'id': iid,
+                    'title': cell(row, 'title'),
+                    'module': module,
+                    'sev': _match_severity_level(cell(row, 'severity')) or '',
+                    'sev_raw': cell(row, 'severity'),
+                    'status': cell(row, 'status'),
+                    'developer': cell(row, 'assignee'),
+                    'created': (cell(row, 'created') or '')[:10],
+                    'num': _issue_num(iid),
+                })
+    except Exception as e:
+        logger.error('模块明细读取 CSV 失败: %s', e)
+        return None
+
+    _MODULE_CR_CACHE[csv_path] = {'ts': time.time(), 'mtime': mtime,
+                                  'modules': dict(modules), 'total': total}
+    return dict(modules)
+
+
+def module_cr_rows(project_key, module, scope='bc', limit=_MODULE_CR_LIMIT):
+    """取某模块的未解决 CR 明细，供值班台模块榜抽屉使用。
+
+    scope='bc'  只取 Blocker/Critical（与模块榜同一口径）
+    scope='all' 取该模块全部未解决
+    CSV 缺失时降级为快照里的 unresolved_bc（只有 BC），并标记 degraded=True。
+    返回 (payload, err)；payload 里的 totals 一律取快照口径，保证和榜上数字一致。
+    """
+    import urllib.parse
+
+    key = str(project_key or '').strip().upper()
+    module = str(module or '').strip()
+    if not key:
+        return None, '缺少 project_key'
+    if not module:
+        return None, '缺少 module'
+
+    snap = load_snapshot(key)
+    if not snap:
+        return None, f'项目 {key} 尚无状态快照，请先生成一次项目状态'
+
+    mods = snap.get('modules') or []
+    meta = next((m for m in mods if (m.get('module') or '') == module), None)
+    base = (snap.get('source_base_url') or '').rstrip('/')
+
+    totals = {
+        'total': (meta or {}).get('total', 0),
+        'unresolved': (meta or {}).get('unresolved', 0),
+        'bc': (meta or {}).get('bc', 0),
+    }
+    if meta is None:
+        return None, f'模块「{module}」不在 {key} 的模块表里，可能快照已过期，请重新生成'
+
+    file_id = snap.get('csv_file_id') or ''
+    csv_path = os.path.join(UPLOAD_DIR, f'excel_{file_id}.csv') if file_id else ''
+    degraded = False
+    rows = None
+    if csv_path and os.path.exists(csv_path):
+        rows = (_load_module_rows(csv_path) or {}).get(module)
+
+    if rows is None:
+        degraded = True
+        rows = [r for r in (snap.get('unresolved_bc') or [])
+                if (r.get('module') or '') == module]
+
+    if scope == 'bc':
+        items = [r for r in rows if (r.get('sev') or '') in ('blocker', 'critical')]
+    else:
+        items = list(rows)
+
+    items.sort(key=lambda r: (_SEV_RANK.get(r.get('sev') or '', 5),
+                              -(r.get('num') or 0), r.get('id') or ''))
+    truncated = len(items) > limit
+    items = items[:limit]
+
+    for r in items:
+        r['url'] = f'{base}/browse/{r["id"]}' if base else ''
+        r['developer_short'] = _short_account(r.get('developer') or '')
+
+    jql = (f'project={key} AND component="{module}" '
+           f'AND resolution=Unresolved')
+    return {
+        'project_key': key,
+        'module': module,
+        'base_url': base,
+        'scope': 'bc' if scope == 'bc' else 'all',
+        'totals': totals,
+        'count': totals['bc'] if scope == 'bc' else totals['unresolved'],
+        'returned': len(items),
+        'truncated': truncated,
+        'degraded': degraded,
+        'items': items,
+        'search_url': f'{base}/issues/?jql={urllib.parse.quote(jql)}' if base else '',
+    }, None
+
+
+def _short_account(raw):
+    """负责人字段是邮箱/域账号，抽屉里只显示人名部分。"""
+    name = str(raw or '').split('@')[0].strip()
+    for prefix in ('zhouhaismart_', 'extlenovo_'):
+        if name.startswith(prefix):
+            name = name[len(prefix):]
+    return name.replace('_tmp', '') or ''
+
+

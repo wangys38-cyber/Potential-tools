@@ -31,6 +31,222 @@
     return 'danger';
   }
 
+  /* ---------------- 模块 CR 抽屉 ---------------- */
+  var crCache = {};                       // key|module|scope -> payload
+  var cr = { module: '', scope: 'bc', payload: null, lastFocus: null };
+
+  function crNodes() {
+    return {
+      mask: $('paCrMask'), drawer: $('paCrDrawer'), title: $('paCrTitle'),
+      sub: $('paCrSub'), list: $('paCrList'), tabs: $('paCrTabs'),
+      bc: $('paCrBcCount'), all: $('paCrAllCount'), search: $('paCrSearch')
+    };
+  }
+
+  function moduleMeta(module) {
+    var mods = (state.snap && state.snap.modules) || [];
+    for (var i = 0; i < mods.length; i++) {
+      if ((mods[i].module || '') === module) return mods[i];
+    }
+    return null;
+  }
+
+  function sevTag(sev) {
+    if (sev === 'blocker') return '<span class="ops-sev is-b">B</span>';
+    if (sev === 'critical') return '<span class="ops-sev is-c">C</span>';
+    return '';
+  }
+
+  function shortDev(raw) {
+    var name = String(raw || '').split('@')[0];
+    ['zhouhaismart_', 'extlenovo_'].forEach(function (pre) {
+      if (name.indexOf(pre) === 0) name = name.slice(pre.length);
+    });
+    return name.replace(/_tmp/g, '');
+  }
+
+  function crRowHtml(it) {
+    var meta = [];
+    if (it.developer) meta.push(esc(shortDev(it.developer)));
+    if (it.status) meta.push(esc(it.status));
+    if (it.created) meta.push(esc(it.created) + ' 创建');
+    var href = it.url || ('#');
+    return '<a class="ops-cr-row" href="' + esc(href) + '" target="_blank" rel="noopener"' +
+        ' data-id="' + esc(it.id) + '">' +
+        '<span class="ops-cr-id">' + esc(it.id) + '</span>' +
+        '<span class="ops-cr-main">' +
+          '<span class="ops-cr-title">' + esc(it.title || '(无标题)') + '</span>' +
+          '<span class="ops-cr-meta">' + sevTag(it.sev) + '<span>' + meta.join(' · ') + '</span></span>' +
+        '</span>' +
+        '<span class="ops-cr-go">↗</span>' +
+      '</a>';
+  }
+
+  function crSkeleton() {
+    var bar = '';
+    for (var i = 0; i < 4; i++) {
+      bar += '<div class="ops-cr-skel"><i class="w1"></i><i class="w2"></i><i class="w3"></i></div>';
+    }
+    return '<div class="ops-cr-loading">' + bar + '</div>';
+  }
+
+  function renderCrBody() {
+    var n = crNodes();
+    if (!n.list) return;
+    var p = cr.payload;
+    if (!p) { n.list.innerHTML = crSkeleton(); return; }
+
+    var items = p.items || [];
+    var notice = '';
+    if (p.degraded) {
+      notice = '<div class="ops-cr-notice">该项目的 CR 数据文件已清理，暂时只能显示 Blocker / Critical；' +
+        '重新生成一次项目状态后可看全部未解决。</div>';
+    }
+    if (!items.length) {
+      n.list.innerHTML = notice + '<div class="ops-cr-empty">' +
+        (cr.scope === 'bc'
+          ? '该模块没有未解决 BC。切到「全部未解决」可以看它其余的未解决 CR。'
+          : '该模块当前没有未解决的 CR。') + '</div>';
+      return;
+    }
+    n.list.innerHTML = notice + items.map(crRowHtml).join('') +
+      (p.truncated ? '<div class="ops-cr-more">仅列出前 ' + items.length + ' 条，完整清单请用下方 eDART 链接</div>' : '');
+  }
+
+  function setCrHeader(payload, module) {
+    var n = crNodes();
+    var totals = (payload && payload.totals) || {};
+    var meta = moduleMeta(module) || {};
+    var total = totals.total != null ? totals.total : (meta.total || 0);
+    var unresolved = totals.unresolved != null ? totals.unresolved : (meta.unresolved || 0);
+    var bc = totals.bc != null ? totals.bc : (meta.bc || 0);
+
+    if (n.title) n.title.textContent = module;
+    if (n.sub) {
+      n.sub.innerHTML = '<b>' + fmt(bc) + '</b> 条未解决 BC · <b>' + fmt(unresolved) + '</b> 条未解决 · ' +
+        '<b>' + fmt(total) + '</b> 条 CR 总数';
+    }
+    if (n.bc) n.bc.textContent = fmt(bc);
+    if (n.all) n.all.textContent = fmt(unresolved);
+    if (n.search && payload) {
+      n.search.setAttribute('href', payload.search_url || (payload.base_url || '#'));
+    }
+  }
+
+  function markCrTab(scope) {
+    var n = crNodes();
+    if (!n.tabs) return;
+    Array.prototype.forEach.call(n.tabs.querySelectorAll('.ops-dw-tab'), function (t) {
+      t.classList.toggle('is-on', t.getAttribute('data-scope') === scope);
+    });
+  }
+
+  function fetchCrScope(module, scope) {
+    var key = state.snap.project_key;
+    var cacheKey = key + '|' + module + '|' + scope;
+    if (crCache[cacheKey]) {
+      cr.payload = crCache[cacheKey];
+      setCrHeader(cr.payload, module);
+      renderCrBody();
+      return;
+    }
+    cr.payload = null;
+    renderCrBody();
+    var url = '/api/project/module-crs/' + encodeURIComponent(key) +
+      '?module=' + encodeURIComponent(module) + '&scope=' + scope;
+    fetch(url, { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j.status !== 'success') throw new Error(j.error || '取不到该模块的 CR');
+        if (cr.module !== module) return;          // 期间换了模块，丢弃旧响应
+        crCache[cacheKey] = j.data;
+        cr.payload = j.data;
+        setCrHeader(j.data, module);
+        renderCrBody();
+      })
+      .catch(function (e) {
+        if (cr.module !== module) return;
+        cr.payload = null;
+        var n = crNodes();
+        if (n.list) {
+          n.list.innerHTML = '<div class="ops-cr-empty">取不到该模块的 CR（' + esc(e.message || '网络错误') +
+            '）。<br>可先用页面下方的 eDART 模块链接查看，或稍后重试。</div>';
+        }
+      });
+  }
+
+  function openCrDrawer(module) {
+    var n = crNodes();
+    if (!n.drawer || !state.snap) return;
+    cr.lastFocus = document.activeElement;
+    cr.module = module;
+    cr.scope = 'bc';
+    cr.payload = crCache[state.snap.project_key + '|' + module + '|bc'] || null;
+
+    setCrHeader(cr.payload, module);
+    markCrTab('bc');
+    if (n.mask) n.mask.classList.add('is-open');
+    n.drawer.classList.add('is-open');
+    n.drawer.setAttribute('aria-hidden', 'false');
+    if (n.list) n.list.scrollTop = 0;
+    var closeBtn = $('paCrClose');
+    if (closeBtn && closeBtn.focus) closeBtn.focus();
+
+    if (cr.payload) renderCrBody(); else fetchCrScope(module, 'bc');
+  }
+
+  function closeCrDrawer() {
+    var n = crNodes();
+    if (!n.drawer) return;
+    n.drawer.classList.remove('is-open');
+    n.drawer.setAttribute('aria-hidden', 'true');
+    if (n.mask) n.mask.classList.remove('is-open');
+    cr.module = '';
+    if (cr.lastFocus && cr.lastFocus.focus) { try { cr.lastFocus.focus(); } catch (e) { /* ignore */ } }
+  }
+
+  function crDrawerOpen() {
+    var d = $('paCrDrawer');
+    return !!(d && d.classList.contains('is-open'));
+  }
+
+  function bindCrDrawer() {
+    var close = $('paCrClose');
+    if (close) close.addEventListener('click', closeCrDrawer);
+    var mask = $('paCrMask');
+    if (mask) mask.addEventListener('click', closeCrDrawer);
+
+    var tabs = $('paCrTabs');
+    if (tabs) {
+      tabs.addEventListener('click', function (ev) {
+        var btn = ev.target.closest ? ev.target.closest('.ops-dw-tab') : null;
+        if (!btn) return;
+        var scope = btn.getAttribute('data-scope');
+        if (!scope || scope === cr.scope || !cr.module) return;
+        cr.scope = scope;
+        markCrTab(scope);
+        var list = $('paCrList');
+        if (list) list.scrollTop = 0;
+        fetchCrScope(cr.module, scope);
+      });
+    }
+
+    document.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape' && crDrawerOpen()) closeCrDrawer();
+    });
+
+    /* 点 CR 行：交给浏览器自己开新标签，这里只补一句反馈 */
+    var list = $('paCrList');
+    if (list) {
+      list.addEventListener('click', function (ev) {
+        var row = ev.target.closest ? ev.target.closest('.ops-cr-row') : null;
+        if (!row) return;
+        var id = row.getAttribute('data-id') || '';
+        if (window.showToast) window.showToast('已在 eDART 打开 ' + id, 'success');
+      });
+    }
+  }
+
   function ago(hours) {
     if (hours == null) return '';
     if (hours < 1) return Math.max(1, Math.round(hours * 60)) + ' 分钟前';
@@ -134,8 +350,9 @@
     return head.map(function (m) {
       var n = m.open_bc_count || 0;
       var pct = Math.max(2, Math.round((n / max) * 100));
+      // 模块名本身就是入口：点开 → 该模块的未解决 CR 抽屉
       return '<div class="ops-modrow">' +
-        '<span class="ops-modname" title="' + esc(m.module) + '">' + esc(m.module) + '</span>' +
+        '<button type="button" class="ops-modname" data-module="' + esc(m.module) + '" title="' + esc(m.module) + '">' + esc(m.module) + '</button>' +
         '<span class="ops-modbar" aria-label="' + fmt(n) + ' 个未解决 BC"><i style="width:' + pct + '%"></i></span>' +
         '<span class="ops-modnum">' + fmt(m.open_bc_count) + '</span>' +
         '</div>';
@@ -227,6 +444,17 @@
         if (btn) btn.click();
       });
     }
+
+    /* 模块榜：模块名 → 该模块未解决 CR 抽屉 */
+    var modlist = box.querySelector('.ops-modlist');
+    if (modlist) {
+      modlist.addEventListener('click', function (ev) {
+        var btn = ev.target.closest ? ev.target.closest('.ops-modname') : null;
+        if (!btn) return;
+        var mod = btn.getAttribute('data-module');
+        if (mod) openCrDrawer(mod);
+      });
+    }
   }
 
   /* ---------------- 取数 ---------------- */
@@ -263,6 +491,7 @@
   }
 
   function selectProject(key) {
+    if (crDrawerOpen()) closeCrDrawer();
     state.current = key;
     renderIndex();
     var input = $('paProjectInput');
@@ -284,6 +513,7 @@
   function boot(preferred) {
     var idx = $('paOpsIndex');
     if (!idx) return;
+    bindCrDrawer();
     loadOverview().then(function (projects) {
       window.setTimeout(clearIdleProgress, 400);
       if (!projects.length) { renderDetail(); return; }

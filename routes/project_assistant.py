@@ -153,6 +153,29 @@ def create_project_blueprint():
         snap['age_hours'] = pa.snapshot_age_hours(snap)
         return jsonify({'status': 'success', 'data': snap})
 
+    # ---------------- 单个模块的未解决 CR 明细（模块榜抽屉） ----------------
+    @bp.route('/api/project/module-crs/<path:project_key>', methods=['GET'])
+    @login_required_or_guest
+    def project_module_crs(project_key):
+        """点模块名 -> 该模块未解决 CR 明细。
+
+        scope=bc（默认，与模块榜同口径）| all（该模块全部未解决）。
+        返回里带 eDART 单条链接与按模块的 JQL 深链，前端不自己拼 URL。
+        """
+        module = (request.args.get('module') or '').strip()
+        scope = (request.args.get('scope') or 'bc').strip().lower()
+        if scope not in ('bc', 'all'):
+            return jsonify({'status': 'error', 'error': 'scope 只能是 bc 或 all'}), 400
+        try:
+            payload, err = pa.module_cr_rows(project_key, module, scope)
+            if err:
+                return jsonify({'status': 'error', 'error': err}), 404
+            return jsonify({'status': 'success', 'data': payload})
+        except Exception as e:
+            logger.error('模块 CR 明细查询失败: %s', traceback.format_exc())
+            return jsonify({'status': 'error',
+                            'error': f'{type(e).__name__}: {e}'}), 200
+
     # ---------------- 多项目同时监控 ----------------
     @bp.route('/api/project/multi-monitor', methods=['POST'])
     @login_required_or_guest

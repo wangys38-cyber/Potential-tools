@@ -1506,6 +1506,30 @@
     </div>
   </div>
 
+  <!-- 模块 CR 抽屉：点 FAIL 模块名打开，点行跳 eDART -->
+  <div class="ops-mask" id="paCrMask"></div>
+  <aside class="ops-drawer" id="paCrDrawer" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="paCrTitle">
+    <div class="ops-dw-head">
+      <div class="ops-dw-top">
+        <div class="ops-dw-titles">
+          <h2 class="ops-dw-title" id="paCrTitle">–</h2>
+          <div class="ops-dw-sub" id="paCrSub"></div>
+        </div>
+        <button type="button" class="ops-dw-x" id="paCrClose" aria-label="关闭">✕</button>
+      </div>
+      <div class="ops-dw-tabs" id="paCrTabs">
+        <button type="button" class="ops-dw-tab is-on" data-scope="bc">未解决 BC <b id="paCrBcCount">–</b></button>
+        <button type="button" class="ops-dw-tab" data-scope="all">全部未解决 <b id="paCrAllCount">–</b></button>
+      </div>
+    </div>
+    <div class="ops-dw-list" id="paCrList"></div>
+    <div class="ops-dw-foot">
+      <a id="paCrSearch" href="#" target="_blank" rel="noopener">
+        <span>在 eDART 中按此模块查看全部</span><span class="ops-dw-foot-go">↗</span>
+      </a>
+    </div>
+  </aside>
+
 </div><!-- pa-page -->
 
 <script src="/static/vendor/chart.umd.min.js"></script>
@@ -3914,7 +3938,36 @@ html body div.pa-page .ops-modrow {
   min-height: 38px !important;
   padding: 0 24px !important;
 }
-html body div.pa-page .ops-modname { font-size: 13px !important; color: #cfd4de !important; }
+html body div.pa-page .ops-modname {
+  min-width: 0;
+  font-size: 13px !important;
+  color: #cfd4de !important;
+  font-family: inherit !important;
+  font-weight: 400 !important;
+  line-height: inherit !important;
+  letter-spacing: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  text-align: left !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition: color .12s ease;
+}
+html body div.pa-page .ops-modname:hover {
+  color: var(--pa-ink) !important;
+  text-decoration: underline !important;
+  text-decoration-color: rgba(111, 155, 181, 0.7) !important;
+  text-decoration-thickness: 1px !important;
+  text-underline-offset: 3px !important;
+}
+html body div.pa-page .ops-modname:focus-visible {
+  outline: 2px solid var(--pa-accent) !important;
+  outline-offset: 2px !important;
+}
 html body div.pa-page .ops-modbar {
   display: block;
   height: 6px;
@@ -3930,6 +3983,273 @@ html body div.pa-page .ops-modbar > i {
   opacity: 0.85;
 }
 html body div.pa-page .ops-modnum { font-size: 12px !important; color: var(--pa-2) !important; }
+
+/* ---------- 模块 CR 抽屉（点模块名打开） ---------- */
+html body div.pa-page .ops-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(6, 8, 12, 0.62);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 1200;
+}
+html body div.pa-page .ops-mask.is-open { opacity: 1; pointer-events: auto; }
+
+html body div.pa-page .ops-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(512px, 92vw);
+  display: flex;
+  flex-direction: column;
+  background: #101319;
+  border-left: 1px solid rgba(238, 240, 245, 0.10);
+  box-shadow: -24px 0 60px rgba(0, 0, 0, 0.45);
+  z-index: 1201;
+  transform: translateX(100%);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+html body div.pa-page .ops-drawer.is-open { transform: none; }
+
+html body div.pa-page .ops-dw-head { flex: 0 0 auto; padding: 20px 24px 0; }
+html body div.pa-page .ops-dw-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+html body div.pa-page .ops-dw-titles { min-width: 0; }
+html body div.pa-page .ops-dw-title {
+  margin: 0 !important;
+  font-size: 15px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+  color: var(--pa-ink) !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html body div.pa-page .ops-dw-sub {
+  margin-top: 6px;
+  font-size: 11.5px;
+  color: var(--pa-3);
+}
+html body div.pa-page .ops-dw-sub b {
+  color: var(--pa-2);
+  font-weight: 400;
+  font-family: var(--pa-mono);
+  font-variant-numeric: tabular-nums;
+}
+html body div.pa-page .ops-dw-x {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--pa-line-1);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--pa-3);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color .12s ease, background-color .12s ease, border-color .12s ease;
+}
+html body div.pa-page .ops-dw-x:hover {
+  background: var(--pa-raised);
+  color: var(--pa-ink);
+  border-color: var(--pa-line-2);
+}
+html body div.pa-page .ops-dw-tabs {
+  display: flex;
+  gap: 2px;
+  margin-top: 16px;
+  padding: 2px;
+  border: 1px solid var(--pa-line-1);
+  border-radius: 10px;
+  background: #0c0f16;
+}
+html body div.pa-page .ops-dw-tab {
+  flex: 1;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--pa-3);
+  font-size: 12.5px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color .12s ease, color .12s ease;
+}
+html body div.pa-page .ops-dw-tab b {
+  font-weight: 400;
+  font-family: var(--pa-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--pa-2);
+}
+html body div.pa-page .ops-dw-tab.is-on {
+  background: #1f2432;
+  color: var(--pa-ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+html body div.pa-page .ops-dw-tab.is-on b { color: var(--pa-ink); }
+
+html body div.pa-page .ops-dw-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  margin-top: 14px;
+  padding: 0 8px 8px;
+}
+html body div.pa-page .ops-dw-list::-webkit-scrollbar { width: 8px; }
+html body div.pa-page .ops-dw-list::-webkit-scrollbar-thumb {
+  background: rgba(238, 240, 245, 0.10);
+  border-radius: 4px;
+}
+
+html body div.pa-page .ops-cr-row {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr) 18px;
+  gap: 12px;
+  align-items: start;
+  padding: 12px 16px;
+  border-radius: 8px;
+  text-decoration: none !important;
+  color: inherit;
+  transition: background-color .12s ease;
+}
+html body div.pa-page .ops-cr-row:hover { background: #151922; }
+html body div.pa-page .ops-cr-row:hover .ops-cr-id { color: var(--pa-accent); }
+html body div.pa-page .ops-cr-row:hover .ops-cr-go { opacity: 1; }
+html body div.pa-page .ops-cr-id {
+  font-family: var(--pa-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--pa-2);
+  padding-top: 1px;
+  transition: color .12s ease;
+}
+html body div.pa-page .ops-cr-main { min-width: 0; display: block; }
+html body div.pa-page .ops-cr-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #e6e9f0;
+}
+html body div.pa-page .ops-cr-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--pa-3);
+}
+html body div.pa-page .ops-cr-meta > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html body div.pa-page .ops-sev {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-family: var(--pa-mono);
+  line-height: 1;
+}
+html body div.pa-page .ops-sev.is-b {
+  color: #ff9a9e;
+  background: rgba(229, 72, 77, 0.12);
+  border: 1px solid rgba(229, 72, 77, 0.28);
+}
+html body div.pa-page .ops-sev.is-c {
+  color: #e3b778;
+  background: rgba(217, 163, 74, 0.10);
+  border: 1px solid rgba(217, 163, 74, 0.26);
+}
+html body div.pa-page .ops-cr-go {
+  opacity: 0;
+  text-align: right;
+  font-size: 12px;
+  color: var(--pa-3);
+  padding-top: 2px;
+  transition: opacity .12s ease;
+}
+
+html body div.pa-page .ops-cr-empty {
+  padding: 48px 24px;
+  text-align: center;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--pa-3);
+}
+html body div.pa-page .ops-cr-notice {
+  margin: 0 8px 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(217, 163, 74, 0.26);
+  background: rgba(217, 163, 74, 0.08);
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: #e3b778;
+}
+html body div.pa-page .ops-cr-more {
+  padding: 10px 16px 4px;
+  font-size: 11px;
+  color: var(--pa-3);
+}
+html body div.pa-page .ops-cr-loading { padding: 12px 16px; }
+html body div.pa-page .ops-cr-skel { padding: 12px 0; }
+html body div.pa-page .ops-cr-skel i {
+  display: block;
+  height: 10px;
+  border-radius: 4px;
+  background: rgba(238, 240, 245, 0.06);
+}
+html body div.pa-page .ops-cr-skel i.w1 { width: 104px; }
+html body div.pa-page .ops-cr-skel i.w2 { width: 78%; margin-top: 8px; }
+html body div.pa-page .ops-cr-skel i.w3 { width: 42%; margin-top: 8px; }
+
+html body div.pa-page .ops-dw-foot {
+  flex: 0 0 auto;
+  position: relative;
+  padding: 12px 16px 16px;
+  border-top: 1px solid var(--pa-line-1);
+}
+html body div.pa-page .ops-dw-foot::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -28px;
+  height: 28px;
+  background: linear-gradient(to top, #101319, rgba(16, 19, 25, 0));
+  pointer-events: none;
+}
+html body div.pa-page .ops-dw-foot a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--pa-line-1);
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--pa-2);
+  text-decoration: none !important;
+  transition: background-color .12s ease, color .12s ease, border-color .12s ease;
+}
+html body div.pa-page .ops-dw-foot a:hover {
+  background: var(--pa-raised);
+  color: var(--pa-ink);
+  border-color: var(--pa-line-2);
+}
+html body div.pa-page .ops-dw-foot-go { color: var(--pa-accent); }
 
 /* ---------- BC 表格 ---------- */
 html body div.pa-page .ops-bc-head { padding: 0 24px !important; height: 32px !important; font-size: 11px !important; }
