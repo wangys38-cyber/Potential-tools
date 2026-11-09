@@ -282,9 +282,9 @@ body.pg-body{padding:0;background:var(--bg-primary);color:var(--text-primary)}
    - 输入区收成左栏，画布在右栏，空态用真实表头 + 占位行承接
    ============================================================ */
 .pg-wrap{--pg-line:rgba(238,240,245,.08);--pg-line-2:rgba(238,240,245,.16);--pg-ease:cubic-bezier(.22,1,.36,1)}
-.pg-main{flex:1;min-width:0;max-width:none;padding:20px 24px 40px}
-.pg-workspace{display:grid;grid-template-columns:minmax(340px,380px) minmax(0,1fr);gap:20px;align-items:start}
-.pg-workspace>.pg-compose{padding:18px 20px 16px}
+.pg-main{flex:1;min-width:0;max-width:none;padding:20px 24px 40px 16px}
+.pg-workspace{display:grid;grid-template-columns:minmax(292px,316px) minmax(0,1fr);gap:16px;align-items:start}
+.pg-workspace>.pg-compose{padding:16px}
 .pg-workspace>.pg-canvas{margin-top:0;padding:18px 20px 20px;min-height:calc(100vh - 112px);display:flex;flex-direction:column}
 .pg-canvas.is-empty{background:var(--bg-card)}
 .pg-canvas.is-empty .plan-table{margin-top:14px}
@@ -430,3 +430,19 @@ body.pg-body{padding:0;background:var(--bg-primary);color:var(--text-primary)}
 .pg-drift-key{color:#5b6270}
 .pg-drift-empty{padding:16px 0;font-size:12px;color:#6b7487}
 .pg-section-note{margin:-4px 0 14px;font-size:11.5px;color:#6b7487}
+
+/* ---------- 站内确认框（替代系统浅色 confirm） ---------- */
+.pg-modal-mask{position:fixed;inset:0;z-index:900;display:flex;align-items:center;justify-content:center;background:rgba(6,8,12,.82);opacity:0;transition:opacity .16s cubic-bezier(.22,1,.36,1)}
+.pg-modal-mask.is-open{opacity:1}
+.pg-modal{width:396px;max-width:calc(100vw - 32px);background:#181b22;border:1px solid rgba(238,240,245,.14);border-radius:14px;padding:20px 20px 18px;box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 26px 70px rgba(0,0,0,.65);transform:translateY(8px);transition:transform .18s cubic-bezier(.22,1,.36,1)}
+.pg-modal-mask.is-open .pg-modal{transform:none}
+.pg-modal-mark{width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#8d94a3;border:1px solid rgba(238,240,245,.10);background:rgba(238,240,245,.03);margin-bottom:14px}
+.pg-modal-title{font-size:15px;font-weight:500;color:#eef0f5;margin-bottom:8px;letter-spacing:0}
+.pg-modal-text{font-size:12.5px;line-height:1.65;color:#a9afbd;word-break:break-word}
+.pg-modal-text b{color:#eef0f5;font-weight:500}
+.pg-modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
+.pg-modal-actions .pg-btn-ghost,.pg-modal-actions .pg-btn-danger{height:34px;min-width:72px}
+.pg-btn-danger{padding:0 16px;border:1px solid rgba(229,72,77,.30);border-radius:8px;background:rgba(229,72,77,.12);color:#f0838a;font-size:13px;font-weight:500;cursor:pointer;transition:background-color .16s ease,border-color .16s ease,color .16s ease}
+.pg-btn-danger:hover{background:rgba(229,72,77,.20);border-color:rgba(229,72,77,.48);color:#ff9a9e}
+.pg-btn-danger:active{transform:scale(.985)}
+@media (max-width:520px){.pg-modal{width:calc(100vw - 28px)}.pg-modal-actions{justify-content:stretch}.pg-modal-actions>*{flex:1}}

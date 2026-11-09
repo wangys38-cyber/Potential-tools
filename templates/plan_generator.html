@@ -274,9 +274,54 @@
     </div>
 </aside>
 
+<div class="pg-modal-mask pg-hidden" id="pgModalMask">
+    <div class="pg-modal" role="dialog" aria-modal="true" aria-labelledby="pgModalTitle">
+        <div class="pg-modal-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+        </div>
+        <div class="pg-modal-title" id="pgModalTitle">删除</div>
+        <div class="pg-modal-text" id="pgModalText">—</div>
+        <div class="pg-modal-actions">
+            <button type="button" class="pg-btn-ghost" id="pgModalCancel">取消</button>
+            <button type="button" class="pg-btn-danger" id="pgModalOk">删除</button>
+        </div>
+    </div>
+</div>
+
 <script>
     function showToast(msg, type) {
         if (typeof ToolboxToast !== 'undefined') { ToolboxToast.show(msg, type || 'info'); } else { console.log(msg); }
+    }
+
+    // 站内确认框：系统 confirm 是浅色原生弹窗，和这套深色界面完全不搭
+    let _pgConfirmDone = null;
+    function pgConfirm(opts) {
+        const mask = document.getElementById('pgModalMask');
+        if (!mask) return Promise.resolve(window.confirm(opts.text));
+        document.getElementById('pgModalTitle').textContent = opts.title || '确认';
+        document.getElementById('pgModalText').innerHTML = opts.text || '';
+        const okBtn = document.getElementById('pgModalOk');
+        okBtn.textContent = opts.confirmText || '确定';
+        mask.classList.remove('pg-hidden');
+        requestAnimationFrame(() => mask.classList.add('is-open'));
+        setTimeout(() => document.getElementById('pgModalCancel').focus(), 30);
+        return new Promise(resolve => {
+            const finish = val => {
+                mask.classList.remove('is-open');
+                document.removeEventListener('keydown', onKey);
+                _pgConfirmDone = null;
+                setTimeout(() => { mask.classList.add('pg-hidden'); resolve(val); }, 160);
+            };
+            const onKey = e => {
+                if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+                else if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+            };
+            _pgConfirmDone = finish;
+            mask.onclick = e => { if (e.target === mask) finish(false); };
+            okBtn.onclick = () => finish(true);
+            document.getElementById('pgModalCancel').onclick = () => finish(false);
+            document.addEventListener('keydown', onKey);
+        });
     }
 
     const IS_LOGGED_IN = {{ 'true' if current_user else 'false' }};
@@ -792,10 +837,15 @@
         showToast('节点已保存', 'success');
     }
 
-    function deleteCurrentNode() {
+    async function deleteCurrentNode() {
         const i = _openNodeIndex;
         if (i < 0) return;
-        if (!confirm('删除节点「' + currentPlan[i].name + '」？')) return;
+        const ok = await pgConfirm({
+            title: '删除节点',
+            text: '节点「<b>' + escapeHtml(currentPlan[i].name) + '</b>」会从这张计划里移除。',
+            confirmText: '删除'
+        });
+        if (!ok) return;
         currentPlan.splice(i, 1);
         currentPlan.forEach((n, idx) => { n.index = idx + 1; });
         normalizeWeeks();
@@ -992,7 +1042,12 @@
     async function deletePlanById(id, event) {
         if (event) event.stopPropagation();
         const plan = savedPlans.find(p => p.id === id);
-        if (!confirm('删除计划「' + (plan ? plan.projectName : '') + '」？')) return;
+        const ok = await pgConfirm({
+            title: '删除计划',
+            text: '计划「<b>' + escapeHtml(plan ? plan.projectName : '') + '</b>」及其全部节点会一起删除。',
+            confirmText: '删除'
+        });
+        if (!ok) return;
         if (IS_LOGGED_IN) {
             try {
                 await fetch('/api/plans/' + encodeURIComponent(id), { method: 'DELETE' });
