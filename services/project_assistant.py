@@ -25,6 +25,8 @@ from excel_analyzers import _analyze_issue_sheet, _match_severity_level
 from services import jira_client as jc
 from services.project_status_sync import sync_to_knowledge_base
 from services.snapshot_contract import assert_report_structure, assert_snapshot
+from services.cr_status_summary import _is_resolved
+from services.health_score import health_score as compute_health_score
 
 
 # ---- 拆分子模块（V10.0 P4）：这里重新导出，保持 `project_assistant.xxx` 调用方式不变 ----
@@ -302,23 +304,10 @@ def generate_stat_answer(snap, question, context=None):
     critical_unresolved = critical_total - critical_resolved
     resolve_rate = round((total - unresolved) / max(total, 1) * 100, 1)
     
-    # 健康度评分
-    score = 100
-    bc_penalty = min(bc_unresolved * 5, 40)
-    score -= bc_penalty
-    if total > 0:
-        unresolved_rate = unresolved / total
-        if unresolved_rate > 0.3:
-            rate_penalty = min((unresolved_rate - 0.3) * 50, 20)
-            score -= rate_penalty
-    if total_modules > 0:
-        fail_rate_calc = fail_count / total_modules
-        if fail_rate_calc > 0.2:
-            fail_penalty = min((fail_rate_calc - 0.2) * 50, 25)
-            score -= fail_penalty
-    blocker_penalty = min(blocker_unresolved * 3, 15)
-    score -= blocker_penalty
-    health_score = max(0, min(100, round(score)))
+    # 健康分唯一口径（services/health_score.py）；
+    # 旧实现在这里又算了一遍，blocker 取自 summary、模块数取自 stats['modules']，
+    # 与详情页/AI 报告可能不同源，导致同一项目问答分数和页面分数不一致。
+    health_score, _score_detail = compute_health_score(snap)
     
     # 收集所有未解决问题用于高级分析
     all_unresolved = []
@@ -327,7 +316,9 @@ def generate_stat_answer(snap, question, context=None):
     for m in modules:
         top = m.get('top_list', []) or []
         for it in top:
-            if it.get('status') not in ('Resolved', 'Closed', 'Done'):
+            # 与 KPI/模块判定同一套已解决口径（含 Verified / 已验证 等），
+            # 旧代码只排除 Resolved/Closed/Done，会把 Verified 的 CR 又算回未解决。
+            if not _is_resolved(it.get('status')):
                 iid = it.get('id')
                 if iid:
                     if iid in seen_ids:
@@ -433,12 +424,25 @@ def generate_stat_answer(snap, question, context=None):
     
     # ===== 新增：问题老化分析 =====
     elif is_aging_q:
-        # 简单统计：由于没有创建时间字段，用状态来推断
-        new_count = sum(1 for it in all_unresolved if it.get('status') == 'New')
-        in_progress = sum(1 for it in all_unresolved if it.get('status') in ('In Progress', 'Open', 'Reopened'))
-        other = len(all_unresolved) - new_count - in_progress
-        
-        lines.append(f"未解决问题状态分布（已采集明细共 {len(all_unresolved)} 条，含全部未解决 BC）：")
+        # 优先用快照构建时算好的全量分布（覆盖所有未解决 CR）；
+        # 旧逻辑只能看到「每模块 top5 + BC 清单」的抽样，却写着“未解决问题状态分布”。
+        status_counts = snap.get('unresolved_status_counts') or {}
+        if status_counts:
+            detail_total = sum(status_counts.values())
+            new_count = status_counts.get('New', 0)
+            in_progress = sum(v for k, v in status_counts.items()
+                              if k in ('In Progress', 'Open', 'Reopened'))
+            other = detail_total - new_count - in_progress
+            basis = f"全量未解决 {detail_total} 条"
+        else:
+            detail_total = len(all_unresolved)
+            new_count = sum(1 for it in all_unresolved if it.get('status') == 'New')
+            in_progress = sum(1 for it in all_unresolved
+                              if it.get('status') in ('In Progress', 'Open', 'Reopened'))
+            other = len(all_unresolved) - new_count - in_progress
+            basis = f"已采集明细 {detail_total} 条（不含非 BC 明细）"
+
+        lines.append(f"未解决问题状态分布（{basis}）：")
         lines.append("")
         lines.append(f"- 🆕 New（新建未处理）：**{new_count} 个**")
         lines.append(f"- 🔄 In Progress（处理中）：**{in_progress} 个**")

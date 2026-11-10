@@ -33,6 +33,20 @@
 - [x] 本文件 + `CHANGELOG.md` v10.2.1 条目
 - [x] `tests/_last_run*.txt` 是测试脚本运行时产物，不应进仓库
 
+## v10.3.0 追加（2026-11-11）：性能与分析口径
+
+- [x] 健康分三套算法收敛到 `services/health_score.py`（概览 / 多项目监控 / AI 问答），
+  实测 EKHARMONY 15（旧 30）、EKANDES 15（旧 33），blocker 由恒 0 修正为 20/64
+- [x] 已解决口径统一：`Verified` 不再回流到未解决；老化分析不再把 `deferred/取消/延期` 当已解决
+- [x] 快照新增 `unresolved_status_counts` / `unresolved_severity_counts`，AI 回答与多项目监控读全量分布
+- [x] 快照生成 106.7s → 31.4s：知识库同步（58.2s）改后台线程，Jira 分页 100 → 500
+- [x] `_AGING_CACHE` / `_MODULE_CR_CACHE` 加上限（32 / 8），按写入时间淘汰
+- [x] 新快照落盘时回收上一份快照独占的 CSV（`uploads` 文件数不再只增不减）
+- [x] `pa_ops.js` 健康分档位 75/45 → 80/60，与后端 `health_label` 一致
+- [x] `tests/test_pa_consistency.py`：6 条口径/回收/上限回归；全量 126 passed
+- [ ] 待口径确认：50 条未解决 CR 无 Severity 是否用 Priority 兜底；
+  `Review Invalid` / `Review Won't Fix`（各 8 条）是否算终态
+
 ## 明确不做
 
 - 不动 `templates/_navbar.html` 里「内容铺满整屏」的全站策略（改面太大，继续逐页覆盖）

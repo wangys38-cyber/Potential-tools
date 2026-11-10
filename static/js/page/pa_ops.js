@@ -26,8 +26,10 @@
   }
 
   function healthLevel(score) {
-    if (score >= 75) return 'good';
-    if (score >= 45) return 'warn';
+    // 与后端 services/health_score.health_label 及详情页环形图同一档位（80/60）。
+    // 旧值 75/45 会让 75-79 分的项目在列表里显示绿色、进详情却变成「关注」。
+    if (score >= 80) return 'good';
+    if (score >= 60) return 'warn';
     return 'danger';
   }
 

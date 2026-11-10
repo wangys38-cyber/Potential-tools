@@ -1,5 +1,84 @@
 # Potential-tools 更新日志
 
+# v10.3.0 — 2026-11-11
+
+## 性能与口径：一套健康分、一套已解决口径、缓存与 CSV 不再无界
+
+本轮只做两件事：让同一个指标在所有页面算出同一个数；让快照生成和长期运行不再越跑越重。
+
+### 1. 健康分从三套算法收敛成一套（差 15 分的根因）
+
+同一份 EKHARMONY 快照，三个页面给出两个分数：
+
+| 口径 | 位置 | EKHARMONY | EKANDES |
+|---|---|---|---|
+| 规范实现（V10.0 声明） | `services/health_score.py` | 15 | 15 |
+| 概览列表（旧） | `pa_snapshot.list_snapshot_summaries` | 30 | 33 |
+| 多项目监控（旧） | `routes/project_assistant.multi_monitor` | 30 | 33 |
+
+- 概览旧公式没有 30% / 20% 阈值，且完全漏掉 blocker 扣分（最多 15 分）；
+- 多项目监控旧代码从 `snap['crs']` 数 blocker，而快照契约里**从来没有** `crs` 字段，
+  所以 blocker 恒为 0，回退读 `stats.critical_count` 也读不到；
+- 详情页 / AI 报告用的是第三套内联写法，blocker 取自 `summary`、模块数取自
+  `stats['modules']`，与前两者又不同源。
+
+现在 `list_snapshot_summaries`、`multi_monitor`、`generate_stat_answer` 全部调用
+`health_score(snap)`，`blocker_count` 也取自它的 detail。实测 7 个项目概览与规范算法
+逐项相等（15/15/31/42/45/45/80），多项目监控两项目同为 15、blocker 20/64。
+
+### 2. 已解决口径统一（Verified 不再被算回未解决）
+
+- `services/project_assistant.py` 的 `all_unresolved` 采集原来只排除
+  `Resolved/Closed/Done`，`Verified`（已验证）的 CR 会重新进入未解决集合，
+  与 KPI 的 `stats.unresolved` 对不上；现在统一走 `cr_status_summary._is_resolved`。
+- `pa_snapshot.analyze_issue_aging` 原来用 `_RESOLVED_MARKERS` 做子串匹配，把
+  `deferred` / `取消` / `延期` 也算已解决，导致老化桶的未解决数小于首页 KPI；
+  现在同样走 `_is_resolved`，该常量已删除。实测重建后老化 `unresolved = 260`，
+  与 `stats.unresolved = 260` 一致。
+
+### 3. AI 回答不再用抽样冒充全量
+
+「未解决问题状态分布」原先基于 `每模块 top5 + 未解决 BC 清单` 这个子集，却按
+全量口径措辞。现在快照构建时算好 `unresolved_status_counts` /
+`unresolved_severity_counts`（覆盖全部未解决 CR），问答优先读它，并在文案里标明
+「全量未解决 N 条」。实测状态合计 260 = KPI 260；严重度 blocker 20 + critical 110
+= `bc_unresolved` 130。多项目监控的 `critical_count` 也从「恒 0」改为读该分布。
+
+### 4. 快照生成 106.7s → 31.4s
+
+- 最大的浪费是构建末尾同步知识库：`sync_to_knowledge_base` 实测 **58.2s**
+  （首次还加载 embedding 模型），一直阻塞接口返回。改为后台 daemon 线程单飞执行，
+  失败只记日志。
+- Jira 分页从 `page_size=100` 提到 500（实测 eDart 接受 500/页，666 条从 7 次请求
+  降到 2 次，减少 429 概率）。
+- 剩余耗时主要是 Jira 拉取本身（429 重试）与 CSV 解析（3.2s），属于外部依赖。
+
+### 5. 缓存与磁盘不再无界
+
+- `_AGING_CACHE`（32 条）与 `_MODULE_CR_CACHE`（8 条）按 `ts` 淘汰最旧，
+  不再随「每次重建生成新 `csv_file_id`」无限增长。
+- 新快照落盘时回收上一份快照独占的 CSV：只删「曾被该快照引用、且当前没有任何快照
+  引用」的文件，用户自己上传的 `excel_*.csv` 不动。实测连续两次重建后
+  `uploads` 文件数恒为 547，旧 `excel_0543d4674cfbfb63.csv` 被删除。
+
+### 6. 前端健康分档位与后端对齐
+
+`static/js/page/pa_ops.js::healthLevel` 从 75/45 改为 80/60，与 `health_label`
+及详情页环形图一致；此前 75–79 分的项目在列表里是绿色、进详情却显示「关注」。
+
+### 7. 测试
+
+新增 `tests/test_pa_consistency.py`（6 条）：概览分数等于规范算法、问答分数一致、
+`Verified` 已解决 / `Review *` 未解决、缓存上限、CSV 只回收无引用文件、
+老化未解决数等于 KPI。全量 `pytest tests -q` **126 passed**。
+
+### 已知遗留（未在本轮改动）
+
+- 未解决 CR 中仍有 50 条 `Custom field (Severity)` 为空，会被记为 `unknown`
+  而不计入 BC；是否用 Priority 兜底需要口径确认。
+- `Review Invalid` / `Review Won't Fix`（各 8 条）目前仍算未解决。它们是否算终态
+  需要产品口径，暂不擅改，否则会动到 FAIL 模块与健康分。
+
 # v10.2.1 — 2026-11-10
 
 ## 版本口径对齐 + 假按钮清零 + 拖放归属 + 审计进仓库

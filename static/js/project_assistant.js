@@ -276,6 +276,20 @@
     var pass = st.pass != null ? st.pass : 0;
     var totalModules = fail + pass;
     
+    // 唯一口径在 services/health_score.py：优先读快照里后端算好的 health。
+    // 本地公式只作老快照兜底，避免详情页环形图和多项目列表/AI 问答出现两个分数。
+    var backend = (snap && snap.health) || {};
+    var bd = backend.detail || {};
+    var score, bcPenalty, ratePenalty, failPenalty, blockerPenalty, blockerCount;
+
+    if (typeof backend.score === 'number') {
+      score = backend.score;
+      blockerCount = backend.blocker_count != null ? backend.blocker_count : (bd.blocker_count || 0);
+      bcPenalty = bd.bc_penalty || 0;
+      ratePenalty = bd.rate_penalty || 0;
+      failPenalty = bd.fail_penalty || 0;
+      blockerPenalty = bd.blocker_penalty || 0;
+    } else {
     // 健康度评分算法（0-100分）
     var score = 100;
     
@@ -318,6 +332,7 @@
     score -= blockerPenalty;
     
     score = Math.max(0, Math.min(100, Math.round(score)));
+    }
     
     // 存储评分构成详情（用于悬停弹窗）
     var healthDetail = {

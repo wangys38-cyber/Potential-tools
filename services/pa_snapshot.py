@@ -11,13 +11,15 @@ import time
 import hashlib
 import logging
 import datetime
+import threading
 import ttl_cache
-from collections import defaultdict
+from collections import defaultdict, Counter
 
 from excel_analyzers import _analyze_issue_sheet, _match_severity_level
 from services import jira_client as jc
 from services.project_status_sync import sync_to_knowledge_base
 from services.snapshot_contract import assert_snapshot
+from services.health_score import health_score as compute_health_score
 from services.cr_status_summary import (
     build_module_summary, _is_resolved, _SEV_RANK, _issue_num,
 )
@@ -118,13 +120,9 @@ def list_snapshot_summaries():
         fail = stats.get('fail') or 0
         pass_modules = stats.get('pass') or 0
         total_modules = fail + pass_modules
-        # 快照不含 crs，因此 blocker 扣分项在两处都为 0
-        score = 100 - min(bc * 5, 40)
-        if total:
-            score -= min(unresolved / total * 100 * 0.2, 20)
-        if total_modules:
-            score -= min(fail / total_modules * 100 * 0.25, 25)
-        score = max(0, min(100, int(score)))
+        # 健康分唯一口径：services/health_score.py（含 blocker 扣分）。
+        # 此处过去自带一套近似公式（无阈值、无 blocker），与详情页/AI 报告不一致。
+        score, _detail = compute_health_score(snap)
         out.append({
             'key': snap.get('project_key'),
             'name': snap.get('project_name') or '',
@@ -162,18 +160,39 @@ def load_snapshot(project_key):
         return None
     try:
         with open(p, 'r', encoding='utf-8') as f:
-            return json.load(f)
+            snap = json.load(f)
     except Exception:
         logger.warning('快照读取失败: %s', p, exc_info=True)
         return None
+    if isinstance(snap, dict) and not snap.get('health'):
+        # 老快照没有 health 字段：读的时候用唯一算法补上，
+        # 前端环形图直接读它，不再自己算第四套分数。
+        score, detail = compute_health_score(snap)
+        snap['health'] = {
+            'score': score,
+            'label': '健康' if score >= 80 else ('关注' if score >= 60 else '风险'),
+            'blocker_count': detail['blocker_count'],
+            'detail': detail,
+        }
+    return snap
 
 
 def _save_snapshot(snap):
     # 落盘前过契约：结构不对的快照直接抛错，宁可本次失败也不覆盖上一份好数据
     assert_snapshot(snap, target='项目快照 %s' % snap.get('project_key'))
     _ensure_dirs()
-    with open(_snap_path(snap['project_key']), 'w', encoding='utf-8') as f:
+    prev_id = ''
+    prev_path = _snap_path(snap['project_key'])
+    if os.path.exists(prev_path):
+        try:
+            with open(prev_path, 'r', encoding='utf-8') as f:
+                prev_id = (json.load(f) or {}).get('csv_file_id') or ''
+        except Exception:
+            prev_id = ''
+    with open(prev_path, 'w', encoding='utf-8') as f:
         json.dump(snap, f, ensure_ascii=False)
+    # 回收上一份快照独占的 CSV：每次重建都会生成新文件，不回收会一直堆在 uploads/
+    _drop_orphan_csv(prev_id, snap.get('csv_file_id'))
     # 每日历史归档（P3）：旁路能力，失败只记日志，不影响主快照
     try:
         from services.snapshot_history import archive_snapshot
@@ -182,6 +201,30 @@ def _save_snapshot(snap):
         logger.warning('快照历史归档失败: %s', snap.get('project_key'), exc_info=True)
     # 保存后失效缓存
     ttl_cache.invalidate(f"pa_snapshot:load_snapshot:('{snap['project_key']}',)")
+
+
+def _drop_orphan_csv(old_id, new_id):
+    """删除上一份快照独占的 CSV。只动「曾经被快照引用过、且现在没有快照引用」的文件，
+    用户自己上传的 excel_*.csv 不在这个集合里，不会被误删。"""
+    if not old_id or old_id == new_id:
+        return
+    path = os.path.join(UPLOAD_DIR, f'excel_{old_id}.csv')
+    if not os.path.exists(path):
+        return
+    for name in os.listdir(CACHE_DIR):
+        if not name.endswith('.json') or name.startswith('_'):
+            continue
+        try:
+            with open(os.path.join(CACHE_DIR, name), 'r', encoding='utf-8') as f:
+                if (json.load(f) or {}).get('csv_file_id') == old_id:
+                    return
+        except Exception:
+            continue
+    try:
+        os.remove(path)
+        logger.info('已回收上一份快照 CSV: %s', os.path.basename(path))
+    except OSError as e:
+        logger.warning('回收快照 CSV 失败 %s: %s', path, e)
 
 
 def snapshot_age_hours(snap):
@@ -358,6 +401,23 @@ def close_labels(name, li, limit=8):
 
 
 # ============================ 构建快照（拉取 -> 分析） ============================
+def _sync_knowledge_base_async(snap):
+    """后台同步智能知识库：单飞 + daemon，快照生成不再等这 60 秒。"""
+    def _run():
+        if not _KB_SYNC_LOCK.acquire(blocking=False):
+            logger.info('知识库同步仍在进行，跳过本次快照同步')
+            return
+        try:
+            sync_to_knowledge_base(snap, user_id=1)
+            logger.info('快照已同步到知识库: %s', snap.get('project_key'))
+        except Exception as e:
+            logger.warning('自动同步知识库失败（不影响主流程）: %s', e)
+        finally:
+            _KB_SYNC_LOCK.release()
+
+    threading.Thread(target=_run, daemon=True, name='pa-kb-sync').start()
+
+
 def build_project_snapshot(project_text, on_progress=None, force=False):
     """全流程：解析项目 -> 拉全量 CR -> 落 CSV -> CR 分析 -> 组装并缓存快照。"""
     def _p(pct, msg):
@@ -405,7 +465,9 @@ def build_project_snapshot(project_text, on_progress=None, force=False):
         'priority', sev_field, 'issuetype', 'created', 'updated', 'resolutiondate',
         'resolution', 'fixVersions', 'versions', 'labels'
     ]
-    issues = client.search(jql, fields=essential_fields, page_size=100, on_progress=_prog)
+    # 单页 500：实测 eDart 接受 500/页（100/页 要 7 次请求、200/页 要 4 次），
+    # 翻页次数直接决定拉取耗时与 429 触发概率。
+    issues = client.search(jql, fields=essential_fields, page_size=500, on_progress=_prog)
     if not issues:
         # 项目有效但未检索到任何问题单（常见于新项目）——属正常空数据，非失败。
         # 继续走完整分析管线，生成 total=0 的空快照，前端以「无数据」状态展示。
@@ -426,6 +488,15 @@ def build_project_snapshot(project_text, on_progress=None, force=False):
     module_md, stats = build_module_summary(all_issues, project_name=name or key,
                                             date_str=today)
     modules, unresolved_bc = structure_modules(all_issues)
+    # 全量未解决的状态/严重度分布：AI 回答与多项目监控的中心数字都读这里，
+    # 不再用「每个模块 top5 + BC 清单」的抽样冒充全量。
+    unresolved_status_counts = Counter()
+    unresolved_severity_counts = Counter()
+    for it in all_issues:
+        if _is_resolved(it.get('status')):
+            continue
+        unresolved_status_counts[str(it.get('status') or '未知').strip()] += 1
+        unresolved_severity_counts[_match_severity_level(it.get('severity')) or 'unknown'] += 1
     # 全量标签索引（覆盖所有状态，供确定性标签检索）
     label_index = build_label_index(all_issues)
 
@@ -443,15 +514,22 @@ def build_project_snapshot(project_text, on_progress=None, force=False):
         'daily_stats': result.get('daily_stats', []),
         'modules': modules,
         'unresolved_bc': unresolved_bc,
+        'unresolved_status_counts': dict(unresolved_status_counts),
+        'unresolved_severity_counts': dict(unresolved_severity_counts),
         'label_index': label_index,
         'module_md': module_md,
     }
+    score, detail = compute_health_score(snap)
+    snap['health'] = {
+        'score': score,
+        'label': '健康' if score >= 80 else ('关注' if score >= 60 else '风险'),
+        'blocker_count': detail['blocker_count'],
+        'detail': detail,
+    }
     _save_snapshot(snap)
-    # 自动同步到智能知识库，保持最新状态
-    try:
-        sync_to_knowledge_base(snap, user_id=1)
-    except Exception as e:
-        logger.warning(f'自动同步知识库失败（不影响主流程）: {e}')
+    # 知识库同步实测要 58s（首次还会加载 embedding 模型），不能卡住快照返回。
+    # 改到后台线程：单飞，失败只记日志，不影响主流程。
+    _sync_knowledge_base_async(snap)
     _p(100, f'{key} 项目状态生成完成')
     logger.info('项目助手快照完成: %s, %s 条', key, n)
     return snap
@@ -461,9 +539,18 @@ def build_project_snapshot(project_text, on_progress=None, force=False):
 # 老化分析复用快照同一份 CSV（与 CR 分析页同一口径），按创建日期分桶统计未解决 CR。
 _AGING_CACHE = {}
 _AGING_CACHE_TTL = 3600
+_KB_SYNC_LOCK = threading.Lock()
+# 快照每次重建都会生成新的 csv_file_id，若不设上限，两个缓存会随重建次数无限增长
+_AGING_CACHE_MAX = 32
+_MODULE_CR_CACHE_MAX = 8
+
+
+def _prune_cache(cache, max_entries):
+    """按写入时间淘汰旧条目，保证内存不随快照重建次数增长。"""
+    while len(cache) > max_entries:
+        oldest = min(cache, key=lambda k: (cache[k].get('ts') or 0))
+        cache.pop(oldest, None)
 _AGING_BUCKETS = (7, 14, 30)
-_RESOLVED_MARKERS = ('resolved', 'fixed', 'closed', 'done', 'verified', 'deferred',
-                     '已解决', '已关闭', '已验证', '已修复', '取消', '延期')
 
 
 def _parse_issue_date(raw):
@@ -517,8 +604,9 @@ def analyze_issue_aging(project_key, force=False):
     total = len(issues)
     unknown_date = 0
     for it in issues:
-        status = str(it.get('status', '')).lower()
-        if any(m in status for m in _RESOLVED_MARKERS):
+        # 与 KPI 同一套已解决口径：旧的 _RESOLVED_MARKERS 把 deferred/取消/延期 也算解决，
+        # 会让老化桶里的未解决数比首页 KPI 少。这里统一走 _is_resolved。
+        if _is_resolved(it.get('status')):
             continue
         unresolved += 1
         created = _parse_issue_date(it.get('create_date'))
@@ -548,6 +636,7 @@ def analyze_issue_aging(project_key, force=False):
         items = sorted(buckets[n], key=lambda x: x['age_days'], reverse=True)
         result[f'aging_{n}_days'] = {'count': len(items), 'items': items[:5]}
     _AGING_CACHE[file_id] = {'ts': time.time(), 'result': result}
+    _prune_cache(_AGING_CACHE, _AGING_CACHE_MAX)
     return result, None
 
 
@@ -641,6 +730,7 @@ def _load_module_rows(csv_path):
 
     _MODULE_CR_CACHE[csv_path] = {'ts': time.time(), 'mtime': mtime,
                                   'modules': dict(modules), 'total': total}
+    _prune_cache(_MODULE_CR_CACHE, _MODULE_CR_CACHE_MAX)
     return dict(modules)
 
 

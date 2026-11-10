@@ -23,6 +23,7 @@ from routes.common import background_tasks, save_task_meta
 from services import project_assistant as pa
 from services import jira_client as jc
 from services import cr_rca as rca
+from services.health_score import health_score as compute_health_score
 
 logger = logging.getLogger(__name__)
 
@@ -237,39 +238,19 @@ def create_project_blueprint():
                         pass_modules = stats.get('pass', stats.get('pass_modules', 0))
                         total_modules = fail_modules + pass_modules
 
-                        # 计算blocker_count：从CR列表中统计（使用Severity字段）
-                        blocker_count = 0
-                        cr_list = snap.get('crs', []) or snap.get('cr_list', []) or []
-                        if cr_list:
-                            for cr in cr_list:
-                                # 优先使用Severity字段判断
-                                severity = (cr.get('severity') or cr.get('Severity') or '').upper()
-                                # 备用：使用priority字段
-                                priority = (cr.get('priority') or cr.get('Priority') or '').upper()
-                                # 判断条件：Severity或Priority中包含Blocker/Block/P0/Critical等
-                                if ('BLOCKER' in severity or 'BLOCK' in severity or 
-                                    severity == 'B' or severity == 'P0' or 'P0' in severity or
-                                    'CRITICAL' in severity or severity == 'C' or
-                                    'BLOCKER' in priority or 'BLOCK' in priority or 
-                                    priority == 'B' or priority == 'P0' or 'P0' in priority or
-                                    'CRITICAL' in priority or priority == 'C'):
-                                    blocker_count += 1
+                        # 健康分与 blocker 数统一走 services/health_score.py。
+                        # 旧实现在 snap['crs'] 里数 blocker，而快照从来没有 crs 字段，
+                        # blocker 恒为 0，同一项目在多项目监控页会比详情页高 15 分。
+                        health_score, score_detail = compute_health_score(snap)
+                        blocker_count = score_detail['blocker_count']
+                        # 旧快照没有 unresolved_severity_counts，回退到 summary 的 critical 统计
+                        sev_counts = snap.get('unresolved_severity_counts') or {}
+                        if 'critical' in sev_counts:
+                            critical_count = sev_counts.get('critical', 0)
                         else:
-                            # 如果没有CR列表，尝试从stats中获取
-                            blocker_count = stats.get('blocker', stats.get('blocker_count', 0))
-                            # 如果stats中也没有，尝试从critical_count获取
-                            if blocker_count == 0:
-                                blocker_count = stats.get('critical_count', 0)
-
-                        # 计算健康度评分
-                        health_score = 100
-                        health_score -= min(bc_count * 5, 40)
-                        if total_count > 0:
-                            health_score -= min((unresolved / total_count) * 100 * 0.2, 20)
-                        if total_modules > 0:
-                            health_score -= min((fail_modules / total_modules) * 100 * 0.25, 25)
-                        health_score -= min(blocker_count * 3, 15)
-                        health_score = max(0, min(100, int(health_score)))
+                            summ = snap.get('summary') or {}
+                            critical_count = max(0, int(summ.get('critical_total', 0) or 0)
+                                                 - int(summ.get('critical_resolved', 0) or 0))
 
                         # 健康状态
                         if health_score >= 80:
@@ -288,7 +269,7 @@ def create_project_blueprint():
                             'resolve_rate': round((total_count - unresolved) / total_count * 100, 1) if total_count > 0 else 0,
                             'bc_count': bc_count,
                             'blocker_count': blocker_count,
-                            'critical_count': stats.get('critical_count', 0),
+                            'critical_count': critical_count,
                             'fail_modules': fail_modules,
                             'pass_modules': pass_modules,
                             'total_modules': total_modules,
