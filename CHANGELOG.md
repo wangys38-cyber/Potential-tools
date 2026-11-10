@@ -66,11 +66,19 @@
 `static/js/page/pa_ops.js::healthLevel` 从 75/45 改为 80/60，与 `health_label`
 及详情页环形图一致；此前 75–79 分的项目在列表里是绿色、进详情却显示「关注」。
 
-### 7. 测试
+### 7. 快照补 `health` 字段，前端不再算第四套
 
-新增 `tests/test_pa_consistency.py`（6 条）：概览分数等于规范算法、问答分数一致、
+`renderHealthScore` 原来在前端自己遍历 `snap.modules[].top_list` 数 blocker——而
+`top_list` 只保留每模块前几条，blocker 数天然偏小，详情环形图和列表又对不上。
+现在 `build_project_snapshot` 落盘时写入 `snap.health = {score,label,blocker_count,detail}`，
+`load_snapshot` 对缺该字段的老快照读取时用同一算法补算（不落盘）；
+`renderHealthScore` 优先读 `snap.health.score`，本地公式降级为兜底。
+
+### 8. 测试
+
+新增 `tests/test_pa_consistency.py`（7 条）：概览分数等于规范算法、问答分数一致、
 `Verified` 已解决 / `Review *` 未解决、缓存上限、CSV 只回收无引用文件、
-老化未解决数等于 KPI。全量 `pytest tests -q` **126 passed**。
+老快照读取补 `health`、老化未解决数等于 KPI。全量 `pytest tests -q` **127 passed**。
 
 ### 已知遗留（未在本轮改动）
 
