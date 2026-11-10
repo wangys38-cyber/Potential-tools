@@ -160,12 +160,12 @@
                 </div>
                 <div class="pg-canvas-actions pg-hidden">
                     <button class="pg-btn-ghost" onclick="pushToFeishu()">推送飞书</button>
-                    <button class="pg-btn-ghost" onclick="aiAdjustPlan()">调整建议</button>
-                    <button class="pg-btn-ghost" onclick="downloadPlan()">CSV</button>
-                    <button class="pg-btn-ghost" onclick="printPlan()">打印</button>
                     <div class="pg-more">
                         <button class="pg-btn-ghost" onclick="toggleMore(event)">更多</button>
-                        <div class="pg-more-menu pg-hidden" id="moreMenu">
+                        <div class="pg-more-menu pg-hidden" id="moreMenu" onclick="if(event.target.closest('button'))this.classList.add('pg-hidden')">
+                            <button onclick="aiAdjustPlan()">调整建议</button>
+                            <button onclick="downloadPlan()">导出 CSV</button>
+                            <button onclick="printPlan()">打印</button>
                             <button onclick="copyPlan()">复制表格</button>
                             <button onclick="V12.saveVersion('plan','default',document.getElementById('planTable').outerHTML)">保存版本快照</button>
                             <button onclick="V12.openHistory('plan','default',function(c){var t=document.getElementById('planTable');if(t){t.outerHTML=c;}})">历史版本</button>
@@ -184,22 +184,22 @@
             </div>
 
             <div class="pg-compare pg-hidden" id="planCompare">
-                <div class="pg-compare-item"><span class="pg-compare-label">里程碑</span><span class="pg-compare-value" id="cmpTotal">—</span></div>
-                <div class="pg-compare-item"><span class="pg-compare-label">与 CWV 一致</span><span class="pg-compare-value" id="cmpSame">—</span></div>
-                <div class="pg-compare-item"><span class="pg-compare-label">CWV 晚于 Plan</span><span class="pg-compare-value is-late" id="cmpLate">—</span></div>
-                <div class="pg-compare-item"><span class="pg-compare-label">CWV 早于 Plan</span><span class="pg-compare-value is-early" id="cmpEarly">—</span></div>
+                <div class="pg-compare-item"><span class="pg-compare-label">节点</span><span class="pg-compare-value" id="cmpTotal">—</span></div>
+                <div class="pg-compare-item"><span class="pg-compare-label">一致</span><span class="pg-compare-value" id="cmpSame">—</span></div>
+                <div class="pg-compare-item"><span class="pg-compare-label">晚</span><span class="pg-compare-value is-late" id="cmpLate">—</span></div>
+                <div class="pg-compare-item"><span class="pg-compare-label">早</span><span class="pg-compare-value is-early" id="cmpEarly">—</span></div>
                 <div class="pg-compare-item"><span class="pg-compare-label">最大延后</span><span class="pg-compare-value pg-mono" id="cmpMax">—</span></div>
             </div>
 
             <table class="plan-table" id="planTable">
                 <thead>
-                    <tr><th style="width:56px;">序号</th><th>节点</th><th style="width:104px;">Plan / CWV 偏差</th><th style="width:120px;">Plan 日期</th><th style="width:120px;">CWV 日期</th><th style="width:72px;">周数</th><th style="width:96px;">状态</th><th style="width:44px;"></th></tr>
+                    <tr><th style="width:56px;">序号</th><th>节点</th><th style="width:96px;">Plan / CWV</th><th style="width:116px;">Plan 日期</th><th style="width:116px;">CWV 日期</th><th style="width:64px;">周数</th><th style="width:100px;">状态</th><th style="width:24px;"></th><th class="pg-col-pad"></th></tr>
                 </thead>
                 <tbody>
-                    <tr class="pg-skel-row"><td class="pg-seq">01</td><td class="node-name">—</td><td class="pg-diff">—</td><td class="pg-date">—</td><td class="pg-date">—</td><td class="pg-week">—</td><td><span class="status-badge pending">待开始</span></td><td class="pg-detail-cell"></td></tr>
-                    <tr class="pg-skel-row"><td class="pg-seq">02</td><td class="node-name">—</td><td class="pg-diff">—</td><td class="pg-date">—</td><td class="pg-date">—</td><td class="pg-week">—</td><td><span class="status-badge pending">待开始</span></td><td class="pg-detail-cell"></td></tr>
-                    <tr class="pg-skel-row"><td class="pg-seq">03</td><td class="node-name">—</td><td class="pg-diff">—</td><td class="pg-date">—</td><td class="pg-date">—</td><td class="pg-week">—</td><td><span class="status-badge pending">待开始</span></td><td class="pg-detail-cell"></td></tr>
-                    <tr class="pg-empty-row"><td colspan="8">识别或导入后，节点会按分类分组出现在这里</td></tr>
+                    <tr class="pg-skel-row"><td class="pg-seq">01</td><td class="node-name">—</td><td class="pg-diff">—</td><td class="pg-date">—</td><td class="pg-date">—</td><td class="pg-week">—</td><td><span class="status-badge pending">待开始</span></td><td class="pg-detail-cell"></td><td class="pg-col-pad"></td></tr>
+                    <tr class="pg-skel-row"><td class="pg-seq">02</td><td class="node-name">—</td><td class="pg-diff">—</td><td class="pg-date">—</td><td class="pg-date">—</td><td class="pg-week">—</td><td><span class="status-badge pending">待开始</span></td><td class="pg-detail-cell"></td><td class="pg-col-pad"></td></tr>
+                    <tr class="pg-skel-row"><td class="pg-seq">03</td><td class="node-name">—</td><td class="pg-diff">—</td><td class="pg-date">—</td><td class="pg-date">—</td><td class="pg-week">—</td><td><span class="status-badge pending">待开始</span></td><td class="pg-detail-cell"></td><td class="pg-col-pad"></td></tr>
+                    <tr class="pg-empty-row"><td colspan="9">识别或导入后，节点会按分类分组出现在这里</td></tr>
                 </tbody>
             </table>
 
@@ -647,7 +647,7 @@
                 + '<td><span class="status-badge pending">待开始</span></td>'
                 + '<td class="pg-detail-cell"></td>'
                 + '</tr>').join('')
-                + '<tr class="pg-empty-row"><td colspan="8">识别或导入后，节点会按分类分组出现在这里</td></tr>';
+                + '<tr class="pg-empty-row"><td colspan="9">识别或导入后，节点会按分类分组出现在这里</td></tr>';
             document.getElementById('timelineSection').classList.add('pg-hidden');
             showCanvas();
             return;
@@ -692,7 +692,7 @@
                     const members = currentPlan.filter(n => (n.category || '未分类') === cat);
                     const diffs = members.map(diffDays).filter(d => d !== null);
                     const gMax = diffs.filter(d => d > 0);
-                    rows.push('<tr class="pg-group-row"><td colspan="8">'
+                    rows.push('<tr class="pg-group-row"><td colspan="9">'
                         + '<span class="pg-group-name">' + escapeHtml(cat) + '</span>'
                         + '<span class="pg-group-count">' + members.length + ' 个节点</span>'
                         + (gMax.length ? '<span class="pg-group-diff">最大延后 +' + Math.max(...gMax) + ' 天</span>' : '<span class="pg-group-diff is-quiet">与 CWV 一致</span>')
@@ -711,13 +711,14 @@
             }
             rows.push('<tr class="pg-node-row' + (item.isMilestone ? ' milestone' : '') + (isDone(item) ? ' is-done' : '') + '" onclick="openNodeDrawer(' + i + ')">'
                 + '<td class="pg-seq">' + String(i + 1).padStart(2, '0') + '</td>'
-                + '<td class="node-name">' + (isDone(item) ? '<span class="pg-done-dot"></span>' : '') + escapeHtml(item.name) + (item.owner ? '<span class="pg-owner">' + escapeHtml(item.owner) + '</span>' : '') + '</td>'
+                + '<td class="node-name">' + escapeHtml(item.name) + (item.owner ? '<span class="pg-owner">' + escapeHtml(item.owner) + '</span>' : '') + '</td>'
                 + '<td class="pg-diff">' + diffHtml + '</td>'
                 + '<td class="pg-date">' + (item.planDate || item.date || '—') + '</td>'
                 + '<td class="pg-date">' + (item.cwvDate || '—') + '</td>'
                 + '<td class="pg-week">W' + item.totalWeeks + '</td>'
                 + '<td><span class="status-badge ' + status + '">' + (STATUS_TEXT[status] || status) + '</span></td>'
-                + '<td class="pg-detail-cell">' + detailFlag + '<span class="pg-chev">›</span></td>'
+                + '<td class="pg-detail-cell">' + detailFlag + '</td>'
+                + '<td class="pg-col-pad"></td>'
                 + '</tr>');
         });
         tbody.innerHTML = rows.join('');

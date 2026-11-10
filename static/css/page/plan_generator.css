@@ -113,8 +113,8 @@ body.pg-body{padding:0;background:var(--bg-primary);color:var(--text-primary)}
 .pg-date,.pg-week{font-variant-numeric:tabular-nums;color:var(--text-secondary);font-family:ui-monospace,'Geist Mono',Menlo,monospace;font-size:12.5px}
 .pg-owner{margin-left:10px;padding:1px 7px;border-radius:4px;background:rgba(238,240,245,.06);color:var(--text-tertiary);font-size:11px}
 .pg-detail-cell{text-align:right}
-.pg-detail-dot{display:inline-block;width:4px;height:4px;border-radius:2px;background:#eef0f5;opacity:.5;margin-right:8px;vertical-align:middle}
-.pg-chev{color:var(--text-tertiary);font-size:13px}
+.pg-canvas .plan-table td.pg-detail-cell,.pg-canvas .plan-table thead th:nth-child(8){padding-left:0;padding-right:8px}
+.pg-detail-dot{display:inline-block;width:4px;height:4px;border-radius:2px;background:#eef0f5;opacity:.5;vertical-align:middle}
 .pg-empty-row td{color:var(--text-tertiary);font-size:13px;padding:36px 12px!important;text-align:center!important}
 .status-badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11.5px;border:1px solid rgba(238,240,245,.10);color:var(--text-secondary)}
 .status-badge.done{color:#4cc38a;border-color:rgba(76,195,138,.24)}
@@ -214,14 +214,13 @@ body.pg-body{padding:0;background:var(--bg-primary);color:var(--text-primary)}
 
 /* 表头与列：偏差与周数右对齐，日期与数据同一起始线，表头才压在各自那一列上 */
 .pg-canvas .plan-table thead th:nth-child(3),
-.pg-canvas .plan-table thead th:nth-child(6){text-align:right}
 .pg-canvas .plan-table thead th:nth-child(4),
-.pg-canvas .plan-table thead th:nth-child(5){text-align:left}
+.pg-canvas .plan-table thead th:nth-child(5),
+.pg-canvas .plan-table thead th:nth-child(6){text-align:right}
 .pg-canvas .plan-table tbody td.duration,.pg-canvas .plan-table tbody td.pg-week{text-align:right;font-variant-numeric:tabular-nums;color:var(--text-secondary);font-size:12.5px}
-.pg-canvas .plan-table tbody td.pg-date{text-align:left}
+.pg-canvas .plan-table tbody td.pg-date{text-align:right}
 
 /* 已经走完的节点：名字压成次级色 + 前面一个绿点，日期照常可读，整片不会灰成一片 */
-.pg-done-dot{display:inline-block;width:5px;height:5px;border-radius:50%;background:#4cc38a;margin-right:7px;vertical-align:2px;opacity:.75}
 .pg-canvas .plan-table tbody tr.is-done td.pg-seq{color:#5b6270}
 .pg-canvas .plan-table tbody tr.is-done td.node-name{color:#a3a9b8;font-weight:500}
 
@@ -259,7 +258,8 @@ body.pg-body{padding:0;background:var(--bg-primary);color:var(--text-primary)}
     .pg-canvas-actions{flex-wrap:wrap;gap:6px}
     .pg-canvas .plan-table{display:block;width:100%;overflow-x:auto;max-width:100%}
     .pg-canvas .plan-table{min-width:0}
-    .pg-canvas .plan-table thead,.pg-canvas .plan-table tbody{display:table;width:100%;min-width:560px}
+    .pg-canvas .plan-table thead,.pg-canvas .plan-table tbody{display:table;width:100%;min-width:772px}
+    .pg-canvas .plan-table th:nth-child(2){width:200px}
     .pg-compose,.pg-canvas{padding-left:14px;padding-right:14px}
     .pg-rail-head,.pg-rail{padding-left:12px;padding-right:12px}
     #timelineSection .timeline-node{width:112px}
@@ -369,17 +369,20 @@ body.pg-body{padding:0;background:var(--bg-primary);color:var(--text-primary)}
     .pg-scaffold{min-height:0;padding:20px 0 4px}
 }
 
-/* 宽屏：列宽按比例铺开，避免节点列吃掉全部余量后日期被甩到最右。
-   第 3 列是 Plan/CWV 偏差，日期两列各留 12% */
+/* 宽屏：列宽改固定像素，节点列字数有限（最长 15 字符），余量交给最右的呼吸列，
+   避免数值列被甩到离节点名 500px 之外 */
+.pg-canvas .plan-table th.pg-col-pad,.pg-canvas .plan-table td.pg-col-pad{width:0;padding:0;border-bottom:1px solid rgba(238,240,245,.05)}
+.pg-canvas .plan-table thead th.pg-col-pad{border-bottom:1px solid rgba(238,240,245,.08)}
 @media (min-width:1500px){
-    .pg-canvas .plan-table th:nth-child(1){width:5%}
-    .pg-canvas .plan-table th:nth-child(2){width:34%}
-    .pg-canvas .plan-table th:nth-child(3){width:10%}
-    .pg-canvas .plan-table th:nth-child(4){width:12%}
-    .pg-canvas .plan-table th:nth-child(5){width:12%}
-    .pg-canvas .plan-table th:nth-child(6){width:8%}
-    .pg-canvas .plan-table th:nth-child(7){width:11%}
-    .pg-canvas .plan-table th:nth-child(8){width:4%}
+    .pg-canvas .plan-table th:nth-child(1){width:56px}
+    .pg-canvas .plan-table th:nth-child(2){width:420px}
+    .pg-canvas .plan-table th:nth-child(3){width:96px}
+    .pg-canvas .plan-table th:nth-child(4){width:116px}
+    .pg-canvas .plan-table th:nth-child(5){width:116px}
+    .pg-canvas .plan-table th:nth-child(6){width:64px}
+    .pg-canvas .plan-table th:nth-child(7){width:100px}
+    .pg-canvas .plan-table th:nth-child(8){width:24px}
+    .pg-canvas .plan-table th:nth-child(9){width:auto}
 }
 
 /* 分类分组行：还原矩阵板的分类带，不做整行高亮，只用一条浅带 + 左侧细线 */
