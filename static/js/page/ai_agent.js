@@ -166,7 +166,7 @@
 
     function metricCard(label, value, color) {
         return '<div style="background:#f5f5f7;padding:12px;border-radius:8px;text-align:center;">' +
-            '<div style="font-size:11px;color:#86868b;margin-bottom:2px;">' + label + '</div>' +
+            '<div style="font-size:12px;color:#86868b;margin-bottom:2px;">' + label + '</div>' +
             '<div style="font-size:18px;font-weight:600;color:' + (color || '#1d1d1f') + ';">' + (value || 0) + '</div>' +
             '</div>';
     }

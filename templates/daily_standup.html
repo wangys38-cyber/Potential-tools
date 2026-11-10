@@ -21,14 +21,14 @@
 <body>
 {% include '_navbar.html' %}
 
-    <div class="container">
+    <div class="container sd-page">
         <!-- 昨日完成 -->
         <div class="panel">
             <div class="panel-title">
                 昨日完成
                 <span class="badge" id="yesterdayCount">0 项</span>
-                <button class="action-btn" style="margin-left:auto;padding:4px 10px;font-size:11px;" onclick="toggleJiraImport()">从Jira导入</button>
-                <button class="action-btn" style="padding:4px 10px;font-size:11px;" onclick="importMeetingTodos()">从会议纪要导入</button>
+                <button class="action-btn" style="margin-left:auto;padding:4px 10px;font-size:12px;" onclick="toggleJiraImport()">从Jira导入</button>
+                <button class="action-btn" style="padding:4px 10px;font-size:12px;" onclick="importMeetingTodos()">从会议纪要导入</button>
             </div>
             <div class="jira-panel" id="jiraPanel">
                 <div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;">输入Jira过滤器URL或JQL，导入昨日已解决的问题</div>
@@ -62,7 +62,7 @@
             <div class="panel-title">
                 阻塞项
                 <span class="badge" id="blockerCount">0 项</span>
-                <button class="action-btn" style="margin-left:auto;padding:4px 10px;font-size:11px;" onclick="syncBlockersToDashboard()"> 同步Dashboard</button>
+                <button class="action-btn" style="margin-left:auto;padding:4px 10px;font-size:12px;" onclick="syncBlockersToDashboard()"> 同步Dashboard</button>
             </div>
             <div class="input-row">
                 <input type="text" id="blockerInput" placeholder="输入阻塞项，回车添加..." onkeydown="if(event.key==='Enter'){addItem('blocker');}">
@@ -103,19 +103,11 @@
         </div>
 
         <!-- 生成按钮 -->
-        <div class="panel" style="text-align:center;">
-            <button class="action-btn primary" style="padding:12px 32px;font-size:15px;" onclick="generateStandup()" id="generateBtn">
-                生成站会文本
-            </button>
-            <button class="action-btn" style="padding:12px 20px;font-size:14px;margin-left:8px;" onclick="aiGenerateStandup()" id="aiBtn">
-                AI润色
-            </button>
-            <button class="action-btn primary" style="padding:12px 24px;font-size:14px;margin-left:8px;" onclick="fullAuto()" id="autoBtn">
-                一键全自动
-            </button>
-            <button class="action-btn" style="padding:12px 20px;font-size:14px;margin-left:8px;" onclick="generateWeeklyReport()" id="weeklyBtn">
-                生成周报
-            </button>
+        <div class="standup-actions">
+            <button class="action-btn primary" onclick="generateStandup()" id="generateBtn">生成站会文本</button>
+            <button class="action-btn" onclick="aiGenerateStandup()" id="aiBtn">AI润色</button>
+            <button class="action-btn" onclick="fullAuto()" id="autoBtn">一键全自动</button>
+            <button class="action-btn" onclick="generateWeeklyReport()" id="weeklyBtn">生成周报</button>
         </div>
 
         <!-- 输出 -->
@@ -123,9 +115,9 @@
             <div class="panel-title">
                 站会文本
                 <div style="margin-left:auto;display:flex;gap:6px;">
-                    <button class="action-btn" style="padding:4px 10px;font-size:11px;" onclick="copyStandup()">复制</button>
-                    <button class="action-btn" style="padding:4px 10px;font-size:11px;" onclick="pushToFeishu()">推飞书</button>
-                    <button class="action-btn" style="padding:4px 10px;font-size:11px;" onclick="saveStandup()">保存</button>
+                    <button class="action-btn" style="padding:4px 10px;font-size:12px;" onclick="copyStandup()">复制</button>
+                    <button class="action-btn primary" style="padding:4px 10px;font-size:12px;" onclick="pushToFeishu()">推飞书</button>
+                    <button class="action-btn" style="padding:4px 10px;font-size:12px;" onclick="saveStandup()">保存</button>
                 </div>
             </div>
             <div class="output-area empty" id="outputArea">填写上方内容后点击"生成站会文本"</div>

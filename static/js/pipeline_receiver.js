@@ -46,7 +46,7 @@
                 <span style="font-size:22px;">📥</span>
                 <div>
                     <div style="font-weight:600;font-size:14px;">检测到来自 ${item.source_tool || '其他工具'} 的数据</div>
-                    <div style="font-size:11px;opacity:0.8;">${item.title || '未命名数据'}</div>
+                    <div style="font-size:12px;opacity:0.8;">${item.title || '未命名数据'}</div>
                 </div>
             </div>
             <div style="font-size:12px;opacity:0.9;margin-bottom:12px;">

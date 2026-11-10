@@ -1817,7 +1817,7 @@
         var sevText = it.sev === 'blocker' ? 'B' : 'C';
         html += '<tr style="border-top:1px solid #1f2937;">';
         html += '<td style="padding:8px;color:#60a5fa;">' + (it.id || '') + '</td>';
-        html += '<td style="padding:8px;"><span style="background:' + sevColor + ';color:#fff;padding:2px 8px;border-radius:4px;font-size:11px;">' + sevText + '</span></td>';
+        html += '<td style="padding:8px;"><span style="background:' + sevColor + ';color:#fff;padding:2px 8px;border-radius:4px;font-size:12px;">' + sevText + '</span></td>';
         html += '<td style="padding:8px;color:#f97316;font-weight:bold;">' + (it.days_old != null ? it.days_old + '天' : '?') + '</td>';
         html += '<td style="padding:8px;color:#9ca3af;">' + (it.developer || '未指派') + '</td>';
         html += '<td style="padding:8px;color:#d1d5db;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + (it.title || '').substring(0, 50) + '</td>';

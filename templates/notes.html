@@ -26,7 +26,7 @@
         .nb-btn-ghost, .nb-edit-btn, .nb-icon-btn, .nb-sort-select { background: #1a1e28 !important; color: #eef0f5 !important; border-color: rgba(238,240,245,0.08) !important; }
         .nb-btn-ghost:hover, .nb-edit-btn:hover, .nb-icon-btn:hover { background: #191d26 !important; }
         .nb-search-input { background: #1a1e28 !important; color: #eef0f5 !important; }
-        .nb-search-input:focus { background: #1a1e28 !important; border-color: #8b7cf6 !important; box-shadow: 0 0 0 3px rgba(139,124,246,0.35) !important; }
+        .nb-search-input:focus { background: #1a1e28 !important; border-color: #eef0f5 !important; box-shadow: 0 0 0 3px rgba(238,240,245,0.24) !important; }
         .nb-search-input::placeholder { color: #7a8296; }
         .nb-template-menu { background: #11141c !important; border-color: rgba(238,240,245,0.08) !important; box-shadow: none !important; }
         .nb-template-item { color: #eef0f5 !important; }
@@ -35,7 +35,7 @@
         .nb-category-tag:hover { background: #191d26 !important; }
         .nb-category-tag.active { background: #eef0f5 !important; color: #0b0d14 !important; }
         .nb-note-item:hover { background: #1a1e28 !important; }
-        .nb-note-item.active { background: #191d26 !important; border-color: rgba(139,124,246,0.35) !important; box-shadow: none !important; }
+        .nb-note-item.active { background: #191d26 !important; border-color: rgba(238,240,245,0.24) !important; box-shadow: none !important; }
         .nb-note-title { color: #eef0f5 !important; font-weight: 500 !important; }
         .nb-note-preview { color: #a3a9b8 !important; }
         .nb-note-meta { color: #7a8296 !important; }
@@ -45,7 +45,7 @@
         .nb-title-input { color: #eef0f5 !important; font-weight: 600 !important; }
         .nb-title-input::placeholder { color: #7a8296; }
         .nb-category-input, .nb-tags-input { background: #1a1e28 !important; color: #eef0f5 !important; border-color: rgba(238,240,245,0.08) !important; }
-        .nb-category-input:focus, .nb-tags-input:focus { background: #1a1e28 !important; border-color: #8b7cf6 !important; }
+        .nb-category-input:focus, .nb-tags-input:focus { background: #1a1e28 !important; border-color: #eef0f5 !important; }
         .nb-tool-btn { color: #a3a9b8 !important; }
         .nb-tool-btn:hover { background: #1a1e28 !important; color: #eef0f5 !important; }
         .nb-tool-btn.active { background: #eef0f5 !important; color: #0b0d14 !important; }
@@ -61,7 +61,7 @@
         .nb-preview-pane blockquote { background: #1a1e28 !important; border-left-color: #eef0f5 !important; color: #a3a9b8 !important; }
         .nb-preview-pane th { background: #1a1e28 !important; }
         .nb-preview-pane td, .nb-preview-pane th { border-color: rgba(238,240,245,0.08) !important; }
-        .nb-preview-pane a { color: #9a8cff !important; }
+        .nb-preview-pane a { color: #eef0f5 !important; }
         .nb-modal-content { background: #11141c !important; border: 1px solid rgba(238,240,245,0.08) !important; }
         .nb-modal-content h3 { color: #eef0f5 !important; }
         .nb-modal-content p { color: #a3a9b8 !important; }
@@ -69,6 +69,27 @@
         .nb-save-status.saved { color: #4cc38a !important; }
         .nb-save-status.saving { color: #a3a9b8 !important; }
         .nb-toolbar { background: #0b0d14 !important; }
+
+        /* ===== 列表行：勾选圈与标题同一行，筛选可辨认 ===== */
+        .nb-note-item { display: grid !important; grid-template-columns: 24px minmax(0, 1fr) !important; column-gap: 10px !important; align-items: start !important; min-height: 0 !important; padding: 12px 14px !important; }
+        .nb-note-complete-btn { grid-column: 1 !important; grid-row: 1 !important; margin: 0 !important; align-self: center !important; }
+        .nb-note-item-header { grid-column: 2 !important; grid-row: 1 !important; margin-bottom: 4px !important; min-width: 0 !important; display: flex !important; align-items: center !important; gap: 6px !important; }
+        .nb-note-preview { grid-column: 2 !important; grid-row: 2 !important; min-width: 0 !important; display: -webkit-box !important; -webkit-line-clamp: 2 !important; -webkit-box-orient: vertical !important; overflow: hidden !important; }
+        .nb-note-meta { grid-column: 2 !important; grid-row: 3 !important; min-width: 0 !important; display: flex !important; align-items: center !important; gap: 8px !important; }
+        .nb-note-meta > span { white-space: nowrap !important; }
+        .nb-note-meta > span:first-child { flex: 0 0 auto !important; }
+        .nb-note-meta > span:last-child { margin-left: auto !important; }
+        .nb-note-title { white-space: normal !important; overflow: hidden !important; display: -webkit-box !important; -webkit-line-clamp: 2 !important; -webkit-box-orient: vertical !important; line-height: 1.45 !important; }
+        .nb-category-list { padding: 0 12px 10px !important; gap: 6px !important; }
+        .nb-category-list { display: flex !important; flex-wrap: wrap !important; gap: 6px !important; padding: 0 12px 12px !important; }
+        .nb-category-chip { padding: 5px 11px !important; font-size: 12px !important; line-height: 1 !important; border-radius: 999px !important; border: 1px solid rgba(238,240,245,.18) !important; background: rgba(238,240,245,.04) !important; color: #a3a9b8 !important; cursor: pointer !important; transition: color .16s ease, border-color .16s ease, background-color .16s ease !important; }
+        .nb-category-chip:hover { color: #eef0f5 !important; border-color: rgba(238,240,245,.34) !important; }
+        #nbCategoryList .nb-category-chip.active { background: #eef0f5 !important; border-color: #eef0f5 !important; color: #0b0d14 !important; font-weight: 500 !important; }
+        .nb-category-tag { padding: 5px 11px !important; font-size: 12px !important; line-height: 1 !important; border-radius: 999px !important; border: 1px solid rgba(238,240,245,.18) !important; background: rgba(238,240,245,.04) !important; color: #a3a9b8 !important; cursor: pointer !important; transition: color .16s ease, border-color .16s ease, background-color .16s ease !important; }
+        .nb-category-tag:hover { color: #eef0f5 !important; border-color: rgba(238,240,245,.34) !important; }
+        .nb-category-list .nb-category-tag.active { background: #eef0f5 !important; border-color: #eef0f5 !important; color: #0b0d14 !important; font-weight: 500 !important; }
+        .nb-sort-select { height: 34px !important; padding: 0 10px !important; }
+        .nb-icon-btn { width: 34px !important; height: 34px !important; }
     </style>
     <meta name="theme-color" content="#0b0d14">
     <meta name="msapplication-TileColor" content="#0b0d14">

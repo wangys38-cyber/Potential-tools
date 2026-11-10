@@ -68,7 +68,7 @@
 
 .plugin-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
 .plugin-name { font-size: 15px; line-height: 20px; font-weight: 500; color: #eef0f5; }
-.plugin-id { font-family: var(--ag-mono, ui-monospace, 'JetBrains Mono', monospace); font-size: 11.5px; color: #7a8296; margin-top: 4px; }
+.plugin-id { font-family: var(--ag-mono, ui-monospace, 'JetBrains Mono', monospace); font-size: 12px; color: #7a8296; margin-top: 4px; }
 
 .plugin-description { font-size: 13px; line-height: 20px; color: #a3a9b8; margin-bottom: 14px; min-height: 40px; }
 
@@ -76,14 +76,14 @@
   display: flex;
   gap: 14px;
   font-family: var(--ag-mono, ui-monospace, 'JetBrains Mono', monospace);
-  font-size: 11.5px;
+  font-size: 12px;
   color: #7a8296;
   margin-bottom: 14px;
 }
 
 .plugin-permissions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
 .permission-tag {
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 18px;
   padding: 1px 7px;
   border-radius: 4px;
@@ -98,7 +98,7 @@
 /* 状态只染字，不做药丸 */
 .status-badge {
   font-family: var(--ag-mono, ui-monospace, 'JetBrains Mono', monospace);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 18px;
   padding: 0;
   border-radius: 0;
@@ -193,7 +193,7 @@
 .tab.active { color: #eef0f5; border-bottom-color: #eef0f5; }
 .tab-badge {
   font-family: var(--ag-mono, ui-monospace, 'JetBrains Mono', monospace);
-  font-size: 11.5px;
+  font-size: 12px;
   color: #7a8296;
   padding: 0;
   border-radius: 0;
@@ -240,13 +240,13 @@
   display: flex;
   gap: 14px;
   font-family: var(--ag-mono, ui-monospace, 'JetBrains Mono', monospace);
-  font-size: 11.5px;
+  font-size: 12px;
   color: #7a8296;
   margin-bottom: 12px;
 }
 .plugin-card .plugin-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
 .plugin-tag {
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 18px;
   padding: 1px 7px;
   border-radius: 4px;
@@ -259,7 +259,7 @@
 .install-btn { background: #eef0f5 !important; color: #0b0d14 !important; }
 .install-btn:hover { background: #d6dbe4 !important; }
 .update-btn { background: #1a1e28 !important; color: #eef0f5 !important; border-color: rgba(238, 240, 245, .16) !important; }
-.installed-badge { font-size: 11.5px; color: #7a8296; }
+.installed-badge { font-size: 12px; color: #7a8296; }
 
 @media (max-width: 768px) {
   .plugins-container { padding: 16px 16px 40px; }

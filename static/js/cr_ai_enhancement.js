@@ -221,13 +221,13 @@
         // 概览
         html += '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:20px;">';
         html += '<div style="background:var(--ds-bg-secondary);padding:12px;border-radius:8px;text-align:center;">';
-        html += '<div style="font-size:11px;color:var(--ds-text-tertiary);">总 Bug 数</div>';
+        html += '<div style="font-size:12px;color:var(--ds-text-tertiary);">总 Bug 数</div>';
         html += '<div style="font-size:18px;font-weight:600;color:var(--ds-text);">' + data.total_issues + '</div></div>';
         html += '<div style="background:var(--ds-bg-secondary);padding:12px;border-radius:8px;text-align:center;">';
-        html += '<div style="font-size:11px;color:var(--ds-text-tertiary);">未解决</div>';
+        html += '<div style="font-size:12px;color:var(--ds-text-tertiary);">未解决</div>';
         html += '<div style="font-size:18px;font-weight:600;color:#ff9500;">' + data.unresolved_count + '</div></div>';
         html += '<div style="background:var(--ds-bg-secondary);padding:12px;border-radius:8px;text-align:center;">';
-        html += '<div style="font-size:11px;color:var(--ds-text-tertiary);">高风险模块</div>';
+        html += '<div style="font-size:12px;color:var(--ds-text-tertiary);">高风险模块</div>';
         html += '<div style="font-size:18px;font-weight:600;color:#e5484d;">' + Math.min(modules.length, 5) + '</div></div>';
         html += '</div>';
 
@@ -239,8 +239,8 @@
                 const severityColor = cause.severity === 'high' ? '#e5484d' : cause.severity === 'medium' ? '#ff9500' : '#4cc38a';
                 html += '<div style="background:var(--ds-bg-secondary);padding:12px 16px;border-radius:8px;margin-bottom:8px;border-left:3px solid ' + severityColor + ';">';
                 html += '<div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">';
-                html += '<span style="background:' + severityColor + ';color:#fff;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600;">P' + (idx + 1) + '</span>';
-                if (cause.category) html += '<span style="background:#f0f0f0;color:#666;padding:2px 8px;border-radius:4px;font-size:11px;">' + cause.category + '</span>';
+                html += '<span style="background:' + severityColor + ';color:#fff;padding:2px 8px;border-radius:4px;font-size:12px;font-weight:600;">P' + (idx + 1) + '</span>';
+                if (cause.category) html += '<span style="background:#f0f0f0;color:#666;padding:2px 8px;border-radius:4px;font-size:12px;">' + cause.category + '</span>';
                 html += '<span style="font-weight:600;color:var(--ds-text);font-size:13px;">' + cause.cause + '</span>';
                 html += '</div>';
                 if (cause.affected_modules) html += '<div style="font-size:12px;color:var(--ds-text-tertiary);margin-bottom:4px;">影响模块: ' + cause.affected_modules.join(', ') + '</div>';
@@ -473,13 +473,13 @@
             html += '<h4 style="font-size:14px;font-weight:600;margin:0 0 8px;color:var(--ds-text);">📈 趋势预测摘要</h4>';
             html += '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">';
             html += '<div style="background:var(--ds-bg-secondary);padding:10px;border-radius:6px;text-align:center;">';
-            html += '<div style="font-size:11px;color:var(--ds-text-tertiary);">趋势</div>';
+            html += '<div style="font-size:12px;color:var(--ds-text-tertiary);">趋势</div>';
             html += '<div style="font-size:16px;font-weight:600;color:var(--ds-text);">' + (pred.trend_icon || '') + ' ' + (pred.trend || '-') + '</div></div>';
             html += '<div style="background:var(--ds-bg-secondary);padding:10px;border-radius:6px;text-align:center;">';
-            html += '<div style="font-size:11px;color:var(--ds-text-tertiary);">未来7天新增</div>';
+            html += '<div style="font-size:12px;color:var(--ds-text-tertiary);">未来7天新增</div>';
             html += '<div style="font-size:16px;font-weight:600;color:var(--ds-text);">' + (pred.total_predicted_new || 0) + '</div></div>';
             html += '<div style="background:var(--ds-bg-secondary);padding:10px;border-radius:6px;text-align:center;">';
-            html += '<div style="font-size:11px;color:var(--ds-text-tertiary);">置信度</div>';
+            html += '<div style="font-size:12px;color:var(--ds-text-tertiary);">置信度</div>';
             html += '<div style="font-size:16px;font-weight:600;color:var(--ds-text);">' + (pred.confidence || 0) + '%</div></div>';
             html += '</div></div>';
         }

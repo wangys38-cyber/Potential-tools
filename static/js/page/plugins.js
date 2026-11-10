@@ -387,7 +387,7 @@
                 html += '<input type="' + (field.type || 'text') + '" id="setting_' + field.key + '" value="' + escapeHtml(value) + '"' + (field.required ? ' required' : '') + '>';
             }
             if (field.description) {
-                html += '<div style="font-size:11px;color:#7a8296;margin-top:4px;">' + escapeHtml(field.description) + '</div>';
+                html += '<div style="font-size:12px;color:#7a8296;margin-top:4px;">' + escapeHtml(field.description) + '</div>';
             }
             html += '</div>';
         });

@@ -89,7 +89,7 @@
         .badge {
             padding: 2px 8px;
             border-radius: 4px;
-            font-size: 11px;
+            font-size: 12px;
             font-weight: 600;
         }
         .badge-daily { background: rgba(238,240,245,.06); color: #8fb3d9; }
@@ -142,7 +142,7 @@
             border-bottom: 1px solid rgba(238,240,245,0.05);
             font-size: 13px;
         }
-        .log-item .log-time { color: #7a8296; font-size: 11px; }
+        .log-item .log-time { color: #7a8296; font-size: 12px; }
         .log-item .log-status { font-weight: 600; }
         .log-item .log-status.success { color: #4cc38a; }
         .log-item .log-status.failed { color: #e5484d; }
@@ -405,10 +405,10 @@
                         ${tasks.map(t => `
                             <tr>
                                 <td style="${td}color:#eef0f5;">${esc(t.name)}
-                                    <div style="font-size:11px;color:#7a8296;">${esc(t.project_key)} · ${esc(t.type)}</div>
+                                    <div style="font-size:12px;color:#7a8296;">${esc(t.project_key)} · ${esc(t.type)}</div>
                                 </td>
                                 <td style="${td}color:${rateColor(t.success_rate)};font-weight:600;">${t.success_rate == null ? '—' : t.success_rate + '%'}
-                                    <div style="font-size:11px;color:#7a8296;font-weight:400;">${t.success_count || 0}/${t.run_count || 0}</div>
+                                    <div style="font-size:12px;color:#7a8296;font-weight:400;">${t.success_count || 0}/${t.run_count || 0}</div>
                                 </td>
                                 <td style="${td}">${t.consecutive_failures > 0
                                     ? `<span style="background:rgba(239,68,68,0.15);color:#e5484d;padding:2px 8px;border-radius:999px;font-size:12px;">${t.consecutive_failures} 次</span>`

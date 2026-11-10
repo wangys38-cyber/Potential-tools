@@ -299,7 +299,7 @@
 }
 
 .alert-time {
-    font-size: 11px;
+    font-size: 12px;
     color: var(--ds-text-tertiary, #aeaeb2);
     flex-shrink: 0;
 }
@@ -353,12 +353,12 @@
 }
 
 .run-time {
-    font-size: 11px;
+    font-size: 12px;
     color: var(--ds-text-tertiary, #aeaeb2);
 }
 
 .run-metrics {
-    font-size: 11px;
+    font-size: 12px;
     color: var(--ds-text-secondary, #86868b);
     flex-shrink: 0;
 }

@@ -512,6 +512,8 @@ body #ptUserModal [style*="border:1px solid rgba(255,255,255,0.15)"] { border-co
 
 {# v5.3 协作功能：自动注入分享按钮到工具页面 #}
 {% if current_user and request.path not in ['/', '/login', '/settings'] %}
+<style>/* 分享入口统一由 team-share 承担，collab 注入的旧按钮（浅色胶囊）不再出现 */
+.pt-collab-btn,.pt-collab-float{display:none!important}</style>
 <script src="/static/js/collab.js?v={{ STATIC_VERSION }}" defer></script>
 
 {% endif %}

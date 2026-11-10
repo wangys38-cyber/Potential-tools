@@ -28,10 +28,13 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <!-- first-screen-compose -->
 <style>
-/* 内容不足一屏时垂直居中，避免底部死空带；内容超出一屏时该规则自动失效 */
+/* 页首不留垂直断档：内容从顶部排起，不足一屏时在底部自然收尾 */
 @media (min-height: 640px) {
-  .container { min-height: calc(100vh - 116px); display: flex; flex-direction: column; justify-content: center; }
+  .container { min-height: calc(100vh - 116px); display: flex; flex-direction: column; justify-content: flex-start; }
 }
+body .container.xa-page { max-width: 1120px !important; margin: 0 auto !important; padding: 24px 24px 48px !important; }
+.upload-area { max-width: 880px; margin: 0 auto; padding: 40px 32px !important; }
+.upload-area + * { max-width: 880px; margin-left: auto; margin-right: auto; }
 </style>
 </head>
 <body>
@@ -50,7 +53,7 @@
         <div id="historyList" style="max-height:calc(70vh - 50px);overflow-y:auto;padding:8px;"></div>
     </div>
 
-    <div class="container">
+    <div class="container xa-page">
         <!-- Step 1: Upload -->
         <div class="card" id="uploadCard">
             <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">

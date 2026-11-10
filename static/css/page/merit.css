@@ -115,7 +115,7 @@ body {
 }
 .today-merit .date {
   font-family: var(--ag-mono, ui-monospace, 'JetBrains Mono', monospace);
-  font-size: 11px;
+  font-size: 12px;
   color: #5c6478;
   margin-top: 4px;
 }

@@ -71,7 +71,7 @@
 }
 
 .ai-session-item .session-meta {
-    font-size: 11px;
+    font-size: 12px;
     opacity: 0.7;
     margin-top: 2px;
 }
@@ -118,7 +118,7 @@
 }
 
 .ai-badge {
-    font-size: 11.5px;
+    font-size: 12px;
     padding: 0;
     border-radius: 0;
     background: transparent;
@@ -389,7 +389,7 @@
     display: flex;
     justify-content: space-between;
     margin-top: 8px;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--ds-text-tertiary, #c7c7cc);
 }
 

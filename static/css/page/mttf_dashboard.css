@@ -169,11 +169,11 @@ html body .container {
 }
 .timeline-time {
   font-family: var(--ag-mono, ui-monospace, 'JetBrains Mono', monospace);
-  font-size: 11.5px;
+  font-size: 12px;
   color: #7a8296;
   font-variant-numeric: tabular-nums;
 }
-.timeline-type { font-family: var(--ag-mono, ui-monospace, 'JetBrains Mono', monospace); font-size: 11.5px; margin-right: 0; }
+.timeline-type { font-family: var(--ag-mono, ui-monospace, 'JetBrains Mono', monospace); font-size: 12px; margin-right: 0; }
 .timeline-text { font-size: 13px; line-height: 20px; color: #a3a9b8; margin-top: 4px; word-break: break-all; }
 
 /* ---------- 详情表：发丝线，不做斑马纹 ---------- */
@@ -194,7 +194,7 @@ html body .container {
 .failure-table tr:hover td { background: rgba(238, 240, 245, .02); }
 
 /* 类型只染字，不做底块 */
-.type-badge { font-family: var(--ag-mono, ui-monospace, 'JetBrains Mono', monospace); font-size: 11.5px; }
+.type-badge { font-family: var(--ag-mono, ui-monospace, 'JetBrains Mono', monospace); font-size: 12px; }
 .type-crash { color: #e5484d; }
 .type-panic { color: #a8363a; }
 .type-reboot { color: #d9a05b; }

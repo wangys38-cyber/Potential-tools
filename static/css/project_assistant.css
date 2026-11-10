@@ -285,9 +285,9 @@ body[data-theme="dark"] .pa-page {
 }
 .pa-mod-line:hover { background: rgba(120, 120, 128, 0.06); }
 .pa-mod-name { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pa-mod-sub { font-size: 11.5px; color: var(--pa-text-3); margin-top: 2px; }
+.pa-mod-sub { font-size: 12px; color: var(--pa-text-3); margin-top: 2px; }
 .pa-pill {
-  font-size: 11.5px; font-weight: 600; padding: 3px 10px; border-radius: 999px;
+  font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px;
   display: inline-flex; align-items: center; gap: 4px;
 }
 .pa-pill.fail { background: rgba(229, 72, 77, 0.14); color: #d70015; }
@@ -306,8 +306,8 @@ body[data-theme="dark"] .pa-page {
 .pa-bc-item .id { font-weight: 600; color: var(--pa-accent); text-decoration: none; }
 .pa-bc-item .id:hover { text-decoration: underline; }
 .pa-bc-item .t { color: var(--pa-text); }
-.pa-bc-item .m { color: var(--pa-text-3); font-size: 11.5px; margin-top: 2px; }
-.sev-tag { font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 6px; margin-right: 6px; }
+.pa-bc-item .m { color: var(--pa-text-3); font-size: 12px; margin-top: 2px; }
+.sev-tag { font-size: 12px; font-weight: 600; padding: 1px 7px; border-radius: 6px; margin-right: 6px; }
 .sev-tag.blocker { background: rgba(229,72,77,.16); color: #d70015; }
 .sev-tag.critical { background: rgba(255,149,0,.18); color: #c93400; }
 
@@ -338,7 +338,7 @@ body[data-theme="dark"] .pa-page {
 }
 .pa-bubble.loading { color: var(--pa-text-3); }
 .pa-msg .pa-copy {
-  align-self: flex-end; font-size: 11px; color: var(--pa-text-3);
+  align-self: flex-end; font-size: 12px; color: var(--pa-text-3);
   background: none; border: none; cursor: pointer; margin: 0 4px; font-family: inherit;
 }
 .pa-msg .pa-copy:hover { color: var(--pa-accent); }
@@ -385,7 +385,7 @@ body[data-theme="dark"] .pa-page {
 .pa-rca-btn {
   display: flex; width: max-content; margin: 7px 0 1px auto;
   align-items: center; gap: 4px; cursor: pointer;
-  font-size: 11.5px; font-weight: 600; color: var(--pa-accent);
+  font-size: 12px; font-weight: 600; color: var(--pa-accent);
   background: rgba(139,124,246,.10); border: 1px solid rgba(139,124,246,.24);
   padding: 3px 11px; border-radius: 999px; transition: all .18s ease;
 }
@@ -407,15 +407,15 @@ body[data-theme="dark"] .pa-page {
 .pa-rca-meta-title a { color: var(--pa-accent); text-decoration: none; margin-right: 6px; }
 .pa-rca-meta-title a:hover { text-decoration: underline; }
 .pa-rca-status-tag {
-  font-weight: 600; font-size: 10.5px; padding: 1px 7px; border-radius: 6px;
+  font-weight: 600; font-size: 12px; padding: 1px 7px; border-radius: 6px;
   background: rgba(76,195,138,.16); color: #1a7f37; margin-left: 4px;
 }
 .pa-rca-line { color: var(--pa-text-2); margin: 3px 0; }
 .pa-rca-line b { color: var(--pa-text-3); font-weight: 600; margin: 0 6px 0 2px; }
 .pa-rca-sec { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 9px; }
-.pa-rca-lbl { flex: 0 0 auto; width: 66px; font-size: 11px; font-weight: 600; color: var(--pa-text-3); }
+.pa-rca-lbl { flex: 0 0 auto; width: 66px; font-size: 12px; font-weight: 600; color: var(--pa-text-3); }
 .pa-rca-chip {
-  display: inline-flex; align-items: center; font-size: 11px; line-height: 1.45;
+  display: inline-flex; align-items: center; font-size: 12px; line-height: 1.45;
   padding: 2px 9px; border-radius: 999px; word-break: break-word;
   background: rgba(120,120,128,.12); color: var(--pa-text-2);
   border: 1px solid rgba(120,120,128,.16);
@@ -431,13 +431,13 @@ body[data-theme="dark"] .pa-page {
 .pa-rca-chip.file {
   background: rgba(139,124,246,.08); color: var(--pa-accent);
   border-color: rgba(139,124,246,.2);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10.5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px;
 }
 .pa-rca-warn {
   margin-top: 9px; padding: 8px 10px; border-radius: 11px;
-  background: rgba(255,149,0,.1); color: #c93400; font-size: 11.5px;
+  background: rgba(255,149,0,.1); color: #c93400; font-size: 12px;
 }
-.pa-rca-cache { margin-top: 9px; font-size: 11px; color: var(--pa-text-3); }
+.pa-rca-cache { margin-top: 9px; font-size: 12px; color: var(--pa-text-3); }
 .pa-rca-body { margin-top: 9px; }
 
 /* 无项目快照、仅做单 CR 根因分析时，隐藏概览/趋势/模块表，对话居中 */
@@ -627,14 +627,14 @@ body[data-theme="dark"] .pa-rca-status-tag { background: rgba(76,195,138,.22); c
   letter-spacing: -0.01em;
 }
 .pa-mod-sub {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--pa-text-3);
   margin-top: 3px;
 }
 
 /* FAIL / PASS pill */
 .pa-pill {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   padding: 3px 10px;
   border-radius: 8px;
@@ -667,7 +667,7 @@ body[data-theme="dark"] .pa-rca-status-tag { background: rgba(76,195,138,.22); c
   height: 20px;
   padding: 0 6px;
   border-radius: 6px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 .pa-bc-num .b {
@@ -694,7 +694,7 @@ body[data-theme="dark"] .pa-rca-status-tag { background: rgba(76,195,138,.22); c
 
 /* 根因按钮 */
 .pa-rca-btn {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   padding: 3px 10px;
   border-radius: 7px;
@@ -1037,14 +1037,14 @@ body[data-theme="dark"] .pa-bc-item {
   color: #1d1d1f;
 }
 .pa-mod-sub {
-  font-size: 11.5px;
+  font-size: 12px;
   color: #86868b;
   margin-top: 2px;
 }
 
 /* FAIL/PASS pill */
 .pa-pill {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 6px;
@@ -1065,7 +1065,7 @@ body[data-theme="dark"] .pa-bc-item {
   height: 18px;
   padding: 0 5px;
   border-radius: 5px;
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 600;
 }
 .pa-bc-num .b { background: #fde8e8; color: #c00; }
@@ -1083,7 +1083,7 @@ body[data-theme="dark"] .pa-bc-item {
 
 /* 根因按钮：去掉紫渐变，深灰纯色 */
 .pa-rca-btn {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   padding: 3px 9px;
   border-radius: 6px;
@@ -1282,17 +1282,17 @@ body[data-theme="dark"] .pa-mode button.on { background: #2c2c2e; color: #fff; }
   font-size: 12.5px !important;
 }
 .pa-mod-sub {
-  font-size: 11px !important;
+  font-size: 12px !important;
   margin-top: 1px !important;
 }
 .pa-pill {
   padding: 1px 7px !important;
-  font-size: 10.5px !important;
+  font-size: 12px !important;
 }
 .pa-bc-num .b, .pa-bc-num .c {
   min-width: 18px !important;
   height: 16px !important;
-  font-size: 10px !important;
+  font-size: 12px !important;
 }
 
 /* 模块折叠：默认显示前4个，其余隐藏 */
@@ -1324,7 +1324,7 @@ body[data-theme="dark"] .pa-mode button.on { background: #2c2c2e; color: #fff; }
 
 /* 自动刷新状态 */
 .pa-auto-refresh {
-  font-size: 11.5px;
+  font-size: 12px;
   color: #86868b;
   margin-top: 4px;
   display: flex;

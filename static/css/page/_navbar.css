@@ -492,7 +492,7 @@ html body.is-quiet-nav { overflow: visible !important; }
   background: var(--pt-nav-raised);
   border: 1px solid var(--pt-nav-hair);
   border-radius: 4px;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 14px;
   color: var(--pt-nav-mute);
 }
