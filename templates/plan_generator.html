@@ -416,13 +416,24 @@
     function escapeHtml(str) { const div = document.createElement('div'); div.textContent = str == null ? '' : str; return div.innerHTML; }
 
     // ==================== 模式切换 ====================
-    function setMode(mode) {
+    var MODE_MEMO_KEY = 'pg_last_mode';
+    function setMode(mode, opts) {
+        opts = opts || {};
         MODE = mode;
         document.querySelectorAll('#modeSeg .pg-seg-btn').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
         ['image', 'sheet', 'text', 'template'].forEach(m => {
             const el = document.getElementById('mode-' + m);
             if (el) el.classList.toggle('pg-hidden', m !== mode);
         });
+        // 用户手动切换才写记忆（粘贴等临时切模式不覆盖用户的上次选择）
+        if (!opts.transient) { try { localStorage.setItem(MODE_MEMO_KEY, mode); } catch (e) { } }
+    }
+    function restoreMode() {
+        var saved = null;
+        try { saved = localStorage.getItem(MODE_MEMO_KEY); } catch (e) { }
+        if (saved && ['image', 'sheet', 'text', 'template'].indexOf(saved) >= 0) { setMode(saved); return saved; }
+        setMode('image');
+        return 'image';
     }
 
     function setStatus(text, tone) {
@@ -1052,7 +1063,8 @@
     function formatRelDate(d) {
         const m = String(d.getMonth() + 1).padStart(2, '0');
         const day = String(d.getDate()).padStart(2, '0');
-        return m + '-' + day;
+        // 带年份，与表格里的 2026-11-10 保持同一口径
+        return d.getFullYear() + '-' + m + '-' + day;
     }
 
     function openPlanById(id) {
@@ -1401,7 +1413,7 @@
     }
 
     // ==================== 初始化 ====================
-    setMode('image');
+    restoreMode();  // 回到上次用的模式，没有记忆时才默认截图
     document.getElementById('firstNode').valueAsDate = new Date();
     loadSavedPlans();
 
@@ -1421,11 +1433,17 @@
         }
         document.addEventListener('paste', function (e) {
             const items = e.clipboardData && e.clipboardData.items;
-            if (!items || MODE !== 'image') return;
+            if (!items) return;
             for (const item of items) {
                 if (item.type.startsWith('image/')) {
                     const file = item.getAsFile();
-                    if (file) { e.preventDefault(); setMode('image'); pgSetComposeOpen(true, false); handleOCRFile(file); break; }
+                    if (!file) continue;
+                    e.preventDefault();
+                    // 粘贴图片只是临时切到截图模式，不覆盖用户上次选的模式
+                    setMode('image', { transient: true });
+                    pgSetComposeOpen(true, false);
+                    handleOCRFile(file);
+                    break;
                 }
             }
         });
@@ -1458,8 +1476,8 @@
                 if (!files || !files.length) return;
                 pgSetComposeOpen(true, false);
                 const f = files[0];
-                if (f.type.startsWith('image/')) { setMode('image'); handleOCRFile(f); }
-                else { setMode('sheet'); handleSheetFile(f); }
+                if (f.type.startsWith('image/')) { setMode('image', { transient: true }); handleOCRFile(f); }
+                else { setMode('sheet', { transient: true }); handleSheetFile(f); }
             });
         }
         document.addEventListener('keydown', function (e) {
