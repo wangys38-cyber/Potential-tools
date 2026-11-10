@@ -43,9 +43,19 @@
 - [x] `_AGING_CACHE` / `_MODULE_CR_CACHE` 加上限（32 / 8），按写入时间淘汰
 - [x] 新快照落盘时回收上一份快照独占的 CSV（`uploads` 文件数不再只增不减）
 - [x] `pa_ops.js` 健康分档位 75/45 → 80/60，与后端 `health_label` 一致
-- [x] `tests/test_pa_consistency.py`：6 条口径/回收/上限回归；全量 126 passed
-- [ ] 待口径确认：50 条未解决 CR 无 Severity 是否用 Priority 兜底；
-  `Review Invalid` / `Review Won't Fix`（各 8 条）是否算终态
+- [x] `tests/test_pa_consistency.py`：10 条口径/回收/上限/保留策略回归；全量 130 passed
+- [x] 待口径确认已拍板并落地（见 v10.3.1）：Severity 用 Priority 兜底；
+  `Review Invalid` / `Review Won't Fix` 计为终态
+
+## v10.3.1 追加（2026-11-11）：口径补齐与磁盘收敛
+
+- [x] Severity 为空时用 `priority.name` 兜底（只补缺失、不覆盖），`unknown` 50 → 0，
+  快照记录 `severity_fallback_count`；EKHARMONY 补 99 条
+- [x] `Review Invalid` / `Review Won't Fix` 计为已解决：未解决 260 → 234，BC 130 → 115，
+  FAIL 模块 22 → 21，健康分 15 → 17
+- [x] 快照 CSV 按项目保留最近 3 份（台账 `data/pa_csv_manifest.json`），
+  只回收表头一致的本系统生成文件；一次性清理 488 份 / 945.8 MB
+- [ ] 后续：`Review Resolved`（待验证）是否也视为终态，等 eDart 流程确认
 
 ## 明确不做
 

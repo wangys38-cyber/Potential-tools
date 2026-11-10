@@ -41,7 +41,11 @@ except Exception:  # 兜底：脚本方式直接运行时
             return ''
 
 # 已解决关键字（包含 verified，因为 verified 表示已验证通过，不再阻塞）
-_RESOLVED_KW = ('resolved', 'fixed', 'closed', 'done', 'verified', '已解决', '已关闭', '已验证')
+# won't fix / invalid 是评审给出的终态结论（不修 / 非问题），继续计入未解决只会让
+# FAIL 模块与健康分长期虚高，故一并视为已解决。
+_RESOLVED_KW = ('resolved', 'fixed', 'closed', 'done', 'verified',
+                "won't fix", 'wont fix', 'invalid',
+                '已解决', '已关闭', '已验证', '无法修复', '不予修复', '不是问题')
 _SEV_RANK = {'blocker': 0, 'critical': 1, 'major': 2, 'minor': 3, 'trivial': 4, '': 5}
 _SEV_CN = {'blocker': 'Blocker', 'critical': 'Critical', 'major': 'Major',
            'minor': 'Minor', 'trivial': 'Trivial', '': '-'}

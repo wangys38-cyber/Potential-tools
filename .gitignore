@@ -102,4 +102,5 @@ start_server.bat
 /data/scheduler/tasks.json
 /data/scheduler/idempotency.json
 /data/milestone_config.json
-
+data/pa_csv_manifest.json
+data/pa_gc_*.json

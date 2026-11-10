@@ -35,6 +35,12 @@ UPLOAD_DIR = os.path.join(ROOT, 'uploads')
 SNAP_TTL = 12 * 3600
 # 项目列表缓存有效期（秒）
 PROJECTS_TTL = 24 * 3600
+# 每个项目保留最近几份快照 CSV（更早的、且无快照引用的会被回收）
+CSV_KEEP_VERSIONS = 3
+# 快照生成器（jira_client.issues_to_rows）写出的 CSV 表头，用来区分「我们自己生成的」
+# 与「用户上传的 Jira/Excel 导出」，回收时只动前者。
+CSV_SNAPSHOT_HEADER = ('Issue key,Summary,Status,Assignee,Component/s,Labels,Created,Resolved,'
+                       'Fix Version/s,Custom field (Severity),Custom field (Closed Date)')
 
 _SEV_CN = {'blocker': 'Blocker', 'critical': 'Critical', 'major': 'Major',
            'minor': 'Minor', 'trivial': 'Trivial', '': '未知'}
@@ -193,6 +199,8 @@ def _save_snapshot(snap):
         json.dump(snap, f, ensure_ascii=False)
     # 回收上一份快照独占的 CSV：每次重建都会生成新文件，不回收会一直堆在 uploads/
     _drop_orphan_csv(prev_id, snap.get('csv_file_id'))
+    register_snapshot_csv(snap.get('csv_file_id'), snap.get('project_key'))
+    _prune_project_csvs(snap.get('project_key'))
     # 每日历史归档（P3）：旁路能力，失败只记日志，不影响主快照
     try:
         from services.snapshot_history import archive_snapshot
@@ -225,6 +233,152 @@ def _drop_orphan_csv(old_id, new_id):
         logger.info('已回收上一份快照 CSV: %s', os.path.basename(path))
     except OSError as e:
         logger.warning('回收快照 CSV 失败 %s: %s', path, e)
+
+
+def apply_priority_fallback(all_issues, priority_map):
+    """Severity 为空时用 Priority 兜底（eDart 的 Severity 是自定义字段，历史数据有空洞）。
+
+    只补缺失、不覆盖已有 severity；补过的条目记 severity_raw / severity_source 便于审计。
+    返回补上的条数。
+    """
+    count = 0
+    for it in all_issues:
+        raw = str(it.get('severity') or '').strip()
+        it['severity_raw'] = raw
+        if _match_severity_level(raw):
+            continue
+        lvl = _match_severity_level(priority_map.get(it.get('issue_id')) or '')
+        if lvl:
+            it['severity'] = lvl
+            it['severity_source'] = 'priority'
+            count += 1
+    return count
+
+
+def _csv_manifest_path():    return os.path.join(os.path.dirname(CACHE_DIR), 'pa_csv_manifest.json')
+
+
+def _load_csv_manifest():
+    try:
+        with open(_csv_manifest_path(), 'r', encoding='utf-8') as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_csv_manifest(data):
+    p = _csv_manifest_path()
+    try:
+        tmp = p + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump(data, f, ensure_ascii=False)
+        os.replace(tmp, p)
+    except Exception:
+        logger.warning('写入 CSV 台账失败', exc_info=True)
+
+
+def _referenced_csv_ids():
+    ids = set()
+    try:
+        names = os.listdir(CACHE_DIR)
+    except OSError:
+        return ids
+    for name in names:
+        if not name.endswith('.json') or name.startswith('_'):
+            continue
+        try:
+            with open(os.path.join(CACHE_DIR, name), 'r', encoding='utf-8') as f:
+                fid = (json.load(f) or {}).get('csv_file_id')
+                if fid:
+                    ids.add(fid)
+        except Exception:
+            continue
+    return ids
+
+
+def register_snapshot_csv(file_id, project_key, keep=CSV_KEEP_VERSIONS):
+    """登记本次快照的 CSV，并按「每项目保留最近 N 份」淘汰更早的。
+
+    只淘汰台账里登记过、且当前没有任何快照引用的文件——台账只在
+    build_project_snapshot 里写入，所以用户自己上传的 excel_*.csv 永远不会进来。
+    """
+    if not file_id:
+        return
+    try:
+        manifest = _load_csv_manifest()
+        manifest[file_id] = {'key': project_key, 'ts': time.time(),
+                             'size': os.path.getsize(os.path.join(UPLOAD_DIR, f'excel_{file_id}.csv'))
+                             if os.path.exists(os.path.join(UPLOAD_DIR, f'excel_{file_id}.csv')) else 0}
+        refs = _referenced_csv_ids()
+        by_project = {}
+        for fid, meta in manifest.items():
+            by_project.setdefault(meta.get('key') or '', []).append((fid, meta))
+        for key, entries in by_project.items():
+            entries.sort(key=lambda kv: kv[1].get('ts') or 0, reverse=True)
+            for fid, meta in entries[keep:]:
+                if fid in refs:
+                    continue
+                path = os.path.join(UPLOAD_DIR, f'excel_{fid}.csv')
+                if os.path.exists(path):
+                    try:
+                        os.remove(path)
+                        logger.info('按保留策略回收快照 CSV: %s', os.path.basename(path))
+                    except OSError as e:
+                        logger.warning('回收快照 CSV 失败 %s: %s', path, e)
+                        continue
+                manifest.pop(fid, None)
+        _save_csv_manifest(manifest)
+    except Exception:
+        logger.warning('快照 CSV 台账处理失败', exc_info=True)
+
+
+def _prune_project_csvs(project_key, keep=CSV_KEEP_VERSIONS):
+    """按项目把历史快照 CSV 收敛到最近 keep 份。
+
+    只认「表头与快照生成器完全一致、且首行 Issue key 前缀等于该项目」的文件，
+    用户上传的 Jira/Excel 导出（表头不同）不会被触碰；仍被快照引用的文件保留。
+    """
+    if not project_key:
+        return 0
+    refs = _referenced_csv_ids()
+    manifest = _load_csv_manifest()
+    try:
+        names = os.listdir(UPLOAD_DIR)
+    except OSError:
+        return 0
+    found = []
+    for name in names:
+        if not name.startswith('excel_') or not name.endswith('.csv'):
+            continue
+        path = os.path.join(UPLOAD_DIR, name)
+        try:
+            with open(path, 'r', encoding='utf-8', errors='strict') as f:
+                header = f.readline().strip().lstrip('\ufeff')
+                first = f.readline()
+        except Exception:
+            continue
+        if header != CSV_SNAPSHOT_HEADER:
+            continue
+        prefix = first.split('-')[0].strip() if first and '-' in first else ''
+        if prefix != project_key:
+            continue
+        found.append((os.path.getmtime(path), path, name[6:-4]))
+    found.sort(reverse=True)
+    removed = 0
+    for _, path, fid in found[keep:]:
+        if fid in refs:
+            continue
+        try:
+            os.remove(path)
+            manifest.pop(fid, None)
+            removed += 1
+            logger.info('按保留策略回收快照 CSV: %s', os.path.basename(path))
+        except OSError as e:
+            logger.warning('回收快照 CSV 失败 %s: %s', path, e)
+    if removed:
+        _save_csv_manifest(manifest)
+    return removed
 
 
 def snapshot_age_hours(snap):
@@ -484,6 +638,17 @@ def build_project_snapshot(project_text, on_progress=None, force=False):
     result = _analyze_issue_sheet(csv_path, 'Sheet1')
     all_issues = result.get('all_issues', [])
 
+    # Severity 为空时用 Priority 兜底：eDart 的 Severity 是自定义字段，历史数据里有
+    # 一批单据该字段为空（记为 unknown，不计入 BC），但同时带着 Priority。
+    # 兜底后 severity 统一成 blocker/critical/... 五档，模块 FAIL、BC、健康分、
+    # 状态分布全部沿用同一份结果，避免"P0 单据因为 Severity 空着被漏算"。
+    priority_map = {}
+    for _it in issues:
+        _pr = ((_it.get('fields') or {}).get('priority') or {})
+        if _pr.get('name') and _it.get('key'):
+            priority_map[_it['key']] = _pr['name']
+    severity_fallback_count = apply_priority_fallback(all_issues, priority_map)
+
     today = datetime.datetime.now().strftime('%Y-%m-%d')
     module_md, stats = build_module_summary(all_issues, project_name=name or key,
                                             date_str=today)
@@ -516,6 +681,7 @@ def build_project_snapshot(project_text, on_progress=None, force=False):
         'unresolved_bc': unresolved_bc,
         'unresolved_status_counts': dict(unresolved_status_counts),
         'unresolved_severity_counts': dict(unresolved_severity_counts),
+        'severity_fallback_count': severity_fallback_count,
         'label_index': label_index,
         'module_md': module_md,
     }

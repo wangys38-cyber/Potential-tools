@@ -75,11 +75,55 @@ def test_stats_answer_score_equals_canonical():
     assert f'**{expected}**' in text or f'**{expected} 分**' in text, text[:200]
 
 
-def test_verified_is_resolved_but_review_states_are_not():
+def test_review_terminal_states_are_resolved():
+    """Verified 是已解决；Review 给出的终态结论（Invalid / Won't Fix）同样不再阻塞。"""
     assert _is_resolved('Verified') is True
     assert _is_resolved('Resolved') is True
-    assert _is_resolved('Review Invalid') is False
-    assert _is_resolved("Review Won't Fix") is False
+    assert _is_resolved('Review Invalid') is True
+    assert _is_resolved("Review Won't Fix") is True
+    assert _is_resolved('In Progress') is False
+    assert _is_resolved('New') is False
+
+
+def test_priority_fallback_fills_missing_severity():
+    issues = [
+        {'issue_id': 'A-1', 'severity': '', 'status': 'New'},
+        {'issue_id': 'A-2', 'severity': '', 'status': 'New'},
+        {'issue_id': 'A-3', 'severity': 'Major', 'status': 'New'},
+        {'issue_id': 'A-4', 'severity': '', 'status': 'New'},
+    ]
+    pmap = {'A-1': 'P0', 'A-2': 'High', 'A-3': 'Highest', 'A-4': ''}
+    n = ps.apply_priority_fallback(issues, pmap)
+    assert n == 2, n
+    assert issues[0]['severity'] == 'blocker' and issues[0]['severity_source'] == 'priority'
+    assert issues[1]['severity'] == 'critical'
+    assert issues[2]['severity'] == 'Major', '已有 severity 不能被 Priority 覆盖'
+    assert issues[3]['severity'] == '', 'Priority 也没有时保持原值'
+
+
+def test_snapshot_csv_keeps_last_n_versions():
+    tmp = tempfile.mkdtemp()
+    old_upload, old_cache = ps.UPLOAD_DIR, ps.CACHE_DIR
+    try:
+        ps.UPLOAD_DIR = tmp
+        ps.CACHE_DIR = os.path.join(tmp, 'cache')
+        os.makedirs(ps.CACHE_DIR, exist_ok=True)
+        manifest = {}
+        for i in range(1, 5):
+            fid = f'v{i}'
+            with open(os.path.join(tmp, f'excel_{fid}.csv'), 'w', encoding='utf-8') as f:
+                f.write('a\n')
+            manifest[fid] = {'key': 'P1', 'ts': i, 'size': 2}
+        with open(os.path.join(tmp, 'pa_csv_manifest.json'), 'w', encoding='utf-8') as f:
+            json.dump(manifest, f)
+        with open(os.path.join(tmp, 'excel_new.csv'), 'w', encoding='utf-8') as f:
+            f.write('a\n')
+        ps.register_snapshot_csv('new', 'P1', keep=3)
+        left = sorted(n[6:-4] for n in os.listdir(tmp) if n.startswith('excel_'))
+        assert left == ['new', 'v3', 'v4'], left
+    finally:
+        ps.UPLOAD_DIR, ps.CACHE_DIR = old_upload, old_cache
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 def test_cache_is_bounded():
@@ -137,6 +181,31 @@ def test_load_snapshot_injects_health_for_old_files():
         assert loaded['health']['label'] in ('健康', '关注', '风险')
     finally:
         ps.CACHE_DIR = old_cache
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_prune_project_csvs_ignores_user_uploads():
+    """同一项目的快照 CSV 只保留最近 3 份；表头不一致的用户上传永远不动。"""
+    tmp = tempfile.mkdtemp()
+    old_upload, old_cache = ps.UPLOAD_DIR, ps.CACHE_DIR
+    try:
+        ps.UPLOAD_DIR = tmp
+        ps.CACHE_DIR = os.path.join(tmp, 'cache')
+        os.makedirs(ps.CACHE_DIR, exist_ok=True)
+        for i in range(5):
+            p = os.path.join(tmp, f'excel_hist{i}.csv')
+            with open(p, 'w', encoding='utf-8') as f:
+                f.write(ps.CSV_SNAPSHOT_HEADER + '\nEKTEST-1,x\n')
+            os.utime(p, (1000 + i, 1000 + i))
+        user = os.path.join(tmp, 'excel_user.csv')
+        with open(user, 'w', encoding='utf-8') as f:
+            f.write('Project,Issue key,Summary\nEKTEST,EKTEST-9,y\n')
+        ps._prune_project_csvs('EKTEST')
+        left = sorted(n for n in os.listdir(tmp) if n.startswith('excel_'))
+        assert 'excel_user.csv' in left, left
+        assert len([n for n in left if n.startswith('excel_hist')]) == 3, left
+    finally:
+        ps.UPLOAD_DIR, ps.CACHE_DIR = old_upload, old_cache
         shutil.rmtree(tmp, ignore_errors=True)
 
 

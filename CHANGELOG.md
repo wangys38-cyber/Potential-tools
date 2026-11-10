@@ -1,5 +1,55 @@
 # Potential-tools 更新日志
 
+# v10.3.1 — 2026-11-11
+
+## 口径补齐：Severity 用 Priority 兜底、Review 终态不再阻塞、历史快照 CSV 收敛
+
+v10.3.0 留下的三个口径问题按工程最优方案一次收掉，EKHARMONY 重建实测：
+
+| 指标 | v10.3.0 | v10.3.1 |
+|---|--:|--:|
+| CR 总数 | 666 | 666 |
+| 未解决 | 260 | **234** |
+| 未解决 BC | 130 | **115** |
+| FAIL 模块 | 22 / 26 | **21 / 26** |
+| 健康分 | 15 | **17** |
+| `unknown` 严重度 | 50 | **0** |
+
+### 1. Severity 为空时用 Priority 兜底（不再有 50 条「未知」）
+
+eDart 的 Severity 是自定义字段，历史数据里有一批单据该字段为空，旧口径把它们记成
+`unknown` 且不计入 BC——一条 P0 单据可能因为字段空着就完全不影响健康分。
+
+现在快照构建时按 `issue key → priority.name` 补齐：只补缺失、不覆盖已有 Severity，
+补过的条目记 `severity_raw` 与 `severity_source=priority`，并在快照里写
+`severity_fallback_count`。实测 EKHARMONY 补了 99 条，`unknown` 归零，
+bc_unresolved 与模块 FAIL 全部按补齐后的严重度重算。
+
+### 2. `Review Invalid` / `Review Won't Fix` 计为终态
+
+这两个状态是评审给出的结论（非问题 / 不修复），继续计入未解决会让 FAIL 模块和健康分
+长期虚高。`cr_status_summary._RESOLVED_KW` 增加 `won't fix` / `invalid` 及中文等价词，
+KPI、模块判定、老化分析、AI 回答同步生效。实测 EKHARMONY 未解决 260 → 234
+（Review Won't Fix 10 + Review Invalid 8，另有 8 条状态在两次拉取间发生了流转）。
+
+### 3. 历史快照 CSV 收敛到「每项目最近 3 份」
+
+`build_project_snapshot` 每次重建都会生成新 `excel_<id>.csv`，累计到本轮已有 547 份 / 2.0 GB。
+
+- 新增台账 `data/pa_csv_manifest.json` + `register_snapshot_csv()` / `_prune_project_csvs()`：
+  每次落盘登记当前文件，按项目只保留最近 `CSV_KEEP_VERSIONS=3` 份，仍被快照引用的不删；
+- 回收只认「表头与 `issues_to_rows` 生成结果完全一致 + 首行 Issue key 前缀等于该项目」的文件，
+  用户自己上传的 Jira/Excel 导出（表头不同，36 份约 1.0 GB）一份没动；
+- 一次性清理（脚本 `_pa_gc_csv.py`，日志 `data/pa_gc_20261111.json`）：
+  删除 **488 份 / 945.8 MB**，uploads 从 547 份 2009 MB 降到 59 份 1063 MB。
+
+### 4. 测试
+
+`tests/test_pa_consistency.py` 增至 10 条（新增 Priority 兜底、Review 终态、
+每项目保留 3 份、用户上传不被回收），全量 **130 passed**。
+
+---
+
 # v10.3.0 — 2026-11-11
 
 ## 性能与口径：一套健康分、一套已解决口径、缓存与 CSV 不再无界
