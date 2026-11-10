@@ -31,7 +31,7 @@ body.pg-body{padding:0;background:var(--bg-primary);color:var(--text-primary)}
 
 /* ---------- 右：工作区 ---------- */
 .pg-main{flex:1;min-width:0;padding:20px 24px 48px;max-width:1400px}
-.pg-compose{background:var(--bg-card);border:1px solid rgba(238,240,245,.08);border-radius:14px;padding:16px 20px 18px}
+.pg-compose{background:var(--bg-card);border:1px solid rgba(238,240,245,.08);border-radius:14px;padding:0;overflow:hidden}
 .pg-compose-head{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:14px;border-bottom:1px solid rgba(238,240,245,.06);margin-bottom:16px}
 .pg-name-input{width:240px;height:32px;padding:0 12px;border:1px solid rgba(238,240,245,.10);border-radius:8px;background:#0f1219;color:var(--text-primary);font-size:13px}
 .pg-name-input:focus{outline:0;border-color:rgba(238,240,245,.28)}
@@ -283,8 +283,36 @@ body.pg-body{padding:0;background:var(--bg-primary);color:var(--text-primary)}
    ============================================================ */
 .pg-wrap{--pg-line:rgba(238,240,245,.08);--pg-line-2:rgba(238,240,245,.16);--pg-ease:cubic-bezier(.22,1,.36,1)}
 .pg-main{flex:1;min-width:0;max-width:none;padding:20px 24px 40px 16px}
-.pg-workspace{display:grid;grid-template-columns:minmax(292px,316px) minmax(0,1fr);gap:16px;align-items:start}
-.pg-workspace>.pg-compose{padding:16px}
+.pg-workspace{display:grid;grid-template-columns:minmax(292px,316px) minmax(0,1fr);gap:16px;align-items:start;transition:grid-template-columns .26s var(--pg-ease)}
+.pg-workspace.is-bar{grid-template-columns:minmax(0,1fr)}
+.pg-workspace>.pg-compose{padding:0}
+
+/* 新建计划：44px 折叠条 + 就地展开 */
+.pg-compose-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;height:44px;padding:0 16px;border:0;border-bottom:1px solid transparent;background:transparent;color:inherit;font-family:inherit;cursor:pointer;text-align:left;transition:border-color .16s var(--pg-ease),background-color .16s var(--pg-ease),box-shadow .16s var(--pg-ease)}
+.pg-compose-bar:focus-visible{outline:2px solid #6f9bb5;outline-offset:-3px}
+.pg-compose.is-open .pg-compose-bar{border-bottom-color:var(--pg-line)}
+.pg-workspace.is-bar .pg-compose:hover{background:#131720;border-color:var(--pg-line-2)}
+.pg-workspace.is-bar .pg-compose-bar.is-dragover{background:#1b2230}
+.pg-workspace.is-bar .pg-compose:has(.pg-compose-bar.is-dragover){border-color:rgba(238,240,245,.40);border-style:dashed;background:#1b2230}
+.pg-compose-bar-l{display:flex;align-items:center;gap:8px;min-width:0}
+.pg-compose-plus{width:16px;color:var(--text-tertiary);font-size:12px;line-height:1;transition:opacity .16s var(--pg-ease)}
+.pg-compose-title{font-size:13px;color:var(--text-primary);white-space:nowrap}
+.pg-compose-bar-r{display:flex;align-items:center;gap:10px;min-width:0}
+.pg-compose-hint{font-size:12px;color:var(--text-tertiary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pg-compose-drag{display:none;font-size:12px;color:#cfd4de;white-space:nowrap}
+.pg-compose-bar.is-dragover .pg-compose-hint{display:none}
+.pg-compose-bar.is-dragover .pg-compose-drag{display:block}
+.pg-compose-act{display:none;font-size:12px;color:var(--text-tertiary);white-space:nowrap}
+.pg-compose-chev{flex:0 0 12px;color:var(--text-tertiary);transition:transform .2s var(--pg-ease),color .16s var(--pg-ease)}
+.pg-compose-bar:hover .pg-compose-chev,.pg-compose-bar:hover .pg-compose-act{color:var(--text-secondary)}
+.pg-compose.is-open .pg-compose-chev{transform:rotate(180deg)}
+.pg-compose.is-open .pg-compose-plus{opacity:0}
+.pg-compose.is-open .pg-compose-hint{display:none}
+.pg-compose.is-open .pg-compose-act{display:block}
+.pg-compose-body{display:grid;grid-template-rows:1fr;opacity:1;transition:grid-template-rows .26s var(--pg-ease),opacity .2s var(--pg-ease)}
+.pg-compose-inner{overflow:hidden;min-height:0;padding:14px 16px 16px;transition:padding .26s var(--pg-ease)}
+.pg-workspace.is-bar .pg-compose-body{grid-template-rows:0fr;opacity:0}
+.pg-workspace.is-bar .pg-compose-inner{padding-top:0;padding-bottom:0}
 .pg-workspace>.pg-canvas{margin-top:0;padding:18px 20px 20px;min-height:calc(100vh - 112px);display:flex;flex-direction:column}
 .pg-canvas.is-empty{background:var(--bg-card)}
 .pg-canvas.is-empty .plan-table{margin-top:14px}

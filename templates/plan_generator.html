@@ -43,7 +43,17 @@
     <!-- 右：工作区 -->
     <main class="pg-main">
     <div class="pg-workspace">
-        <section class="pg-compose">
+        <section class="pg-compose is-open" id="composeSection">
+            <button type="button" class="pg-compose-bar" id="composeBar" aria-expanded="true" aria-controls="composeBody">
+                <span class="pg-compose-bar-l"><span class="pg-compose-plus" aria-hidden="true">＋</span><span class="pg-compose-title">新建计划</span></span>
+                <span class="pg-compose-bar-r">
+                    <span class="pg-compose-drag">松手即可识别</span>
+                    <span class="pg-compose-hint">拖入截图或表格 · Ctrl+V 可直接粘贴</span>
+                    <span class="pg-compose-act">收起</span>
+                    <svg class="pg-compose-chev" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>
+                </span>
+            </button>
+            <div class="pg-compose-body" id="composeBody"><div class="pg-compose-inner">
             <div class="pg-compose-head">
                 <div class="pg-seg" id="modeSeg">
                     <button class="pg-seg-btn on" data-mode="image" onclick="setMode('image')">截图</button>
@@ -128,6 +138,7 @@
 
             <div class="pg-status pg-hidden" id="composeStatus"></div>
             <p class="pg-compose-note">也可以在 AI Agent 窗口丢截图或表格，生成结果会进左侧计划库</p>
+            </div></div>
         </section>
 
         <!-- 画布 -->
@@ -421,6 +432,32 @@
         el.innerHTML = text;
     }
 
+    // ==================== 新建计划：折叠 / 展开 ====================
+    var COMPOSE_MEMO_KEY = 'pg_compose_collapsed';
+    function pgComposeOpen() {
+        const sec = document.getElementById('composeSection');
+        return !!sec && sec.classList.contains('is-open');
+    }
+    // 一个意图四条通路（点条 / Esc / 拖文件 / 生成完）都走这里
+    function pgSetComposeOpen(open, remember) {
+        const ws = document.querySelector('.pg-workspace');
+        const sec = document.getElementById('composeSection');
+        const bar = document.getElementById('composeBar');
+        if (!ws || !sec || !bar) return;
+        ws.classList.toggle('is-bar', !open);
+        sec.classList.toggle('is-open', open);
+        bar.setAttribute('aria-expanded', open ? 'true' : 'false');
+        bar.classList.remove('is-dragover');
+        if (remember) {
+            try {
+                if (open) localStorage.removeItem(COMPOSE_MEMO_KEY);
+                else localStorage.setItem(COMPOSE_MEMO_KEY, '1');
+            } catch (e) { }
+        }
+    }
+    // 生成成功：结果已在画布上，输入区让位（不写记忆，免得「生成一次以后永远收起」）
+    function pgAutoCollapse() { pgSetComposeOpen(false, false); }
+
     // ==================== 生成：四种入口 ====================
     function runBuild() {
         if (MODE === 'image') return buildFromImage();
@@ -442,6 +479,7 @@
             applyDraft(data.draft, 'image');
             setStatus('');
             showToast('已生成 ' + data.draft.nodes.length + ' 个节点', 'success');
+            pgAutoCollapse();
         } catch (e) {
             setStatus(escapeHtml(e.message), 'error');
             showToast('生成失败：' + e.message, 'error');
@@ -452,6 +490,7 @@
         if (!_sheetDraft) { showToast('先上传一个表格文件', 'warning'); return; }
         applyDraft(_sheetDraft, 'sheet');
         showToast('已生成 ' + _sheetDraft.nodes.length + ' 个节点', 'success');
+        pgAutoCollapse();
     }
 
     async function buildFromText() {
@@ -468,6 +507,7 @@
             applyDraft(data.draft, 'text');
             setStatus('');
             showToast('已生成 ' + data.draft.nodes.length + ' 个节点', 'success');
+            pgAutoCollapse();
         } catch (e) {
             setStatus(escapeHtml(e.message), 'error');
             showToast('生成失败：' + e.message, 'error');
@@ -498,6 +538,7 @@
             nodes: nodes
         }, 'template');
         showToast('已按模板生成 ' + nodes.length + ' 个节点', 'success');
+        pgAutoCollapse();
     }
 
     function applyDraft(draft, source) {
@@ -1065,6 +1106,7 @@
         document.getElementById('composeName').value = '';
         document.getElementById('planText').value = '';
         clearOCRResult(); clearSheet();
+        pgSetComposeOpen(true, false);
         renderTable(); showCanvas(); renderPlansList();
     }
 
@@ -1380,10 +1422,56 @@
             const items = e.clipboardData && e.clipboardData.items;
             if (!items || MODE !== 'image') return;
             for (const item of items) {
-                if (item.type.startsWith('image/')) { const file = item.getAsFile(); if (file) { e.preventDefault(); handleOCRFile(file); break; } }
+                if (item.type.startsWith('image/')) {
+                    const file = item.getAsFile();
+                    if (file) { e.preventDefault(); setMode('image'); pgSetComposeOpen(true, false); handleOCRFile(file); break; }
+                }
             }
         });
-        document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeNodeDrawer(); document.getElementById('moreMenu').classList.add('pg-hidden'); } });
+
+        // 收起态：条本身是落点（整页级拖放由 v5-ux.js 负责「选工具」，只在这里拦掉冒泡）
+        const composeBar = document.getElementById('composeBar');
+        if (composeBar) {
+            composeBar.addEventListener('click', function () { pgSetComposeOpen(!pgComposeOpen(), true); });
+            composeBar.addEventListener('dragenter', function (e) {
+                if (pgComposeOpen()) return;
+                e.preventDefault(); e.stopPropagation();
+                composeBar.classList.add('is-dragover');
+            });
+            composeBar.addEventListener('dragover', function (e) {
+                if (pgComposeOpen()) return;
+                e.preventDefault(); e.stopPropagation();
+                if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+                composeBar.classList.add('is-dragover');
+            });
+            composeBar.addEventListener('dragleave', function (e) {
+                if (pgComposeOpen()) return;
+                e.stopPropagation();
+                composeBar.classList.remove('is-dragover');
+            });
+            composeBar.addEventListener('drop', function (e) {
+                if (pgComposeOpen()) return;
+                e.preventDefault(); e.stopPropagation();
+                composeBar.classList.remove('is-dragover');
+                const files = e.dataTransfer && e.dataTransfer.files;
+                if (!files || !files.length) return;
+                pgSetComposeOpen(true, false);
+                const f = files[0];
+                if (f.type.startsWith('image/')) { setMode('image'); handleOCRFile(f); }
+                else { setMode('sheet'); handleSheetFile(f); }
+            });
+        }
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                closeNodeDrawer();
+                document.getElementById('moreMenu').classList.add('pg-hidden');
+                const ae = document.activeElement;
+                const inField = ae && (ae.tagName === 'TEXTAREA' || ae.id === 'composeName');
+                if (pgComposeOpen() && !inField) pgSetComposeOpen(false, true);
+            }
+        });
+        // 进页面时按上次的手动选择还原；没有记录就默认展开
+        try { if (localStorage.getItem(COMPOSE_MEMO_KEY) === '1') pgSetComposeOpen(false, false); } catch (err) { }
         showCanvas();
     });
 </script>
