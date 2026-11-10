@@ -168,7 +168,8 @@ document.querySelectorAll('.node-item').forEach(item => {
 const canvas = document.getElementById('canvas');
 const canvasContainer = document.getElementById('canvasContainer');
 
-canvasContainer.addEventListener('dragover', (e) => e.preventDefault());
+canvasContainer.setAttribute('data-v5-drop-local', '');
+      canvasContainer.addEventListener('dragover', (e) => e.preventDefault());
 canvasContainer.addEventListener('drop', (e) => {
     e.preventDefault();
     const nodeType = e.dataTransfer.getData('nodeType');

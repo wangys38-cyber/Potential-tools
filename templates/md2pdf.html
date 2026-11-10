@@ -279,5 +279,29 @@
     });
 })();
 </script>
+
+<script>
+(function(){
+  var area = document.getElementById('uploadArea'), input = document.getElementById('fileInput');
+  if (!area || !input) return;
+  area.setAttribute('data-v5-drop-local', '');
+  ['dragenter', 'dragover'].forEach(function (t) {
+    area.addEventListener(t, function (e) { e.preventDefault(); area.classList.add('is-dragover'); });
+  });
+  area.addEventListener('dragleave', function () { area.classList.remove('is-dragover'); });
+  area.addEventListener('drop', function (e) {
+    e.preventDefault();
+    area.classList.remove('is-dragover');
+    var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (!f) return;
+    try {
+      var dt = new DataTransfer();
+      dt.items.add(f);
+      input.files = dt.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    } catch (err) { /* 老浏览器退化成点选 */ }
+  });
+})();
+</script>
 </body>
 </html>

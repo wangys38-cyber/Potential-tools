@@ -1420,13 +1420,13 @@
     document.addEventListener('DOMContentLoaded', function () {
         window.addEventListener('v5-synced', function () { if (!IS_LOGGED_IN) loadSavedPlans(); });
         const dropArea = document.getElementById('ocrUploadArea');
-        if (dropArea) {
+        if (dropArea) { dropArea.setAttribute('data-v5-drop-local', '');
             dropArea.addEventListener('dragover', e => { e.preventDefault(); dropArea.classList.add('dragover'); });
             dropArea.addEventListener('dragleave', () => dropArea.classList.remove('dragover'));
             dropArea.addEventListener('drop', e => { e.preventDefault(); dropArea.classList.remove('dragover'); const f = e.dataTransfer.files[0]; if (f && f.type.startsWith('image/')) handleOCRFile(f); });
         }
         const sheetArea = document.getElementById('sheetUploadArea');
-        if (sheetArea) {
+        if (sheetArea) { sheetArea.setAttribute('data-v5-drop-local', '');
             sheetArea.addEventListener('dragover', e => { e.preventDefault(); sheetArea.classList.add('dragover'); });
             sheetArea.addEventListener('dragleave', () => sheetArea.classList.remove('dragover'));
             sheetArea.addEventListener('drop', e => { e.preventDefault(); sheetArea.classList.remove('dragover'); const f = e.dataTransfer.files[0]; if (f) handleSheetFile(f); });
@@ -1450,7 +1450,7 @@
 
         // 收起态：条本身是落点（整页级拖放由 v5-ux.js 负责「选工具」，只在这里拦掉冒泡）
         const composeBar = document.getElementById('composeBar');
-        if (composeBar) {
+        if (composeBar) { composeBar.setAttribute('data-v5-drop-local', '');
             composeBar.addEventListener('click', function () { pgSetComposeOpen(!pgComposeOpen(), true); });
             composeBar.addEventListener('dragenter', function (e) {
                 if (pgComposeOpen()) return;

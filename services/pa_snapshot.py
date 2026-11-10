@@ -665,29 +665,43 @@ def module_cr_rows(project_key, module, scope='bc', limit=_MODULE_CR_LIMIT):
     if not snap:
         return None, f'项目 {key} 尚无状态快照，请先生成一次项目状态'
 
+    all_modules = module == '*'
     mods = snap.get('modules') or []
-    meta = next((m for m in mods if (m.get('module') or '') == module), None)
+    meta = None if all_modules else next((m for m in mods if (m.get('module') or '') == module), None)
     base = (snap.get('source_base_url') or '').rstrip('/')
 
-    totals = {
-        'total': (meta or {}).get('total', 0),
-        'unresolved': (meta or {}).get('unresolved', 0),
-        'bc': (meta or {}).get('bc', 0),
-    }
-    if meta is None:
-        return None, f'模块「{module}」不在 {key} 的模块表里，可能快照已过期，请重新生成'
+    if all_modules:
+        # '*' = 整个项目：口径直接取快照顶层的项目汇总，和首屏 KPI 一致
+        stats = snap.get('stats') or {}
+        totals = {
+            'total': snap.get('total', 0),
+            'unresolved': stats.get('unresolved', 0),
+            'bc': stats.get('bc_unresolved', 0),
+        }
+    else:
+        totals = {
+            'total': (meta or {}).get('total', 0),
+            'unresolved': (meta or {}).get('unresolved', 0),
+            'bc': (meta or {}).get('bc', 0),
+        }
+        if meta is None:
+            return None, f'模块「{module}」不在 {key} 的模块表里，可能快照已过期，请重新生成'
 
     file_id = snap.get('csv_file_id') or ''
     csv_path = os.path.join(UPLOAD_DIR, f'excel_{file_id}.csv') if file_id else ''
     degraded = False
     rows = None
     if csv_path and os.path.exists(csv_path):
-        rows = (_load_module_rows(csv_path) or {}).get(module)
+        table = _load_module_rows(csv_path) or {}
+        if all_modules:
+            rows = [r for group in table.values() for r in group]
+        else:
+            rows = table.get(module)
 
     if rows is None:
         degraded = True
         rows = [r for r in (snap.get('unresolved_bc') or [])
-                if (r.get('module') or '') == module]
+                if all_modules or (r.get('module') or '') == module]
 
     if scope == 'bc':
         items = [r for r in rows if (r.get('sev') or '') in ('blocker', 'critical')]
@@ -703,11 +717,12 @@ def module_cr_rows(project_key, module, scope='bc', limit=_MODULE_CR_LIMIT):
         r['url'] = f'{base}/browse/{r["id"]}' if base else ''
         r['developer_short'] = _short_account(r.get('developer') or '')
 
-    jql = (f'project={key} AND component="{module}" '
-           f'AND resolution=Unresolved')
+    jql = (f'project={key} '
+           + ('' if all_modules else f'AND component="{module}" ')
+           + 'AND resolution=Unresolved')
     return {
         'project_key': key,
-        'module': module,
+        'module': '全部模块' if all_modules else module,
         'base_url': base,
         'scope': 'bc' if scope == 'bc' else 'all',
         'totals': totals,

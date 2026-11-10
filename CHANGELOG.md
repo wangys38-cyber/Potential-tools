@@ -1,5 +1,61 @@
 # Potential-tools 更新日志
 
+# v10.2.1 — 2026-11-10
+
+## 版本口径对齐 + 假按钮清零 + 拖放归属 + 审计进仓库
+
+迭代方案见 `docs/v10.1-迭代方案-2026-11-10.md`，路线图见 `ROADMAP_10.1.md`。
+
+### 1. 版本单一来源回到真实状态
+
+`version.py` 从 `10.0.0` 改为 `10.2.1`：此前 CHANGELOG 已写到 v10.2.0，页面徽标却仍读
+`v10.0`，属于「文档在跑、版本号没跟上」。同步把 `version.py` 注释里的发布同步对象指向
+`ROADMAP_10.1.md`。
+
+### 2. `/project-assistant`「完整明细」不再是个假按钮
+
+实测证据：点击后 `#paProjectInput` 仍是 `EKHARMONY`、`.ops-h1` 仍是 `Harmony`，页面零变化
+——它原来只做了「重查同一个项目」（`pa_ops.js:438`）。
+
+- 服务端 `services/pa_snapshot.py::module_cr_rows` 支持 `module='*'`：按项目口径汇总，
+  `totals` 直接取快照顶层 `total` / `stats.unresolved` / `stats.bc_unresolved`，`items`
+  合并全部模块的未解决 CR，`search_url` 的 JQL 去掉 `component` 条件；
+- 前端「完整明细」改为 `openCrDrawer('*', {scope:'all'})`，抽屉标题显示「全部模块」；
+- `openCrDrawer` 增加 `opts.scope` / `opts.focusId`，`setCrHeader` 对 `'*'` 单独取标题。
+
+### 3. 未解决 BC 表整行真的有响应
+
+`bcTable()` 的每一行带 `data-module` / `data-id` / `role=button` / `tabindex=0`：
+点击（或 Enter / 空格）打开该模块抽屉、切到「全部未解决」，并把目标那条
+`scrollIntoView` 后加 `.is-focus` 高亮（`inset 2px` 强调条 + raised 底色），
+避免「点进去了但看不出点的是哪条」。
+
+### 4. 拖放归属：有落点的页面自己接，其余仍走全站选工具
+
+`static/js/v5-ux.js` 增加 `[data-v5-drop-local]` 豁免：`dragenter` / `dragover` / `drop`
+遇到带该属性的祖先直接 return，不再弹全站「选择要打开的工具」、不再跳工具页。
+
+标了豁免的位置：`plan_generator` 的 `ocrUploadArea` / `sheetUploadArea` / `composeBar`、
+`workflow_editor` 的画布、`excel_analysis` 与 `md2pdf` 的 `uploadArea`（后两者原本没有落点，
+本轮补了 drop → `input.files` → `change` 的接法）。
+
+### 5. 全站审计进仓库
+
+新增 `scripts/site_audit.py`：45 页逐页量「<12px 可见文字 / 横向溢出 / 宽出视口 / 按钮数 /
+透明按钮 / console error」，输出 `audit.json` + 整页截图，有退化时退出码 1。
+参数 `--out` / `--base` / `--pages` / `--no-shots` / `--wait`。
+
+### 6. 补测试
+
+新增 `tests/test_plans_and_pa_contract.py`：`_fill_dates` 只补空不覆盖且跳周末、
+`parse_excel` 中英文表头与无表头退化、`module_cr_rows('*')` 与快照 KPI 同口径、
+未知模块要报错。全量 `pytest tests -q` → 120 passed。
+
+### 7. 文档
+
+新建 `ROADMAP_10.1.md`（本方案的 9 条与勾选状态）；`docs/v10.1-迭代方案-2026-11-10.md`
+保留提案原文，便于对照「提了什么、做了什么」。
+
 # v10.2.0 — 2026-11-09
 
 ## 计划生成器闭环重做（截图 / 表格 / 文本 / 模板四路 + Agent 同库 + 服务端同步）

@@ -4253,10 +4253,26 @@ html body div.pa-page .ops-dw-foot-go { color: var(--pa-accent); }
 
 /* ---------- BC 表格 ---------- */
 html body div.pa-page .ops-bc-head { padding: 0 24px !important; height: 32px !important; font-size: 12px !important; }
-html body div.pa-page .ops-bc-row { padding: 0 24px !important; min-height: 40px !important; }
+html body div.pa-page .ops-bc-row {
+  padding: 0 24px !important;
+  min-height: 40px !important;
+  cursor: pointer;
+  transition: background-color .12s ease;
+}
+html body div.pa-page .ops-bc-row:hover { background: #151922; }
+html body div.pa-page .ops-bc-row:focus-visible {
+  outline: 1px solid var(--pa-line-2);
+  outline-offset: -1px;
+}
 html body div.pa-page .ops-bc-id { color: var(--pa-2) !important; }
 html body div.pa-page .ops-bc-title { color: #cfd4de !important; font-size: 13px !important; }
 html body div.pa-page .ops-bc-status { color: var(--pa-2) !important; }
+
+/* 从 BC 表点进抽屉时，目标那条的定位高亮 */
+html body div.pa-page .ops-cr-row.is-focus {
+  background: var(--pa-raised);
+  box-shadow: inset 2px 0 0 var(--pa-accent);
+}
 
 /* ============================================================
    AI 问答弹窗

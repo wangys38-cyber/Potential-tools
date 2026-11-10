@@ -33,7 +33,7 @@
 
   /* ---------------- 模块 CR 抽屉 ---------------- */
   var crCache = {};                       // key|module|scope -> payload
-  var cr = { module: '', scope: 'bc', payload: null, lastFocus: null };
+  var cr = { module: '', scope: 'bc', payload: null, lastFocus: null, focusId: '' };
 
   function crNodes() {
     return {
@@ -111,6 +111,18 @@
     }
     n.list.innerHTML = notice + items.map(crRowHtml).join('') +
       (p.truncated ? '<div class="ops-cr-more">仅列出前 ' + items.length + ' 条，完整清单请用下方 eDART 链接</div>' : '');
+    highlightCrRow();
+  }
+
+  /* 从 BC 表点进来时，把目标那条滚进视野并标一下，避免"点了没反应" */
+  function highlightCrRow() {
+    var n = crNodes();
+    if (!n.list || !cr.focusId) return;
+    var row = n.list.querySelector('.ops-cr-row[data-id="' + cr.focusId.replace(/"/g, '\\"') + '"]');
+    if (!row) return;
+    row.classList.add('is-focus');
+    if (row.scrollIntoView) row.scrollIntoView({ block: 'center' });
+    cr.focusId = '';
   }
 
   function setCrHeader(payload, module) {
@@ -121,7 +133,7 @@
     var unresolved = totals.unresolved != null ? totals.unresolved : (meta.unresolved || 0);
     var bc = totals.bc != null ? totals.bc : (meta.bc || 0);
 
-    if (n.title) n.title.textContent = module;
+    if (n.title) n.title.textContent = module === '*' ? '全部模块' : module;
     if (n.sub) {
       n.sub.innerHTML = '<b>' + fmt(bc) + '</b> 条未解决 BC · <b>' + fmt(unresolved) + '</b> 条未解决 · ' +
         '<b>' + fmt(total) + '</b> 条 CR 总数';
@@ -175,16 +187,18 @@
       });
   }
 
-  function openCrDrawer(module) {
+  function openCrDrawer(module, opts) {
     var n = crNodes();
     if (!n.drawer || !state.snap) return;
+    opts = opts || {};
     cr.lastFocus = document.activeElement;
     cr.module = module;
-    cr.scope = 'bc';
-    cr.payload = crCache[state.snap.project_key + '|' + module + '|bc'] || null;
+    cr.scope = opts.scope === 'all' ? 'all' : 'bc';
+    cr.focusId = opts.focusId || '';
+    cr.payload = crCache[state.snap.project_key + '|' + module + '|' + cr.scope] || null;
 
     setCrHeader(cr.payload, module);
-    markCrTab('bc');
+    markCrTab(cr.scope);
     if (n.mask) n.mask.classList.add('is-open');
     n.drawer.classList.add('is-open');
     n.drawer.setAttribute('aria-hidden', 'false');
@@ -192,7 +206,7 @@
     var closeBtn = $('paCrClose');
     if (closeBtn && closeBtn.focus) closeBtn.focus();
 
-    if (cr.payload) renderCrBody(); else fetchCrScope(module, 'bc');
+    if (cr.payload) renderCrBody(); else fetchCrScope(module, cr.scope);
   }
 
   function closeCrDrawer() {
@@ -366,7 +380,10 @@
     var head = list.slice(0, 8);
     return '<div class="ops-bc-head"><span>单号</span><span>标题</span><span>模块</span><span>状态</span></div>' +
       head.map(function (r) {
-        return '<div class="ops-bc-row">' +
+        var mod = r.module || '';
+        return '<div class="ops-bc-row" role="button" tabindex="0"' +
+          ' data-module="' + esc(mod) + '" data-id="' + esc(r.id) + '"' +
+          ' title="点开该模块未解决 CR，并定位到 ' + esc(r.id) + '">' +
           '<span class="ops-bc-id">' + esc(r.id) + '</span>' +
           '<span class="ops-bc-title" title="' + esc(r.title) + '">' + esc(r.title || '(无标题)') + '</span>' +
           '<span class="ops-bc-mod" title="' + esc(r.module) + '">' + esc(r.module || '') + '</span>' +
@@ -438,10 +455,29 @@
     var more = $('paOpsDetailMore');
     if (more) {
       more.addEventListener('click', function () {
-        var input = $('paProjectInput');
-        var btn = $('paLoadBtn');
-        if (input) input.value = snap.project_key;
-        if (btn) btn.click();
+        // 打开整个项目的未解决明细抽屉（module='*'，后端按项目口径汇总）
+        openCrDrawer('*', { scope: 'all' });
+      });
+    }
+
+    /* BC 表整行：点开该模块的未解决 CR，并定位到这一条 */
+    var bctable = box.querySelector('.ops-bc-table') || box;
+    if (bctable) {
+      var openFromRow = function (row) {
+        var mod = row.getAttribute('data-module');
+        var id = row.getAttribute('data-id');
+        if (mod) openCrDrawer(mod, { scope: 'all', focusId: id || '' });
+      };
+      bctable.addEventListener('click', function (ev) {
+        var row = ev.target.closest ? ev.target.closest('.ops-bc-row') : null;
+        if (row) openFromRow(row);
+      });
+      bctable.addEventListener('keydown', function (ev) {
+        if (ev.key !== 'Enter' && ev.key !== ' ') return;
+        var row = ev.target.closest ? ev.target.closest('.ops-bc-row') : null;
+        if (!row) return;
+        ev.preventDefault();
+        openFromRow(row);
       });
     }
 
