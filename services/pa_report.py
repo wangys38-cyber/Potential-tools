@@ -318,7 +318,7 @@ def generate_daily_report(project_key, reporter=""):
     _c_open = int((_sev.get("critical") or {}).get("total", 0)) - int((_sev.get("critical") or {}).get("resolved", 0))
     _non_bug = stats.get("non_bug_total")
     cr_overall_line = (
-        f"{total} bugs tracked · {unresolved} open "
+        f"{total} bug{'s' if total != 1 else ''} tracked · {unresolved} open "
         f"({round(unresolved / max(total, 1) * 100, 1)}%) · {bc_count} open BC "
         f"({_b_open} Blocker / {_c_open} Critical) · module pass {pass_rate}% "
         f"({pass_modules}/{total_modules}) · health {health} {score}/100"
