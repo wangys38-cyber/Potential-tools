@@ -4,12 +4,22 @@
 
 覆盖 CR 缺陷分析、项目状态日报、智能知识库、研发智能体、计划与测试报告、邮件与会议纪要等 20+ 工具页。
 
-[![Version](https://img.shields.io/badge/version-v10.7.1-blue.svg)](https://github.com/wangys38-cyber/Potential-tools)
+[![Version](https://img.shields.io/badge/version-v10.8.0-blue.svg)](https://github.com/wangys38-cyber/Potential-tools)
 [![Python](https://img.shields.io/badge/python-3.13-green.svg)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.x-lightgrey.svg)](https://flask.palletsprojects.com/)
 [![License](https://img.shields.io/badge/license-MIT-orange.svg)](LICENSE)
 
 ---
+
+## v10.8.0 重点：周报变成和日报同一套高管报告
+
+这一版不加新功能，只把对外表达和报告结构拉齐。
+
+- **周报同构**：周报从旧中文六段（基础信息 / 本周进展 / 模块 / 趋势 / 下周计划 / 风险）改为与日报一致的六段：执行摘要、关键问题、行动项与决策、里程碑就绪、质量指标、附录；每行动项带 Owner / Due / Gate / 完成标准，每条决策带决策人 / 截止 / 保护的 Gate；
+- **对外身份统一**：邮件主题与头部、飞书推送、任务结果统一显示项目名 `Santos`；内部 JQL、幂等键、缓存继续用 `EKSANTOS`；
+- **正文可继续编辑**：项目助手「发送邮件」改跳 `/email-assistant` 并预填正文，不再 404；
+- **项目助手去紫**：`--pa-accent` 与图表系列从紫色改为 `#0071e3`，全站 accent 只保留一个含义；
+- **标题按词截断**：英文动作标题不再从单词中间切断，改在词边界收尾。
 
 ## v10.7.1 重点：日报的排版改成可读的报告
 

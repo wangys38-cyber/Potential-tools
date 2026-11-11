@@ -725,20 +725,20 @@
             { type: 'bar', label: '每日解决', data: cd.res, backgroundColor: 'rgba(249, 115, 22, 0.45)',
               borderRadius: 3, order: 2, maxBarThickness: 10, borderSkipped: false },
             { type: 'line', label: '累计未解决', data: cd.cum,
-              borderColor: '#8b7cf6', 
+              borderColor: '#0071e3', 
               backgroundColor: function(context) {
                 var chart = context.chart;
                 var ctx = chart.ctx;
                 var gradient = ctx.createLinearGradient(0, 0, 0, chart.height);
-                gradient.addColorStop(0, 'rgba(139, 124, 246, 0.22)');
-                gradient.addColorStop(1, 'rgba(139, 124, 246, 0.01)');
+                gradient.addColorStop(0, 'rgba(0, 113, 227, 0.22)');
+                gradient.addColorStop(1, 'rgba(0, 113, 227, 0.01)');
                 return gradient;
               },
               fill: true,
               tension: .4,
               pointRadius: dense ? 0 : 2.5, 
               pointHoverRadius: 5, 
-              pointBackgroundColor: '#8b7cf6',
+              pointBackgroundColor: '#0071e3',
               pointBorderColor: '#fff',
               pointBorderWidth: 1.5,
               borderWidth: 2.5, 
@@ -1174,7 +1174,7 @@
           data: {
             labels: dates,
             datasets: [
-              { type: 'bar', label: '每日新增', data: daily_new, backgroundColor: 'rgba(139,124,246,.55)',
+              { type: 'bar', label: '每日新增', data: daily_new, backgroundColor: 'rgba(0,113,227,.55)',
                 borderRadius: 3, order: 2, maxBarThickness: 14 },
               { type: 'bar', label: '每日解决', data: daily_resolved, backgroundColor: 'rgba(76,195,138,.5)',
                 borderRadius: 3, order: 2, maxBarThickness: 14 },
@@ -1537,7 +1537,7 @@
               }).catch(function(){ toast('保存失败，请稍后重试'); });
             } else if (action === 'email') {
               toast('正在打开邮件助手...');
-              window.location.href = '/mail-assistant?body=' + encodeURIComponent(text);
+              window.location.href = '/email-assistant?body=' + encodeURIComponent(text);
             }
           });
         }

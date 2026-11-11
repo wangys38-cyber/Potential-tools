@@ -1,5 +1,27 @@
 # Potential-tools 更新日志
 
+# v10.8.0 — 2026-11-11
+
+## 周报同构与对外身份统一
+
+- **周报六段同构**：`generate_weekly_report` 重写为与日报同一套高管结构
+  （执行摘要 / 关键问题 / 行动项与决策 / 里程碑就绪 / 质量指标 / 附录），
+  `WEEKLY_REPORT_SECTIONS` 同步更新；正文由 4,647 字符扩到 10,000+ 字符；
+- **行动项可执行**：每条 P1/P2 动作带 Owner、Due、保护 Gate、完成标准；
+  决策项带决策人、截止日、Gate 与延迟影响；Due 继续封顶到 gate 前最后一个工作日；
+- **指标同源**：健康分、Blocker / Critical / BC、累计关闭率、当期未解决率、
+  模块通过率、近 7 天新增 / 解决全部取自 `_snap_metrics`，基线与日报同一套；
+- **对外身份统一**：邮件主题 / 头部、飞书 5 类推送、任务结果统一显示项目显示名
+  `Santos`；内部 JQL、幂等键、缓存继续用 `EKSANTOS`；
+- **发送邮件断链**：`project_assistant.js` 从 `/mail-assistant` 改为 `/email-assistant`，
+  `email_assistant.js` 识别 `body` 查询参数并预填正文与主题；
+- **项目助手去紫**：`project_assistant.css` / `project_assistant_dashboard.css` /
+  趋势图系列色从 `#8b7cf6` 改为 `#0071e3`，不再出现紫色 token；
+- **标题按词截断**：新增 `_shorten_title`，英文动作标题在词边界收尾，不再切到单词中间；
+- 新增 `tests/test_weekly_report.py` 8 条 + 飞书显示名 1 条；全量 **165 passed**。
+
+---
+
 # v10.7.1 — 2026-11-11
 
 ## 日报排版

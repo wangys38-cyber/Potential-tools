@@ -43,6 +43,21 @@ const TEMPLATES=[{id:"ai-reply",icon:"ai",name:"AI 智能回复",fields:["emailC
   }
   try{
     var _params=new URLSearchParams(window.location.search);
+    // 项目助手「发送邮件」带 body 参数跳转：直接预填正文，不再落到空表单
+    var _prefillBody=_params.get("body");
+    if(_prefillBody){
+      generatedEN=_prefillBody;
+      generatedZH=_prefillBody;
+      isHtmlEmail=false;
+      emailSubject="项目状态报告";
+      emailBodyText="";
+      var _pfSubj=document.getElementById("emailSubjectInput");
+      if(_pfSubj)_pfSubj.value=emailSubject;
+      document.getElementById("previewCard").style.display="block";
+      renderPreview();
+      showToast("已预填项目状态正文，可直接发送或继续编辑");
+      return;
+    }
     // 如果带 import=1 参数，自动从管道消费数据
     if(_params.get("import")==="1"){
       fetch("/api/ai/pipeline/consume",{

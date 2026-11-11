@@ -780,6 +780,9 @@ def _execute_task_once(task):
             result["executed_nodes"] = wf_result.get("executed_nodes", 0)
             result["total_nodes"] = wf_result.get("total_nodes", 0)
 
+        # 对外展示统一用项目显示名（Santos），内部 key 继续用于幂等 / JQL / 缓存
+        project_label = _project_display_name(task["project_key"]) or task["project_key"]
+
         # 如果配置了邮件收件人，发送邮件
         if task.get("email_recipients") and len(task["email_recipients"]) > 0:
             try:
@@ -792,7 +795,6 @@ def _execute_task_once(task):
                     "data_refresh": "数据刷新",
                 }
                 report_type = type_names.get(task["type"], task["type"])
-                project_label = _project_display_name(task["project_key"]) or task['project_key']
                 subject = f"【{report_type}】{project_label} - {datetime.now().strftime('%Y-%m-%d')}"
                 
                 # 尝试获取报告内容
@@ -877,7 +879,7 @@ def _execute_task_once(task):
                 # 根据任务类型添加详细内容
                 if task["type"] == "cr_timeout_alert":
                     feishu_lines.append(f"⚠️ CR超时提醒")
-                    feishu_lines.append(f"项目: {task['project_key']}")
+                    feishu_lines.append(f"项目: {project_label}")
                     feishu_lines.append(f"超时CR数量: {result.get('timeout_count', '未知')}")
                     if result.get('timeout_list'):
                         feishu_lines.append("")
@@ -887,13 +889,13 @@ def _execute_task_once(task):
                 
                 elif task["type"] == "blocker_alert":
                     feishu_lines.append(f"🚨 Blocker预警")
-                    feishu_lines.append(f"项目: {task['project_key']}")
+                    feishu_lines.append(f"项目: {project_label}")
                     feishu_lines.append(f"Blocker数量: {result.get('blocker_count', '未知')}")
                     feishu_lines.append(f"阈值: {result.get('threshold', '未知')}")
                 
                 elif task["type"] == "fail_module_check":
                     feishu_lines.append(f"🔍 FAIL模块巡检")
-                    feishu_lines.append(f"项目: {task['project_key']}")
+                    feishu_lines.append(f"项目: {project_label}")
                     feishu_lines.append(f"FAIL模块数量: {result.get('fail_count', '未知')}")
                     if result.get('fail_modules'):
                         feishu_lines.append("")
@@ -903,14 +905,14 @@ def _execute_task_once(task):
                 
                 elif task["type"] == "daily_report":
                     feishu_lines.append(f"📅 项目日报")
-                    feishu_lines.append(f"项目: {task['project_key']}")
+                    feishu_lines.append(f"项目: {project_label}")
                     feishu_lines.append(f"CR总数: {result.get('total_crs', '未知')}")
                     feishu_lines.append(f"未解决BC: {result.get('bc_unresolved', '未知')}")
                     feishu_lines.append(f"FAIL模块: {result.get('fail_modules', '未知')}")
                 
                 elif task["type"] == "weekly_report":
                     feishu_lines.append(f"📈 项目周报")
-                    feishu_lines.append(f"项目: {task['project_key']}")
+                    feishu_lines.append(f"项目: {project_label}")
                     feishu_lines.append(f"本周新增CR: {result.get('new_count', '未知')}")
                     feishu_lines.append(f"本周解决CR: {result.get('resolved_count', '未知')}")
                 

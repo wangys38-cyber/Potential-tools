@@ -27,6 +27,16 @@ def test_project_display_name_falls_back_to_key(monkeypatch):
     assert scheduler._project_display_name("EKSANTOS") == "EKSANTOS"
 
 
+def test_feishu_messages_use_project_display_name():
+    import os
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        "services", "scheduler.py")
+    src = open(path, encoding="utf-8").read()
+    assert "项目: {task['project_key']}" not in src
+    assert src.count("项目: {project_label}") == 6
+    assert src.index("project_label = _project_display_name") < src.index("if task.get(\"feishu_notify\"")
+
+
 def test_email_wrapper_matches_note_typography():
     html = _render()
     # 结论行与笔记同字号，且 blockquote 内段落不再带默认外边距

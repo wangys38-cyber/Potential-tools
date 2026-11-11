@@ -3,9 +3,9 @@
 
 所有位置（页面、邮件页脚、日志、API）都必须从这里取版本号：
     from version import APP_VERSION
-发布时只改这里，并同步 CHANGELOG.md / ROADMAP_10.7.1.md。
+发布时只改这里，并同步 CHANGELOG.md / ROADMAP_10.8.md。
 """
-APP_VERSION = '10.7.1'
+APP_VERSION = '10.8.0'
 
 
 def version_label(prefix='v'):
