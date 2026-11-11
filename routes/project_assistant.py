@@ -18,11 +18,12 @@ import traceback
 
 from flask import Blueprint, request, jsonify, Response, current_app
 
-from auth import login_required_or_guest
+from auth import login_required_or_guest, get_current_user
 from routes.common import background_tasks, save_task_meta
 from services import project_assistant as pa
 from services import jira_client as jc
 from services import cr_rca as rca
+from services import mm_insights
 from services.health_score import health_score as compute_health_score
 
 logger = logging.getLogger(__name__)
@@ -70,6 +71,33 @@ def create_project_blueprint():
                    'data': {'projects': projects, 'count': len(projects)}}
         overview_cache.update({'ts': now, 'payload': payload})
         return jsonify(payload)
+
+    # ---------------- 值班台派生洞察：趋势预判 + 软件计划达成 ----------------
+    @bp.route('/api/project/insights', methods=['GET'])
+    @login_required_or_guest
+    def project_insights():
+        """趋势来自本地快照历史；计划来自当前用户在计划生成器里保存的项目计划。
+
+        overview 是全局缓存，不能混入 per-user 的计划，因此单独返回。
+        """
+        try:
+            summaries = pa.list_snapshot_summaries()
+            trends = mm_insights.compute_trends(summaries)
+            plans = {}
+            user = get_current_user()
+            if user:
+                try:
+                    from routes.plans import list_plans
+                    plans = mm_insights.build_plan_insights(list_plans(user['id']), summaries)
+                except Exception:
+                    logger.warning('读取项目计划失败', exc_info=True)
+            return jsonify({'status': 'success',
+                            'data': {'trends': trends, 'plans': plans,
+                                     'plan_count': len(plans),
+                                     'project_count': len(summaries)}})
+        except Exception as e:
+            logger.error('读取值班台洞察失败: %s', traceback.format_exc())
+            return jsonify({'status': 'error', 'error': f'{type(e).__name__}: {e}'}), 200
 
     # ---------------- 行动台账（只读） ----------------
     @bp.route('/api/project/action-ledger', methods=['GET'])
