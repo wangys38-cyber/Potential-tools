@@ -247,7 +247,7 @@ V11.0 不再增加工具页，而是把**项目**变成系统的一等公民：�
 - 不做自动创建 CR / 自动发报告；Copilot 只读。
 - 不新增 Jira/OneDrive 之外的数据源。
 
-## 九、待确认
+## 九、待确认（本轮按默认推进）
 
 1. V11.0 的旗舰是否就定为“项目工作台”，还是先做跨工具上下文、工作台顺延 11.1？
 2. 项目首页路由用 `/project/<KEY>`，还是 `/workspace?project=<KEY>`？
@@ -255,14 +255,20 @@ V11.0 不再增加工具页，而是把**项目**变成系统的一等公民：�
 4. P1-3 Copilot 是否进 V11.0，还是只做只读入口、回答顺延 11.1？
 5. 计划发布日是否按 2026-12-09？
 
-## 十、实施结果（待回填）
+本轮实施采用默认：项目工作台为旗舰；路由 `/project/<KEY>`；快照/计划 24h、行动台账 7d；Copilot 进 V11.0 且只读；发布日期仍按 2026-12-09。以上 5 项仍可在 11.1 调整。
+
+## 十、实施结果（2026-11-12 回填）
 
 | 项 | 状态 | 落地位置 |
 |---|---|---|
-| P0-1 项目工作台 | 待开始 | — |
-| P0-2 上下文 SSOT | 待开始 | — |
-| P0-3 数据新鲜度 | 待开始 | — |
-| P1-1 doneDate / basis | 待开始 | — |
-| P1-2 Next 3 动作 | 待开始 | — |
-| P1-3 只读 Copilot | 待开始 | — |
-| 测试基线 | 201 passed | 目标 ≥215 |
+| P0-1 项目工作台 | 已完成 | `routes/pages.py`、`routes/project_assistant.py`、`services/project_workspace.py`、`templates/project_workspace.html`、`static/js/page/project_workspace.js`、`static/css/project_workspace.css` |
+| P0-2 上下文 SSOT | 已完成 | `static/js/project_assistant.js`、`templates/plan_generator.html`、`static/js/page/mm_dashboard.js`；`/project-assistant?project=`、`/plan-generator?project=` |
+| P0-3 数据新鲜度 | 已完成 | `services/project_workspace.py::_freshness`；快照/计划 24h、行动 7d |
+| P1-1 doneDate / basis | 已完成 | `routes/plans.py::_clean_node`、`services/mm_insights.py::_category_summary/_plan_summary`、`templates/plan_generator.html` 节点抽屉 |
+| P1-2 Next 3 动作 | 已完成 | workspace `actions.next`（逾期 → 优先级 → due）；页面 01–03 |
+| P1-3 只读 Copilot | 已完成 | `services/project_workspace.py::build_ai_context`、`routes/project_assistant.py::/api/project/chat`、`services/project_assistant.py::build_system_prompt` |
+| P2 移动端与文档 | 已完成 | 390 项目头 + Now 首屏、风险换行、计划表头；CHANGELOG / README / version.py 统一 `11.0.0`；workspace 实测 p95 121ms |
+| 测试基线 | **208 passed** | 基线 201 + 新增 7 条 `tests/test_project_workspace.py` |
+| 断点审计 | 1440 / 1024 / 390 无横向溢出、无 pageerror | `_pw_v11_audit.py`；未知 Key 404 有候选项目与错误态 |
+
+**未纳入本版**：重做 `/multi-monitor` 组合视图；权限/SSO/多租户；自动创建 CR / 自动发报告；计划表截图识别写入 `doneDate`。

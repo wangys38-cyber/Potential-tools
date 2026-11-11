@@ -193,6 +193,28 @@ def create_project_blueprint():
         threading.Thread(target=_do, daemon=True).start()
         return jsonify({'status': 'success', 'data': {'task_id': task_id}})
 
+    # ---------------- 项目工作台聚合（v11.0） ----------------
+    @bp.route('/api/project/<path:project_key>/workspace', methods=['GET'])
+    @login_required_or_guest
+    def project_workspace(project_key):
+        """单个项目的只读工作台：项目头、健康、计划、Next 3、证据。
+
+        只聚合已有快照/计划/行动台账，不在这里另算健康分或计划达成。
+        """
+        try:
+            from services.project_workspace import build_workspace
+            user = get_current_user()
+            payload = build_workspace(project_key, user_id=user['id'] if user else None)
+            if not payload:
+                from services import pa_snapshot
+                return jsonify({'status': 'error',
+                                'error': '未找到项目 %s，请从项目列表选择' % project_key,
+                                'projects': pa_snapshot.list_project_choices()}), 404
+            return jsonify({'status': 'success', 'data': payload})
+        except Exception as e:
+            logger.error('读取项目工作台失败: %s', traceback.format_exc())
+            return jsonify({'status': 'error', 'error': f'{type(e).__name__}: {e}'}), 200
+
     # ---------------- 读取快照 ----------------
     @bp.route('/api/project/snapshot/<path:project_key>', methods=['GET'])
     @login_required_or_guest
@@ -515,6 +537,17 @@ def create_project_blueprint():
         if not snap:
             return jsonify({'status': 'error',
                             'error': '该项目还没有生成状态，请先生成'}), 404
+
+        # v11.0：把工作台的计划 / Next 3 / 新鲜度带进只读问答，回答可直接引用证据。
+        try:
+            from services.project_workspace import build_ai_context, build_workspace
+            user = get_current_user()
+            workspace = build_workspace(key, user_id=user['id'] if user else None)
+            if workspace:
+                snap = dict(snap)
+                snap['workspace_context'] = build_ai_context(workspace)
+        except Exception:
+            logger.warning('构造项目工作台问答上下文失败: %s', traceback.format_exc())
 
         def sse(obj):
             return f"data: {json.dumps(obj, ensure_ascii=False)}\n\n"

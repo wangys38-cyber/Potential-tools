@@ -309,7 +309,8 @@ def _node_dates(node):
 
 def _category_summary(name, nodes, today):
     dated = [n for n in nodes if any(_node_dates(n))]
-    on_time = late = overdue = upcoming = 0
+    on_time = late = overdue = upcoming = actual_done = 0
+    basis_actual = basis_plan = 0
     next_node = None
     for node in dated:
         plan, cwv = _node_dates(node)
@@ -318,10 +319,22 @@ def _category_summary(name, nodes, today):
         due_date = plan or cwv
         status = str(node.get('status') or 'pending').lower()
         if status == 'done':
-            if plan and cwv and plan > cwv:
-                late += 1
+            done = _date_from(node.get('doneDate'))
+            if done:
+                actual_done += 1
+                basis_actual += 1
+                # 有实际完成日时，用实际完成日对 CWV；没有 CWV 才退回 Plan 日期。
+                bench = cwv or plan
+                if bench and done > bench:
+                    late += 1
+                else:
+                    on_time += 1
             else:
-                on_time += 1
+                basis_plan += 1
+                if plan and cwv and plan > cwv:
+                    late += 1
+                else:
+                    on_time += 1
         elif due_date and due_date < today:
             overdue += 1
         else:
@@ -343,6 +356,14 @@ def _category_summary(name, nodes, today):
         state = 'good'
     else:
         state = 'idle'
+    if basis_actual and basis_plan:
+        basis = 'mixed'
+    elif basis_actual:
+        basis = 'actual'
+    elif basis_plan:
+        basis = 'plan'
+    else:
+        basis = 'none'
     return {
         'name': name,
         'due': due,
@@ -350,6 +371,8 @@ def _category_summary(name, nodes, today):
         'late': late,
         'overdue': overdue,
         'upcoming': upcoming,
+        'actual_done': actual_done,
+        'basis': basis,
         'rate': rate,
         'state': state,
         'next': next_node,
@@ -374,6 +397,7 @@ def _plan_summary(plan, today):
     on_time = sum(m['on_time'] for m in modules)
     late = sum(m['late'] for m in modules)
     overdue = sum(m['overdue'] for m in modules)
+    actual_done = sum(m['actual_done'] for m in modules)
     next_nodes = [m['next'] for m in modules if m['next']]
     next_node = min(next_nodes, key=lambda n: n['date']) if next_nodes else None
     if overdue:
@@ -384,6 +408,15 @@ def _plan_summary(plan, today):
         state = 'good'
     else:
         state = 'idle'
+    bases = {m['basis'] for m in modules if m['basis'] != 'none'}
+    if 'mixed' in bases or ('actual' in bases and 'plan' in bases):
+        basis = 'mixed'
+    elif 'actual' in bases:
+        basis = 'actual'
+    elif 'plan' in bases:
+        basis = 'plan'
+    else:
+        basis = 'none'
     return {
         'id': plan.get('id') or '',
         'name': plan.get('projectName') or '',
@@ -393,6 +426,8 @@ def _plan_summary(plan, today):
         'on_time': on_time,
         'late': late,
         'overdue': overdue,
+        'actual_done': actual_done,
+        'basis': basis,
         'rate': round(on_time / due * 100) if due else None,
         'state': state,
         'next': next_node,

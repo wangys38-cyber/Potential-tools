@@ -1759,9 +1759,10 @@
     input.value = rcaParam;
     startRcaFromHero(rcaParam);
   } else {
-    var lastKey = localStorage.getItem(LS_LAST);
+    var projectParam = new URLSearchParams(window.location.search).get('project');
+    var lastKey = projectParam || localStorage.getItem(LS_LAST);
     if (lastKey) { input.value = lastKey; }
-    // 首屏交给值班台（直接读本地快照）；旧明细区只在用户显式查询时展开
+    // 首屏交给值班台（直接读本地快照）；URL ?project= 优先于上次记忆
     document.addEventListener('DOMContentLoaded', function () {
       if (window.PaOps) window.PaOps.boot(lastKey || '');
     });

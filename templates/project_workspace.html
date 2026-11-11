@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>项目工作台 · AIW&amp;IOT SW Dashboard</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236f9bb5' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='3' width='7' height='7' rx='1'/><rect x='14' y='3' width='7' height='7' rx='1'/><rect x='3' y='14' width='7' height='7' rx='1'/><rect x='14' y='14' width='7' height='7' rx='1'/></svg>">
+    <link rel="stylesheet" href="/static/css/theme.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/mm.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/project_workspace.css?v={{ STATIC_VERSION }}">
+</head>
+<body class="mmp-body">
+    {% include '_navbar.html' %}
+
+    <main class="pw-page" id="pwPage">
+        <header class="pw-head">
+            <div class="pw-head-id">
+                <p class="pw-eyebrow"><a href="/multi-monitor">项目组合</a><span>/</span><span id="pwCrumbKey">—</span></p>
+                <div class="pw-title-row">
+                    <h1 class="pw-h1" id="pwProjectName">项目工作台</h1>
+                    <span class="pw-key" id="pwProjectKey">—</span>
+                </div>
+                <p class="pw-lede">一个项目，一套上下文。健康、计划、行动与证据都在这一页；数据旧了会在这里说清楚。</p>
+            </div>
+            <div class="pw-head-actions">
+                <span class="pw-stamp" id="pwStamp">读取中</span>
+                <label class="pw-switch">
+                    <span class="pw-sr">切换项目</span>
+                    <select id="pwProjectSelect" aria-label="切换项目"></select>
+                </label>
+                <a class="mmp-btn" id="pwAssistantLink" href="/project-assistant">项目助手</a>
+                <button class="mmp-btn mmp-btn-primary" type="button" id="pwReload">刷新</button>
+            </div>
+        </header>
+
+        <div class="pw-banner" id="pwBanner" role="alert"></div>
+
+        <section class="pw-grid" aria-label="项目工作台">
+            <section class="pw-card pw-now" aria-labelledby="pwNowTitle">
+                <div class="pw-card-head">
+                    <div>
+                        <p class="pw-kicker">Now</p>
+                        <h2 id="pwNowTitle">当前状态</h2>
+                    </div>
+                    <span class="pw-fresh" id="pwSnapshotFresh">快照 —</span>
+                </div>
+                <div class="pw-health">
+                    <div class="pw-health-score" id="pwHealthScore">—</div>
+                    <div class="pw-health-copy">
+                        <p class="pw-health-label" id="pwHealthLabel">等待快照</p>
+                        <p class="pw-health-note" id="pwHealthNote">数据来自本地快照，不触网</p>
+                        <p class="pw-trend" id="pwTrend">趋势：样本不足</p>
+                    </div>
+                </div>
+                <div class="pw-stats" id="pwStats">
+                    <div class="pw-stat"><span>未解决</span><b>—</b></div>
+                    <div class="pw-stat"><span>未解决 BC</span><b>—</b></div>
+                    <div class="pw-stat"><span>FAIL 模块</span><b>—</b></div>
+                    <div class="pw-stat"><span>解决率</span><b>—</b></div>
+                </div>
+                <div class="pw-subhead">
+                    <h3>需要先看</h3>
+                    <span class="pw-meta" id="pwRiskMeta">—</span>
+                </div>
+                <ol class="pw-risks" id="pwRisks">
+                    <li class="pw-loading">正在读取快照</li>
+                </ol>
+            </section>
+
+            <section class="pw-card pw-plan" aria-labelledby="pwPlanTitle">
+                <div class="pw-card-head">
+                    <div>
+                        <p class="pw-kicker">Plan</p>
+                        <h2 id="pwPlanTitle">软件计划</h2>
+                    </div>
+                    <span class="pw-fresh" id="pwPlanFresh">计划 —</span>
+                </div>
+                <div class="pw-plan-meta" id="pwPlanMeta">读取中</div>
+                <div class="pw-plan-body" id="pwPlanBody">
+                    <p class="pw-empty">正在读取计划</p>
+                </div>
+                <div class="pw-card-foot">
+                    <span class="pw-basis" id="pwPlanBasis">口径 —</span>
+                    <a class="pw-link" id="pwPlanLink" href="/plan-generator">打开计划生成器</a>
+                </div>
+            </section>
+
+            <section class="pw-card pw-actions" aria-labelledby="pwActionsTitle">
+                <div class="pw-card-head">
+                    <div>
+                        <p class="pw-kicker">Next</p>
+                        <h2 id="pwActionsTitle">下一步</h2>
+                    </div>
+                    <span class="pw-meta" id="pwActionsMeta">—</span>
+                </div>
+                <div class="pw-action-list" id="pwActions">
+                    <p class="pw-empty">正在读取行动台账</p>
+                </div>
+                <div class="pw-card-foot">
+                    <span class="pw-meta" id="pwActionsFresh">台账 —</span>
+                    <a class="pw-link" id="pwActionsLink" href="/project-assistant">查看全部行动</a>
+                </div>
+            </section>
+
+            <section class="pw-card pw-evidence" aria-labelledby="pwEvidenceTitle">
+                <div class="pw-card-head">
+                    <div>
+                        <p class="pw-kicker">Evidence</p>
+                        <h2 id="pwEvidenceTitle">证据与来源</h2>
+                    </div>
+                </div>
+                <div class="pw-evidence-list" id="pwEvidence">
+                    <p class="pw-empty">正在读取</p>
+                </div>
+            </section>
+        </section>
+
+        <section class="pw-card pw-ask" aria-labelledby="pwAskTitle">
+            <div class="pw-card-head">
+                <div>
+                    <p class="pw-kicker">Ask</p>
+                    <h2 id="pwAskTitle">问这个项目</h2>
+                </div>
+                <span class="pw-meta">只读 · 引用快照 / 计划 / 行动</span>
+            </div>
+            <form class="pw-ask-form" id="pwAskForm">
+                <input id="pwAskInput" type="text" autocomplete="off" placeholder="例如：现在最该先处理哪三件事？" aria-label="向当前项目提问">
+                <button class="mmp-btn mmp-btn-primary" type="submit" id="pwAskBtn">提问</button>
+            </form>
+            <div class="pw-ask-log" id="pwAskLog" aria-live="polite"></div>
+        </section>
+
+        <footer class="pw-foot">
+            <p>数据截至 <span id="pwDataAsOf">—</span>；每个区块各自标注新鲜度，不用一个时间代表整页。</p>
+        </footer>
+    </main>
+
+    <script src="/static/js/page/project_workspace.js?v={{ STATIC_VERSION }}"></script>
+</body>
+</html>

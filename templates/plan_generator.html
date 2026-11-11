@@ -271,6 +271,10 @@
             <label class="pg-field"><span>Plan 日期</span><input type="date" id="dn_date" onchange="refreshDrawerDiff()"></label>
             <label class="pg-field"><span>CWV 日期</span><input type="date" id="dn_cwv" onchange="refreshDrawerDiff()"></label>
         </div>
+        <div class="pg-form-row">
+            <label class="pg-field"><span>实际完成日期</span><input type="date" id="dn_done"></label>
+            <label class="pg-field"><span>完成口径</span><input type="text" id="dn_basis" readonly placeholder="填写后按实际完成日计算"></label>
+        </div>
         <label class="pg-field pg-field-block"><span>依赖节点（逗号分隔）</span><input type="text" id="dn_deps" placeholder="如 CP0, FC"></label>
         <label class="pg-field pg-field-block"><span>说明</span><textarea id="dn_note" rows="4" placeholder="验收标准、风险、上下游约定…"></textarea></label>
         <div class="pg-subtasks">
@@ -580,6 +584,7 @@
             dateObj: n.date ? new Date(n.date) : new Date(),
             planDate: n.planDate || (n.cwvDate ? '' : (n.date || '')),
             cwvDate: n.cwvDate || '',
+            doneDate: n.doneDate || '',
             totalWeeks: n.totalWeeks != null ? n.totalWeeks : 0,
             isMilestone: !!n.isMilestone,
             status: n.status || 'pending',
@@ -827,6 +832,8 @@
         document.getElementById('dn_duration').value = n.duration || 0;
         document.getElementById('dn_date').value = n.planDate || n.date || '';
         document.getElementById('dn_cwv').value = n.cwvDate || '';
+        document.getElementById('dn_done').value = n.doneDate || '';
+        document.getElementById('dn_basis').value = n.doneDate ? '按实际完成日' : '按计划日期';
         refreshDrawerDiff();
         document.getElementById('dn_deps').value = (n.deps || []).join(', ');
         document.getElementById('dn_note').value = n.note || '';
@@ -889,6 +896,7 @@
         n.date = document.getElementById('dn_date').value;
         n.planDate = n.date;
         n.cwvDate = document.getElementById('dn_cwv').value;
+        n.doneDate = document.getElementById('dn_done').value;
         if (!n.date && n.cwvDate) n.date = n.cwvDate;
         n.dateObj = n.date ? new Date(n.date) : new Date();
         n.deps = document.getElementById('dn_deps').value.split(/[,，、]/).map(s => s.trim()).filter(Boolean);
@@ -1139,6 +1147,7 @@
             dateObj: n.date ? new Date(n.date) : new Date(), totalWeeks: n.totalWeeks != null ? n.totalWeeks : 0,
             planDate: n.planDate || (n.cwvDate ? '' : (n.date || '')),
             cwvDate: n.cwvDate || '',
+            doneDate: n.doneDate || '',
             isMilestone: !!n.isMilestone, status: n.status || 'pending', owner: n.owner || '', note: n.note || '',
             deps: n.deps || [], subtasks: n.subtasks || []
         }));
@@ -1473,6 +1482,10 @@
     }
 
     // ==================== 初始化 ====================
+    try {
+        const qKey = new URLSearchParams(location.search).get('project');
+        if (qKey) currentProjectKey = String(qKey).trim().toUpperCase();
+    } catch (e) {}
     restoreMode();  // 回到上次用的模式，没有记忆时才默认截图
     document.getElementById('firstNode').valueAsDate = new Date();
     loadSavedPlans();

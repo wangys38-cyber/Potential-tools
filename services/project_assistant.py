@@ -143,6 +143,11 @@ def build_system_prompt(snap):
     lines.append('\n===== 模块状态明细（含每个 FAIL 模块 Top 未解决 BC 单）=====\n'
                  + snap.get('module_md', ''))
 
+    # v11.0：项目工作台聚合（计划 / Next 3 / 新鲜度）。只读，不改变上面的 CR 口径。
+    workspace_context = str(snap.get('workspace_context') or '').strip()
+    if workspace_context:
+        lines.append('\n===== 项目工作台上下文 =====\n' + workspace_context)
+
     bc = snap.get('unresolved_bc', [])
     # 全量标签索引（覆盖所有状态，确定性数据）
     li = get_label_index(snap)

@@ -184,6 +184,7 @@ def _clean_node(node, idx):
         'date': str(node.get('date') or '')[:10],
         'planDate': str(node.get('planDate') or '')[:10],
         'cwvDate': str(node.get('cwvDate') or '')[:10],
+        'doneDate': _parse_any_date(node.get('doneDate')),
         'isMilestone': bool(node.get('isMilestone')),
         'owner': str(node.get('owner') or '')[:60],
         'note': str(node.get('note') or '')[:2000],

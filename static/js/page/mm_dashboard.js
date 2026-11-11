@@ -96,7 +96,7 @@
   }
 
   function projectHref(key) {
-    return '/project-assistant?project=' + encodeURIComponent(key || '');
+    return '/project/' + encodeURIComponent(key || '').toUpperCase();
   }
 
   function showToast(message) {
@@ -271,12 +271,12 @@
     var scoreNote = plan.due ? '按期 ' + plan.rate + '%' : '尚未到期';
     var nextText = plan.next ? (plan.next.name + (plan.next.date ? ' · ' + shortDate(plan.next.date) : '')) : '暂无';
     var key = p.key || '';
-    var projectHref = key ? '/project-assistant?project=' + encodeURIComponent(key) : '';
+    var projectHref = key ? '/project/' + encodeURIComponent(key.toUpperCase()) : '';
     var links = projectHref
       ? '<span class="mmp-plan-actions">' +
-          '<a href="' + esc(projectHref) + '" title="打开项目助手">项目助手</a>' +
+          '<a href="' + esc(projectHref) + '" title="打开项目工作台">项目工作台</a>' +
           '<span aria-hidden="true">·</span>' +
-          '<a href="/plan-generator" title="打开计划生成器">计划生成器</a>' +
+          '<a href="/plan-generator?project=' + esc(encodeURIComponent(key.toUpperCase())) + '" title="打开计划生成器">计划生成器</a>' +
         '</span>'
       : '';
 

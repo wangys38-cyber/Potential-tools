@@ -4,12 +4,26 @@
 
 覆盖 CR 缺陷分析、项目状态日报、智能知识库、研发智能体、计划与测试报告、邮件与会议纪要等 20+ 工具页。
 
-[![Version](https://img.shields.io/badge/version-v10.10.0-blue.svg)](https://github.com/wangys38-cyber/Potential-tools)
+[![Version](https://img.shields.io/badge/version-v11.0.0-blue.svg)](https://github.com/wangys38-cyber/Potential-tools)
 [![Python](https://img.shields.io/badge/python-3.13-green.svg)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.x-lightgrey.svg)](https://flask.palletsprojects.com/)
 [![License](https://img.shields.io/badge/license-MIT-orange.svg)](LICENSE)
 
 ---
+
+## v11.0.0 重点：一个项目，一个工作台
+
+项目不再只是值班台里的一行；每个项目有可独立打开的 `/project/<KEY>`：健康、计划、下一步与证据在同一页，项目上下文跟着链接走。
+
+- **项目工作台**：`/project/<KEY>` + `/api/project/<KEY>/workspace`；只编排既有健康分、计划与行动台账，不复制算法；未知 Key 明确报错并给候选项目；
+- **四块一页**：Now（健康/趋势/统计/优先 BC）、Plan（模块到期/延期/逾期/下一节点）、Next（3 条动作）、Evidence（来源与时间）；
+- **上下文 SSOT**：项目助手与计划生成器优先读 `?project`，值班台计划行链到项目工作台与带 Key 的计划生成器，运行路径不再默认 EKSANTOS；
+- **区块新鲜度**：快照/计划 24h、行动 7d；`as_of / source / state` 逐块返回，stale 与 missing 分开；
+- **实际完成日**：计划节点支持 `doneDate`，可区分 `actual / plan / mixed` 完成口径；
+- **只读 Copilot**：项目问答注入 workspace 摘要，只引用数字与时间，不执行写操作；
+- **测试**：新增 7 条 workspace 用例，全量 208 passed；1440/1024/390 无横向溢出、无 pageerror。
+
+本版不做：重做组合值班台、第二套设计系统、为无计划项目造计划、权限/SSO。
 
 ## v10.10.0 重点：计划可信，值班台能追
 
@@ -22,7 +36,7 @@
 - **移动端密度**：390 计划行 153px、计划区 550px；健康图例 12px；1024 以下 KPI note 自动换行，不撑高五卡；
 - **测试**：新增计划关联 6 条，全量 201 passed；`/health` 200。
 
-节点实际完成日 `doneDate / basis` 与移动端脚注折叠留到 10.10.1。
+节点实际完成日 `doneDate / basis` 已在 v11.0.0 落地。
 
 ## v10.9.0 重点：报告读得对、动作接得住、项目不认错
 
