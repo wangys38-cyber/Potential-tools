@@ -123,6 +123,22 @@ def _send_scheduler_email(to_emails, subject, html_content):
         return False, f"邮件发送失败: {str(e)}"
 
 
+def _project_display_name(project_key):
+    """对外展示用项目名：优先快照里的 project_name（如 EKSANTOS → Santos），拿不到再退回 Key。"""
+    key = (project_key or '').strip()
+    if not key:
+        return ''
+    try:
+        from services import project_assistant as pa
+        snap = pa.load_snapshot(key)
+        name = ((snap or {}).get('project_name') or '').strip()
+        if name:
+            return name
+    except Exception:
+        pass
+    return key
+
+
 def _wrap_report_email(html_body, report_type, project_key, generated_at):
     """把报告 HTML 包成邮件外框；排版口径与牛马笔记日报保持一致。"""
     _ts = generated_at.strftime('%Y-%m-%d %H:%M')
@@ -776,7 +792,8 @@ def _execute_task_once(task):
                     "data_refresh": "数据刷新",
                 }
                 report_type = type_names.get(task["type"], task["type"])
-                subject = f"【{report_type}】{task['project_key']} - {datetime.now().strftime('%Y-%m-%d')}"
+                project_label = _project_display_name(task["project_key"]) or task['project_key']
+                subject = f"【{report_type}】{project_label} - {datetime.now().strftime('%Y-%m-%d')}"
                 
                 # 尝试获取报告内容
                 report_content = ""
@@ -799,7 +816,7 @@ def _execute_task_once(task):
                         report_content = f"<p>报告生成详情请查看系统。</p><p>错误: {report_err}</p>"
                 
                 if not report_content:
-                    report_content = f"<h2>{report_type}</h2><p>项目: {task['project_key']}</p><p>生成时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}</p>"
+                    report_content = f"<h2>{report_type}</h2><p>项目: {project_label}</p><p>生成时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}</p>"
                 
                 # 使用markdown库转换为HTML（不使用Markdown格式显示）
                 try:
@@ -825,7 +842,7 @@ def _execute_task_once(task):
                     report_content = report_content.replace('\n', '<br>')
                 
                 html_email = _wrap_report_email(
-                    report_content, report_type, task['project_key'], datetime.now()
+                    report_content, report_type, project_label, datetime.now()
                 )
                 
                 # 发送邮件（日报/周报按"同一天同一类型"幂等，避免重复发送）

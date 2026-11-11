@@ -1,5 +1,6 @@
 from datetime import datetime
 
+from services import project_assistant
 from services import scheduler
 
 
@@ -7,6 +8,23 @@ def _render(body="<p>body</p>"):
     return scheduler._wrap_report_email(
         body, "项目日报", "EKSANTOS", datetime(2026, 11, 11, 16, 0)
     )
+
+
+def test_email_header_uses_project_display_name(monkeypatch):
+    monkeypatch.setattr(
+        project_assistant, "load_snapshot", lambda key: {"project_key": key, "project_name": "Santos"}
+    )
+    assert scheduler._project_display_name("EKSANTOS") == "Santos"
+    html = scheduler._wrap_report_email(
+        "<p>body</p>", "项目日报", "Santos", datetime(2026, 11, 11, 16, 0)
+    )
+    assert "Santos" in html
+    assert ">EKSANTOS<" not in html
+
+
+def test_project_display_name_falls_back_to_key(monkeypatch):
+    monkeypatch.setattr(project_assistant, "load_snapshot", lambda key: None)
+    assert scheduler._project_display_name("EKSANTOS") == "EKSANTOS"
 
 
 def test_email_wrapper_matches_note_typography():
