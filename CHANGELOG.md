@@ -1,5 +1,21 @@
 # Potential-tools 更新日志
 
+# v10.3.3 — 2026-11-11
+
+## 项目日报：Bug 每日新增/解决折线图 + Executive Summary 一行 CR 总状态
+
+日报正文（Markdown，落牛马笔记）第 1 节末尾新增两块内容：
+
+- **内联 SVG 折线图**（`_generate_daily_bug_svg`）：近 14 天 Bug 每日新增与每日解决两条系列，
+  蓝 `#0071e3` / 绿 `#16a34a`，带 0 起始 Y 轴刻度、日期轴与末值标注；数据只取快照里
+  已按 Bug 单过滤的 `daily_stats`，与 KPI / 快照同源。
+- **一行 CR 总状态**（Executive Summary 最后一条）：Bug 总数 · 未解决数（占比）· 未解决 BC
+  （Blocker / Critical）· 模块通过率 · 健康分 · 被排除的非 Bug 单数量，口径与值班台一致。
+
+顺带修正日报里 Blocker 数的口径：原先从模块 `top_list` 抽样累加（EKHARMONY 少算 1 条），
+改为读快照 `severity_totals` 的 `total - resolved`；`Schedule Impact` 与
+`Blocker & Critical Accounting` 同步改用真实数，并注明 top-N 采样捕获了几条 ID。
+
 # v10.3.2 — 2026-11-11
 
 ## 评分口径收窄：健康分 / FAIL 模块 / 未解决率 / BC 只统计 Bug 单

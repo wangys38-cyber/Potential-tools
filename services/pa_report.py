@@ -104,6 +104,90 @@ def _generate_svg_line_chart(dates, series_data, title="", width=600, height=250
     return "".join(html)
 
 
+def _generate_daily_bug_svg(daily_stats, days=14, width=720, height=240,
+                           title="Bug Daily New vs Resolved"):
+    """日报用的每日新增/解决折线图（内联 SVG，Markdown/HTML 渲染器直接可读）。
+
+    只读取快照里的 Bug 单统计（daily_stats 已按 Bug 单过滤），所以曲线与
+    日报里的 Bug 总数、未解决数同源。
+    """
+    data = [d for d in (daily_stats or []) if isinstance(d, dict)][-days:]
+    if len(data) < 2:
+        return ""
+
+    dates = [str(d.get('date', '')) for d in data]
+    new_vals = [int(d.get('new_count', d.get('new', 0)) or 0) for d in data]
+    res_vals = [int(d.get('resolved_count', d.get('resolved', 0)) or 0) for d in data]
+    max_val = max(new_vals + res_vals + [1])
+
+    pad_l, pad_r, pad_t, pad_b = 46, 18, 40, 34
+    plot_w = width - pad_l - pad_r
+    plot_h = height - pad_t - pad_b
+    n = len(data)
+    step = plot_w / max(n - 1, 1)
+
+    def points(vals):
+        pts = []
+        for i, v in enumerate(vals):
+            x = pad_l + step * i
+            y = pad_t + plot_h - (v / max_val) * plot_h
+            pts.append((round(x, 1), round(y, 1)))
+        return pts
+
+    new_pts = points(new_vals)
+    res_pts = points(res_vals)
+
+    def poly(pts):
+        return ' '.join(f'{x},{y}' for x, y in pts)
+
+    def circles(pts, color, val):
+        x, y = pts[-1]
+        return (f'<circle cx="{x}" cy="{y}" r="3.2" fill="{color}"/>'
+                f'<text x="{x}" y="{y - 7}" text-anchor="middle" font-size="11" '
+                f'font-family="-apple-system,Segoe UI,Roboto,sans-serif" fill="{color}">{val}</text>')
+
+    grid = []
+    for i in range(4):
+        v = round(max_val * i / 3, 1)
+        y = pad_t + plot_h - (v / max_val) * plot_h
+        grid.append(
+            f'<line x1="{pad_l}" y1="{round(y, 1)}" x2="{width - pad_r}" y2="{round(y, 1)}" '
+            f'stroke="#e5e7eb" stroke-width="1"/>'
+            f'<text x="{pad_l - 8}" y="{round(y + 3.5, 1)}" text-anchor="end" font-size="10" '
+            f'font-family="-apple-system,Segoe UI,Roboto,sans-serif" fill="#8a8f98">{int(v)}</text>')
+
+    xlabels = []
+    every = 2 if n <= 8 else 3
+    for i, d in enumerate(dates):
+        if i % every and i != n - 1:
+            continue
+        x = pad_l + step * i
+        xlabels.append(
+            f'<text x="{round(x, 1)}" y="{height - 12}" text-anchor="middle" font-size="10" '
+            f'font-family="-apple-system,Segoe UI,Roboto,sans-serif" fill="#8a8f98">{d[5:] if len(d) >= 10 else d}</text>')
+
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
+        f'role="img" aria-label="{title}" '
+        f'style="display:block;width:100%;max-width:{width}px;height:auto;margin:10px 0 4px;">'
+        f'<rect x="0" y="0" width="{width}" height="{height}" fill="#ffffff"/>'
+        f'<text x="{pad_l}" y="22" font-size="13" font-weight="600" '
+        f'font-family="-apple-system,Segoe UI,Roboto,sans-serif" fill="#1d1d1f">{title}</text>'
+        f'<circle cx="{width - 172}" cy="18" r="4" fill="#0071e3"/>'
+        f'<text x="{width - 162}" y="22" font-size="11" font-family="-apple-system,Segoe UI,Roboto,sans-serif" fill="#525252">New</text>'
+        f'<circle cx="{width - 108}" cy="18" r="4" fill="#16a34a"/>'
+        f'<text x="{width - 98}" y="22" font-size="11" font-family="-apple-system,Segoe UI,Roboto,sans-serif" fill="#525252">Resolved</text>'
+        + ''.join(grid)
+        + f'<polyline points="{poly(new_pts)}" fill="none" stroke="#0071e3" stroke-width="2" stroke-linejoin="round"/>'
+        + f'<polyline points="{poly(res_pts)}" fill="none" stroke="#16a34a" stroke-width="2" stroke-linejoin="round"/>'
+        + circles(new_pts, '#0071e3', new_vals[-1])
+        + circles(res_pts, '#16a34a', res_vals[-1])
+        + ''.join(xlabels)
+        + '</svg>'
+    )
+    return svg
+
+
 def generate_daily_report(project_key, reporter=""):
     """基于项目状态快照生成项目日报，返回Markdown格式的日报内容"""
     import datetime
@@ -131,15 +215,19 @@ def generate_daily_report(project_key, reporter=""):
     pass_rate = round(pass_modules / max(total_modules, 1) * 100, 1)
     fail_rate = round(fail_modules / max(total_modules, 1) * 100, 1)
 
-    # 统计Blocker数量
-    blocker_count = 0
+    # 统计Blocker数量：以快照 severity_totals 为准（模块 top_list 是抽样，会漏计）
+    _sev_raw = snap.get("severity_totals") or {}
+    _b_sev = _sev_raw.get("blocker") or {}
     blocker_list = []
     for m in modules:
         top_list = m.get("top_list", [])
         for it in top_list:
             if it.get("sev") == "blocker" and it.get("status") not in ["Resolved", "Closed"]:
-                blocker_count += 1
                 blocker_list.append(it)
+    if _b_sev.get("total") is not None:
+        blocker_count = max(0, int(_b_sev.get("total", 0)) - int(_b_sev.get("resolved", 0)))
+    else:
+        blocker_count = len(blocker_list)
 
     # 计算健康度评分
     score = 100
@@ -224,6 +312,19 @@ def generate_daily_report(project_key, reporter=""):
 
     # 健康度 / 风险趋势
     health = "Green" if score >= 80 else ("Yellow" if score >= 60 else "Red")
+    # Executive Summary 末尾的一行总状态：只统计 Bug 单，数字与 KPI / 快照同源
+    _sev = snap.get("severity_totals") or {}
+    _b_open = int((_sev.get("blocker") or {}).get("total", 0)) - int((_sev.get("blocker") or {}).get("resolved", 0))
+    _c_open = int((_sev.get("critical") or {}).get("total", 0)) - int((_sev.get("critical") or {}).get("resolved", 0))
+    _non_bug = stats.get("non_bug_total")
+    cr_overall_line = (
+        f"{total} bugs tracked · {unresolved} open "
+        f"({round(unresolved / max(total, 1) * 100, 1)}%) · {bc_count} open BC "
+        f"({_b_open} Blocker / {_c_open} Critical) · module pass {pass_rate}% "
+        f"({pass_modules}/{total_modules}) · health {health} {score}/100"
+    )
+    if _non_bug is not None:
+        cr_overall_line += f" · {_non_bug} non-Bug issue(s) excluded (Story / Task / Check List)"
     risk_trend = "Stable"
     trend_detail = "Insufficient daily data for trend comparison."
     _net7 = None
@@ -291,7 +392,7 @@ def generate_daily_report(project_key, reporter=""):
 
     # Schedule / Quality / SLT impact（更具体）
     if blocker_count > 0 or functional_blockers:
-        schedule_impact = (f"{len(blocker_list)} active Blocker(s) across {mods_with_blockers} module(s) are compressing the "
+        schedule_impact = (f"{blocker_count} active Blocker(s) across {mods_with_blockers} module(s) are compressing the "
                            f"{dev_milestone} integration buffer; advancement is contingent on priority closure.")
     elif fail_rate > 0.3:
         schedule_impact = f"{fail_modules} module(s) in FAIL compress the {dev_milestone} readiness window."
@@ -346,6 +447,10 @@ def generate_daily_report(project_key, reporter=""):
     lines.append(f"- **Quality Impact:** {quality_impact}")
     lines.append(f"- **SLT Support Needed:** {slt_needed}")
     lines.append(f"- **Executive Assessment:** {assessment}")
+    lines.append("")
+    lines.append(_generate_daily_bug_svg(daily_stats, title="Bug Daily New vs Resolved (Bug-only)"))
+    lines.append("")
+    lines.append(f"- **CR Overall Status (Bug-only):** {cr_overall_line}")
     lines.append("")
     lines.append("---")
     lines.append("")
@@ -529,7 +634,7 @@ def generate_daily_report(project_key, reporter=""):
         if ids:
             lines.append(f"  - {m.get('module', '')}: {', '.join(ids)}")
     blocker_ids = [it.get('id') for it in blocker_list if it.get('id')]
-    lines.append(f"- **Blocker & Critical Accounting:** {len(blocker_ids)} unique open Blocker(s) {blocker_ids}; {critical_count} open Critical issue(s) (deduplicated by issue).")
+    lines.append(f"- **Blocker & Critical Accounting:** {blocker_count} open Blocker(s) in the bug-only snapshot; {len(blocker_ids)} captured in module top-N sampling {blocker_ids}; {critical_count} open Critical issue(s) (deduplicated by issue).")
     lines.append("- **Reopen Traceability:** Not Available (reopen history not captured in the status snapshot).")
     lines.append("- **Stale Defect Traceability:** Not Available (stale-tracking data not captured in the status snapshot).")
     lines.append("")
