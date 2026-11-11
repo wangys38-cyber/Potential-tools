@@ -233,7 +233,7 @@ Potential-tools/
 - **v10.0.0** — 研发工作台重构：统一导航、暗色系统、页面骨架与站点审计
 - **v9.x** — CR 分析、项目状态助手、智能知识库 v4.0、Agent 平台、暗黑 UI
 
-完整记录见 [CHANGELOG.md](CHANGELOG.md)，路线图见 [ROADMAP_10.1.md](ROADMAP_10.1.md)。
+完整记录见 [CHANGELOG.md](CHANGELOG.md)，路线图见 [ROADMAP_10.1.md](ROADMAP_10.1.md)，下一迭代方案见 [ROADMAP_10.4.md](ROADMAP_10.4.md)。
 
 ---
 
