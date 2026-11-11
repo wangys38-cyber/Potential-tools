@@ -154,6 +154,26 @@
     $('mmpKpiOpenNote').textContent = total ? '跨 ' + total + ' 个项目' : '跨项目合计';
     $('mmpKpiBcNote').textContent = open ? '占未解决 ' + pct(bc / open * 100) : '按严重度统计';
     $('mmpKpiFailNote').textContent = modules ? num(fail) + ' / ' + num(modules) + ' 个模块' : '模块状态';
+
+    var planned = projects.filter(function (p) { return p.plan; });
+    var planDue = 0, planOn = 0, planOverdue = 0;
+    planned.forEach(function (p) {
+      planDue += Number(p.plan.due) || 0;
+      planOn += Number(p.plan.on_time) || 0;
+      planOverdue += Number(p.plan.overdue) || 0;
+    });
+    var planRate = planDue ? Math.round(planOn / planDue * 100) : null;
+    $('mmpKpiPlan').textContent = planRate === null ? '–' : planRate + '%';
+    var planNote = $('mmpKpiPlanNote');
+    if (planned.length) {
+      planNote.textContent = planDue
+        ? planOn + '/' + planDue + ' 节点 · ' + planOverdue + ' 逾期'
+        : '暂无到期节点';
+      planNote.classList.toggle('is-negative', planOverdue > 0);
+    } else {
+      planNote.textContent = state.insightsError ? '计划读取失败' : '尚无关联计划';
+      planNote.classList.remove('is-negative');
+    }
   }
 
   function chartRow(p, index) {
@@ -234,9 +254,11 @@
     return '<div class="mmp-plan-row" data-plan-key="' + esc(p.key || '') + '">' +
       '<div class="mmp-plan-project"><b>' + esc(p.name || p.key) + '</b><small>' + esc(p.key || '') + ' · ' + esc(plan.name) + '</small></div>' +
       '<div class="mmp-plan-cats">' + modules + '</div>' +
-      '<div class="mmp-plan-score"><b>' + scoreValue + '</b><small>' + scoreNote + '</small></div>' +
-      '<div class="mmp-plan-gap">' + gaps.join('<br>') + '<small>' + (plan.due ? plan.due + ' 个节点已到期' : '尚无到期节点') + '</small></div>' +
-      '<div class="mmp-plan-next"><small>下一节点</small><b>' + esc(nextText) + '</b></div>' +
+      '<div class="mmp-plan-figures">' +
+        '<div class="mmp-plan-score"><b>' + scoreValue + '</b><small>' + scoreNote + '</small></div>' +
+        '<div class="mmp-plan-gap">' + gaps.join('<br>') + '<small>' + (plan.due ? plan.due + ' 个节点已到期' : '尚无到期节点') + '</small></div>' +
+      '</div>' +
+      '<div class="mmp-plan-next" title="' + esc(nextText) + '"><small>下一节点</small><b>' + esc(nextText) + '</b></div>' +
     '</div>';
   }
 
