@@ -767,32 +767,33 @@ def _execute_task_once(task):
                     report_content = report_content.replace('\n', '<br>')
                 
                 html_email = f"""
-                <div style="font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px;">
-                    <div style="background: linear-gradient(135deg, #8B5CF6, #6366F1); color: white; padding: 20px; border-radius: 8px 8px 0 0;">
-                        <h1 style="margin: 0; font-size: 20px;">{report_type}</h1>
-                        <p style="margin: 5px 0 0 0; opacity: 0.9;">项目: {task['project_key']} | {datetime.now().strftime('%Y-%m-%d %H:%M')}</p>
+                <div style="font-family:'Segoe UI Variable Text','Segoe UI',-apple-system,BlinkMacSystemFont,Arial,sans-serif; max-width:820px; margin:0 auto; padding:24px 16px; background:#fafafa;">
+                    <div style="background:#1d1d1f; color:#ffffff; padding:22px 24px; border-radius:10px 10px 0 0;">
+                        <h1 style="margin:0; font-size:22px; font-weight:600; letter-spacing:0;">{report_type}</h1>
+                        <p style="margin:6px 0 0 0; font-size:13px; color:#a1a1a6;">项目: {task['project_key']} | {datetime.now().strftime('%Y-%m-%d %H:%M')}</p>
                     </div>
-                    <div style="background: #ffffff; padding: 24px; border-radius: 0 0 8px 8px; border: 1px solid #e5e7eb; color: #1f2937; font-size: 14px; line-height: 1.6;">
+                    <div style="background:#ffffff; padding:28px 32px 36px; border-radius:0 0 10px 10px; border:1px solid #e8e8ed; border-top:0; color:#3a3a3c; font-size:15px; line-height:1.75;">
                         <style>
-                            .report-content h1 {{ font-size: 20px; color: #111827; border-bottom: 2px solid #8B5CF6; padding-bottom: 8px; margin-top: 0; }}
-                            .report-content h2 {{ font-size: 17px; color: #1f2937; margin-top: 20px; border-left: 4px solid #8B5CF6; padding-left: 10px; }}
-                            .report-content h3 {{ font-size: 15px; color: #374151; margin-top: 16px; }}
-                            .report-content p {{ margin: 8px 0; }}
-                            .report-content table {{ width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13px; }}
-                            .report-content th {{ background: #f3f4f6; padding: 8px 10px; text-align: left; border: 1px solid #e5e7eb; font-weight: 600; }}
-                            .report-content td {{ padding: 8px 10px; border: 1px solid #e5e7eb; }}
-                            .report-content tr:nth-child(even) {{ background: #f9fafb; }}
-                            .report-content ul, .report-content ol {{ margin: 8px 0; padding-left: 24px; }}
-                            .report-content li {{ margin: 4px 0; }}
-                            .report-content strong {{ color: #111827; }}
-                            .report-content blockquote {{ border-left: 4px solid #8B5CF6; padding-left: 12px; color: #6b7280; margin: 12px 0; }}
-                            .report-content code {{ background: #f3f4f6; padding: 2px 6px; border-radius: 4px; font-size: 13px; }}
+                            .report-content h1 {{ font-size:28px; line-height:1.3; color:#1d1d1f; border-bottom:1px solid #e8e8ed; padding-bottom:12px; margin:0 0 20px; }}
+                            .report-content h2 {{ font-size:20px; line-height:1.35; color:#1d1d1f; margin:32px 0 12px; }}
+                            .report-content h3 {{ font-size:16px; line-height:1.4; color:#1d1d1f; margin:24px 0 8px; }}
+                            .report-content p {{ margin:0 0 12px; line-height:1.75; }}
+                            .report-content ul, .report-content ol {{ margin:0 0 14px; padding-left:22px; line-height:1.75; }}
+                            .report-content li {{ margin:5px 0; }}
+                            .report-content table {{ width:100%; border-collapse:collapse; margin:14px 0 20px; font-size:13px; line-height:1.55; font-variant-numeric:tabular-nums; }}
+                            .report-content th {{ background:#f5f5f7; color:#1d1d1f; padding:8px 10px; text-align:left; border:1px solid #e8e8ed; font-weight:600; font-size:12.5px; }}
+                            .report-content td {{ padding:8px 10px; border:1px solid #e8e8ed; vertical-align:top; word-break:break-word; }}
+                            .report-content tr:nth-child(even) td {{ background:#fbfbfd; }}
+                            .report-content strong {{ color:#1d1d1f; font-weight:600; }}
+                            .report-content hr {{ border:0; border-top:1px solid #e8e8ed; margin:28px 0; }}
+                            .report-content blockquote {{ border-left:2px solid #d2d2d7; padding:10px 16px; color:#6e6e73; background:#f5f5f7; margin:16px 0; }}
+                            .report-content code {{ background:#f0f0f3; padding:2px 5px; border-radius:4px; font-size:12.5px; }}
                         </style>
                         <div class="report-content">
                         {report_content}
                         </div>
                     </div>
-                    <div style="text-align: center; color: #9ca3af; font-size: 12px; margin-top: 20px;">
+                    <div style="text-align:center; color:#86868b; font-size:12px; margin-top:16px;">
                         此邮件由 Potential Tools 定时任务系统自动发送
                     </div>
                 </div>

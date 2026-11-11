@@ -4,12 +4,21 @@
 
 覆盖 CR 缺陷分析、项目状态日报、智能知识库、研发智能体、计划与测试报告、邮件与会议纪要等 20+ 工具页。
 
-[![Version](https://img.shields.io/badge/version-v10.7.0-blue.svg)](https://github.com/wangys38-cyber/Potential-tools)
+[![Version](https://img.shields.io/badge/version-v10.7.1-blue.svg)](https://github.com/wangys38-cyber/Potential-tools)
 [![Python](https://img.shields.io/badge/python-3.13-green.svg)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.x-lightgrey.svg)](https://flask.palletsprojects.com/)
 [![License](https://img.shields.io/badge/license-MIT-orange.svg)](LICENSE)
 
 ---
+
+## v10.7.1 重点：日报的排版改成可读的报告
+
+这一版只改渲染层，不动日报口径与正文逻辑。
+
+- **字阶有断崖**：报告首枚 `h2` 30px、`h3` 19px、正文 15px，不再是「大一点的正文」；
+- **段落有节奏**：正文 1.75 行高、段落 12px 下边距、`hr` 24px，去掉原来 `0.8em` 的松散间距；
+- **表格不再横着溢**：恢复 `display:table` + 100% 宽，13px / 1.55、`tabular-nums`，表头不换行、长内容在格内折行；
+- **邮件同一套**：紫色渐变头换成 `#1d1d1f` 中性深色头，正文卡使用与笔记一致的字阶和表格密度。
 
 ## v10.7 重点：周报与日报同一套口径
 
@@ -278,6 +287,7 @@ Potential-tools/
 
 ## 更新日志（摘要）
 
+- **v10.7.1** — 日报排版：字阶、行高、段落节奏、表格密度，笔记与邮件同一套
 - **v10.7.0** — 周报口径与日报对齐：累计/当期关闭率拆分、周报带 Gate 与关闭节奏、修复 100% 占比误判
 - **v10.6.0** — 日报口径一致性：截止日压在 gate 前、Gate Burn-down、关闭率拆成累计/当期、里程碑延误差值与 `Gate Protected`
 - **v10.5.1** — 日报主里程碑改由计划库驱动：Santos 从 CF 改为 MR0，下一 gate MR0 FC 2026-11-16
