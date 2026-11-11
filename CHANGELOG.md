@@ -1,5 +1,45 @@
 # Potential-tools 更新日志
 
+# v10.5.0 — 2026-11-11
+
+## 日报可执行性：动作有主有期，判定不再打架
+
+### 1. Action Items 不再是占位清单
+
+- 每条 Blocker 动作带 issue owner 与建议截止日（P1 +3 个工作日，P2 +10 个工作日，自动跳过周末）；
+- 合并重复动作：删除「逐条 Close + 泛化 Resolve functional blockers」的双写，仅保留剩余项汇总；
+- 模块攻坚动作的 Owner 从模块 top defect 的 developer 推导，缺失才写 `Module Owner`；
+- 实测 Santos：6 条动作全部有 Owner / Due Date，`Not Available` 归零。
+
+### 2. DECISIONS NEEDED 可直接拍板
+
+- Decision Owner 改为角色：`Program Manager + FW Lead` / `Quality Lead` / `Program Manager / SLT`；
+- Required By 给出 +5 个工作日日期，不再留空。
+
+### 3. 总判定统一，允许 Mixed
+
+- 原来 `Risk Trend` 只看未解决总数，`Overall Quality Trend` 直接复读，出现「Blocker 恶化、总体改善」；
+- 现在同时看 Blocker / Critical / BC / Stale / Reopen / 解决率 / 模块通过率，
+  改善与恶化并存时输出 `Mixed`，并列出各方向的前两项；
+- Critical 的 Readiness Expectation 从 `Not Defined` 改为 `0 at gate`，Trend 有明确判据；
+- `Most Important Quality Gap` 更名为 `Top Defect Owned For Closure`，不再把 issue 标题叫成 gap。
+
+### 4. 证据标注补齐
+
+- 报告头注明 `Chart Window: 14/30 Days`，不再出现「48 小时窗口 + 30 天图」的误读；
+- 附录明确 `daily stats run through <date>`；
+- FAIL 模块表头写明 `Top 12 of N` 或 `all N`；
+- Blocker 对账改为「all N reconciled」或明确 `coverage gap X`，不再用容易被误读的 top-N 抽样表述；
+- 旧归档缺 `created` 时，Data Confidence 直接标注 `Stale comparison starts today`；
+- 里程碑历史行的 `Not Available` 改为 `Historical gate; closure record not in this snapshot`，当前 gate 写明 Blocker/Stale 是关键路径。
+
+### 5. 测试
+
+新增 `tests/test_report_actions.py` 5 条：动作 Owner/Due、两个总判定一致、附录覆盖标注、
+旧归档识别、工作日顺延。全量 `pytest tests -q` **146 passed**。
+
+---
+
 # v10.4.0 — 2026-11-11
 
 ## 报表可审计：历史对比、Stale/Reopen、唯一健康分

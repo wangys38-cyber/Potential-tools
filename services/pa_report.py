@@ -253,6 +253,28 @@ def _signed(value, suffix=""):
     return f"{value:+g}{suffix}"
 
 
+def _business_day_after(start_date, days):
+    """从 start_date 起顺延 N 个工作日，用于给行动项一个可执行的建议截止日。"""
+    try:
+        d = _datetime_str_to_date(str(start_date)) or datetime.date.today()
+    except Exception:
+        d = datetime.date.today()
+    added = 0
+    while added < max(int(days), 0):
+        d += datetime.timedelta(days=1)
+        if d.weekday() < 5:
+            added += 1
+    return d.strftime("%Y-%m-%d")
+
+
+def _archive_has_no_created(snap):
+    """旧归档的 unresolved_bc 没有 created 字段，stale 无法回算，需要明说。"""
+    items = (snap or {}).get("unresolved_bc") or []
+    if not items:
+        return False
+    return not any(str(i.get("created") or "").strip() for i in items if isinstance(i, dict))
+
+
 def _generate_daily_bug_svg(daily_stats, days=14, width=720, height=240,
                            title="Bug Daily New vs Resolved"):
     """日报用的每日新增/解决折线图（内联 SVG，Markdown/HTML 渲染器直接可读）。
@@ -479,10 +501,44 @@ def generate_daily_report(project_key, reporter=""):
             trend_detail = f"Open unresolved held flat over the last 7 days (added {added}, resolved {resolved})."
     elif daily_stats and len(daily_stats) >= 2:
         last = daily_stats[-1]
-        prev = daily_stats[-2]
-        net = (last.get("new_count", 0) - last.get("resolved_count", 0)) - (prev.get("new_count", 0) - prev.get("resolved_count", 0))
+        prev_d = daily_stats[-2]
+        net = (last.get("new_count", 0) - last.get("resolved_count", 0)) - (prev_d.get("new_count", 0) - prev_d.get("resolved_count", 0))
         risk_trend = "Worsening" if net > 0 else ("Improving" if net < 0 else "Stable")
         trend_detail = f"Latest day net change vs prior day: {net:+d}."
+
+    # 总判定：不能只看未解决总数。Blocker / Critical / Stale / 解决率各自有方向，
+    # 只要同时存在改善项与恶化项，就输出 Mixed，避免「Risk Trend 恶化、Quality Trend 改善」自相矛盾。
+    overall_trend = risk_trend
+    _worse, _better = [], []
+    if baseline["available"] and prev:
+        _signals = [
+            ("Blocker", _delta(metrics.get("blocker"), prev.get("blocker")), False, ""),
+            ("Critical", _delta(metrics.get("critical"), prev.get("critical")), False, ""),
+            ("BC", _delta(metrics.get("bc"), prev.get("bc")), False, ""),
+            ("Stale", _delta(metrics.get("stale"), prev.get("stale")), False, ""),
+            ("Reopen", _delta(metrics.get("reopen"), prev.get("reopen")), False, ""),
+            ("Resolve", _delta(resolve_rate, prev.get("resolve_rate")), True, "%"),
+            ("Pass", _delta(pass_rate, prev.get("pass_rate")), True, "%"),
+        ]
+        for label, d, higher, suffix in _signals:
+            if d is None or abs(d) < 0.05:
+                continue
+            good = d > 0 if higher else d < 0
+            (_better if good else _worse).append(f"{label} {_signed(d, suffix)}")
+        if _worse and _better:
+            overall_trend = "Mixed"
+        elif _worse:
+            overall_trend = "Worsening"
+        elif _better:
+            overall_trend = "Improving"
+        else:
+            overall_trend = "Stable"
+        _vtxt = f"{risk_trend} on open unresolved over 7 days"
+        if _worse:
+            _vtxt += "; worsening: " + ", ".join(_worse[:3])
+        if _better:
+            _vtxt += "; improving: " + ", ".join(_better[:3])
+        trend_detail = _vtxt + "."
 
     critical_count = metrics["critical"]
 
@@ -555,8 +611,9 @@ def generate_daily_report(project_key, reporter=""):
 
     lines = []
     # Header
+    _chart_days = 30 if len([d for d in daily_stats if isinstance(d, dict)]) >= 30 else 14
     lines.append(f"## AIW Daily Executive Report — {project_name}")
-    lines.append(f"Program Manager: {reporter or 'Wang Yongshuo'} | Date: {today} | Reporting Window: Past 48 Hours")
+    lines.append(f"Program Manager: {reporter or 'Wang Yongshuo'} | Date: {today} | Reporting Window: Past 48 Hours | Chart Window: {_chart_days} Days")
     lines.append(f"Data snapshot: {snap_data_time} | Report generated: {today}")
     lines.append("")
     lines.append("---")
@@ -567,17 +624,26 @@ def generate_daily_report(project_key, reporter=""):
     lines.append("")
     lines.append(f"- **Project Health:** {health} (score {score}/100)")
     if _net7 is not None:
-        lines.append(f"- **Risk Trend:** {risk_trend} — open unresolved {_net7:+d} over the last 7 days")
+        _risk_extra = ""
+        if _worse:
+            _risk_extra += "; worse " + ", ".join(_worse[:2])
+        if _better:
+            _risk_extra += "; better " + ", ".join(_better[:2])
+        lines.append(f"- **Risk Trend:** {overall_trend} — unresolved {_net7:+d} over 7 days{_risk_extra}")
     else:
-        lines.append(f"- **Risk Trend:** {risk_trend}")
+        lines.append(f"- **Risk Trend:** {overall_trend}")
     lines.append(f"- **Volume & Quality Snapshot:** {total} issues tracked; {unresolved} open ({round(unresolved / max(total, 1) * 100, 1)}%); {bc_count} unresolved BC; resolve rate {resolve_rate}% (target ≥80%); module pass {pass_rate}% ({pass_modules}/{total_modules}); {fail_modules} module(s) in FAIL.")
     _baseline_note = (f"baseline {baseline['day']}" if baseline["available"]
                       else f"baseline unavailable ({baseline['reason']})")
     _non_bug_note = stats.get("non_bug_total")
+    _legacy_note = ""
+    if baseline["available"] and _archive_has_no_created(baseline.get("snap")):
+        _legacy_note = "; baseline archive lacks issue create dates, so Stale comparison starts today"
     lines.append(
         f"- **Data Confidence:** snapshot {snap_data_time}; {_baseline_note}; "
         f"history coverage {baseline['coverage_days']} day(s); "
-        f"{_non_bug_note if _non_bug_note is not None else NA} non-Bug issue(s) excluded from scoring."
+        f"{_non_bug_note if _non_bug_note is not None else NA} non-Bug issue(s) excluded from scoring"
+        f"{_legacy_note}."
     )
     lines.append(f"- **Most Critical Attention (Top {min(len(attention), 4)}):**")
     for i, a in enumerate(attention[:4], 1):
@@ -587,7 +653,6 @@ def generate_daily_report(project_key, reporter=""):
     lines.append(f"- **SLT Support Needed:** {slt_needed}")
     lines.append(f"- **Executive Assessment:** {assessment}")
     lines.append("")
-    _chart_days = 30 if len([d for d in daily_stats if isinstance(d, dict)]) >= 30 else 14
     lines.append(_generate_daily_bug_svg(
         daily_stats, days=_chart_days,
         title=f"Bug Daily New vs Resolved (Bug-only, {_chart_days}d)"))
@@ -633,49 +698,94 @@ def generate_daily_report(project_key, reporter=""):
     lines.append("**ACTION ITEMS**")
     lines.append("")
     actions = []
+    _covered = set()
+
+    def _module_owner(m):
+        _tl = m.get("top_list") or []
+        if not _tl:
+            _name = m.get("module")
+            for _mod in modules:
+                if _mod.get("module") == _name:
+                    _tl = _mod.get("top_list") or []
+                    break
+        for it in _tl:
+            _o = _short_name(it.get("developer"))
+            if _o != NA:
+                return _o
+        return "Module Owner"
+
     for it in blocker_list[:3]:
-        actions.append(dict(prio="P1", act=f"Close {it.get('id', '')} — {_one_line(it.get('title', ''))[:60]} ({it.get('module', '')}, Blocker/{it.get('status', '')}) and verify.",
-                            owner=_short_name(it.get('developer')), due=NA,
-                            outcome="Blocker closed; core function restored.", ms=dev_milestone))
-    if functional_blockers:
-        actions.append(dict(prio="P1", act="Resolve user-facing functional blocker(s) before the release gate.",
-                            owner=NA, due=NA, outcome="Functional experience meets release criteria.", ms=dev_milestone))
+        _owner = _short_name(it.get("developer"))
+        if _owner == NA:
+            _owner = "Issue Owner"
+        actions.append(dict(
+            prio="P1",
+            act=f"Close {it.get('id', '')} — {_one_line(it.get('title', ''))[:55]} ({it.get('module', '')}, Blocker/{it.get('status', '')}) and verify.",
+            owner=_owner, due=_business_day_after(today, 3),
+            outcome="Blocker closed; verification evidence attached.", ms=dev_milestone))
+        if it.get("id"):
+            _covered.add(it.get("id"))
+    _extra_func = [it for it in functional_blockers if it.get("id") not in _covered]
+    if len(_extra_func) > 1:
+        _func_owner = _short_name(_extra_func[0].get("developer"))
+        if _func_owner == NA:
+            _func_owner = "FW Lead"
+        actions.append(dict(
+            prio="P1",
+            act=f"Burn down the remaining {len(_extra_func)} user-facing functional Blocker(s) before the {dev_milestone} gate.",
+            owner=_func_owner,
+            due=_business_day_after(today, 5),
+            outcome="Functional blocker count reaches zero.", ms=dev_milestone))
     for tf in fail_by_bc[:2]:
-        actions.append(dict(prio="P2", act=f"Run a focused sprint on {tf.get('module', '')} to cut {tf.get('open_bc_count', tf.get('bc', 0))} unresolved BC.",
-                            owner=NA, due=NA, outcome=f"{tf.get('module', '')} returns to PASS.", ms=dev_milestone))
-    if bc_count > 20:
-        actions.append(dict(prio="P2", act="Clear technical debt; reduce the unresolved BC backlog.",
-                            owner=NA, due=NA, outcome="Quality debt brought under control.", ms=dev_milestone))
+        actions.append(dict(
+            prio="P2",
+            act=f"Run a focused sprint on {tf.get('module', '')} to cut {tf.get('open_bc_count', tf.get('bc', 0))} unresolved BC.",
+            owner=_module_owner(tf), due=_business_day_after(today, 10),
+            outcome=f"{tf.get('module', '')} returns to PASS.", ms=dev_milestone))
     if not actions:
         actions.append(dict(prio="P2", act="Continue on-track execution and maintain current quality.",
-                            owner=NA, due=NA, outcome="Milestone stays on baseline.", ms=dev_milestone))
+                            owner="Program Manager", due=_business_day_after(today, 10),
+                            outcome="Milestone stays on baseline.", ms=dev_milestone))
+    # 同一条动作只留一次，最多 6 条，避免执行清单被重复行占满
+    _seen_act, _uniq = set(), []
+    for a in actions:
+        _k = a["act"][:80]
+        if _k not in _seen_act:
+            _seen_act.add(_k)
+            _uniq.append(a)
+    actions = _uniq[:6]
     lines.append("| Priority | Follow-up Action | Owner | Due Date | Expected Outcome | Primary Milestone |")
     lines.append("|---|---|---|---|---|---|")
-    for a in actions[:6]:
+    for a in actions:
         lines.append(f"| {a['prio']} | {a['act']} | {a['owner']} | {a['due']} | {a['outcome']} | {a['ms']} |")
     lines.append("")
     lines.append("**DECISIONS NEEDED**")
     lines.append("")
     dec_rows = []
+    _dec_due = _business_day_after(today, 5)
     if blocker_count > 5:
         dec_rows.append(dict(dec="Escalate resources to clear the Blocker backlog.",
                              why=f"{blocker_count} open Blockers across {mods_with_blockers} module(s) exceed current closure capacity.",
-                             owner=NA, by=NA, impact="Milestone entrance criteria blocked."))
+                             owner="Program Manager + FW Lead", by=_dec_due,
+                             impact="Milestone entrance criteria blocked."))
     if fail_rate > 0.4:
         dec_rows.append(dict(dec="Approve a focused quality sprint for FAIL modules.",
                              why=f"Module pass rate {pass_rate}% ({fail_modules} FAIL) below tolerance.",
-                             owner=NA, by=NA, impact="Readiness degraded; schedule slip risk."))
+                             owner="Quality Lead", by=_dec_due,
+                             impact="Readiness degraded; schedule slip risk."))
     if functional_blockers and len(functional_blockers) > 3:
         dec_rows.append(dict(dec="Approve priority uplift for functional blockers.",
                              why="Core experience at risk; functional flow blocked.",
-                             owner=NA, by=NA, impact="Release gate blocked."))
+                             owner="Program Manager", by=_dec_due,
+                             impact="Release gate blocked."))
     if score < 60:
         dec_rows.append(dict(dec="Re-baseline the milestone or delivery date.",
                              why=f"Health score {score}/100 below threshold.",
-                             owner=NA, by=NA, impact="Milestone slip; governance review required."))
+                             owner="Program Manager / SLT", by=_dec_due,
+                             impact="Milestone slip; governance review required."))
     if not dec_rows:
         dec_rows.append(dict(dec="No executive decision required this window.",
-                             why="Project on track.", owner=NA, by=NA, impact="None."))
+                             why="Project on track.", owner="Program Manager", by=_dec_due, impact="None."))
     lines.append("| Decision Required | Why Needed | Decision Owner | Required By | Impact if Delayed |")
     lines.append("|---|---|---|---|---|")
     for d in dec_rows[:5]:
@@ -713,7 +823,8 @@ def generate_daily_report(project_key, reporter=""):
                        or (_st_upper.split('/')[0] in dev_upper))
         if _is_current:
             _cur_ms = _st
-        _reason = "Current active milestone." if _is_current else NA
+        _reason = ("Current active milestone; open Blocker/Stale backlog is the critical path."
+                   if _is_current else "Historical gate; closure record not in this snapshot.")
         lines.append(f"| {_st} | {_planned} | {_actual} | {_gap} | {_reason} |")
     lines.append("")
     if _cur_ms:
@@ -745,8 +856,8 @@ def generate_daily_report(project_key, reporter=""):
                               _delta(blocker_count, p.get("blocker")), "0",
                               f"Open in {mods_with_blockers} module(s)", False))
         qrows.append(_fmt_row("Critical (open)", p.get("critical"), critical_count,
-                              _delta(critical_count, p.get("critical")), "Not Defined",
-                              "Not Assessed", False))
+                              _delta(critical_count, p.get("critical")), "0 at gate",
+                              f"{critical_count} open", False))
         qrows.append(_fmt_row("Unresolved BC", p.get("bc"), bc_count,
                               _delta(bc_count, p.get("bc")), "Decreasing",
                               "7-day net open BC change", False))
@@ -776,8 +887,8 @@ def generate_daily_report(project_key, reporter=""):
         qrows = [
             ("Blocker (open)", NA_TEXT, blocker_count, NA_TEXT, "0",
              f"Open in {mods_with_blockers} module(s)", NA_TEXT),
-            ("Critical (open)", NA_TEXT, critical_count, NA_TEXT, "Not Defined",
-             "Not Assessed", NA_TEXT),
+            ("Critical (open)", NA_TEXT, critical_count, NA_TEXT, "0 at gate",
+             f"{critical_count} open", NA_TEXT),
             ("Unresolved BC", NA_TEXT, bc_count, NA_TEXT, "Decreasing",
              "7-day net open BC change", risk_trend),
             ("Resolve Rate %", NA_TEXT, resolve_rate, NA_TEXT, "≥80",
@@ -797,8 +908,8 @@ def generate_daily_report(project_key, reporter=""):
         lines.append(f"| {q[0]} | {q[1]} | {q[2]} | {q[3]} | {q[4]} | {q[5]} | {q[6]} |")
     lines.append("")
     most_gap = (blocker_list[0].get('title') or NA) if blocker_list else ("No blocker reported." if blocker_count == 0 else NA)
-    lines.append(f"- **Overall Quality Trend:** {risk_trend}")
-    lines.append(f"- **Most Important Quality Gap:** {most_gap}")
+    lines.append(f"- **Overall Quality Trend:** {overall_trend}")
+    lines.append(f"- **Top Defect Owned For Closure:** {most_gap}")
     lines.append(f"- **Trend Explanation:** {trend_detail}")
     lines.append("")
     lines.append("---")
@@ -811,9 +922,14 @@ def generate_daily_report(project_key, reporter=""):
         _last_date = daily_stats[-1].get('date', 'n/a')
     else:
         _last_date = 'n/a'
-    lines.append(f"- **Data Source Traceability:** Extracted from the project status snapshot for {project_key} generated at {snap_data_time}. {total} issues tracked ({unresolved} open) across {total_modules} modules; {today_new} added / {today_resolved} resolved on the latest day ({_last_date}).")
+    lines.append(f"- **Data Source Traceability:** Extracted from the project status snapshot for {project_key} generated at {snap_data_time}. {total} issues tracked ({unresolved} open) across {total_modules} modules; {today_new} added / {today_resolved} resolved on the latest day ({_last_date}); daily stats run through {_last_date}, chart window {_chart_days} day(s).")
     if fail_by_bc:
-        lines.append("**FAIL Modules (by open BC):**")
+        _shown = min(12, len(fail_by_bc))
+        if len(fail_by_bc) > _shown:
+            _fail_label = f"FAIL Modules (Top {_shown} of {len(fail_by_bc)} by open BC):"
+        else:
+            _fail_label = f"FAIL Modules (all {len(fail_by_bc)}, by open BC):"
+        lines.append(f"**{_fail_label}**")
         lines.append("")
         lines.append("| Module | Open BC | Blocker | Critical | Open | Total |")
         lines.append("|---|---|---|---|---|---|")
@@ -827,7 +943,12 @@ def generate_daily_report(project_key, reporter=""):
         if ids:
             lines.append(f"  - {m.get('module', '')}: {', '.join(ids)}")
     blocker_ids = [it.get('id') for it in blocker_list if it.get('id')]
-    lines.append(f"- **Blocker & Critical Accounting:** {blocker_count} open Blocker(s) in the bug-only snapshot; {len(blocker_ids)} captured in module top-N sampling {blocker_ids}; {critical_count} open Critical issue(s) (deduplicated by issue).")
+    if len(blocker_ids) >= blocker_count:
+        _acc = f"all {blocker_count} open Blocker(s) reconciled in module detail ({', '.join(blocker_ids)})."
+    else:
+        _acc = (f"{len(blocker_ids)} of {blocker_count} open Blocker(s) appear in module top-N detail; "
+                f"coverage gap {blocker_count - len(blocker_ids)} must be checked in Jira ({', '.join(blocker_ids)}).")
+    lines.append(f"- **Blocker & Critical Accounting:** {_acc} {critical_count} open Critical issue(s) (deduplicated by issue).")
     if metrics["reopen"]:
         lines.append(f"- **Reopen Traceability:** {metrics['reopen']} currently open issue(s) carry a Reopened status in the snapshot (point-in-time, not a reopen event count).")
     else:

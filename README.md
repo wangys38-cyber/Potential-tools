@@ -4,12 +4,25 @@
 
 覆盖 CR 缺陷分析、项目状态日报、智能知识库、研发智能体、计划与测试报告、邮件与会议纪要等 20+ 工具页。
 
-[![Version](https://img.shields.io/badge/version-v10.4.0-blue.svg)](https://github.com/wangys38-cyber/Potential-tools)
+[![Version](https://img.shields.io/badge/version-v10.5.0-blue.svg)](https://github.com/wangys38-cyber/Potential-tools)
 [![Python](https://img.shields.io/badge/python-3.13-green.svg)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.x-lightgrey.svg)](https://flask.palletsprojects.com/)
 [![License](https://img.shields.io/badge/license-MIT-orange.svg)](LICENSE)
 
 ---
+
+## v10.5 重点：日报能直接拿去开会
+
+v10.5 只改日报本身，让每条结论都能落到人、落到日期。
+
+- **Action Items 有主有期**：P1 默认 +3 个工作日、P2 +10 个工作日，自动跳过周末；
+  重复动作合并，模块攻坚 Owner 从该模块 top defect 推导；
+- **DECISIONS NEEDED 可拍板**：Decision Owner 用角色（Program Manager / FW Lead / Quality Lead），
+  Required By 给日期；
+- **总判定允许 Mixed**：同时看 Blocker / Critical / BC / Stale / Reopen / 解决率 / 模块通过率，
+  改善与恶化并存时明确写 `Mixed` 并列出两个方向，不再「Risk 恶化、Quality 改善」；
+- **证据标注补齐**：报告头标 `Chart Window`，FAIL 表写 `Top 12 of N`，Blocker 对账写
+  `all N reconciled` 或明确 coverage gap，旧归档缺 `created` 时直接注明 Stale 从今天起可比。
 
 ## v10.4 重点：报表可审计
 
@@ -85,8 +98,8 @@ v10.3.2 起：
 
 ### 回归基线
 
-`pytest tests -q` — **141 passed**。口径、CSV 回收、日报结构与渲染、历史对比与
-Stale/Reopen 均有对应用例。
+`pytest tests -q` — **146 passed**。口径、CSV 回收、日报结构与渲染、历史对比与
+Stale/Reopen、动作可执行性与判定一致性均有对应用例。
 
 ---
 
@@ -240,6 +253,7 @@ Potential-tools/
 
 ## 更新日志（摘要）
 
+- **v10.5.0** — 日报可执行性：Action 有 Owner/Due、Decision 有角色与日期、总判定支持 Mixed、证据覆盖标注
 - **v10.4.0** — 报表可审计：健康分统一、Previous/Change/Trend 用历史快照填充、Stale/Reopen 真算、周报图表统一、Data Confidence
 - **v10.3.3** — 日报加 Bug 每日新增/解决折线图；Executive Summary 末尾压一行 CR 总状态；日报 Blocker 数改读快照真实值
 - **v10.3.2** — 评分只统计 Bug 单：CSV 加 Issue Type/Priority，快照、老化、明细、AI 全链路过滤；七个项目重建
