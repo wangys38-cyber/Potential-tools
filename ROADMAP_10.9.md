@@ -204,7 +204,7 @@ v10.8 已经把周报结构、对外身份和三个 P1 修完。下一版的边�
 | P1-1 台账面板 | 已完成 | `GET /api/project/action-ledger`、`templates/project_assistant.html`、`static/js/project_assistant.js` |
 | P1-2 对外措辞 | 已完成 | `services/pa_common.py::localize_project_keys / localize_result`；`tests/test_project_wording.py` 4 条 |
 | P2 主题契约 | 已完成 | `docs/THEME_CONTRACT.md`，深色唯一交付主题，浅色不伪造截图 |
-| P2 邮件验收 | 已完成 | 真实周报邮件 HTML：1200px 与 390px 均无横向溢出；390 行动表收为 5 列（优先级/行动/Owner/截止日/状态），截图 `_v109_email_desktop.png` / `_v109_email_mobile.png` |
+| P2 邮件验收 | 部分完成 | 真实周报邮件 HTML：1200px 与 390px 均无横向溢出；390 行动表收为 5 列（优先级/行动/Owner/截止日/状态）。**Outlook Web 账号内实测未做（需登录）**，以同版 HTML 的浏览器渲染替代 |
 | P2 历史笔记 | 已完成 | Santos 日报/周报、Harmony 日报按 v10.9 重生成，旧版保留；新 note_uid 带 `-v109` |
 | P2 冻结项 | 已复核 | `Review Resolved` 仍默认未解决；计划库 owner/meta 未改 |
 | 测试基线 | 187 passed | 165 + 新增 / 改动 22 条 |
