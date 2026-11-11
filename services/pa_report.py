@@ -1176,8 +1176,17 @@ def generate_weekly_report(project_key, reporter=""):
     fail_modules = stats.get("fail", 0)
     pass_modules = stats.get("pass", 0)
     resolve_rate = round((total - unresolved) / max(total, 1) * 100, 1)
+    open_rate = round(unresolved / max(total, 1) * 100, 1)
     total_modules = fail_modules + pass_modules
     pass_rate = round(pass_modules / max(total_modules, 1) * 100, 1)
+
+    plan_schedule = get_plan_schedule(project_name)
+    dev_milestone = plan_schedule["primary_label"] if plan_schedule else "未配置"
+    gate_name = gate_date = gate_days = ""
+    if plan_schedule:
+        gate_name = plan_schedule["primary"]["name"]
+        gate_date = plan_schedule["primary"]["date"].isoformat()
+        gate_days = _business_days_between(today_str, gate_date)
 
     metrics = _snap_metrics(snap)
     score = metrics["score"]
@@ -1236,6 +1245,9 @@ def generate_weekly_report(project_key, reporter=""):
     lines.append(f"| 汇报人 | {reporter or '自动生成'} |")
     lines.append(f"| 生成时间 | {today.strftime('%Y-%m-%d %H:%M')} |")
     lines.append(f"| 整体状态 | {health_status}（{score}分） |")
+    lines.append(f"| 当前阶段 | {dev_milestone} |")
+    if plan_schedule:
+        lines.append(f"| 下一 Gate | {gate_name} · {gate_date}（{gate_days:+d} 工作日） |")
     lines.append("")
     
     # 关键指标
@@ -1245,7 +1257,8 @@ def generate_weekly_report(project_key, reporter=""):
     lines.append("|------|------|------|")
     lines.append(f"| Bug总数 | {total} | 累计问题数 |")
     lines.append(f"| 未解决CR | {unresolved} | 待处理问题 |")
-    lines.append(f"| 解决率 | {resolve_rate}% | 已解决占比 |")
+    lines.append(f"| 未解决率（当期） | {open_rate}% | 未解决 / 全部，目标 ≤10% |")
+    lines.append(f"| 累计关闭率 | {resolve_rate}% | 历史累计，不代表当期关闭速度 |")
     lines.append(f"| 未解决BC | {bc_count} | Blocker+Critical |")
     lines.append(f"| Blocker | {blocker_count} | 阻塞性问题 |")
     lines.append(f"| Critical | {critical_count} | 严重问题 |")
@@ -1345,10 +1358,19 @@ def generate_weekly_report(project_key, reporter=""):
     # 五、下周计划
     lines.append("## 五、下周计划")
     lines.append("")
-    lines.append(f"- **优先处理**：{min(blocker_count, 10)} 条 Blocker 阻塞性问题")
+    if plan_schedule and gate_days and gate_days > 0:
+        _pace = round(blocker_count / gate_days, 1)
+        lines.append(f"- **保护 {gate_name}（{gate_date}）**："
+                     f"{gate_days} 个工作日内关闭 {blocker_count} 个 Blocker，需 {_pace} 条/工作日")
+    else:
+        lines.append(f"- **优先处理**：{min(blocker_count, 10)} 条 Blocker 阻塞性问题")
     lines.append(f"- **重点关注**：{min(bc_count, 20)} 条 BC（Blocker+Critical）严重问题")
     lines.append(f"- **模块攻坚**：{len(fail_module_list)} 个 FAIL 模块需要重点跟进")
-    lines.append("- **目标**：降低未解决CR数量，提升模块通过率")
+    if open_rate > 10:
+        _goal = f"把未解决率从 {open_rate}% 压到 ≤10%"
+    else:
+        _goal = f"保持未解决率 {open_rate}% 在 ≤10% 目标内"
+    lines.append(f"- **目标**：{_goal}，提升模块通过率")
     lines.append("")
     
     lines.append("---")
@@ -1363,10 +1385,15 @@ def generate_weekly_report(project_key, reporter=""):
         risks.append(f"**阻塞风险**：存在 {blocker_count} 个 Blocker 级问题，可能影响项目进度")
     if bc_count > 30:
         risks.append(f"**严重问题过多**：未解决BC达 {bc_count} 个，质量风险较高")
-    if fail_rate := fail_modules / max(total_modules, 1) > 0.3:
-        risks.append(f"**模块健康度差**：FAIL模块占比 {round(fail_rate*100,1)}%，超过30%预警线")
-    if unresolved_rate := unresolved / max(total, 1) > 0.3:
-        risks.append(f"**未解决率过高**：未解决CR占比 {round(unresolved_rate*100,1)}%，需要加快处理速度")
+    fail_ratio = fail_modules / max(total_modules, 1)
+    if fail_ratio > 0.3:
+        risks.append(f"**模块健康度差**：FAIL模块占比 {round(fail_ratio * 100, 1)}%，超过30%预警线")
+    if open_rate > 10:
+        risks.append(f"**未解决率过高**：当期未解决占比 {open_rate}%，超过10%目标线")
+    if plan_schedule and gate_days and gate_days > 0 and blocker_count > 0:
+        _pace = round(blocker_count / gate_days, 1)
+        risks.append(f"**Gate 风险**：{blocker_count} 个 Blocker 对 {gate_days} 个工作日，"
+                     f"需 {_pace} 条/工作日才能清空；{gate_name} 准入条件为 0 Blocker")
     
     if risks:
         for r in risks:

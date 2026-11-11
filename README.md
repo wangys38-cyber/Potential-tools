@@ -4,12 +4,21 @@
 
 覆盖 CR 缺陷分析、项目状态日报、智能知识库、研发智能体、计划与测试报告、邮件与会议纪要等 20+ 工具页。
 
-[![Version](https://img.shields.io/badge/version-v10.6.0-blue.svg)](https://github.com/wangys38-cyber/Potential-tools)
+[![Version](https://img.shields.io/badge/version-v10.7.0-blue.svg)](https://github.com/wangys38-cyber/Potential-tools)
 [![Python](https://img.shields.io/badge/python-3.13-green.svg)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.x-lightgrey.svg)](https://flask.palletsprojects.com/)
 [![License](https://img.shields.io/badge/license-MIT-orange.svg)](LICENSE)
 
 ---
+
+## v10.7 重点：周报与日报同一套口径
+
+v10.7 把 v10.6 的修正推到周报，避免两份报告对同一项目给出不同读法。
+
+- **累计关闭率不再冒充当期速度**：`未解决率（当期）`（≤10%）与 `累计关闭率`（all-time）分开写；
+- **周报带 Gate**：基础信息给出当前阶段与下一 Gate，下周计划直接写「保护 MR0 FC：3 个工作日关闭 11 个 Blocker」；
+- **修复 100% 误判**：风险段的布尔优先级让 FAIL 占比与未解决占比恒等于 100%，改为显式比例判断；
+- **目标措辞按现状**：未解决率已达标时写「保持」，未达标才写「压到」。
 
 ## v10.6 重点：截止日、gate 与口径不再互相打架
 
@@ -114,7 +123,7 @@ v10.3.2 起：
 
 ### 回归基线
 
-`pytest tests -q` — **150 passed**。口径、CSV 回收、日报结构与渲染、历史对比与
+`pytest tests -q` — **151 passed**。口径、CSV 回收、日报结构与渲染、历史对比与
 Stale/Reopen、动作可执行性与判定一致性、计划库里程碑均有对应用例。
 
 ---
@@ -269,6 +278,7 @@ Potential-tools/
 
 ## 更新日志（摘要）
 
+- **v10.7.0** — 周报口径与日报对齐：累计/当期关闭率拆分、周报带 Gate 与关闭节奏、修复 100% 占比误判
 - **v10.6.0** — 日报口径一致性：截止日压在 gate 前、Gate Burn-down、关闭率拆成累计/当期、里程碑延误差值与 `Gate Protected`
 - **v10.5.1** — 日报主里程碑改由计划库驱动：Santos 从 CF 改为 MR0，下一 gate MR0 FC 2026-11-16
 - **v10.5.0** — 日报可执行性：Action 有 Owner/Due、Decision 有角色与日期、总判定支持 Mixed、证据覆盖标注

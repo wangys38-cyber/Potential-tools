@@ -112,6 +112,19 @@ def test_weekly_report_uses_neutral_svg():
     assert "#8B5CF6" not in md, "周报仍在使用紫色柱状图配色"
 
 
+def test_weekly_report_aligns_metrics_and_gate():
+    md, err = pa.generate_weekly_report("EKSANTOS")
+    assert md and err is None, err
+    # 累计关闭率和当期未解决率必须分开写，不再用一个「解决率」冒充两者
+    assert "累计关闭率" in md and "未解决率（当期）" in md
+    assert "解决率 |" not in md
+    # 计划库 gate 进入周报，且给出保护该 gate 的关闭节奏
+    assert "下一 Gate | MR0 FC" in md
+    assert "保护 MR0 FC" in md
+    # 占比低于 30% 时不能报成 100%（布尔误判回归）
+    assert "100.0%" not in md, "FAIL/未解决占比被算成 100%"
+
+
 def test_snap_metrics_legacy_snapshot_fallback():
     """v10.3.2 之前的历史归档没有 severity_totals，要从 summary 的计数回退。"""
     snap = {
