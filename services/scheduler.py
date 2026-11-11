@@ -123,6 +123,64 @@ def _send_scheduler_email(to_emails, subject, html_content):
         return False, f"邮件发送失败: {str(e)}"
 
 
+def _wrap_report_email(html_body, report_type, project_key, generated_at):
+    """把报告 HTML 包成邮件外框；排版口径与牛马笔记日报保持一致。"""
+    _ts = generated_at.strftime('%Y-%m-%d %H:%M')
+    return f"""<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  body {{ margin:0; padding:0; background:#f5f5f7; }}
+  .report-content h1:first-child {{ margin-top:0; font-size:28px; line-height:1.2; color:#1d1d1f; border-bottom:1px solid #e8e8ed; padding-bottom:14px; margin-bottom:18px; }}
+  .report-content h1 {{ font-size:24px; line-height:1.25; color:#1d1d1f; margin:34px 0 12px; }}
+  .report-content h2:first-child {{ margin-top:0; font-size:28px; line-height:1.2; color:#1d1d1f; border-bottom:1px solid #e8e8ed; padding-bottom:14px; margin-bottom:18px; }}
+  .report-content h2 {{ font-size:22px; line-height:1.3; color:#1d1d1f; margin:34px 0 12px; }}
+  .report-content h3 {{ font-size:19px; line-height:1.3; color:#1d1d1f; margin:30px 0 10px; }}
+  .report-content h4 {{ font-size:16px; line-height:1.4; color:#1d1d1f; margin:20px 0 8px; }}
+  .report-content p {{ margin:0 0 14px; line-height:1.75; color:#3a3a3c; }}
+  .report-content ul, .report-content ol {{ margin:0 0 16px; padding-left:22px; line-height:1.75; }}
+  .report-content li {{ margin:6px 0; }}
+  .report-content table {{ width:100%; border-collapse:collapse; margin:16px 0 22px; font-size:13px; line-height:1.55; font-variant-numeric:tabular-nums; }}
+  .report-content th {{ background:#f5f5f7; color:#1d1d1f; padding:7px 9px; text-align:left; border:1px solid #e8e8ed; font-weight:600; font-size:12.5px; white-space:nowrap; }}
+  .report-content td {{ padding:8px 9px; border:1px solid #e8e8ed; vertical-align:top; overflow-wrap:break-word; word-break:normal; }}
+  .report-content tr:nth-child(even) td {{ background:#fbfbfd; }}
+  .report-content strong {{ color:#1d1d1f; font-weight:600; }}
+  .report-content hr {{ border:0; border-top:1px solid #e8e8ed; margin:26px 0; }}
+  .report-content blockquote {{ border-left:2px solid #d2d2d7; padding:14px 18px; color:#525252; background:#f5f5f7; margin:18px 0 20px; font-size:16px; line-height:1.65; }}
+  .report-content blockquote p {{ margin:0; }}
+  .report-content blockquote strong {{ font-size:19px; line-height:1.4; }}
+  .report-content code {{ background:#f0f0f3; padding:2px 5px; border-radius:4px; font-size:12.5px; }}
+  .report-content span.nb-nowrap {{ white-space:nowrap; }}
+  .report-content td:nth-child(4) {{ white-space:nowrap; }}
+  @media only screen and (max-width:600px) {{
+    .email-shell {{ padding:12px 8px !important; }}
+    .email-body {{ padding:22px 18px 30px !important; }}
+    .report-content h1:first-child {{ font-size:23px !important; }}
+    .report-content h2:first-child {{ font-size:23px !important; }}
+    .report-content h3 {{ font-size:17px !important; }}
+    .report-content table {{ font-size:11.5px !important; }}
+    .report-content th {{ white-space:normal !important; padding:5px 4px !important; }}
+    .report-content td {{ padding:5px 4px !important; }}
+    .report-content td:nth-child(4), .report-content span.nb-nowrap {{ white-space:normal !important; }}
+  }}
+</style></head>
+<body>
+<div class="email-shell" style="font-family:'Segoe UI Variable Text','Segoe UI',-apple-system,BlinkMacSystemFont,Arial,sans-serif; max-width:860px; margin:0 auto; padding:24px 16px; background:#f5f5f7;">
+  <div style="background:#1d1d1f; color:#ffffff; padding:20px 32px; border-radius:12px 12px 0 0;">
+    <div style="font-size:13px; color:#a3a9b8; margin:0 0 4px;">{report_type} · Potential Tools</div>
+    <div style="font-size:20px; font-weight:600; line-height:1.3;">{project_key}</div>
+    <div style="font-size:12px; color:#a1a1a6; margin-top:6px;">{_ts}</div>
+  </div>
+  <div class="email-body" style="background:#ffffff; padding:32px 40px 44px; border-radius:0 0 12px 12px; border:1px solid #e8e8ed; border-top:0; color:#3a3a3c; font-size:15px; line-height:1.75;">
+    <div class="report-content">
+{html_body}
+    </div>
+  </div>
+  <div style="text-align:center; color:#86868b; font-size:12px; margin-top:16px;">此邮件由 Potential Tools 定时任务系统自动发送</div>
+</div>
+</body></html>"""
+
+
+
 def _send_feishu_notification(title, content):
     """发送飞书机器人通知"""
     try:
@@ -766,38 +824,9 @@ def _execute_task_once(task):
                     report_content = _re.sub(r'[#*`>-]', '', report_content)
                     report_content = report_content.replace('\n', '<br>')
                 
-                html_email = f"""
-                <div style="font-family:'Segoe UI Variable Text','Segoe UI',-apple-system,BlinkMacSystemFont,Arial,sans-serif; max-width:820px; margin:0 auto; padding:24px 16px; background:#fafafa;">
-                    <div style="background:#1d1d1f; color:#ffffff; padding:22px 24px; border-radius:10px 10px 0 0;">
-                        <h1 style="margin:0; font-size:22px; font-weight:600; letter-spacing:0;">{report_type}</h1>
-                        <p style="margin:6px 0 0 0; font-size:13px; color:#a1a1a6;">项目: {task['project_key']} | {datetime.now().strftime('%Y-%m-%d %H:%M')}</p>
-                    </div>
-                    <div style="background:#ffffff; padding:28px 32px 36px; border-radius:0 0 10px 10px; border:1px solid #e8e8ed; border-top:0; color:#3a3a3c; font-size:15px; line-height:1.75;">
-                        <style>
-                            .report-content h1 {{ font-size:28px; line-height:1.3; color:#1d1d1f; border-bottom:1px solid #e8e8ed; padding-bottom:12px; margin:0 0 20px; }}
-                            .report-content h2 {{ font-size:20px; line-height:1.35; color:#1d1d1f; margin:32px 0 12px; }}
-                            .report-content h3 {{ font-size:16px; line-height:1.4; color:#1d1d1f; margin:24px 0 8px; }}
-                            .report-content p {{ margin:0 0 12px; line-height:1.75; }}
-                            .report-content ul, .report-content ol {{ margin:0 0 14px; padding-left:22px; line-height:1.75; }}
-                            .report-content li {{ margin:5px 0; }}
-                            .report-content table {{ width:100%; border-collapse:collapse; margin:14px 0 20px; font-size:13px; line-height:1.55; font-variant-numeric:tabular-nums; }}
-                            .report-content th {{ background:#f5f5f7; color:#1d1d1f; padding:8px 10px; text-align:left; border:1px solid #e8e8ed; font-weight:600; font-size:12.5px; }}
-                            .report-content td {{ padding:8px 10px; border:1px solid #e8e8ed; vertical-align:top; word-break:break-word; }}
-                            .report-content tr:nth-child(even) td {{ background:#fbfbfd; }}
-                            .report-content strong {{ color:#1d1d1f; font-weight:600; }}
-                            .report-content hr {{ border:0; border-top:1px solid #e8e8ed; margin:28px 0; }}
-                            .report-content blockquote {{ border-left:2px solid #d2d2d7; padding:10px 16px; color:#6e6e73; background:#f5f5f7; margin:16px 0; }}
-                            .report-content code {{ background:#f0f0f3; padding:2px 5px; border-radius:4px; font-size:12.5px; }}
-                        </style>
-                        <div class="report-content">
-                        {report_content}
-                        </div>
-                    </div>
-                    <div style="text-align:center; color:#86868b; font-size:12px; margin-top:16px;">
-                        此邮件由 Potential Tools 定时任务系统自动发送
-                    </div>
-                </div>
-                """
+                html_email = _wrap_report_email(
+                    report_content, report_type, task['project_key'], datetime.now()
+                )
                 
                 # 发送邮件（日报/周报按"同一天同一类型"幂等，避免重复发送）
                 idem_key = None

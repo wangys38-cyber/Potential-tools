@@ -356,9 +356,9 @@ def _generate_daily_bug_svg(daily_stats, days=14, width=720, height=240,
         y = pad_t + plot_h - (v / max_val) * plot_h
         grid.append(
             f'<line x1="{pad_l}" y1="{round(y, 1)}" x2="{width - pad_r}" y2="{round(y, 1)}" '
-            f'stroke="#e5e7eb" stroke-width="1"/>'
+            f'stroke="currentColor" stroke-opacity="0.12" stroke-width="1"/>'
             f'<text x="{pad_l - 8}" y="{round(y + 3.5, 1)}" text-anchor="end" font-size="10" '
-            f'font-family="-apple-system,Segoe UI,Roboto,sans-serif" fill="#8a8f98">{int(v)}</text>')
+            f'font-family="-apple-system,Segoe UI,Roboto,sans-serif" fill="currentColor" fill-opacity="0.55">{int(v)}</text>')
 
     xlabels = []
     every = 2 if n <= 8 else (3 if n <= 20 else 5)
@@ -368,19 +368,18 @@ def _generate_daily_bug_svg(daily_stats, days=14, width=720, height=240,
         x = pad_l + step * i
         xlabels.append(
             f'<text x="{round(x, 1)}" y="{height - 12}" text-anchor="middle" font-size="10" '
-            f'font-family="-apple-system,Segoe UI,Roboto,sans-serif" fill="#8a8f98">{d[5:] if len(d) >= 10 else d}</text>')
+            f'font-family="-apple-system,Segoe UI,Roboto,sans-serif" fill="currentColor" fill-opacity="0.55">{d[5:] if len(d) >= 10 else d}</text>')
 
     svg = (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
         f'role="img" aria-label="{title}" '
-        f'style="display:block;width:100%;max-width:{width}px;height:auto;margin:10px 0 4px;">'
-        f'<rect x="0" y="0" width="{width}" height="{height}" fill="#ffffff"/>'
+        f'style="display:block;width:100%;max-width:{width}px;height:auto;margin:18px 0 4px;">'
         f'<text x="{pad_l}" y="22" font-size="13" font-weight="600" '
-        f'font-family="-apple-system,Segoe UI,Roboto,sans-serif" fill="#1d1d1f">{title}</text>'
+        f'font-family="-apple-system,Segoe UI,Roboto,sans-serif" fill="currentColor">{title}</text>'
         f'<circle cx="{width - 172}" cy="18" r="4" fill="#0071e3"/>'
-        f'<text x="{width - 162}" y="22" font-size="11" font-family="-apple-system,Segoe UI,Roboto,sans-serif" fill="#525252">New</text>'
+        f'<text x="{width - 162}" y="22" font-size="11" font-family="-apple-system,Segoe UI,Roboto,sans-serif" fill="currentColor" fill-opacity="0.65">New</text>'
         f'<circle cx="{width - 108}" cy="18" r="4" fill="#16a34a"/>'
-        f'<text x="{width - 98}" y="22" font-size="11" font-family="-apple-system,Segoe UI,Roboto,sans-serif" fill="#525252">Resolved</text>'
+        f'<text x="{width - 98}" y="22" font-size="11" font-family="-apple-system,Segoe UI,Roboto,sans-serif" fill="currentColor" fill-opacity="0.65">Resolved</text>'
         + ''.join(grid)
         + f'<polyline points="{poly(new_pts)}" fill="none" stroke="#0071e3" stroke-width="2" stroke-linejoin="round"/>'
         + f'<polyline points="{poly(res_pts)}" fill="none" stroke="#16a34a" stroke-width="2" stroke-linejoin="round"/>'
@@ -713,17 +712,23 @@ def generate_daily_report(project_key, reporter=""):
     # 1. Executive Summary
     lines.append("### 1. EXECUTIVE SUMMARY")
     lines.append("")
-    lines.append(f"- **Project Health:** {health} (score {score}/100)")
+    # 一句话结论 + 一行硬指标，先给判断再给证据，避免九条同构 bullet
+    lines.append(f"> **{health} · {score}/100** — {unresolved} open ({open_rate}%) · {blocker_count} Blocker / {critical_count} Critical · {bc_count} unresolved BC")
+    lines.append("")
+    lines.append("| Open | Open rate | Unresolved BC | Blocker / Critical | Module pass | Cumulative closure |")
+    lines.append("|---|---|---|---|---|---|")
+    lines.append(f"| {unresolved} | {open_rate}% | {bc_count} | {blocker_count} / {critical_count} | {pass_rate}% ({pass_modules}/{total_modules}) | {resolve_rate}% |")
+    lines.append("")
     if _net7 is not None:
         _risk_extra = ""
         if _worse:
             _risk_extra += "; worse " + ", ".join(_worse[:2])
         if _better:
             _risk_extra += "; better " + ", ".join(_better[:2])
-        lines.append(f"- **Risk Trend:** {overall_trend} — unresolved {_net7:+d} over 7 days{_risk_extra}")
+        lines.append(f"**Risk Trend:** {overall_trend} — unresolved {_net7:+d} over 7 days{_risk_extra}.")
     else:
-        lines.append(f"- **Risk Trend:** {overall_trend}")
-    lines.append(f"- **Volume & Quality Snapshot:** {total} issues tracked; {unresolved} open ({open_rate}%, target ≤10%); {bc_count} unresolved BC; cumulative closure {resolve_rate}% (all-time); module pass {pass_rate}% ({pass_modules}/{total_modules}); {fail_modules} module(s) in FAIL.")
+        lines.append(f"**Risk Trend:** {overall_trend}.")
+    lines.append("")
     _baseline_note = (f"baseline {baseline['day']}" if baseline["available"]
                       else f"baseline unavailable ({baseline['reason']})")
     _non_bug_note = stats.get("non_bug_total")
@@ -731,20 +736,28 @@ def generate_daily_report(project_key, reporter=""):
     if baseline["available"] and _archive_has_no_created(baseline.get("snap")):
         _legacy_note = "; baseline archive lacks issue create dates, so Stale comparison starts today"
     lines.append(
-        f"- **Data Confidence:** snapshot {snap_data_time}; {_baseline_note}; "
+        f"**Data Confidence:** snapshot {snap_data_time}; {_baseline_note}; "
         f"history coverage {baseline['coverage_days']} day(s); "
         f"{_non_bug_note if _non_bug_note is not None else NA} non-Bug issue(s) excluded from scoring"
-        f"{_legacy_note}."
+        f"{_legacy_note}. Report health (score {score}/100): {health}."
     )
-    lines.append(f"- **Most Critical Attention (Top {min(len(attention), 4)}):**")
+    lines.append("")
+    lines.append(f"**Top Attention — {min(len(attention), 4)} issues to clear first**")
+    lines.append("")
     for i, a in enumerate(attention[:4], 1):
-        lines.append(f"  {i}. {a}")
-    lines.append(f"- **Schedule Impact:** {schedule_impact}")
+        _ref, _sep, _rest = a.partition(" — ")
+        lines.append(f"{i}. **{_ref}** — {_rest}" if _sep else f"{i}. {a}")
+    lines.append("")
+    lines.append(f"**Schedule.** {schedule_impact}")
+    lines.append("")
     if gate_burndown:
-        lines.append(f"- **Gate Burn-down:** {gate_burndown}")
-    lines.append(f"- **Quality Impact:** {quality_impact}")
-    lines.append(f"- **SLT Support Needed:** {slt_needed}")
-    lines.append(f"- **Executive Assessment:** {assessment}")
+        lines.append(f"**Gate Burn-down:** {gate_burndown}")
+        lines.append("")
+    lines.append(f"**Quality.** {quality_impact}")
+    lines.append("")
+    lines.append(f"**Ask.** {slt_needed}")
+    lines.append("")
+    lines.append(f"**Assessment.** {assessment}")
     lines.append("")
     lines.append(_generate_daily_bug_svg(
         daily_stats, days=_chart_days,
@@ -777,10 +790,10 @@ def generate_daily_report(project_key, reporter=""):
                              sched="Module-level risk to the next milestone window.",
                              qual=f"Module FAIL ({tf.get('b', 0)} Blocker / {tf.get('c', 0)} Critical / {tf.get('unresolved', 0)} open).",
                              ms=dev_milestone, owner=NA, ref="-"))
-    lines.append("| Priority | Key Issue | Schedule Impact | Quality Impact | Primary Milestone | Owner | Reference ID |")
-    lines.append("|---|---|---|---|---|---|---|")
+    lines.append("| Priority | Key Issue | Impact | Owner / Milestone | Reference ID |")
+    lines.append("|---|---|---|---|---|")
     for r in key_rows[:7]:
-        lines.append(f"| {r['prio']} | {r['issue']} | {r['sched']} | {r['qual']} | {r['ms']} | {r['owner']} | {r['ref']} |")
+        lines.append(f"| {r['prio']} | {r['issue']} | {r['qual']} | {r['owner']} · {r['ms']} | <span class='nb-nowrap'>{r['ref']}</span> |")
     lines.append("")
     lines.append("---")
     lines.append("")
@@ -855,10 +868,10 @@ def generate_daily_report(project_key, reporter=""):
             _seen_act.add(_k)
             _uniq.append(a)
     actions = _uniq[:6]
-    lines.append("| Priority | Follow-up Action | Owner | Due Date | Expected Outcome | Primary Milestone |")
-    lines.append("|---|---|---|---|---|---|")
+    lines.append("| Priority | Follow-up Action | Owner | Due Date | Gate |")
+    lines.append("|---|---|---|---|---|")
     for a in actions:
-        lines.append(f"| {a['prio']} | {a['act']} | {a['owner']} | {a['due']} | {a['outcome']} | {a['ms']} |")
+        lines.append(f"| {a['prio']} | {a['act']} | {a['owner']} | {a['due']} | {a['ms']} |")
     lines.append("")
     lines.append("**DECISIONS NEEDED**")
     lines.append("")
@@ -888,10 +901,10 @@ def generate_daily_report(project_key, reporter=""):
         dec_rows.append(dict(dec="No executive decision required this window.",
                              why="Project on track.", owner="Program Manager", by=_dec_due,
                              gate=dev_milestone, impact="None."))
-    lines.append("| Decision Required | Why Needed | Decision Owner | Required By | Gate Protected | Impact if Delayed |")
-    lines.append("|---|---|---|---|---|---|")
+    lines.append("| Decision Required | Decision Owner | Required By | Gate Protected | Impact if Delayed |")
+    lines.append("|---|---|---|---|---|")
     for d in dec_rows[:5]:
-        lines.append(f"| {d['dec']} | {d['why']} | {d['owner']} | {d['by']} | {d['gate']} | {d['impact']} |")
+        lines.append(f"| {d['dec']} — {d['why']} | {d['owner']} | {d['by']} | {d['gate']} | {d['impact']} |")
     lines.append("")
     lines.append("---")
     lines.append("")
@@ -924,7 +937,7 @@ def generate_daily_report(project_key, reporter=""):
         _primary = plan_schedule["primary"]
         _gate_days = (_primary["date"] - _today_d).days
         lines.append(
-            f"- **Milestone Assessment:** Plan library `{plan_schedule.get('plan_name', '')}` drives this report; "
+            f"**Milestone Assessment:** Plan library `{plan_schedule.get('plan_name', '')}` drives this report; "
             f"current phase is {plan_schedule['primary_label']}, next gate **{_primary['name']}** on "
             f"{_primary['date'].isoformat()} ({_gate_days:+d} days). Closure of open Blockers/Stale issues is the critical path. "
             f"Entrance criteria: 0 Blocker (currently {blocker_count}), 0 functional Blocker (currently {len(functional_blockers)})."
@@ -964,7 +977,7 @@ def generate_daily_report(project_key, reporter=""):
                         f"quality sign-off gate. Closure of open Blockers/Critical issues is the critical path.")
         else:
             _ms_note = f"{dev_milestone} is the primary readiness gate for quality sign-off."
-        lines.append(f"- **Milestone Assessment:** {_ms_note}")
+        lines.append(f"**Milestone Assessment:** {_ms_note}")
     lines.append("")
     lines.append("---")
     lines.append("")
@@ -1050,9 +1063,11 @@ def generate_daily_report(project_key, reporter=""):
     if _top_owner == NA:
         _top_owner = "Issue Owner"
     _top_due = _capped_due(3) if blocker_list else NA
-    lines.append(f"- **Overall Quality Trend:** {overall_trend}")
-    lines.append(f"- **Top Defect Owned For Closure:** {most_gap} ({_top_owner}, due {_top_due})")
-    lines.append(f"- **Trend Explanation:** {trend_detail}")
+    lines.append(f"**Overall Quality Trend:** {overall_trend}")
+    lines.append("")
+    lines.append(f"**Top Defect Owned For Closure:** {most_gap} ({_top_owner}, due {_top_due})")
+    lines.append("")
+    lines.append(f"**Trend Explanation:** {trend_detail}")
     lines.append("")
     lines.append("---")
     lines.append("")
@@ -1064,7 +1079,8 @@ def generate_daily_report(project_key, reporter=""):
         _last_date = daily_stats[-1].get('date', 'n/a')
     else:
         _last_date = 'n/a'
-    lines.append(f"- **Data Source Traceability:** Extracted from the project status snapshot for {project_key} generated at {snap_data_time}. {total} issues tracked ({unresolved} open) across {total_modules} modules; {today_new} added / {today_resolved} resolved on the latest day ({_last_date}); daily stats run through {_last_date}, chart window {_chart_days} day(s).")
+    lines.append(f"**Data Source Traceability.** Extracted from the project status snapshot for {project_key} generated at {snap_data_time}. {total} issues tracked ({unresolved} open) across {total_modules} modules; {today_new} added / {today_resolved} resolved on the latest day ({_last_date}); daily stats run through {_last_date}, chart window {_chart_days} day(s).")
+    lines.append("")
     if fail_by_bc:
         _shown = min(12, len(fail_by_bc))
         if len(fail_by_bc) > _shown:
@@ -1078,28 +1094,42 @@ def generate_daily_report(project_key, reporter=""):
         for m in fail_by_bc[:12]:
             lines.append(f"| {m.get('module', '')} | {m.get('bc', 0)} | {m.get('b', 0)} | {m.get('c', 0)} | {m.get('unresolved', 0)} | {m.get('total', 0)} |")
     lines.append("")
-    lines.append("- **Focal Area Defect Mapping (by module):**")
+    _maps = []
     for m in modules:
         tl = m.get("top_list") or []
         ids = [it.get('id') for it in tl[:3] if it.get('id')]
         if ids:
-            lines.append(f"  - {m.get('module', '')}: {', '.join(ids)}")
+            _maps.append((m.get('module', ''), ids))
+    if _maps:
+        lines.append("**Focal Area Defect Mapping — representative open issues**")
+        lines.append("")
+        lines.append("| Module | Open issues |")
+        lines.append("|---|---|")
+        for _mod, _ids in _maps[:12]:
+            lines.append(f"| {_mod} | {', '.join(_ids)} |")
+        if len(_maps) > 12:
+            lines.append("")
+            lines.append(f"*{len(_maps) - 12} further module(s) with open issues are listed in the project detail view.*")
+        lines.append("")
     blocker_ids = [it.get('id') for it in blocker_list if it.get('id')]
     if len(blocker_ids) >= blocker_count:
         _acc = f"all {blocker_count} open Blocker(s) reconciled in module detail ({', '.join(blocker_ids)})."
     else:
         _acc = (f"{len(blocker_ids)} of {blocker_count} open Blocker(s) appear in module top-N detail; "
                 f"coverage gap {blocker_count - len(blocker_ids)} must be checked in Jira ({', '.join(blocker_ids)}).")
-    lines.append(f"- **Blocker & Critical Accounting:** {_acc} {critical_count} open Critical issue(s) (deduplicated by issue).")
+    lines.append(f"**Blocker & Critical Accounting.** {_acc} {critical_count} open Critical issue(s) (deduplicated by issue).")
+    lines.append("")
     if metrics["reopen"]:
-        lines.append(f"- **Reopen Traceability:** {metrics['reopen']} currently open issue(s) carry a Reopened status in the snapshot (point-in-time, not a reopen event count).")
+        lines.append(f"**Reopen Traceability.** {metrics['reopen']} currently open issue(s) carry a Reopened status in the snapshot (point-in-time, not a reopen event count).")
+        lines.append("")
     else:
-        lines.append("- **Reopen Traceability:** No currently open issue carries a Reopened status in the snapshot (point-in-time check).")
+        lines.append("**Reopen Traceability.** No currently open issue carries a Reopened status in the snapshot (point-in-time check).")
+        lines.append("")
     if metrics["stale_items"]:
         top_stale = ", ".join(f"{s['id']} ({s['days']}d)" for s in metrics["stale_items"][:5])
-        lines.append(f"- **Stale Defect Traceability:** {metrics['stale']} open BC older than {STALE_DAYS} days; oldest: {top_stale}.")
+        lines.append(f"**Stale Defect Traceability.** {metrics['stale']} open BC older than {STALE_DAYS} days; oldest: {top_stale}.")
     else:
-        lines.append(f"- **Stale Defect Traceability:** No open BC older than {STALE_DAYS} days in the snapshot.")
+        lines.append(f"**Stale Defect Traceability.** No open BC older than {STALE_DAYS} days in the snapshot.")
     lines.append("")
     lines.append("---")
     lines.append("")
