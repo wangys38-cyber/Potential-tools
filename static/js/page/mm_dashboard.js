@@ -8,7 +8,7 @@
     selectedKey: '',
     loading: false,
     syncing: false,
-    insights: { trends: {}, plans: {}, plan_count: 0, project_count: 0 },
+    insights: { trends: {}, plans: {}, coverage: null, plan_count: 0, project_count: 0 },
     insightsError: false
   };
 
@@ -162,17 +162,37 @@
       planOn += Number(p.plan.on_time) || 0;
       planOverdue += Number(p.plan.overdue) || 0;
     });
+    var coverage = state.insights.coverage || null;
     var planRate = planDue ? Math.round(planOn / planDue * 100) : null;
     $('mmpKpiPlan').textContent = planRate === null ? '–' : planRate + '%';
     var planNote = $('mmpKpiPlanNote');
+    var planCard = $('mmpKpiPlanCard');
     if (planned.length) {
-      planNote.textContent = planDue
-        ? planOn + '/' + planDue + ' 节点 · ' + planOverdue + ' 逾期'
-        : '暂无到期节点';
-      planNote.classList.toggle('is-negative', planOverdue > 0);
+      var coverageText = coverage
+        ? coverage.linked_count + '/' + coverage.project_count + ' 项目 · '
+        : '';
+      var lead = coverageText + (planDue
+        ? planOn + '/' + planDue + ' 节点'
+        : '暂无到期节点');
+      planNote.innerHTML = esc(lead) + (planDue
+        ? (planOverdue
+          ? ' · <span class="mmp-kpi-note-alert">' + planOverdue + ' 逾期</span>'
+          : ' · 0 逾期')
+        : '');
+      planNote.classList.remove('is-negative');
+      if (planCard) {
+        planCard.classList.remove('is-empty');
+        planCard.setAttribute('aria-label', '查看软件计划达成明细：' +
+          (coverage ? coverage.linked_count + '/' + coverage.project_count + ' 个项目已关联，' : '') +
+          (planDue ? planOn + '/' + planDue + ' 节点按期，' + planOverdue + ' 个逾期' : '暂无到期节点'));
+      }
     } else {
       planNote.textContent = state.insightsError ? '计划读取失败' : '尚无关联计划';
       planNote.classList.remove('is-negative');
+      if (planCard) {
+        planCard.classList.add('is-empty');
+        planCard.setAttribute('aria-label', '查看软件计划达成明细');
+      }
     }
   }
 
@@ -250,13 +270,25 @@
     var scoreValue = plan.due ? plan.on_time + '/' + plan.due : '—';
     var scoreNote = plan.due ? '按期 ' + plan.rate + '%' : '尚未到期';
     var nextText = plan.next ? (plan.next.name + (plan.next.date ? ' · ' + shortDate(plan.next.date) : '')) : '暂无';
+    var key = p.key || '';
+    var projectHref = key ? '/project-assistant?project=' + encodeURIComponent(key) : '';
+    var links = projectHref
+      ? '<span class="mmp-plan-actions">' +
+          '<a href="' + esc(projectHref) + '" title="打开项目助手">项目助手</a>' +
+          '<span aria-hidden="true">·</span>' +
+          '<a href="/plan-generator" title="打开计划生成器">计划生成器</a>' +
+        '</span>'
+      : '';
 
-    return '<div class="mmp-plan-row" data-plan-key="' + esc(p.key || '') + '">' +
-      '<div class="mmp-plan-project"><b>' + esc(p.name || p.key) + '</b><small>' + esc(p.key || '') + ' · ' + esc(plan.name) + '</small></div>' +
+    return '<div class="mmp-plan-row" data-plan-key="' + esc(key) + '">' +
+      '<div class="mmp-plan-project">' +
+        '<div class="mmp-plan-head"><b>' + esc(p.name || key) + '</b>' + links + '</div>' +
+        '<small class="mmp-plan-id">' + esc(key) + ' · ' + esc(plan.name) + '</small>' +
+      '</div>' +
       '<div class="mmp-plan-cats">' + modules + '</div>' +
       '<div class="mmp-plan-figures">' +
         '<div class="mmp-plan-score"><b>' + scoreValue + '</b><small>' + scoreNote + '</small></div>' +
-        '<div class="mmp-plan-gap">' + gaps.join('<br>') + '<small>' + (plan.due ? plan.due + ' 个节点已到期' : '尚无到期节点') + '</small></div>' +
+        '<div class="mmp-plan-gap">' + gaps.join(' · ') + '<small>' + (plan.due ? plan.due + ' 个节点已到期' : '尚无到期节点') + '</small></div>' +
       '</div>' +
       '<div class="mmp-plan-next" title="' + esc(nextText) + '"><small>下一节点</small><b>' + esc(nextText) + '</b></div>' +
     '</div>';
@@ -268,22 +300,56 @@
     var unlinked = $('mmpPlansUnlinked');
     if (!list || !meta) return;
 
+    var coverage = state.insights.coverage || null;
     var planned = projects.filter(function (p) { return p.plan; });
-    meta.textContent = planned.length + ' / ' + projects.length + ' 个项目已关联计划';
+    meta.textContent = coverage
+      ? coverage.linked_count + ' / ' + coverage.project_count + ' 个项目已关联计划'
+      : planned.length + ' / ' + projects.length + ' 个项目已关联计划';
 
     if (!planned.length) {
       list.innerHTML = '<div class="mmp-plans-empty">' +
         (state.insightsError
           ? '计划数据读取失败，趋势与健康数据不受影响。'
-          : '还没有关联到项目计划。在计划生成器中保存名称包含项目名的计划后，这里会自动匹配。') +
+          : '还没有关联到项目计划。在计划生成器里选择关联项目后，这里会显示计划。') +
         '</div>';
-      unlinked.textContent = state.insightsError ? '' : '未关联计划：' + projects.map(function (p) { return p.name || p.key; }).join('、');
+      unlinked.textContent = state.insightsError ? '' : coverageNote(coverage, projects);
       return;
     }
 
     list.innerHTML = planned.map(planRow).join('');
-    var missing = projects.filter(function (p) { return !p.plan; }).map(function (p) { return p.name || p.key; });
-    unlinked.textContent = missing.length ? '未关联计划：' + missing.join('、') : '';
+    unlinked.textContent = coverageNote(coverage, projects);
+  }
+
+  function coverageNote(coverage, projects) {
+    if (!coverage) {
+      var missing = projects.filter(function (p) { return !p.plan; }).map(function (p) { return p.name || p.key; });
+      return missing.length ? '无计划：' + missing.join('、') : '';
+    }
+    var parts = [];
+    if (coverage.no_plan_projects && coverage.no_plan_projects.length) {
+      parts.push('无计划：' + coverage.no_plan_projects.join('、'));
+    }
+    if (coverage.unlinked_projects && coverage.unlinked_projects.length) {
+      parts.push('计划未关联：' + coverage.unlinked_projects.join('、'));
+    }
+    if (coverage.unlinked_plans && coverage.unlinked_plans.length) {
+      parts.push('未匹配计划：' + coverage.unlinked_plans.map(function (p) { return p.plan_name || p.plan_id; }).join('、'));
+    }
+    if (coverage.invalid_links && coverage.invalid_links.length) {
+      parts.push('显式关联失效：' + coverage.invalid_links.map(function (p) {
+        return (p.plan_name || p.plan_id) + ' → ' + p.project_key;
+      }).join('、'));
+    }
+    return parts.join('；');
+  }
+
+  function jumpToPlans() {
+    var title = $('mmpPlansTitle');
+    if (!title) return;
+    var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    title.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+    title.setAttribute('tabindex', '-1');
+    try { title.focus({ preventScroll: true }); } catch (e) { title.focus(); }
   }
 
   function emptyMarkup() {
@@ -411,6 +477,7 @@
         state.insights = {
           trends: insightsData.trends || {},
           plans: insightsData.plans || {},
+          coverage: insightsData.coverage || null,
           plan_count: insightsData.plan_count || 0,
           project_count: insightsData.project_count || 0
         };
@@ -660,6 +727,12 @@
     $('mmpSyncOpen').addEventListener('click', openSync);
     $('mmpSyncStart').addEventListener('click', startSync);
     $('mmpExport').addEventListener('click', exportMarkdown);
+
+    var planCard = $('mmpKpiPlanCard');
+    if (planCard) {
+      planCard.addEventListener('click', jumpToPlans);
+      planCard.addEventListener('keydown', function (e) { handleKey(e, jumpToPlans); });
+    }
 
     document.addEventListener('click', function (e) {
       var close = e.target.closest('[data-close-sync]');

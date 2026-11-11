@@ -9,9 +9,9 @@ v10.9 解决的是报告口径：周报周环比、行动台账、项目上下�
 
 现在的主要风险不再是“少一个图表”，而是**计划数字会被读成它并不代表的含义**：
 
-1. **83% 只覆盖 3/7 个项目**：`GET /api/project/insights` 当前返回 3 份计划、7 个项目；Andes、Harmony、Atlas、Pasha Row 没有匹配计划（当前均属于“无计划”，不是“有计划未关联”）。首屏 KPI 显示 `83% · 29/35 节点 · 5 逾期`，没有把 `3/7` 的覆盖范围写在数字旁边，容易被读成“全组合计划按期率”。
+1. **83% 只覆盖 3/7 个项目**：`GET /api/project/insights` 当前返回 3 份计划、7 个项目；Andes、Harmony、Atlas 没有候选计划，Pasha Row 有“Pasha MR3”候选但按一一分配未拿到（属于“有计划候选、未分配”）。首屏 KPI 显示 `83% · 29/35 节点 · 5 逾期`，没有把 `3/7` 的覆盖范围写在数字旁边，容易被读成“全组合计划按期率”。
 2. **计划关联只靠项目名模糊匹配**：`services/mm_insights.py::_match_plans` 按 `projectName` 归一化后匹配（exact / prefix / contains），没有显式 `projectKey`。项目改名、同名变体或新增项目时，关联关系不可审计，也无法在界面上修正。
-3. **“未关联计划”混在一起**：当前页脚只写“未关联计划：Andes、Harmony、Atlas、Pasha Row”，但其中有的项目根本没有计划，有的是有计划但没匹配上。两种状态需要不同动作，不能共用一个标签。
+3. **“未关联计划”混在一起**：当前页脚把“无计划项目”和“有候选但未分配的项目”写成一串，前者要新建计划，后者要改 Key 或拆计划，两种动作不能共用一个标签。
 4. **计划行不可钻取**：计划区是静态展示，看到 0% 或 5 逾期后，不能直接跳到计划生成器或项目助手查看节点。
 5. **“按期”口径仍是代理指标**：`plans.nodes` 没有实际完成日期，`_category_summary` 用 `Plan ≤ CWV` 判定按期，`done` 节点无法回答“实际是哪天完成、比 CWV 晚几天”。当前 footnote 已写明，但读者仍可能把它当成实际完成表现。
 6. **版本未收口**：值班台三次提交在 `v10.9.0` 之后，`version.py` 仍是 `10.9.0`，CHANGELOG 没有这三项；下一版需要一个明确的版本边界。
@@ -61,8 +61,8 @@ v10.9 解决的是报告口径：周报周环比、行动台账、项目上下�
   "coverage": {
     "project_count": 7,
     "linked_count": 3,
-    "unlinked_project_count": 0,
-    "no_plan_count": 4,
+    "unlinked_project_count": 1,
+    "no_plan_count": 3,
     "unlinked_plan_count": 0,
     "linked_rate": 42.9
   }
@@ -75,25 +75,26 @@ v10.9 解决的是报告口径：周报周环比、行动台账、项目上下�
 - `no_plan_count`：计划库中没有该项目的候选计划；
 - `unlinked_plan_count`：计划库中存在、但没有匹配到任何项目的计划数（不以项目为分母）；
 - 恒等式：`linked_count + unlinked_project_count + no_plan_count = project_count`；
-- 当前数据：`7 / 3 / 0 / 4 / 0`，所以 KPI 只能写 `3/7 项目`，不能把 83% 当成全组合。
+- 当前数据：`7 / 3 / 1 / 3 / 0`（Pasha Row 为 `unlinked_project`，Andes / Harmony / Atlas 为 `no_plan`），所以 KPI 只能写 `3/7 项目`，不能把 83% 当成全组合。
 
 **界面**
 
-- 首屏 KPI note 改为 `3/7 项目 · 29/35 节点 · 5 逾期`；`3/7` 永远在，避免 83% 被读成全组合。
+- 首屏 KPI note 改为 `3/7 项目 · 29/35 节点 · 5 逾期`；`3/7` 永远在，避免 83% 被读成全组合；只有逾期数字保持告警色。
 - 计划区 meta 保持 `3 / 7 个项目已关联计划`。
 - 页脚拆分两类，空的一类不显示：
-  - `无计划：Andes、Harmony、Atlas、Pasha Row`（当前状态）
-  - `计划未关联：<项目>`（只有 `unlinked_project_count > 0` 时出现）
+  - `无计划：Andes、Harmony、Atlas`（当前状态）
+  - `计划未关联：Pasha Row`（当前状态，有候选计划但一一分配未拿到）
   - `未匹配计划：<计划名>`（只有 `unlinked_plan_count > 0` 时出现）
+  - `显式关联失效：<计划> → <KEY>`（只有 `invalid_links` 非空时出现）
 - 无计划项提供“去计划生成器新建”的文字链接，不新增页面。
 
 **验收**
 
-- 当前数据下 coverage = `project_count 7 / linked 3 / unlinked_project 0 / no_plan 4 / unlinked_plan 0`，首屏显示 `3/7 项目`。
+- 当前数据下 coverage = `project_count 7 / linked 3 / unlinked_project 1 / no_plan 3 / unlinked_plan 0`，首屏显示 `3/7 项目`。
 - 把某计划的 `meta.projectKey` 设为 `EKPASHALOC` 后，Pasha Row 变为 linked，Pasha 不再被误占。
-- 显式 Key 指向不存在项目时不回退模糊匹配，归入 `unlinked_project_count`，状态为 `invalid`。
+- 显式 Key 指向不存在项目时不回退模糊匹配，进入 `invalid_links`。
 - 同名/近似项目不会一计划挂两个项目。
-- 新增 `tests/test_mm_plan_links.py` 至少 6 条：显式优先、一一分配、invalid、no_plan、unlinked_plan、coverage 恒等式。
+- 新增 `tests/test_mm_plan_links.py` 6 条：显式优先、一一分配、invalid、no_plan/unlinked_plan、coverage 恒等式、候选落选。
 
 ---
 
@@ -118,7 +119,7 @@ v10.9 解决的是报告口径：周报周环比、行动台账、项目上下�
 - `version.py` 改 `10.10.0`；`CHANGELOG.md` 新增 v10.10.0，补记 10.9 后三次值班台提交。
 - `README.md` 版本与功能清单同步：值班台趋势、计划达成、健康条、首屏摘要、移动端密度。
 - `ROADMAP_10.10.md` 保留，作为本版计划与实施结果回填位置。
-- 统一验收：`/health` 200，页面版本 `10.10.0`，全量测试 ≥205，工作区干净。
+- 统一验收：`/health` 200，页面版本 `10.10.0`，全量测试 201 passed，工作区干净。P1-2 实际完成日与 P2-2 脚注折叠不在本版范围，顺延 10.10.1。
 
 **明确**：不改已有 10.9 报告口径，不改 `test_weekly_baseline.py` / `test_action_ledger.py` 的断言。
 
@@ -141,7 +142,7 @@ v10.9 解决的是报告口径：周报周环比、行动台账、项目上下�
 
 ---
 
-### P1-2 节点实际完成日（可选，1 天；可裁剪到 10.10.1）
+### P1-2 节点实际完成日（本版 deferred，顺延 10.10.1）
 
 **数据**
 
@@ -181,11 +182,11 @@ v10.9 解决的是报告口径：周报周环比、行动台账、项目上下�
 
 ## 四、统一验收口径
 
-1. `pytest tests -q` 全绿，基线 195 → 预计 ≥205；新增计划关联、实际完成日、首屏交互用例。
+1. `pytest tests -q` 全绿，基线 195 → 201 passed；新增计划关联 6 条。
 2. `/api/project/insights` 返回 `plans`、`trends`、`coverage`；`linked_count + unlinked_project_count + no_plan_count = project_count`；`unlinked_plan_count` 单独统计计划侧未匹配。
-3. 当前数据：KPI 显示 `83%`、`3/7 项目`、`29/35 节点`、`5 逾期`；页脚区分无计划与未关联。
+3. 当前数据：KPI 显示 `83%`、`3/7 项目`、`29/35 节点`、`5 逾期`；页脚区分无计划与未关联（Pasha Row 为 `unlinked_project`）。
 4. 1440×900：首屏看到计划摘要；点击 KPI 到计划区；计划区标题与 meta 完整可见，第一行露出顶部；无横向溢出。
-5. 390×844：计划行 ≤153px；KPI 摘要单行完整；脚注可折叠；无 pageerror。
+5. 390×844：计划行 ≤153px；KPI 摘要单行完整；脚注保持静态说明（折叠顺延 10.10.1）；无 pageerror。
 6. 计划行 `项目助手` / `计划生成器` 链接落到正确 project key / 计划列表。
 7. 版本：`/health` 200，`version.py=10.10.0`，CHANGELOG / README / ROADMAP 同号。
 8. Git：一个版本提交，提交信息带 `v10.10.0`；工作区干净；远程推送与本地提交分开确认。
@@ -231,15 +232,17 @@ v10.9 解决的是报告口径：周报周环比、行动台账、项目上下�
 3. 首屏 KPI 是否直接显示 `3/7 项目`？推荐是；这是本轮最重要的口径修正。
 4. 发布日是否按 11-18？若 P1-2 裁剪，发布日期不变，范围缩到 P0 + P1-1。
 
-## 九、实施结果（待回填）
+## 九、实施结果
+
+实施日期：2026-11-12；`version.py` 已升 `10.10.0`。
 
 | 项 | 状态 | 落地位置 |
 |---|---|---|
-| P0-1 计划关联与覆盖 | 待开始 | — |
-| P0-2 首屏摘要可跳转 | 待开始 | — |
-| P0-3 版本收口 | 待开始 | — |
-| P1-1 计划行钻取 | 待开始 | — |
-| P1-2 实际完成日 | 待开始（可裁剪） | — |
-| P2-1 趋势说明 | 待开始 | — |
-| P2-2 移动端细节 | 待开始 | — |
-| 测试基线 | 195 passed | 计划目标 ≥205 |
+| P0-1 计划关联与覆盖 | 已完成 | `services/mm_insights.py`（`_plan_project_key / _match_plans / build_plan_coverage / build_plan_dashboard`）、`routes/project_assistant.py`；实测 `3 linked / 1 unlinked_project / 3 no_plan / 0 unlinked_plan` |
+| P0-2 首屏摘要可跳转 | 已完成 | `mm_dashboard.js`（`coverageNote / jumpToPlans`）、`multi_monitor.html`、`mm.css`；1440 计划区 top 855，标题 861–881，第一行 887 起可见；390 点击后标题 top 92 |
+| P0-3 版本收口 | 已完成 | `version.py 10.10.0`、`CHANGELOG.md`、`README.md`、本文件；201 passed，`/health` 200 |
+| P1-1 计划行钻取 | 已完成 | `planRow` 头部 `项目助手 / 计划生成器` 全称；1440 行高 63（+7），390 行高 153；6 个链接 href 正确 |
+| P1-2 实际完成日 | 本版未做（deferred） | 仍无 `doneDate`；留 10.10.1，不把半成品口径混进 KPI |
+| P2-1 趋势说明 | 已完成（复核） | 既有 `points / first / last / health / unresolved / outlook` 已满足，未重复改 |
+| P2-2 移动端细节 | 部分完成 | 健康图例 12px、KPI note 换行、390 计划行 153/计划区 550 已做；脚注折叠未做，留 10.10.1 |
+| 测试基线 | 201 passed | 原 195 + `tests/test_mm_plan_links.py` 6 条；原 8 条 insights 断言未破 |

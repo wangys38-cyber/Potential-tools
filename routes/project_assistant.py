@@ -84,15 +84,20 @@ def create_project_blueprint():
             summaries = pa.list_snapshot_summaries()
             trends = mm_insights.compute_trends(summaries)
             plans = {}
+            coverage = None
             user = get_current_user()
             if user:
                 try:
                     from routes.plans import list_plans
-                    plans = mm_insights.build_plan_insights(list_plans(user['id']), summaries)
+                    plans, coverage = mm_insights.build_plan_dashboard(
+                        list_plans(user['id']), summaries)
                 except Exception:
                     logger.warning('读取项目计划失败', exc_info=True)
+            else:
+                plans, coverage = mm_insights.build_plan_dashboard([], summaries)
             return jsonify({'status': 'success',
                             'data': {'trends': trends, 'plans': plans,
+                                     'coverage': coverage,
                                      'plan_count': len(plans),
                                      'project_count': len(summaries)}})
         except Exception as e:

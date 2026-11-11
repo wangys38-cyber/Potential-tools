@@ -161,14 +161,50 @@ def _numeric(value):
         return 0.0
 
 
+def _plan_project_key(plan):
+    """计划显式绑定的项目 Key；空值表示仍按计划名匹配。"""
+    meta = plan.get('meta') if isinstance(plan, dict) else None
+    if not isinstance(meta, dict):
+        return ''
+    return str(meta.get('projectKey') or '').strip()
+
+
 def _match_plans(plans, summaries):
-    """计划名 ↔ 项目显示名一一匹配，避免同一份计划挂到两个相近项目。"""
+    """计划 ↔ 项目匹配。
+
+    优先级：显式 meta.projectKey > 计划名归一化匹配；仍然一一分配，
+    一个计划最多主关联一个项目，一个项目也只取一份计划。
+    返回 (matched, diagnostics)，diagnostics 只用于覆盖口径，不进入计划摘要。
+    """
+    projects = [p for p in (summaries or []) if p.get('key')]
+    by_key = {str(p.get('key')).strip().upper(): p for p in projects}
     candidates = []
+    project_candidates = set()
+    plan_ids = set()
+    invalid_links = []
+
     for plan in plans or []:
+        pid = plan.get('id')
+        if pid:
+            plan_ids.add(pid)
+        explicit_key = _plan_project_key(plan).upper()
+        if explicit_key:
+            project = by_key.get(explicit_key)
+            if not project:
+                invalid_links.append({
+                    'plan_id': pid or '',
+                    'plan_name': plan.get('projectName') or '',
+                    'project_key': explicit_key,
+                })
+                continue
+            project_candidates.add(project.get('key'))
+            candidates.append((1000, _numeric(plan.get('updatedAt')), plan, project))
+            continue
+
         base = _normalize_name(plan.get('projectName'))
         if not base:
             continue
-        for project in summaries or []:
+        for project in projects:
             pname = _normalize_name(project.get('name'))
             if not pname:
                 continue
@@ -180,6 +216,7 @@ def _match_plans(plans, summaries):
                 score = 45
             else:
                 continue
+            project_candidates.add(project.get('key'))
             candidates.append((score, _numeric(plan.get('updatedAt')), plan, project))
 
     candidates.sort(key=lambda c: (c[0], c[1]), reverse=True)
@@ -191,7 +228,77 @@ def _match_plans(plans, summaries):
         used_plans.add(pid)
         used_projects.add(key)
         matched[key] = plan
-    return matched
+
+    linked_keys = set(matched)
+    unlinked_projects = project_candidates - linked_keys
+    no_plan_projects = {p.get('key') for p in projects} - linked_keys - unlinked_projects
+    invalid_plan_ids = {item['plan_id'] for item in invalid_links if item.get('plan_id')}
+    unlinked_plans = [
+        {'plan_id': plan.get('id') or '', 'plan_name': plan.get('projectName') or ''}
+        for plan in (plans or [])
+        if plan.get('id') and plan.get('id') not in used_plans
+        and plan.get('id') not in invalid_plan_ids
+    ]
+
+    diagnostics = {
+        'matched': matched,
+        'project_count': len(projects),
+        'linked_count': len(linked_keys),
+        'unlinked_project_count': len(unlinked_projects),
+        'no_plan_count': len(no_plan_projects),
+        'unlinked_plan_count': len(unlinked_plans),
+        'unlinked_projects': sorted(
+            [by_key[str(key).upper()].get('name') or key for key in unlinked_projects if str(key).upper() in by_key]
+        ),
+        'no_plan_projects': sorted(
+            [by_key[str(key).upper()].get('name') or key for key in no_plan_projects if str(key).upper() in by_key]
+        ),
+        'unlinked_plans': unlinked_plans,
+        'invalid_links': invalid_links,
+    }
+    return matched, diagnostics
+
+
+def build_plan_coverage(plans, summaries):
+    """计划覆盖口径；与 build_plan_insights 共用同一套匹配结果。"""
+    _matched, diagnostics = _match_plans(plans, summaries)
+    project_count = diagnostics['project_count']
+    linked_count = diagnostics['linked_count']
+    return {
+        'project_count': project_count,
+        'linked_count': linked_count,
+        'unlinked_project_count': diagnostics['unlinked_project_count'],
+        'no_plan_count': diagnostics['no_plan_count'],
+        'unlinked_plan_count': diagnostics['unlinked_plan_count'],
+        'linked_rate': round(linked_count / project_count * 100) if project_count else 0,
+        'unlinked_projects': diagnostics['unlinked_projects'],
+        'no_plan_projects': diagnostics['no_plan_projects'],
+        'unlinked_plans': diagnostics['unlinked_plans'],
+        'invalid_links': diagnostics['invalid_links'],
+    }
+
+
+def build_plan_dashboard(plans, summaries, today=None):
+    """一次匹配同时返回计划摘要与覆盖口径，避免路由层匹配两遍。"""
+    today = today or date.today()
+    matched, diagnostics = _match_plans(plans, summaries)
+    insights = {key: _plan_summary(plan, today) for key, plan in matched.items()}
+    project_count = diagnostics['project_count']
+    linked_count = diagnostics['linked_count']
+    coverage = {
+        'project_count': project_count,
+        'linked_count': linked_count,
+        'unlinked_project_count': diagnostics['unlinked_project_count'],
+        'no_plan_count': diagnostics['no_plan_count'],
+        'unlinked_plan_count': diagnostics['unlinked_plan_count'],
+        'linked_rate': round(linked_count / project_count * 100) if project_count else 0,
+        'unlinked_projects': diagnostics['unlinked_projects'],
+        'no_plan_projects': diagnostics['no_plan_projects'],
+        'unlinked_plans': diagnostics['unlinked_plans'],
+        'invalid_links': diagnostics['invalid_links'],
+    }
+    return insights, coverage
+
 
 
 def _node_dates(node):
@@ -295,5 +402,5 @@ def _plan_summary(plan, today):
 def build_plan_insights(plans, summaries, today=None):
     """返回 {project_key: 计划达成摘要}，没有关联计划的项目不出现在结果里。"""
     today = today or date.today()
-    matched = _match_plans(plans, summaries)
+    matched, _diagnostics = _match_plans(plans, summaries)
     return {key: _plan_summary(plan, today) for key, plan in matched.items()}

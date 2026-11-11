@@ -202,6 +202,19 @@ body.mmp-body {
 }
 
 .mmp-kpi-note.is-negative { color: var(--mmp-negative); }
+.mmp-kpi-note-alert { color: var(--mmp-negative); }
+
+.mmp-kpi--link {
+  cursor: pointer;
+  transition: background-color 140ms var(--mmp-ease);
+}
+
+.mmp-kpi--link:hover { background: var(--mmp-accent-weak); }
+
+.mmp-kpi--link:focus-visible {
+  outline: 2px solid var(--mmp-accent);
+  outline-offset: -2px;
+}
 
 /* ---------- board ---------- */
 .mmp-board {
@@ -244,8 +257,8 @@ body.mmp-body {
   gap: 12px;
   margin: 0;
   font-family: var(--mmp-mono);
-  font-size: 11px;
-  line-height: 14px;
+  font-size: 12px;
+  line-height: 16px;
   color: var(--mmp-t3);
   white-space: nowrap;
 }
@@ -624,7 +637,8 @@ body.mmp-body {
 
 /* ---------- software plan achievement ---------- */
 .mmp-plans {
-  margin-top: 40px;
+  margin-top: 28px;
+  scroll-margin-top: 16px;
 }
 
 .mmp-plans .mmp-section-head {
@@ -643,7 +657,7 @@ body.mmp-body {
   gap: 24px;
   align-items: center;
   width: 100%;
-  min-height: 64px;
+  min-height: 32px;
   margin: 0;
   padding: 12px 0;
   border: 0;
@@ -666,7 +680,16 @@ body.mmp-body {
   gap: 2px;
 }
 
+.mmp-plan-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
 .mmp-plan-project b {
+  flex: 1;
+  min-width: 0;
   font-size: 14px;
   line-height: 18px;
   font-weight: 500;
@@ -684,6 +707,42 @@ body.mmp-body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.mmp-plan-project small.mmp-plan-id {
+  display: block;
+  width: 100%;
+  flex: none;
+  min-width: 0;
+}
+
+.mmp-plan-actions {
+  flex: none;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  font-family: var(--mmp-mono);
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--mmp-t3);
+}
+
+.mmp-plan-actions a {
+  display: inline;
+  padding: 0;
+  margin: 0;
+  min-height: 0;
+  color: var(--mmp-t3);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.mmp-plan-actions a:hover { color: var(--mmp-t1); }
+
+.mmp-plan-actions a:focus-visible {
+  outline: 2px solid var(--mmp-accent);
+  outline-offset: 2px;
+  border-radius: 2px;
 }
 
 .mmp-plan-cats {
@@ -1221,6 +1280,7 @@ body.mmp-body {
 /* ---------- responsive ---------- */
 @media (max-width: 1120px) {
   .mmp-board { grid-template-columns: minmax(0, 1fr) 280px; gap: 24px; }
+  .mmp-kpi--plan .mmp-kpi-note { white-space: normal; }
   .mmp-row,
   .mmp-axis-row { grid-template-columns: 24px 150px minmax(0, 1fr) 44px 64px 80px 68px 52px; gap: 10px; }
   .mmp-table-head-metrics,
@@ -1280,18 +1340,18 @@ body.mmp-body {
     display: block;
     width: 100%;
     margin: 0;
-    padding: 16px 4px;
+    padding: 12px 4px;
   }
-  .mmp-plan-project { flex-direction: row; align-items: baseline; gap: 8px; }
-  .mmp-plan-project small { flex: 1; }
-  .mmp-plan-cats { margin-top: 10px; }
-  .mmp-plan-figures { display: flex; align-items: baseline; gap: 12px; margin-top: 10px; }
+  .mmp-plan-project { flex-direction: column; align-items: stretch; gap: 2px; }
+  .mmp-plan-project small { flex: none; }
+  .mmp-plan-cats { margin-top: 8px; }
+  .mmp-plan-figures { display: flex; align-items: baseline; gap: 12px; margin-top: 6px; }
   .mmp-plan-score { display: flex; align-items: baseline; gap: 6px; margin-top: 0; text-align: left; }
   .mmp-plan-score b { display: inline; font-size: 16px; line-height: 20px; }
   .mmp-plan-score small { display: inline; margin-top: 0; }
   .mmp-plan-gap { display: flex; align-items: baseline; gap: 6px; margin-top: 0; text-align: left; }
   .mmp-plan-gap small { display: inline; margin-top: 0; }
-  .mmp-plan-next { display: flex; align-items: baseline; gap: 6px; text-align: left; margin-top: 8px; }
+  .mmp-plan-next { display: flex; align-items: baseline; gap: 6px; text-align: left; margin-top: 6px; }
   .mmp-plan-next small { display: inline; }
   .mmp-plan-next b { display: inline; margin-top: 0; min-width: 0; }
   .mmp-plan-foot { flex-direction: column; gap: 6px; }

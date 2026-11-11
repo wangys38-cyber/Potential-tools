@@ -4,12 +4,25 @@
 
 覆盖 CR 缺陷分析、项目状态日报、智能知识库、研发智能体、计划与测试报告、邮件与会议纪要等 20+ 工具页。
 
-[![Version](https://img.shields.io/badge/version-v10.9.0-blue.svg)](https://github.com/wangys38-cyber/Potential-tools)
+[![Version](https://img.shields.io/badge/version-v10.10.0-blue.svg)](https://github.com/wangys38-cyber/Potential-tools)
 [![Python](https://img.shields.io/badge/python-3.13-green.svg)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.x-lightgrey.svg)](https://flask.palletsprojects.com/)
 [![License](https://img.shields.io/badge/license-MIT-orange.svg)](LICENSE)
 
 ---
+
+## v10.10.0 重点：计划可信，值班台能追
+
+这一版只修多项目值班台的计划口径与可追性，不重做布局。
+
+- **计划关联有显式入口**：计划 `meta.projectKey` 优先于名称匹配；显式 Key 失效时明确报错，不静默回退；计划生成器新增“关联项目”下拉，旧计划继续兼容名称匹配；
+- **覆盖口径写进首屏**：`/api/project/insights` 返回 `coverage`，KPI 固定显示 `3/7 项目 · 29/35 节点 · 5 逾期`；当前 Pasha Row 为“有计划候选但未分配”，Andes / Harmony / Atlas 为“无计划”，页脚分开说明；
+- **计划摘要可跳转**：第 5 个 KPI 支持点击与键盘跳到计划区；1440×900 首屏完整露出计划标题与覆盖 meta；
+- **计划行可钻取**：每行可进 `项目助手` 或 `计划生成器`，行本身保持静态；
+- **移动端密度**：390 计划行 153px、计划区 550px；健康图例 12px；1024 以下 KPI note 自动换行，不撑高五卡；
+- **测试**：新增计划关联 6 条，全量 201 passed；`/health` 200。
+
+节点实际完成日 `doneDate / basis` 与移动端脚注折叠留到 10.10.1。
 
 ## v10.9.0 重点：报告读得对、动作接得住、项目不认错
 

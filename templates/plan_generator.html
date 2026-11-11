@@ -155,6 +155,11 @@
                         <span id="displayStartDate">—</span>
                         <span class="pg-meta-dot"></span>
                         <span id="displayNodeCount">还没有节点</span>
+                        <span class="pg-meta-dot"></span>
+                        <label class="pg-plan-link" for="projectKeySelect">
+                            <span>关联项目</span>
+                            <select id="projectKeySelect" aria-label="关联项目" onchange="setProjectKey(this.value)"></select>
+                        </label>
                         <span class="pg-save-state" id="saveState"></span>
                     </div>
                 </div>
@@ -379,6 +384,9 @@
     let currentProjectName = '未命名项目';
     let currentProjectType = '';
     let currentStartDate = '';
+    let currentProjectKey = '';
+    let currentPlanMeta = {};
+    let projectOptionsLoaded = false;
     let editMode = false;
     let savedPlans = [];
     let _draftSource = '';
@@ -558,6 +566,9 @@
         currentProjectName = (document.getElementById('composeName').value.trim()) || draft.projectName || '未命名项目';
         currentProjectType = draft.projectType || '';
         currentStartDate = draft.startDate || '';
+        currentPlanMeta = draft.meta || {};
+        currentProjectKey = String(currentPlanMeta.projectKey || '').trim().toUpperCase();
+        syncProjectKeySelect();
         const startInput = document.getElementById('firstNode');
         if (currentStartDate && startInput) startInput.value = currentStartDate;
         currentPlan = (draft.nodes || []).map((n, i) => ({
@@ -956,7 +967,8 @@
         return {
             id: p.id, projectName: p.projectName || '未命名项目', projectType: p.projectType || '',
             startDate: p.startDate || '', source: p.source || '',
-            nodes: p.nodes || [], updatedAt: (p.updatedAt || 0) * 1000, createdAt: (p.createdAt || 0) * 1000
+            nodes: p.nodes || [], meta: p.meta || {},
+            updatedAt: (p.updatedAt || 0) * 1000, createdAt: (p.createdAt || 0) * 1000
         };
     }
 
@@ -992,6 +1004,45 @@
         } catch (e) {}
     }
 
+    function setProjectKey(value) {
+        currentProjectKey = String(value || '').trim().toUpperCase();
+        const select = document.getElementById('projectKeySelect');
+        if (select && select.value !== currentProjectKey) select.value = currentProjectKey;
+        if (currentPlan.length) savePlan(true);
+    }
+
+    function syncProjectKeySelect() {
+        const select = document.getElementById('projectKeySelect');
+        if (!select) return;
+        const current = currentProjectKey || '';
+        const hasCurrent = Array.prototype.some.call(select.options, function (opt) { return opt.value === current; });
+        if (current && !hasCurrent) {
+            const opt = document.createElement('option');
+            opt.value = current;
+            opt.text = current + '（未找到项目）';
+            select.appendChild(opt);
+        }
+        select.value = current;
+    }
+
+    async function loadProjectOptions() {
+        if (projectOptionsLoaded) return;
+        const select = document.getElementById('projectKeySelect');
+        if (!select) return;
+        try {
+            const resp = await fetch('/api/project/overview', { credentials: 'same-origin' });
+            const data = await resp.json();
+            const projects = ((data && data.data && data.data.projects) || []).filter(function (p) { return p && p.key; });
+            select.innerHTML = '<option value="">不关联项目</option>' + projects.map(function (p) {
+                return '<option value="' + escapeHtml(p.key) + '">' + escapeHtml(p.key) + ' · ' + escapeHtml(p.name || p.key) + '</option>';
+            }).join('');
+            projectOptionsLoaded = true;
+        } catch (e) {
+            select.innerHTML = '<option value="">不关联项目</option>';
+        }
+        syncProjectKeySelect();
+    }
+
     async function savePlan(silent) {
         if (currentPlan.length === 0) { showToast('还没有可保存的计划', 'error'); return; }
         const payload = {
@@ -999,13 +1050,14 @@
             projectType: currentProjectType,
             startDate: currentStartDate || (currentPlan[0] && currentPlan[0].date) || '',
             source: _draftSource,
-            nodes: currentPlan
+            nodes: currentPlan,
+            meta: Object.assign({}, currentPlanMeta, { projectKey: currentProjectKey || '' })
         };
         if (!IS_LOGGED_IN) {
             const now = Date.now();
             const local = {
                 id: currentPlanId || ('plan_' + now), projectName: payload.projectName, projectType: payload.projectType,
-                startDate: payload.startDate, source: payload.source, nodes: payload.nodes,
+                startDate: payload.startDate, source: payload.source, nodes: payload.nodes, meta: payload.meta,
                 createdAt: currentPlanId ? (savedPlans.find(x => x.id === currentPlanId) || {}).createdAt || now : now, updatedAt: now
             };
             const idx = savedPlans.findIndex(p => p.id === local.id);
@@ -1074,6 +1126,9 @@
         currentProjectName = plan.projectName;
         currentProjectType = plan.projectType || '';
         currentStartDate = plan.startDate || '';
+        currentPlanMeta = plan.meta || {};
+        currentProjectKey = String(currentPlanMeta.projectKey || '').trim().toUpperCase();
+        syncProjectKeySelect();
         _draftSource = plan.source || '';
         document.getElementById('composeName').value = plan.projectName;
         const startInput = document.getElementById('firstNode');
@@ -1109,13 +1164,18 @@
         }
         savedPlans = savedPlans.filter(p => p.id !== id);
         if (!IS_LOGGED_IN) persistLocal();
-        if (currentPlanId === id) { currentPlanId = null; currentPlan = []; currentProjectName = '未命名项目'; renderTable(); showCanvas(); }
+        if (currentPlanId === id) {
+            currentPlanId = null; currentPlan = []; currentProjectName = '未命名项目';
+            currentProjectKey = ''; currentPlanMeta = {}; syncProjectKeySelect();
+            renderTable(); showCanvas();
+        }
         renderPlansList();
         showToast('计划已删除', 'success');
     }
 
     function newPlan() {
         currentPlanId = null; currentPlan = []; currentProjectName = '未命名项目'; currentProjectType = ''; currentStartDate = '';
+        currentProjectKey = ''; currentPlanMeta = {}; syncProjectKeySelect();
         document.getElementById('composeName').value = '';
         document.getElementById('planText').value = '';
         clearOCRResult(); clearSheet();
@@ -1416,6 +1476,7 @@
     restoreMode();  // 回到上次用的模式，没有记忆时才默认截图
     document.getElementById('firstNode').valueAsDate = new Date();
     loadSavedPlans();
+    loadProjectOptions();
 
     document.addEventListener('DOMContentLoaded', function () {
         window.addEventListener('v5-synced', function () { if (!IS_LOGGED_IN) loadSavedPlans(); });

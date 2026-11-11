@@ -1,5 +1,25 @@
 # Potential-tools 更新日志
 
+# v10.10.0 — 2026-11-12
+
+## 计划可信，值班台能追
+
+这一版把“计划数字代表谁”写清楚，并让计划行可以继续往下查；不重做值班台，不铺新工具页。
+
+- **计划显式关联**：计划 `meta.projectKey` 优先于计划名模糊匹配；显式 Key 指向不存在的项目时进入 `invalid_links`，不再静默回退名称匹配。仍保持一份计划最多主关联一个项目。
+- **覆盖口径单列**：`GET /api/project/insights` 新增 `data.coverage`，区分 `linked / unlinked_project / no_plan / unlinked_plan / invalid`；恒等式为 `linked_count + unlinked_project_count + no_plan_count = project_count`。
+- **当前真实口径**：7 个项目中 3 个已关联，Pasha Row 有候选计划但未分配上（`unlinked_project`），Andes / Harmony / Atlas 无计划；`unlinked_plan_count = 0`。首屏 KPI 显示 `3/7 项目 · 29/35 节点 · 5 逾期`，`83%` 不再被读成全组合。
+- **首屏可跳转**：第 5 个 KPI 支持点击、Enter / Space，跳到 `#mmpPlansTitle`；1440×900 首屏完整露出计划区标题与 meta，第一行贴底提示继续滚动。
+- **页脚拆状态**：分别输出“无计划 / 计划未关联 / 未匹配计划 / 显式关联失效”，空项不显示；Pasha Row 与无计划项目不再共用一句“未关联”。
+- **计划行钻取**：每行提供“项目助手 → `/project-assistant?project=<KEY>`”与“计划生成器 → `/plan-generator`”；行本身仍不可点击，避免与左侧项目选中混淆。
+- **计划生成器可修正关联**：画布 meta 增加“关联项目”下拉，读取 `/api/project/overview` 的项目 Key / 显示名；保存写入 `meta.projectKey`，旧计划打开时保留未知 Key 并标记“未找到项目”。
+- **移动端与细节**：计划行桌面 56→63px（+7），390 保持 153px；计划区 1440 高度 264px；健康图例 11→12px；1120 以下 KPI note 允许换行，不挤压五卡高度。
+- 新增 `tests/test_mm_plan_links.py` 6 条；全量 **201 passed**。`/health` 200，`/multi-monitor` 1440/1024/860/768/560/390 无横向溢出、无 pageerror。
+
+**本版不做**：趋势标签去色；整体重排；为无计划项目造计划；改健康阈值；值班台内编辑计划；节点实际完成日 `doneDate / basis` 与移动端脚注折叠，留 10.10.1。
+
+---
+
 # v10.9.0 — 2026-11-11
 
 ## 报告读得对、动作接得住、项目不认错
