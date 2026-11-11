@@ -165,10 +165,10 @@
       '<span class="mmp-rank">' + String(index + 1).padStart(2, '0') + '</span>' +
       '<span class="mmp-project"><b>' + esc(p.name || key) + '</b><small>' + esc(key) + '</small></span>' +
       '<span class="mmp-bullet" aria-hidden="true">' +
-        '<span class="mmp-bullet-fill" style="width:' + width + '%"></span>' +
+        '<span class="mmp-bullet-fill ' + status + '" style="width:' + width + '%"></span>' +
         '<i class="tick tick-60"></i><i class="tick tick-80"></i>' +
       '</span>' +
-      '<span class="mmp-score">' + (isFinite(score) ? score : '–') + '</span>' +
+      '<span class="mmp-score ' + status + '">' + (isFinite(score) ? score : '–') + '</span>' +
       '<span class="mmp-row-meta">' +
         '<span class="mmp-metric"><b>' + num(p.bc_unresolved) + '</b><small>BC</small></span>' +
         '<span class="mmp-metric"><b>' + num(p.fail_modules) + '/' + num(p.modules) + '</b><small>FAIL</small></span>' +

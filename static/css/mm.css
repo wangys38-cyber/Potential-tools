@@ -238,6 +238,35 @@ body.mmp-body {
   font-variant-numeric: tabular-nums;
 }
 
+.mmp-ladder-key {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  font-family: var(--mmp-mono);
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--mmp-t3);
+  white-space: nowrap;
+}
+
+.mmp-ladder-key span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.mmp-key-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--mmp-fact);
+  flex: none;
+}
+
+.mmp-key-dot.negative { background: var(--mmp-negative); }
+.mmp-key-dot.positive { background: var(--mmp-positive); }
+
 .mmp-dot {
   width: 6px;
   height: 6px;
@@ -372,7 +401,8 @@ body.mmp-body {
   transition: background-color 140ms var(--mmp-ease);
 }
 
-.mmp-row.is-selected .mmp-bullet-fill { background: var(--mmp-accent); }
+.mmp-bullet-fill.negative { background: var(--mmp-negative); }
+.mmp-bullet-fill.positive { background: var(--mmp-positive); }
 
 .mmp-bullet .tick {
   position: absolute;
@@ -395,7 +425,8 @@ body.mmp-body {
   font-variant-numeric: tabular-nums;
 }
 
-.mmp-row.is-selected .mmp-score { color: var(--mmp-accent); }
+.mmp-score.negative { color: var(--mmp-negative); }
+.mmp-score.positive { color: var(--mmp-positive); }
 
 .mmp-row-meta { display: contents; }
 
