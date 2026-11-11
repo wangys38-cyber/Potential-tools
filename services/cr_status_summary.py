@@ -43,9 +43,12 @@ except Exception:  # 兜底：脚本方式直接运行时
 # 已解决关键字（包含 verified，因为 verified 表示已验证通过，不再阻塞）
 # won't fix / invalid 是评审给出的终态结论（不修 / 非问题），继续计入未解决只会让
 # FAIL 模块与健康分长期虚高，故一并视为已解决。
+# Review Resolved（待验证）是否算终态需 eDart 流程确认：默认不算；只有显式设置
+# PA_REVIEW_RESOLVED_TERMINAL=1 才并入已解决关键字（v10.4 可配置开关，默认保持现状）。
 _RESOLVED_KW = ('resolved', 'fixed', 'closed', 'done', 'verified',
                 "won't fix", 'wont fix', 'invalid',
                 '已解决', '已关闭', '已验证', '无法修复', '不予修复', '不是问题')
+_REVIEW_RESOLVED_KW = ('review resolved', 'review verified', '评审已解决', '评审通过')
 _SEV_RANK = {'blocker': 0, 'critical': 1, 'major': 2, 'minor': 3, 'trivial': 4, '': 5}
 _SEV_CN = {'blocker': 'Blocker', 'critical': 'Critical', 'major': 'Major',
            'minor': 'Minor', 'trivial': 'Trivial', '': '-'}
@@ -56,9 +59,19 @@ NOTE_TAGS = ['CR分析', '项目状态', '自动同步']
 TOP_N = 5
 
 
+def _review_resolved_terminal():
+    return str(os.environ.get('PA_REVIEW_RESOLVED_TERMINAL', '0')).strip().lower() in (
+        '1', 'true', 'yes', 'on')
+
+
 def _is_resolved(status):
     s = str(status or '').lower()
-    return any(k in s for k in _RESOLVED_KW)
+    # Review Resolved 含 "resolved" 子串，会被通用关键字误判为终态；按路线图口径，
+    # 默认先按「未解决」处理，只有开关打开才视为终态。
+    if any(k in s for k in _REVIEW_RESOLVED_KW) and not _review_resolved_terminal():
+        return False
+    kws = _RESOLVED_KW + (_REVIEW_RESOLVED_KW if _review_resolved_terminal() else ())
+    return any(k in s for k in kws)
 
 
 def _issue_num(issue_id):

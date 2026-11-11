@@ -97,6 +97,33 @@ v10.4 不铺新工具页。目标只有一个：**让日报/周报里的每一�
 
 ---
 
+## 落地结果（2026-11-11，v10.4.0）
+
+全部 P0/P1/P2 已完成，`pytest tests -q` **141 passed**，七个项目按新代码重建。
+
+| 项 | 状态 | 证据 |
+|---|---|---|
+| P0-1 健康分统一 | 完成 | 日报/周报都调用 `health_score.py`；七项目分数 19/19/30/42/45/45/80 与 overview 一致 |
+| P0-2 Previous/Change/Trend | 完成 | EKHARMONY：Blocker 20→18、Critical 114→95、BC 134→113、解决率 60.6→68.0、今日 1/1→4/19 |
+| P0-3 Stale Critical | 完成 | 修复 `unresolved_bc.created` 为空；EKHARMONY stale 11 条，附录列最老 5 条 |
+| P0-4 Reopen | 完成（口径调整） | EKHARMONY 1 条、EKSANTOS 30 条 |
+| P1-5 周报图表统一 | 完成 | 周报含 `<svg>` + 两条 `<polyline>`，`#8B5CF6` 已消失 |
+| P1-6 Data Confidence | 完成 | 日报首屏增加基线日期与历史覆盖天数 |
+| P1-7 Review Resolved 开关 | 完成 | 默认未解决；`PA_REVIEW_RESOLVED_TERMINAL=1` 切终态 |
+| P2-30 天窗口 | 完成 | `daily_stats` ≥30 天自动切 30 天，标签每 5 天 |
+| P2 回归测试 | 完成 | 新增 `tests/test_report_metrics.py` 9 条 |
+
+### 与原方案的两处偏差（已记录）
+
+1. **Reopen 没有用快照差分**：快照只存模块 top-N 与未解决 BC，没有全量「已解决集合」，
+   差分无法可靠判定；改为统计当前未解决中状态为 `Reopened` 的条目（时点口径），
+   附录明确写「不是 reopen 事件计数」。数字真实、不伪造。
+2. **回归基线用合成快照而非冻结七项目数值**：真实快照每天随 Jira 变化，冻结数值会立刻过期；
+   `test_report_metrics.py` 用合成快照做确定性断言，真实快照只校验
+   `total == bug_total`、`Bug + 非 Bug == total_all`、严重度合计等不变量。
+
+---
+
 ## 明确不做
 
 - 不新增工具页，不改导航结构；

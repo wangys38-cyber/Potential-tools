@@ -4,12 +4,26 @@
 
 覆盖 CR 缺陷分析、项目状态日报、智能知识库、研发智能体、计划与测试报告、邮件与会议纪要等 20+ 工具页。
 
-[![Version](https://img.shields.io/badge/version-v10.3.3-blue.svg)](https://github.com/wangys38-cyber/Potential-tools)
+[![Version](https://img.shields.io/badge/version-v10.4.0-blue.svg)](https://github.com/wangys38-cyber/Potential-tools)
 [![Python](https://img.shields.io/badge/python-3.13-green.svg)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.x-lightgrey.svg)](https://flask.palletsprojects.com/)
 [![License](https://img.shields.io/badge/license-MIT-orange.svg)](LICENSE)
 
 ---
+
+## v10.4 重点：报表可审计
+
+v10.4 不新增工具页，只把日报/周报里「有数字但不可核对」的格子补齐。
+
+- **健康分只剩一套**：日报、周报删除各自的内联公式，统一调用 `health_score.py`，
+  七个项目分数与概览页完全一致；
+- **Previous / Change / Trend 全部填充**：用 `snapshot_history` 取前一日快照（最多回退 7 天），
+  九行质量指标都有基线与变化；无基线时输出原因，不冒充昨日；
+- **Stale Critical 真算**：修复快照 `created` 字段为空，按未解决 BC 创建超过 30 天统计，
+  附录给出最老 5 条；
+- **Reopen 不再整行 Not Available**：统计当前未解决中状态为 `Reopened` 的条目（时点口径）；
+- **周报图表统一**：改用与日报相同的内联 SVG，紫色 `#8B5CF6` 柱状图下线；
+- **Data Confidence**：Executive Summary 增加快照时间、对比基线、历史覆盖、排除的非 Bug 数。
 
 ## v10.3 重点：口径先对齐，再谈功能
 
@@ -34,10 +48,10 @@ v10.3.2 起：
 
 | 项目 | Bug / 非 Bug | 未解决 | 未解决 BC | 健康分 |
 |---|--:|--:|--:|--:|
-| EKHARMONY | 566 / 100 | 181 | 113 | 19 |
-| EKANDES | 599 / 51 | 192 | 105 | 19 |
-| EKATLAS | 20986 / 2839 | 1632 | 341 | 30 |
-| EKSANTOS | 9962 / 236 | 353 | 75 | 41 |
+| EKHARMONY | 568 / 100 | 177 | 109 | 19 |
+| EKANDES | 599 / 51 | 191 | 105 | 19 |
+| EKATLAS | 20987 / 2839 | 1628 | 341 | 30 |
+| EKSANTOS | 9962 / 236 | 352 | 77 | 42 |
 | EKPASHA | 5258 / 159 | 246 | 30 | 45 |
 | EKPASHALOC | 1386 / 21 | 100 | 22 | 45 |
 | EKARCEAULT | 1 / 9 | 1 | 0 | 80 |
@@ -56,10 +70,10 @@ v10.3.2 起：
 
 项目日报（Markdown，落牛马笔记）第 1 节末尾新增：
 
-- 近 14 天 Bug 每日新增 / 每日解决的内联 SVG 折线图，数据取快照里已按 Bug 单过滤的
-  `daily_stats`，与 KPI 同源；
+- 近 14 天 Bug 每日新增 / 每日解决的内联 SVG 折线图（数据 ≥30 天时自动切 30 天窗口），
+  数据取快照里已按 Bug 单过滤的 `daily_stats`，与 KPI 同源；
 - Executive Summary 最后一条固定为一行 CR 总状态：
-  `566 bugs tracked · 181 open (32.0%) · 113 open BC (18 Blocker / 95 Critical) ·
+  `568 bugs tracked · 177 open (31.2%) · 109 open BC (18 Blocker / 91 Critical) ·
   module pass 16.0% (4/25) · health Red 19/100 · 100 non-Bug issues excluded`。
 
 ### 快照性能与磁盘
@@ -71,7 +85,8 @@ v10.3.2 起：
 
 ### 回归基线
 
-`pytest tests -q` — **132 passed**。口径、CSV 回收、日报结构与渲染均有对应用例。
+`pytest tests -q` — **141 passed**。口径、CSV 回收、日报结构与渲染、历史对比与
+Stale/Reopen 均有对应用例。
 
 ---
 
@@ -87,7 +102,8 @@ v10.3.2 起：
 - 7 / 14 / 30 天老化分桶，未解决数与 KPI 同源；
 - 智能对话：状态分布、严重度分布、经办人、标签筛选、blocker 归因；
 - 自动刷新：每天 00:00 / 12:00 / 18:00；
-- 日报 / 周报一键生成并写入牛马笔记，日报带 Bug 趋势折线图与一行 CR 总状态。
+- 日报 / 周报一键生成并写入牛马笔记：日报带 Bug 趋势折线图、一行 CR 总状态，
+  质量指标附 Previous / Change / Trend、Stale Critical 与 Reopen，并标注对比基线；
 
 ### CR 智能分析（`/cr-analysis`）
 
@@ -224,6 +240,7 @@ Potential-tools/
 
 ## 更新日志（摘要）
 
+- **v10.4.0** — 报表可审计：健康分统一、Previous/Change/Trend 用历史快照填充、Stale/Reopen 真算、周报图表统一、Data Confidence
 - **v10.3.3** — 日报加 Bug 每日新增/解决折线图；Executive Summary 末尾压一行 CR 总状态；日报 Blocker 数改读快照真实值
 - **v10.3.2** — 评分只统计 Bug 单：CSV 加 Issue Type/Priority，快照、老化、明细、AI 全链路过滤；七个项目重建
 - **v10.3.1** — Severity 用 Priority 兜底；Review Invalid / Won't Fix 计为终态；快照 CSV 每项目保留 3 份

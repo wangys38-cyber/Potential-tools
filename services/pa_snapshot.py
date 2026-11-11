@@ -411,8 +411,8 @@ def structure_modules(all_issues, top_n=5):
             'sev': sev, 'sev_raw': sev_raw, 'status': status,
             'developer': it.get('developer', ''), 'labels': it.get('labels', ''),
             'num': _issue_num(it.get('id', '')),
-            'created': it.get('created', ''),  # 老化预警需要
-            'updated': it.get('updated', ''),   # 老化预警需要
+            'created': it.get('create_date') or it.get('created') or '',  # 老化预警需要
+            'updated': it.get('update_date') or it.get('updated') or '',   # 老化预警需要
         }
         if not resolved:
             m['unresolved'] += 1

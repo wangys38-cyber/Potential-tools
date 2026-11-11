@@ -1,5 +1,73 @@
 # Potential-tools 更新日志
 
+# v10.4.0 — 2026-11-11
+
+## 报表可审计：历史对比、Stale/Reopen、唯一健康分
+
+v10.4 不加工具页，只把日报/周报里「有数字但不可核对」的格子补齐。
+
+### 1. 健康分只剩一套实现
+
+- `generate_daily_report` / `generate_weekly_report` 删除各自的内联评分公式，
+  统一调用 `services/health_score.py`；
+- Blocker 数取 `health_score` detail，Critical 取快照 `severity_totals`；
+- 实测七个项目日报分数与 `/api/project/overview` 完全一致（19/19/30/42/45/45/80）。
+
+### 2. Quality Metrics 的 Previous / Change / Trend 不再全空
+
+- 通过 `snapshot_history` 取「快照日前一天」为基线；缺失时回退到最近 ≤7 天的一份，
+  并在报告里标明基线与覆盖天数；超过 7 天则明确输出 `Not Available (原因)`；
+- 9 行指标全部有 Previous / Change / Trend，趋势按「越低越好 / 越高越好」分别判定；
+- 实测 EKHARMONY：Blocker 20→18、Critical 114→95、BC 134→113、
+  解决率 60.6→68.0、今日 1/1→4/19，趋势 Improving。
+
+### 3. Stale Critical 用真实创建时间
+
+- 修复快照 `unresolved_bc.created` 一直为空：取分析器的 `create_date`（旧字段名兼容）；
+- 未解决 BC 中创建超过 30 天的计入 Stale，附录给出数量与最老 5 条；
+- 七个项目重建后 EKHARMONY 实测 11 条 stale。
+
+### 4. Reopen 用快照状态真算
+
+- 不再整行 `Not Available`：统计当前未解决中状态含 `Reopened` 的条目（时点口径），
+  附录注明「不是 reopen 事件计数」；
+- EKHARMONY 1 条、EKSANTOS 30 条。
+
+### 5. 周报趋势图与日报统一
+
+- 周报第四节改用同一套内联 SVG（蓝新增 / 绿解决），移除紫色 `#8B5CF6` 柱状图；
+- 日报图表数据 ≥30 天时自动切 30 天窗口，标签间隔 5 天。
+
+### 6. 新增 Data Confidence 一行
+
+Executive Summary 增加快照时间、对比基线日期、历史覆盖天数、排除的非 Bug 数；
+无基线时显式写 `baseline unavailable (原因)`，不冒充昨日。
+
+### 7. Review Resolved 改为可配置开关
+
+`Review Resolved` 默认仍按未解决处理（避免被 `resolved` 子串误判为终态）；
+只有设置 `PA_REVIEW_RESOLVED_TERMINAL=1` 才视为终态，等 eDart 流程确认后一行切换。
+
+### 8. 测试
+
+新增 `tests/test_report_metrics.py` 9 条：历史填充、无基线降级、旧快照回退、
+stale 日期缺失、健康分一致、30 天图表、Review Resolved 开关、周报 SVG、快照不变量。
+全量 `pytest tests -q` **141 passed**。
+
+### 七个项目重建实测（2026-11-11）
+
+| 项目 | Bug / 非 Bug | 未解决 | 未解决 BC | FAIL / 模块 | 健康分 |
+|---|--:|--:|--:|--:|--:|
+| EKHARMONY | 568 / 100 | 177 | 109 | 21/25 | 19 |
+| EKANDES | 599 / 51 | 191 | 105 | 26/37 | 19 |
+| EKATLAS | 20987 / 2839 | 1628 | 341 | 74/150 | 30 |
+| EKSANTOS | 9962 / 236 | 352 | 77 | 25/95 | 42 |
+| EKPASHA | 5258 / 159 | 246 | 30 | 11/64 | 45 |
+| EKPASHALOC | 1386 / 21 | 100 | 22 | 13/64 | 45 |
+| EKARCEAULT | 1 / 9 | 1 | 0 | 0/1 | 80 |
+
+---
+
 # v10.3.3 — 2026-11-11
 
 ## 项目日报：Bug 每日新增/解决折线图 + Executive Summary 一行 CR 总状态

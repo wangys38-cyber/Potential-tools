@@ -17,6 +17,12 @@ from services.pa_config import (
     get_project_dev_stage, get_project_milestones, _datetime_str_to_date,
 )
 from services.snapshot_contract import assert_report_structure
+from services.health_score import health_score
+from services import snapshot_history
+
+NA_TEXT = "Not Available"
+STALE_DAYS = 30          # 未解决 BC 超过该天数记为 stale
+BASELINE_MAX_GAP = 7     # 历史基线最多回退 7 天，再久不冒充「昨日」
 
 logger = logging.getLogger(__name__)
 
@@ -104,6 +110,149 @@ def _generate_svg_line_chart(dates, series_data, title="", width=600, height=250
     return "".join(html)
 
 
+def _sv_date(value):
+    """把 generated_at / created 一类的字符串切成 date；失败返回 None。"""
+    raw = str(value or '').strip()[:10]
+    try:
+        return datetime.date.fromisoformat(raw)
+    except Exception:
+        return None
+
+
+def _shift_day(day, delta_days):
+    if not day:
+        return None
+    return (day + datetime.timedelta(days=delta_days)).isoformat()
+
+
+def _daily_sums(daily_stats, days=7):
+    items = [d for d in (daily_stats or []) if isinstance(d, dict)][-days:]
+    return (sum(int(d.get("new_count", d.get("new", 0)) or 0) for d in items),
+            sum(int(d.get("resolved_count", d.get("resolved", 0)) or 0) for d in items))
+
+
+def _stale_items(snap, ref_day=None):
+    """未解决 BC 中创建超过 STALE_DAYS 天的条目，按天数倒序。"""
+    day = ref_day or _sv_date((snap or {}).get("generated_at"))
+    if not day:
+        return []
+    out = []
+    for it in (snap or {}).get("unresolved_bc") or []:
+        created = _sv_date(it.get("created"))
+        if not created:
+            continue
+        age = (day - created).days
+        if age > STALE_DAYS:
+            out.append({"id": it.get("id", ""), "module": it.get("module", ""),
+                        "sev": it.get("sev", ""), "days": age})
+    out.sort(key=lambda x: -x["days"])
+    return out
+
+
+def _snap_metrics(snap):
+    """报告里所有对比口径的唯一取数入口：健康分 + 关键计数 + reopen/stale。"""
+    snap = snap or {}
+    stats = snap.get("stats", {}) or {}
+    sev = snap.get("severity_totals", {}) or {}
+    score, detail = health_score(snap)
+
+    total = int(stats.get("total", 0) or 0)
+    unresolved = int(stats.get("unresolved", 0) or 0)
+    bc = int(stats.get("bc_unresolved", 0) or 0)
+    fail = int(stats.get("fail", 0) or 0)
+    pass_n = int(stats.get("pass", 0) or 0)
+    modules_n = fail + pass_n
+
+    blocker = int(detail.get("blocker_count", 0) or 0)
+    critical = int((sev.get("critical") or {}).get("total", 0) or 0) - \
+        int((sev.get("critical") or {}).get("resolved", 0) or 0)
+    if not sev.get("critical"):
+        # 兼容 v10.3.2 之前的历史归档：那时没有 severity_totals，只有 summary 的计数
+        summary = snap.get("summary") or {}
+        critical = int(summary.get("critical_total", 0) or 0) - \
+            int(summary.get("critical_resolved", 0) or 0)
+    if not critical:
+        critical = int((snap.get("unresolved_severity_counts") or {}).get("critical", 0) or 0)
+    critical = max(0, critical)
+
+    reopen = 0
+    status_counts = snap.get("unresolved_status_counts") or \
+        (snap.get("summary") or {}).get("unresolved_status_dist") or {}
+    for k, v in status_counts.items():
+        if "reopen" in str(k).lower():
+            reopen += int(v or 0)
+
+    stale = _stale_items(snap)
+    today_new, today_resolved = _daily_sums(snap.get("daily_stats"), 1)
+    added7, resolved7 = _daily_sums(snap.get("daily_stats"), 7)
+
+    return {
+        "score": score, "label": "Green" if score >= 80 else ("Yellow" if score >= 60 else "Red"),
+        "total": total, "unresolved": unresolved, "bc": bc,
+        "fail": fail, "pass": pass_n, "modules": modules_n,
+        "blocker": blocker, "critical": critical, "reopen": reopen,
+        "stale": len(stale), "stale_items": stale,
+        "resolve_rate": round((total - unresolved) / max(total, 1) * 100, 1),
+        "pass_rate": round(pass_n / max(modules_n, 1) * 100, 1),
+        "today_new": today_new, "today_resolved": today_resolved,
+        "added7": added7, "resolved7": resolved7,
+    }
+
+
+def _load_baseline(project_key, snap):
+    """取报告对比基线：快照日前一天，最远回退 BASELINE_MAX_GAP 天。
+
+    返回 dict：available / day / snap / gap_days / reason / coverage_days。
+    """
+    day = _sv_date((snap or {}).get("generated_at"))
+    if day is None:
+        return {"available": False, "day": None, "snap": None,
+                "reason": "Snapshot has no valid generated_at", "coverage_days": 0}
+    try:
+        coverage = len(snapshot_history.list_history(project_key))
+    except Exception as e:
+        logger.warning("读取快照历史失败 %s: %s", project_key, e)
+        coverage = 0
+    if coverage < 2:
+        return {"available": False, "day": None, "snap": None,
+                "reason": "Fewer than 2 archived snapshots", "coverage_days": coverage}
+
+    target = _shift_day(day, -1)
+    base_day, base_snap = snapshot_history.load_latest_before(project_key, target)
+    if not base_snap:
+        return {"available": False, "day": None, "snap": None,
+                "reason": "No archived snapshot before the report date", "coverage_days": coverage}
+    bd = _sv_date(base_day)
+    gap = (day - bd).days if bd else 999
+    if gap > BASELINE_MAX_GAP:
+        return {"available": False, "day": base_day, "snap": base_snap,
+                "reason": f"Latest baseline {base_day} is {gap} days old (> {BASELINE_MAX_GAP})",
+                "coverage_days": coverage}
+    return {"available": True, "day": base_day, "snap": base_snap,
+            "reason": "", "gap_days": gap, "coverage_days": coverage}
+
+
+def _delta(cur, prev):
+    if prev is None:
+        return None
+    return round(float(cur) - float(prev), 1)
+
+
+def _trend(delta, higher_is_better=False):
+    if delta is None:
+        return NA_TEXT
+    if abs(delta) < 0.05:
+        return "Stable"
+    good = delta > 0 if higher_is_better else delta < 0
+    return "Improving" if good else "Worsening"
+
+
+def _signed(value, suffix=""):
+    if value is None:
+        return NA_TEXT
+    return f"{value:+g}{suffix}"
+
+
 def _generate_daily_bug_svg(daily_stats, days=14, width=720, height=240,
                            title="Bug Daily New vs Resolved"):
     """日报用的每日新增/解决折线图（内联 SVG，Markdown/HTML 渲染器直接可读）。
@@ -157,7 +306,7 @@ def _generate_daily_bug_svg(daily_stats, days=14, width=720, height=240,
             f'font-family="-apple-system,Segoe UI,Roboto,sans-serif" fill="#8a8f98">{int(v)}</text>')
 
     xlabels = []
-    every = 2 if n <= 8 else 3
+    every = 2 if n <= 8 else (3 if n <= 20 else 5)
     for i, d in enumerate(dates):
         if i % every and i != n - 1:
             continue
@@ -215,37 +364,19 @@ def generate_daily_report(project_key, reporter=""):
     pass_rate = round(pass_modules / max(total_modules, 1) * 100, 1)
     fail_rate = round(fail_modules / max(total_modules, 1) * 100, 1)
 
-    # 统计Blocker数量：以快照 severity_totals 为准（模块 top_list 是抽样，会漏计）
-    _sev_raw = snap.get("severity_totals") or {}
-    _b_sev = _sev_raw.get("blocker") or {}
+    metrics = _snap_metrics(snap)
+    baseline = _load_baseline(project_key, snap)
+    prev = _snap_metrics(baseline["snap"]) if baseline["available"] else None
+
+    # 健康分走唯一实现（services/health_score.py），不再在报告里维护第二套公式
+    score = metrics["score"]
+    blocker_count = metrics["blocker"]
     blocker_list = []
     for m in modules:
         top_list = m.get("top_list", [])
         for it in top_list:
             if it.get("sev") == "blocker" and it.get("status") not in ["Resolved", "Closed"]:
                 blocker_list.append(it)
-    if _b_sev.get("total") is not None:
-        blocker_count = max(0, int(_b_sev.get("total", 0)) - int(_b_sev.get("resolved", 0)))
-    else:
-        blocker_count = len(blocker_list)
-
-    # 计算健康度评分
-    score = 100
-    bc_penalty = min(bc_count * 5, 40)
-    score -= bc_penalty
-    if total > 0:
-        unresolved_rate = unresolved / total
-        if unresolved_rate > 0.3:
-            rate_penalty = min((unresolved_rate - 0.3) * 50, 20)
-            score -= rate_penalty
-    if total_modules > 0:
-        fail_rate_calc = fail_modules / total_modules
-        if fail_rate_calc > 0.2:
-            fail_penalty = min((fail_rate_calc - 0.2) * 50, 25)
-            score -= fail_penalty
-    blocker_penalty = min(blocker_count * 3, 15)
-    score -= blocker_penalty
-    score = max(0, round(score))
 
     # 健康度状态
     if score >= 80:
@@ -353,7 +484,7 @@ def generate_daily_report(project_key, reporter=""):
         risk_trend = "Worsening" if net > 0 else ("Improving" if net < 0 else "Stable")
         trend_detail = f"Latest day net change vs prior day: {net:+d}."
 
-    critical_count = sum(1 for it in unresolved_bc if (it.get('sev') or '').lower() in ('critical', 'c'))
+    critical_count = metrics["critical"]
 
     # 模块级聚合：开放 Blocker / Critical / 未解决 BC（真实字段）
     mod_b_total = sum(m.get('b', 0) for m in modules)
@@ -440,6 +571,14 @@ def generate_daily_report(project_key, reporter=""):
     else:
         lines.append(f"- **Risk Trend:** {risk_trend}")
     lines.append(f"- **Volume & Quality Snapshot:** {total} issues tracked; {unresolved} open ({round(unresolved / max(total, 1) * 100, 1)}%); {bc_count} unresolved BC; resolve rate {resolve_rate}% (target ≥80%); module pass {pass_rate}% ({pass_modules}/{total_modules}); {fail_modules} module(s) in FAIL.")
+    _baseline_note = (f"baseline {baseline['day']}" if baseline["available"]
+                      else f"baseline unavailable ({baseline['reason']})")
+    _non_bug_note = stats.get("non_bug_total")
+    lines.append(
+        f"- **Data Confidence:** snapshot {snap_data_time}; {_baseline_note}; "
+        f"history coverage {baseline['coverage_days']} day(s); "
+        f"{_non_bug_note if _non_bug_note is not None else NA} non-Bug issue(s) excluded from scoring."
+    )
     lines.append(f"- **Most Critical Attention (Top {min(len(attention), 4)}):**")
     for i, a in enumerate(attention[:4], 1):
         lines.append(f"  {i}. {a}")
@@ -448,7 +587,10 @@ def generate_daily_report(project_key, reporter=""):
     lines.append(f"- **SLT Support Needed:** {slt_needed}")
     lines.append(f"- **Executive Assessment:** {assessment}")
     lines.append("")
-    lines.append(_generate_daily_bug_svg(daily_stats, title="Bug Daily New vs Resolved (Bug-only)"))
+    _chart_days = 30 if len([d for d in daily_stats if isinstance(d, dict)]) >= 30 else 14
+    lines.append(_generate_daily_bug_svg(
+        daily_stats, days=_chart_days,
+        title=f"Bug Daily New vs Resolved (Bug-only, {_chart_days}d)"))
     lines.append("")
     lines.append(f"- **CR Overall Status (Bug-only):** {cr_overall_line}")
     lines.append("")
@@ -589,17 +731,68 @@ def generate_daily_report(project_key, reporter=""):
     lines.append("")
     lines.append("| Metric | Previous | Current | Change | Readiness Expectation | Quality Gap | Trend |")
     lines.append("|---|---|---|---|---|---|---|")
-    qrows = [
-        ("Blocker (open)", NA, blocker_count, NA, "0", f"Open in {mods_with_blockers} module(s)", NA),
-        ("Critical (open)", NA, critical_count, NA, "Not Defined", "Not Assessed", NA),
-        ("Unresolved BC", NA, bc_count, (f"{_net7:+d}" if _net7 is not None else NA), "Decreasing", "7-day net open BC change", risk_trend),
-        ("Resolve Rate %", NA, resolve_rate, NA, "≥80", f"{'Below' if resolve_rate < 80 else 'At/above'} target", NA),
-        ("Module Pass %", NA, pass_rate, NA, "≥80", f"{fail_modules} module(s) in FAIL", NA),
-        ("Today Added / Resolved", NA, f"{today_new} / {today_resolved}", NA, "Resolved ≥ Added", f"Net {today_resolved - today_new:+d}", risk_trend),
-        ("7-Day Added / Resolved", NA, (f"{_added7} / {_resolved7}" if _net7 is not None else NA), (f"{_net7:+d}" if _net7 is not None else NA), "Net ≤ 0", "New inflow vs closure", risk_trend),
-        ("Reopen", NA, NA, NA, "Not Defined", "Not Available", NA),
-        ("Stale Critical Issues", NA, NA, NA, "Not Defined", "Not Available", NA),
-    ]
+    # 质量指标：Previous / Change / Trend 全部由历史快照算出；无基线才降级为 Not Available。
+    p = prev or {}
+
+    def _fmt_row(label, prev_txt, cur_txt, delta, expectation, gap, higher=False, pct=False):
+        d_txt = _signed(delta, "%" if pct else "")
+        trend = _trend(delta, higher_is_better=higher)
+        return (label, prev_txt, cur_txt, d_txt, expectation, gap, trend)
+
+    qrows = []
+    if baseline["available"]:
+        qrows.append(_fmt_row("Blocker (open)", p.get("blocker"), blocker_count,
+                              _delta(blocker_count, p.get("blocker")), "0",
+                              f"Open in {mods_with_blockers} module(s)", False))
+        qrows.append(_fmt_row("Critical (open)", p.get("critical"), critical_count,
+                              _delta(critical_count, p.get("critical")), "Not Defined",
+                              "Not Assessed", False))
+        qrows.append(_fmt_row("Unresolved BC", p.get("bc"), bc_count,
+                              _delta(bc_count, p.get("bc")), "Decreasing",
+                              "7-day net open BC change", False))
+        qrows.append(_fmt_row("Resolve Rate %", p.get("resolve_rate"), resolve_rate,
+                              _delta(resolve_rate, p.get("resolve_rate")), "≥80",
+                              f"{'Below' if resolve_rate < 80 else 'At/above'} target", True, pct=True))
+        qrows.append(_fmt_row("Module Pass %", p.get("pass_rate"), pass_rate,
+                              _delta(pass_rate, p.get("pass_rate")), "≥80",
+                              f"{fail_modules} module(s) in FAIL", True, pct=True))
+        t_new, t_res = p.get("today_new", 0), p.get("today_resolved", 0)
+        _today_delta = (today_resolved - today_new) - (t_res - t_new)
+        qrows.append(_fmt_row("Today Added / Resolved", f"{t_new} / {t_res}",
+                              f"{today_new} / {today_resolved}", _today_delta,
+                              "Resolved ≥ Added", f"Net {today_resolved - today_new:+d}", True))
+        _cur7_net = _resolved7 - _added7
+        _prev7_net = int(p.get("resolved7", 0) or 0) - int(p.get("added7", 0) or 0)
+        qrows.append(_fmt_row("7-Day Added / Resolved", f"{p.get('added7', 0)} / {p.get('resolved7', 0)}",
+                              f"{_added7} / {_resolved7}", _cur7_net - _prev7_net,
+                              "Net ≤ 0", "New inflow vs closure", False))
+        qrows.append(_fmt_row("Reopen", p.get("reopen"), metrics["reopen"],
+                              _delta(metrics["reopen"], p.get("reopen")),
+                              "0", "Currently open with Reopened status", False))
+        qrows.append(_fmt_row("Stale Critical Issues", p.get("stale"), metrics["stale"],
+                              _delta(metrics["stale"], p.get("stale")),
+                              "0", f"Open BC older than {STALE_DAYS} days", False))
+    else:
+        qrows = [
+            ("Blocker (open)", NA_TEXT, blocker_count, NA_TEXT, "0",
+             f"Open in {mods_with_blockers} module(s)", NA_TEXT),
+            ("Critical (open)", NA_TEXT, critical_count, NA_TEXT, "Not Defined",
+             "Not Assessed", NA_TEXT),
+            ("Unresolved BC", NA_TEXT, bc_count, NA_TEXT, "Decreasing",
+             "7-day net open BC change", risk_trend),
+            ("Resolve Rate %", NA_TEXT, resolve_rate, NA_TEXT, "≥80",
+             f"{'Below' if resolve_rate < 80 else 'At/above'} target", NA_TEXT),
+            ("Module Pass %", NA_TEXT, pass_rate, NA_TEXT, "≥80",
+             f"{fail_modules} module(s) in FAIL", NA_TEXT),
+            ("Today Added / Resolved", NA_TEXT, f"{today_new} / {today_resolved}", NA_TEXT,
+             "Resolved ≥ Added", f"Net {today_resolved - today_new:+d}", risk_trend),
+            ("7-Day Added / Resolved", NA_TEXT, f"{_added7} / {_resolved7}", NA_TEXT,
+             "Net ≤ 0", "New inflow vs closure", risk_trend),
+            ("Reopen", NA_TEXT, metrics["reopen"], NA_TEXT, "0",
+             f"Not Available ({baseline['reason']})", NA_TEXT),
+            ("Stale Critical Issues", NA_TEXT, metrics["stale"], NA_TEXT, "0",
+             f"Not Available ({baseline['reason']})", NA_TEXT),
+        ]
     for q in qrows:
         lines.append(f"| {q[0]} | {q[1]} | {q[2]} | {q[3]} | {q[4]} | {q[5]} | {q[6]} |")
     lines.append("")
@@ -635,8 +828,15 @@ def generate_daily_report(project_key, reporter=""):
             lines.append(f"  - {m.get('module', '')}: {', '.join(ids)}")
     blocker_ids = [it.get('id') for it in blocker_list if it.get('id')]
     lines.append(f"- **Blocker & Critical Accounting:** {blocker_count} open Blocker(s) in the bug-only snapshot; {len(blocker_ids)} captured in module top-N sampling {blocker_ids}; {critical_count} open Critical issue(s) (deduplicated by issue).")
-    lines.append("- **Reopen Traceability:** Not Available (reopen history not captured in the status snapshot).")
-    lines.append("- **Stale Defect Traceability:** Not Available (stale-tracking data not captured in the status snapshot).")
+    if metrics["reopen"]:
+        lines.append(f"- **Reopen Traceability:** {metrics['reopen']} currently open issue(s) carry a Reopened status in the snapshot (point-in-time, not a reopen event count).")
+    else:
+        lines.append("- **Reopen Traceability:** No currently open issue carries a Reopened status in the snapshot (point-in-time check).")
+    if metrics["stale_items"]:
+        top_stale = ", ".join(f"{s['id']} ({s['days']}d)" for s in metrics["stale_items"][:5])
+        lines.append(f"- **Stale Defect Traceability:** {metrics['stale']} open BC older than {STALE_DAYS} days; oldest: {top_stale}.")
+    else:
+        lines.append(f"- **Stale Defect Traceability:** No open BC older than {STALE_DAYS} days in the snapshot.")
     lines.append("")
     lines.append("---")
     lines.append("")
@@ -716,35 +916,10 @@ def generate_weekly_report(project_key, reporter=""):
     total_modules = fail_modules + pass_modules
     pass_rate = round(pass_modules / max(total_modules, 1) * 100, 1)
 
-    # 统计Blocker和Critical数量
-    blocker_count = 0
-    critical_count = 0
-    for m in modules:
-        top_list = m.get("top_list", [])
-        for it in top_list:
-            if it.get("status") not in ["Resolved", "Closed"]:
-                if it.get("sev") == "blocker":
-                    blocker_count += 1
-                elif it.get("sev") == "critical":
-                    critical_count += 1
-
-    # 计算健康度评分
-    score = 100
-    bc_penalty = min(bc_count * 5, 40)
-    score -= bc_penalty
-    if total > 0:
-        unresolved_rate = unresolved / total
-        if unresolved_rate > 0.3:
-            rate_penalty = min((unresolved_rate - 0.3) * 50, 20)
-            score -= rate_penalty
-    if total_modules > 0:
-        fail_rate_calc = fail_modules / total_modules
-        if fail_rate_calc > 0.2:
-            fail_penalty = min((fail_rate_calc - 0.2) * 50, 25)
-            score -= fail_penalty
-    blocker_penalty = min(blocker_count * 3, 15)
-    score -= blocker_penalty
-    score = max(0, round(score))
+    metrics = _snap_metrics(snap)
+    score = metrics["score"]
+    blocker_count = metrics["blocker"]
+    critical_count = metrics["critical"]
 
     if score >= 80:
         health_status = "正常"
@@ -877,18 +1052,13 @@ def generate_weekly_report(project_key, reporter=""):
             })
     
     if trend_data:
-        # SVG折线图
-        chart_dates = [d["date"] for d in trend_data]
-        chart_new = [d["new"] for d in trend_data]
-        chart_resolved = [d["resolved"] for d in trend_data]
-        chart_unresolved = [d["unresolved"] for d in trend_data]
-        
-        # 图表已去掉，直接显示数据
+        # 与日报共用同一套内联 SVG（蓝新增 / 绿解决），不再输出紫色柱状表
         lines.append("")
-        
-        # 图表已去掉
+        lines.append(_generate_daily_bug_svg(
+            recent_daily, days=7, height=220,
+            title="Bug 每日新增 / 解决（近 7 天）"))
         lines.append("")
-        
+
         # 趋势分析
         if len(trend_data) >= 2:
             first_unresolved = trend_data[0]["unresolved"]
