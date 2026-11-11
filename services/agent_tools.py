@@ -167,7 +167,15 @@ def register_builtin_tools():
             from services.project_assistant import load_snapshot
         except Exception:
             return None
-        project_key = (params or {}).get('project_key') or ctx.data.get('project_key') or 'EKSANTOS'
+        project_key = (params or {}).get('project_key') or ctx.data.get('project_key')
+        if not project_key:
+            return None
+        try:
+            from services.pa_snapshot import resolve_project_context
+            resolved = resolve_project_context(str(project_key), explicit_key=str(project_key))
+            project_key = resolved.get('key') or str(project_key).strip().upper()
+        except Exception:
+            project_key = str(project_key).strip().upper()
         snap = load_snapshot(project_key)
         if not snap and not project_key.startswith('EK'):
             try_key = 'EK' + project_key
@@ -187,7 +195,13 @@ def register_builtin_tools():
             # 从上下文中获取项目 key
             project_key = ctx.data.get('project_key', '')
         if not project_key:
-            return {'error': '未指定项目名称，请在任务中包含项目Key（如 EKSANTOS），或先在项目助手页面同步项目状态', 'available': True}
+            try:
+                from services.pa_snapshot import list_project_choices
+                candidates = list_project_choices()
+            except Exception:
+                candidates = []
+            return {'error': '未指定项目。请先选择项目后再查询，不要默认使用 Santos。',
+                    'candidates': candidates, 'available': True}
         snap = load_snapshot(project_key)
         # 如果快照不存在，尝试自动加 EK 前缀（用户常输入 SANTOS 而不是 EKSANTOS）
         if not snap and not project_key.startswith('EK'):
@@ -343,7 +357,15 @@ def register_builtin_tools():
         """在 eDart/Jira 创建 CR 工单（外部写操作，执行前需用户确认）。
         支持按识别到的 Checklist 多行批量创建：每行一张，自动跳过已建同标题的 CR。"""
         from services.project_assistant import _client
-        project_key = (params.get('project_key') or ctx.data.get('project_key') or 'EKSANTOS').strip()
+        project_key = (params.get('project_key') or ctx.data.get('project_key') or '').strip()
+        if not project_key:
+            return {'error': '未指定项目，不能创建 CR。请先选择项目或显式提供 project_key。'}
+        try:
+            from services.pa_snapshot import resolve_project_context
+            resolved = resolve_project_context(project_key, explicit_key=project_key)
+            project_key = resolved.get('key') or project_key
+        except Exception:
+            pass
         client, _cfg = _client()
         _normalize_cr_params(project_key, params)
 
@@ -423,13 +445,13 @@ def register_builtin_tools():
 
     tool_registry.register(Tool(
         name='create_cr',
-        description='在 eDart/Jira 项目（默认 EKSANTOS）创建 CR 工单（外部写操作，执行前需用户确认）。可一次按识别到的 Checklist 多行批量创建：summary 可为字符串或数组，每行创建一张，自动跳过已建同标题工单。',
+        description='在 eDart/Jira 项目创建 CR 工单（外部写操作，执行前需用户确认）。必须显式提供 project_key 或当前项目上下文，不会默认 EKSANTOS。可一次按识别到的 Checklist 多行批量创建：summary 可为字符串或数组，每行创建一张，自动跳过已建同标题工单。',
         parameters={
             'type': 'object',
             'properties': {
                 'summary': {'type': ['string', 'array'], 'items': {'type': 'string'}, 'description': 'CR 标题；可为单条字符串，或识别到的多行数组（批量建单）'},
                 'description': {'type': 'string', 'description': 'CR 详细描述（可选；批量时缺省从图片描述数组按行配对）'},
-                'project_key': {'type': 'string', 'description': '项目Key，默认 EKSANTOS'},
+                'project_key': {'type': 'string', 'description': '项目Key；未提供时使用当前项目上下文，缺失则拒绝创建'},
                 'severity': {'type': 'string', 'description': '严重级别：Blocker/Critical/Major/Minor/Trivial（可选）'},
                 'module': {'type': 'string', 'description': '所属模块（可选，写入组件）'},
                 'product_affected': {'type': 'string', 'description': '受影响产品，默认 Santos'},

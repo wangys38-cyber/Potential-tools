@@ -785,6 +785,30 @@ def init_db():
         """.format(_PK_TYPE=_PK_TYPE)))
         conn.execute(text("CREATE INDEX IF NOT EXISTS idx_push_logs_user ON ai_report_push_logs(user_id, sent_at DESC)"))
 
+        # ==================== v10.9 行动台账 ====================
+        conn.execute(text(f"""
+            CREATE TABLE IF NOT EXISTS report_action_ledger (
+                id {_PK_TYPE},
+                project_key TEXT NOT NULL,
+                action_key TEXT NOT NULL,
+                priority TEXT DEFAULT '',
+                title TEXT DEFAULT '',
+                owner TEXT DEFAULT '',
+                due TEXT DEFAULT '',
+                gate TEXT DEFAULT '',
+                first_seen TEXT DEFAULT '',
+                last_seen TEXT DEFAULT '',
+                seen_count INTEGER DEFAULT 0,
+                status TEXT DEFAULT 'open',
+                closed_at REAL DEFAULT 0,
+                closed_reason TEXT DEFAULT '',
+                created_at REAL DEFAULT 0,
+                updated_at REAL DEFAULT 0,
+                UNIQUE(project_key, action_key)
+            )
+        """.format(_PK_TYPE=_PK_TYPE)))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS idx_action_ledger_project ON report_action_ledger(project_key, status, due)"))
+
         # ==================== v8.0 跨工具数据联动表 ====================
         conn.execute(text("""
             CREATE TABLE IF NOT EXISTS ai_pipeline_data (

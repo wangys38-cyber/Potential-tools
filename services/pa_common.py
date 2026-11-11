@@ -3,6 +3,53 @@
 
 功能性问题判定、iOS 模块判定、模型输出取文本。纯函数，无副作用。
 """
+import re
+
+_PROJECT_KEY_RE = re.compile(r'\b(EK[A-Z0-9_]+)\b(?!-\d)')
+_INTERNAL_RESULT_KEYS = {
+    'project_key', 'key', 'action_key', 'jql', 'tool_input', 'tool_name',
+    'execution_id', 'session_id', 'run_id', 'id',
+}
+
+
+def localize_project_keys(text):
+    """只替换最终用户可见文本里的独立项目 Key，保留 EKSANTOS-9047 这类 CR 号。
+
+    反引号内的内容视为内部标识（JQL、Key、代码），不替换。
+    """
+    if not isinstance(text, str) or not text:
+        return text
+    try:
+        from services.pa_snapshot import list_project_choices
+        names = {str(p.get('key') or '').upper(): (p.get('name') or '').strip()
+                 for p in list_project_choices()}
+    except Exception:
+        names = {}
+    if not any(v and v != k for k, v in names.items()):
+        return text
+
+    def _replace(segment):
+        def _one(m):
+            key = m.group(1).upper()
+            name = names.get(key)
+            return name if name and name != key else m.group(0)
+        return _PROJECT_KEY_RE.sub(_one, segment)
+
+    parts = re.split(r'(`[^`]*`|```[\s\S]*?```)', text)
+    return ''.join(p if i % 2 else _replace(p) for i, p in enumerate(parts))
+
+
+def localize_result(value):
+    """递归处理最终结果里的用户可见字符串，跳过内部字段。"""
+    if isinstance(value, str):
+        return localize_project_keys(value)
+    if isinstance(value, list):
+        return [localize_result(v) for v in value]
+    if isinstance(value, dict):
+        return {k: (v if str(k) in _INTERNAL_RESULT_KEYS or str(k).endswith('_key')
+                    else localize_result(v))
+                for k, v in value.items()}
+    return value
 def _chunk_text(chunk):
     if isinstance(chunk, str):
         return chunk

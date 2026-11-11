@@ -39,8 +39,9 @@ def test_weekly_quality_rows_carry_baseline_and_target():
     for label in ("Blocker（未关闭）", "未解决 BC", "累计关闭率 %", "模块通过率 %"):
         assert label in sec
     assert "Not Available" not in sec
-    assert "| 指标 | 基线 | 当前 | 变化 |" in sec
-    assert re.search(r"\| Blocker（未关闭） \| \d+ \|", sec)
+    assert "| 指标 | 上周基线 | 当前 | 周环比 |" in sec
+    # 没有上周同日基线时显式写「无基线」，不能退化成昨日基线冒充周环比
+    assert re.search(r"\| Blocker（未关闭） \| (?:\d+|无基线) \|", sec)
 
 
 def test_shorten_title_does_not_split_english_word():

@@ -46,10 +46,12 @@ def test_santos_report_uses_mr0_everywhere():
     assert rows
     p1 = [r for r in rows if r.startswith("| P1 |")]
     assert all("| MR0 |" in r for r in p1), p1
-    # P1 / 决策必须压在 MR0 FC 之前（11-13），P2 可以跨到后续 gate
-    assert all("| 2026-11-13 |" in r for r in p1), p1
+    # P1 必须压在 MR0 FC 之前（11-13）；台账会保留首次 due，所以断言上界而不是固定值
+    p1_due = [r.strip("|").split("|")[3].strip() for r in p1]
+    assert all(d <= "2026-11-13" for d in p1_due), p1_due
     p2 = [r for r in rows if r.startswith("| P2 |")]
-    assert p2 and all("| 2026-11-25 |" in r for r in p2), p2
+    p2_due = [r.strip("|").split("|")[3].strip() for r in p2]
+    assert p2 and all(d >= "2026-11-25" for d in p2_due), p2_due
     assert all("| CF |" in r for r in p2), p2
     sec4 = md.split("### 4. MILESTONE READINESS", 1)[1].split("### 5.", 1)[0]
     assert "MR0 FC" in sec4 and "Plan library" in sec4

@@ -27,6 +27,51 @@ BASELINE_MAX_GAP = 7     # 历史基线最多回退 7 天，再久不冒充「�
 
 logger = logging.getLogger(__name__)
 
+
+def _record_action_ledger(project_key, actions, report_date, modules,
+                          unresolved_bc, functional_blockers):
+    """把本次 action 写入台账，并返回连续性统计与每条 action 的展示状态。"""
+    try:
+        from db import report_actions
+        open_ids = {str(it.get('id')) for it in unresolved_bc if it.get('id')}
+        for m in modules:
+            for it in (m.get('top_list') or []):
+                if it.get('id') and it.get('status') not in ('Resolved', 'Closed'):
+                    open_ids.add(str(it.get('id')))
+        pass_modules = {str(m.get('module')) for m in modules
+                        if str(m.get('status', '')).upper() == 'PASS'}
+        stats = report_actions.record_report_actions(
+            project_key, actions, report_date,
+            open_issue_ids=open_ids,
+            pass_modules=pass_modules,
+            functional_count=len(functional_blockers or []),
+        )
+        rows = {r['action_key']: r for r in report_actions.list_actions(project_key)}
+        current_keys = [a.get('key') for a in actions if a.get('key')]
+        status_map = {}
+        first_map = {}
+        for key in current_keys:
+            row = rows.get(key)
+            if not row:
+                continue
+            first_map[key] = row.get('first_seen') or '-'
+            if row.get('due') and str(row['due']) < report_date:
+                status_map[key] = 'overdue'
+            elif str(row.get('first_seen') or '') == report_date:
+                status_map[key] = 'new'
+            else:
+                status_map[key] = 'carried'
+        cleared = report_actions.list_cleared(project_key, stats.get('prior_date') or report_date) \
+            if stats.get('prior_date') else []
+        stats['status'] = status_map
+        stats['first_seen'] = first_map
+        stats['cleared_rows'] = cleared
+        return stats
+    except Exception as exc:
+        logger.warning('行动台账写入失败（%s）：%s', project_key, exc)
+        return None
+
+
 # 日报 / 周报的结构契约：六段固定，顺序固定（路线图 10.0 · P1）
 DAILY_REPORT_SECTIONS = (
     '### 1. EXECUTIVE SUMMARY',
@@ -200,37 +245,47 @@ def _snap_metrics(snap):
     }
 
 
-def _load_baseline(project_key, snap):
-    """取报告对比基线：快照日前一天，最远回退 BASELINE_MAX_GAP 天。
+def _load_baseline(project_key, snap, lookback_days=1, max_gap_days=BASELINE_MAX_GAP):
+    """取报告对比基线：快照日前 N 天，最远比目标日再回退 max_gap_days 天。
 
-    返回 dict：available / day / snap / gap_days / reason / coverage_days。
+    日报 lookback_days=1（昨日）；周报 lookback_days=7（上周同日，WoW）。
+    周报不能复用日报的昨日基线，否则「近 7 天」的 Change 实际是日环比。
+
+    返回 dict：available / day / target_day / snap / gap_days / lookback_days /
+              reason / coverage_days。
     """
     day = _sv_date((snap or {}).get("generated_at"))
     if day is None:
-        return {"available": False, "day": None, "snap": None,
-                "reason": "Snapshot has no valid generated_at", "coverage_days": 0}
+        return {"available": False, "day": None, "target_day": None, "snap": None,
+                "reason": "Snapshot has no valid generated_at", "coverage_days": 0,
+                "lookback_days": lookback_days}
     try:
         coverage = len(snapshot_history.list_history(project_key))
     except Exception as e:
         logger.warning("读取快照历史失败 %s: %s", project_key, e)
         coverage = 0
     if coverage < 2:
-        return {"available": False, "day": None, "snap": None,
-                "reason": "Fewer than 2 archived snapshots", "coverage_days": coverage}
+        return {"available": False, "day": None, "target_day": None, "snap": None,
+                "reason": "Fewer than 2 archived snapshots", "coverage_days": coverage,
+                "lookback_days": lookback_days}
 
-    target = _shift_day(day, -1)
+    target = _shift_day(day, -lookback_days)
     base_day, base_snap = snapshot_history.load_latest_before(project_key, target)
     if not base_snap:
-        return {"available": False, "day": None, "snap": None,
-                "reason": "No archived snapshot before the report date", "coverage_days": coverage}
+        return {"available": False, "day": None, "target_day": target, "snap": None,
+                "reason": "No archived snapshot before the target baseline date",
+                "coverage_days": coverage, "lookback_days": lookback_days}
     bd = _sv_date(base_day)
-    gap = (day - bd).days if bd else 999
-    if gap > BASELINE_MAX_GAP:
-        return {"available": False, "day": base_day, "snap": base_snap,
-                "reason": f"Latest baseline {base_day} is {gap} days old (> {BASELINE_MAX_GAP})",
-                "coverage_days": coverage}
-    return {"available": True, "day": base_day, "snap": base_snap,
-            "reason": "", "gap_days": gap, "coverage_days": coverage}
+    target_date = _sv_date(target)
+    # gap 是「基线比目标日还老多少」，而不是「基线离报告日多少天」。
+    gap = (target_date - bd).days if (bd and target_date) else 999
+    if gap > max_gap_days:
+        return {"available": False, "day": base_day, "target_day": target, "snap": base_snap,
+                "reason": f"Latest baseline {base_day} is {gap} days before target {target} (> {max_gap_days})",
+                "coverage_days": coverage, "lookback_days": lookback_days}
+    return {"available": True, "day": base_day, "target_day": target, "snap": base_snap,
+            "reason": "", "gap_days": gap, "coverage_days": coverage,
+            "lookback_days": lookback_days}
 
 
 def _delta(cur, prev):
@@ -839,6 +894,7 @@ def generate_daily_report(project_key, reporter=""):
             _owner = "Issue Owner"
         _due = _capped_due(3)
         actions.append(dict(
+            key=f"issue:{it.get('id')}" if it.get("id") else "",
             prio="P1",
             act=f"Close {it.get('id', '')} — {_shorten_title(_one_line(it.get('title', '')))} ({it.get('module', '')}, Blocker/{it.get('status', '')}) and verify.",
             owner=_owner, due=_due,
@@ -853,6 +909,7 @@ def generate_daily_report(project_key, reporter=""):
             _func_owner = "FW Lead"
         _due = _capped_due(3)
         actions.append(dict(
+            key="functional_blockers",
             prio="P1",
             act=f"Burn down the remaining {len(_extra_func)} user-facing functional Blocker(s) before the {dev_milestone} gate.",
             owner=_func_owner,
@@ -862,6 +919,7 @@ def generate_daily_report(project_key, reporter=""):
     for tf in fail_by_bc[:2]:
         _due = _business_day_after(today, 10)
         actions.append(dict(
+            key=f"module:{tf.get('module', '')}",
             prio="P2",
             act=f"Run a focused sprint on {tf.get('module', '')} to cut {tf.get('open_bc_count', tf.get('bc', 0))} unresolved BC.",
             owner=_module_owner(tf), due=_due,
@@ -876,15 +934,36 @@ def generate_daily_report(project_key, reporter=""):
     # 同一条动作只留一次，最多 6 条，避免执行清单被重复行占满
     _seen_act, _uniq = set(), []
     for a in actions:
-        _k = a["act"][:80]
+        _k = a.get("key") or a["act"][:80]
         if _k not in _seen_act:
             _seen_act.add(_k)
             _uniq.append(a)
     actions = _uniq[:6]
-    lines.append("| Priority | Follow-up Action | Owner | Due Date | Gate |")
-    lines.append("|---|---|---|---|---|")
+    ledger = _record_action_ledger(project_key, actions, today, modules,
+                                   unresolved_bc, functional_blockers)
+    if ledger:
+        if ledger.get('available'):
+            lines.append(
+                f"**Action Continuity:** {ledger['prior_count']} prior "
+                f"({ledger['carried']} carried, {ledger['new']} new) · "
+                f"{ledger['overdue']} overdue · {ledger['cleared']} cleared since last report "
+                f"({ledger.get('prior_date')}).")
+        else:
+            lines.append("**Action Continuity:** First report for this project — no prior action baseline.")
+        lines.append("")
+    lines.append("| Priority | Follow-up Action | Owner | Due Date | Gate | Status | First Seen |")
+    lines.append("|---|---|---|---|---|---|---|")
     for a in actions:
-        lines.append(f"| {a['prio']} | {a['act']} | {a['owner']} | {a['due']} | {a['ms']} |")
+        _k = a.get('key')
+        _status = (ledger or {}).get('status', {}).get(_k, '-') if _k else '-'
+        _first = (ledger or {}).get('first_seen', {}).get(_k, '-') if _k else '-'
+        lines.append(f"| {a['prio']} | {a['act']} | {a['owner']} | {a['due']} | {a['ms']} | {_status} | {_first} |")
+    if ledger and ledger.get('cleared_rows'):
+        lines.append("")
+        lines.append("**CLEARED SINCE LAST REPORT**")
+        for c in ledger['cleared_rows'][:5]:
+            lines.append(f"- {c.get('action_key')} — {_shorten_title(c.get('title') or '', 80)} "
+                         f"({c.get('closed_reason') or 'evidence confirmed'})")
     lines.append("")
     lines.append("**DECISIONS NEEDED**")
     lines.append("")
@@ -1214,7 +1293,7 @@ def generate_weekly_report(project_key, reporter=""):
     daily_stats = snap.get("daily_stats", [])
 
     metrics = _snap_metrics(snap)
-    baseline = _load_baseline(project_key, snap)
+    baseline = _load_baseline(project_key, snap, lookback_days=7)
     prev = _snap_metrics(baseline["snap"]) if baseline["available"] else None
 
     total = metrics["total"]
@@ -1305,7 +1384,8 @@ def generate_weekly_report(project_key, reporter=""):
 
     _trend_cn = {"Improving": "改善", "Worsening": "恶化", "Stable": "持平", "Mixed": "混合"}
     _non_bug = stats.get("non_bug_total")
-    _baseline_note = (f"基线 {baseline['day']}" if baseline["available"]
+    _baseline_note = (f"基线 {baseline['day']}（上周同日，目标 {baseline.get('target_day')}，"
+                      f"回退 {baseline.get('gap_days', 0)} 天）" if baseline["available"]
                       else f"无基线（{baseline['reason']}）")
     _legacy_note = ""
     if baseline["available"] and _archive_has_no_created(baseline.get("snap")):
@@ -1517,6 +1597,7 @@ def generate_weekly_report(project_key, reporter=""):
             _owner = "Issue Owner"
         _due = _capped_due(3)
         actions.append(dict(prio="P1",
+                            key=f"issue:{it.get('id')}" if it.get("id") else "",
                             act=f"关闭 {it.get('id', '')} — {_shorten_title(_one_line(it.get('title', '')))}"
                                 f"（{it.get('module', '')}，Blocker/{it.get('status', '')}）并验证。",
                             owner=_owner, due=_due,
@@ -1531,12 +1612,14 @@ def generate_weekly_report(project_key, reporter=""):
             _func_owner = "FW Lead"
         _due = _capped_due(3)
         actions.append(dict(prio="P1",
+                            key="functional_blockers",
                             act=f"在 {dev_milestone} gate 前清掉剩余 {len(_extra_func)} 个用户可感知的功能性 Blocker。",
                             owner=_func_owner, due=_due,
                             outcome="功能性 Blocker 数量归零。", ms=_milestone_for_due(_due)))
     for tf in fail_by_bc[:2]:
         _due = _business_day_after(today, 10)
         actions.append(dict(prio="P2",
+                            key=f"module:{tf.get('module', '')}",
                             act=f"对 {tf.get('module', '')} 发起专项冲刺，压降 {tf.get('open_bc_count', tf.get('bc', 0))} 条未解决 BC。",
                             owner=_module_owner(tf), due=_due,
                             outcome=f"{tf.get('module', '')} 回到 PASS。", ms=_milestone_for_due(_due)))
@@ -1547,16 +1630,49 @@ def generate_weekly_report(project_key, reporter=""):
                             outcome="里程碑保持在基线。", ms=_milestone_for_due(_due)))
     _seen_act, _uniq = set(), []
     for a in actions:
-        _k = a["act"][:80]
+        _k = a.get("key") or a["act"][:80]
         if _k not in _seen_act:
             _seen_act.add(_k)
             _uniq.append(a)
     actions = _uniq[:6]
-    lines.append("| 优先级 | 后续行动 | Owner | 截止日 | 保护的 Gate | 完成标准 |")
-    lines.append("|---|---|---|---|---|---|")
+    ledger = _record_action_ledger(project_key, actions, today, modules,
+                                   unresolved_bc, functional_blockers)
+    if ledger:
+        if ledger.get('available'):
+            lines.append(
+                f"**行动连续性：** 上期 {ledger['prior_count']} 条（结转 {ledger['carried']}、"
+                f"新增 {ledger['new']}）· 逾期 {ledger['overdue']} · 关闭 {ledger['cleared']} "
+                f"（上期 {ledger.get('prior_date')}）。")
+            _summary_line = (
+                f"**上期行动：** {ledger['prior_count']} 条：关闭 {ledger['cleared']}、"
+                f"逾期 {ledger['overdue']}、结转 {ledger['carried']}。")
+        else:
+            lines.append("**行动连续性：** 本项目首次报告，暂无上期行动基线。")
+            _summary_line = "**上期行动：** 本项目首次报告，暂无上期行动基线。"
+        lines.append("")
+        # 把上期行动结论回填到执行摘要末尾，而不是另开一段。
+        try:
+            _start = next(i for i, l in enumerate(lines) if l.startswith("## 一、执行摘要"))
+            _end = next(i for i in range(_start + 1, len(lines)) if lines[i] == "---")
+            lines.insert(_end, _summary_line)
+            lines.insert(_end + 1, "")
+        except StopIteration:
+            pass
+    lines.append("| 优先级 | 后续行动 | Owner | 截止日 | 保护的 Gate | 完成标准 | 状态 | 首次提出 |")
+    lines.append("|---|---|---|---|---|---|---|---|")
+    _status_cn = {'new': '新增', 'carried': '结转', 'overdue': '逾期'}
     for a in actions:
+        _k = a.get('key')
+        _status = _status_cn.get((ledger or {}).get('status', {}).get(_k, ''), '-') if _k else '-'
+        _first = (ledger or {}).get('first_seen', {}).get(_k, '-') if _k else '-'
         lines.append(f"| {a['prio']} | {_cell(a['act'])} | {_cell(a['owner'])} | {a['due']} | "
-                     f"{_cell(a['ms'])} | {_cell(a['outcome'])} |")
+                     f"{_cell(a['ms'])} | {_cell(a['outcome'])} | {_status} | {_first} |")
+    if ledger and ledger.get('cleared_rows'):
+        lines.append("")
+        lines.append("**本期关闭**")
+        for c in ledger['cleared_rows'][:5]:
+            lines.append(f"- {c.get('action_key')} — {_shorten_title(c.get('title') or '', 80)} "
+                         f"（{c.get('closed_reason') or '证据确认'}）")
     lines.append("")
     lines.append("**待决策**")
     lines.append("")
@@ -1694,7 +1810,7 @@ def generate_weekly_report(project_key, reporter=""):
         _q("Stale Critical", p.get("stale"), metrics["stale"],
            _delta(metrics["stale"], p.get("stale")), "0", f"超过 {STALE_DAYS} 天的未关闭 BC", False),
     ]
-    lines.append("| 指标 | 基线 | 当前 | 变化 | 目标 | 差距 | 趋势 |")
+    lines.append("| 指标 | 上周基线 | 当前 | 周环比 | 目标 | 差距 | 趋势 |")
     lines.append("|---|---|---|---|---|---|---|")
     for q in qrows:
         lines.append(f"| {_cell(q[0])} | {_cell(q[1])} | {_cell(q[2])} | {_cell(q[3])} | "

@@ -1,5 +1,40 @@
 # Potential-tools 更新日志
 
+# v10.9.0 — 2026-11-11
+
+## 报告读得对、动作接得住、项目不认错
+
+- **周报真正周环比**：`_load_baseline` 新增 `lookback_days`，日报仍取昨日、周报取上周同日；
+  gap 从“目标基线日”而不是报告日计算，拿不到上周同一天时显式写 `无基线`，
+  不再用昨日数据冒充“近 7 天”环比。周报质量指标表头改为
+  `指标 / 上周基线 / 当前 / 周环比 / 目标 / 差距 / 趋势`。
+- **行动台账**：新增 `report_action_ledger`（项目级状态）与 `report_action_runs`
+  （每期 action 集合）。日报/周报的 issue、功能性 Blocker、模块冲刺动作都有稳定
+  `action_key`，跨期输出 `new / carried / overdue / cleared`，并带 `First Seen`；
+  关闭只认证据：CR 不再未解决、模块回到 PASS、功能性 Blocker 归零；
+  仅“本期没进前 3 条”不会自动关闭。`due` 以首次提出为准，不随每次生成往后滚。
+- **项目上下文不再默认 EKSANTOS**：新增
+  `resolve_project_context`（文本显式项目 > 请求上下文 > 最近项目 > 返回候选）。
+  AI 规划、`query_project_status`、`create_cr`、简易计划器、前端 FormData
+  全部接入；没有项目时明确要求选择，不再生成错项目报告或把 CR 建到错项目。
+- **项目助手行动台账面板**：`GET /api/project/action-ledger` + 深色只读卡片，
+  显示 open / overdue / cleared、状态、Owner、Due、Gate、首次提出；
+  空态“生成一次日报后开始记录”，宽屏与 390px 均不撑破页面。
+- **对外措辞分离**：AI 最终结果把独立项目 Key 换成显示名（`EKSANTOS` → `Santos`），
+  但保留 `EKSANTOS-9047` 这类 CR 号与反引号内 JQL / Key；内部字段不替换。
+- **主题契约**：补 `docs/THEME_CONTRACT.md`，明确深色为唯一交付主题，
+  浅色不可达时不伪造截图验收。
+- **邮件 390 不溢出**：周报行动表 8 列在 600px 以下只保留优先级 / 行动 / Owner /
+  截止日 / 状态，Gate / 完成标准 / 首次提出 隐藏；固定布局 + 断词，390px 页面无横向溢出。
+- 新增 `test_weekly_baseline.py` 4 条、`test_project_context.py` 5 条、
+  `test_action_ledger.py` 8 条、`test_project_wording.py` 4 条；全量 **187 passed**。
+
+**本版不做**：新增工具页 / 导航改版、暗色邮件主题、全站浅色主题、
+统一日报英文 / 周报中文、批量拉 Jira changelog、改指标定义、改计划库数据、
+行动项手工关闭 / 编辑（留 10.9.1）。
+
+---
+
 # v10.8.0 — 2026-11-11
 
 ## 周报同构与对外身份统一

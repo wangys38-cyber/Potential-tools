@@ -1600,6 +1600,15 @@
                 const formData = new FormData();
                 formData.append('task', task);
                 formData.append('agent_role', currentAgentRole);
+                // 当前项目上下文：项目助手最近选择，避免后端静默落到 EKSANTOS
+                var projectKey = '';
+                try {
+                    projectKey = localStorage.getItem((window._USER_PREFIX || '') + 'pa_last_project') || '';
+                } catch (e) {}
+                if (projectKey) {
+                    formData.append('project_key', projectKey);
+                    formData.append('recent_project_key', projectKey);
+                }
                 if (currentSessionId) {
                     formData.append('session_id', currentSessionId);
                 }

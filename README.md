@@ -4,12 +4,22 @@
 
 覆盖 CR 缺陷分析、项目状态日报、智能知识库、研发智能体、计划与测试报告、邮件与会议纪要等 20+ 工具页。
 
-[![Version](https://img.shields.io/badge/version-v10.8.0-blue.svg)](https://github.com/wangys38-cyber/Potential-tools)
+[![Version](https://img.shields.io/badge/version-v10.9.0-blue.svg)](https://github.com/wangys38-cyber/Potential-tools)
 [![Python](https://img.shields.io/badge/python-3.13-green.svg)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.x-lightgrey.svg)](https://flask.palletsprojects.com/)
 [![License](https://img.shields.io/badge/license-MIT-orange.svg)](LICENSE)
 
 ---
+
+## v10.9.0 重点：报告读得对、动作接得住、项目不认错
+
+这一版只修三个真实问题，不扩展新工具页。
+
+- **周报真正周环比**：日报仍对昨日，周报改对上周同一天；拿不到就写 `无基线`，不再拿昨日数据冒充“近 7 天”；质量指标表头明确 `上周基线 / 当前 / 周环比`；
+- **行动台账**：日报/周报的每条动作有稳定 `action_key`，跨期显示 `新增 / 结转 / 逾期 / 已关闭` 与 `首次提出`；关闭只认证据（CR 消失、模块回 PASS、功能性 Blocker 归零），不再因为“本期没进前 3 条”就自动消失；`due` 固定在首次提出，不会每次生成往后滚；
+- **项目上下文不默认**：显式项目 > 请求上下文 > 最近项目 > 返回候选；没有项目就要求选择，不再生成错项目报告，也不会把 CR 建到错项目；
+- **项目助手台账面板**：深色只读卡片，显示 open / overdue / cleared 与每条动作的 Owner / Due / Gate；空态明确；
+- **对外措辞分离**：AI 结果把独立项目 Key 换成 `Santos` 这类显示名，`EKSANTOS-9047` 这类 CR 号原样保留。
 
 ## v10.8.0 重点：周报变成和日报同一套高管报告
 

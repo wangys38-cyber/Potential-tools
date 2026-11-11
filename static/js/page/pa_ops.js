@@ -456,6 +456,21 @@
         '<div class="ops-panel-head"><span class="ops-panel-title">未解决 Blocker / Critical</span>' +
           '<span class="ops-panel-note">' + (snap.unresolved_bc || []).length + ' 条</span></div>' +
         bcTable(snap.unresolved_bc) +
+      '</section>' +
+
+      /* v10.9 行动台账：只读跨期状态，生成日报/周报后自动累积 */
+      '<section class="ops-panel ops-section pa-ledger-card">' +
+        '<div class="pa-ledger-head">' +
+          '<div><h3>行动台账</h3>' +
+            '<div class="pa-ledger-sub">跨期结转、逾期与关闭，只读视图</div></div>' +
+          '<div class="pa-ledger-kpis" id="paLedgerKpis">' +
+            '<span><b id="paLedgerOpen">–</b> open</span>' +
+            '<span class="warn"><b id="paLedgerOverdue">–</b> overdue</span>' +
+            '<span class="ok"><b id="paLedgerCleared">–</b> cleared</span>' +
+          '</div>' +
+        '</div>' +
+        '<div class="pa-ledger-table" id="paLedgerTable"></div>' +
+        '<div class="pa-ledger-empty" id="paLedgerEmpty">暂无行动台账；生成一次日报后开始记录。</div>' +
       '</section>';
 
     var more = $('paOpsDetailMore');
@@ -465,6 +480,7 @@
         openCrDrawer('*', { scope: 'all' });
       });
     }
+    if (window.PaActionLedger) window.PaActionLedger.load(snap.project_key);
 
     /* BC 表整行：点开该模块的未解决 CR，并定位到这一条 */
     var bctable = box.querySelector('.ops-bc-table') || box;

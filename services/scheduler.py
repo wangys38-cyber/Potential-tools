@@ -139,8 +139,20 @@ def _project_display_name(project_key):
     return key
 
 
+def _tag_action_table(html_body):
+    """给行动表加 class，供邮件移动端隐藏次要列；其他表不受影响。"""
+    import re
+    def _one(m):
+        block = m.group(0)
+        if ('后续行动' in block) or ('Follow-up Action' in block):
+            return block.replace('<table', '<table class="action-table"', 1)
+        return block
+    return re.sub(r'<table.*?</table>', _one, html_body or '', flags=re.S)
+
+
 def _wrap_report_email(html_body, report_type, project_key, generated_at):
     """把报告 HTML 包成邮件外框；排版口径与牛马笔记日报保持一致。"""
+    html_body = _tag_action_table(html_body)
     _ts = generated_at.strftime('%Y-%m-%d %H:%M')
     return f"""<!doctype html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -173,10 +185,27 @@ def _wrap_report_email(html_body, report_type, project_key, generated_at):
     .report-content h1:first-child {{ font-size:23px !important; }}
     .report-content h2:first-child {{ font-size:23px !important; }}
     .report-content h3 {{ font-size:17px !important; }}
-    .report-content table {{ font-size:11.5px !important; }}
+    .report-content table {{ font-size:11.5px !important; table-layout:fixed !important; width:100% !important; }}
     .report-content th {{ white-space:normal !important; padding:5px 4px !important; }}
-    .report-content td {{ padding:5px 4px !important; }}
+    .report-content td {{ padding:5px 4px !important; overflow-wrap:anywhere !important; word-break:break-word !important; }}
     .report-content td:nth-child(4), .report-content span.nb-nowrap {{ white-space:normal !important; }}
+    /* 行动表 8 列在 390px 下只保留优先级 / 行动 / Owner / 截止日 / 状态 */
+    .report-content table.action-table th:nth-child(5),
+    .report-content table.action-table td:nth-child(5),
+    .report-content table.action-table th:nth-child(6),
+    .report-content table.action-table td:nth-child(6),
+    .report-content table.action-table th:nth-child(8),
+    .report-content table.action-table td:nth-child(8) {{ display:none !important; }}
+    .report-content table.action-table th:nth-child(1) {{ width:12% !important; }}
+    .report-content table.action-table td:nth-child(1) {{ width:12% !important; }}
+    .report-content table.action-table th:nth-child(2) {{ width:44% !important; }}
+    .report-content table.action-table td:nth-child(2) {{ width:44% !important; }}
+    .report-content table.action-table th:nth-child(3) {{ width:16% !important; }}
+    .report-content table.action-table td:nth-child(3) {{ width:16% !important; }}
+    .report-content table.action-table th:nth-child(4) {{ width:18% !important; }}
+    .report-content table.action-table td:nth-child(4) {{ width:18% !important; }}
+    .report-content table.action-table th:nth-child(7) {{ width:10% !important; }}
+    .report-content table.action-table td:nth-child(7) {{ width:10% !important; }}
   }}
 </style></head>
 <body>

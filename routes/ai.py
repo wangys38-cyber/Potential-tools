@@ -22,6 +22,7 @@ from services.ai import report_generator, report_pusher
 from services.ai import data_pipeline
 from db import pipeline as pipeline_db
 from services import agent_trace
+from services.pa_common import localize_result
 
 logger = logging.getLogger(__name__)
 
@@ -1056,6 +1057,8 @@ def execute_agent_task():
     task = request.form.get('task', '').strip()
     session_id = request.form.get('session_id', '')
     agent_role = request.form.get('agent_role', 'auto')  # auto, general, project_manager, cr_analyst, data_engineer, reporter, multi
+    project_key_input = request.form.get('project_key', '').strip()
+    recent_project_key = request.form.get('recent_project_key', '').strip()
     image_data = request.form.get('image_data', '')
     image_name = request.form.get('image_name', '')
     file_data = request.form.get('file_data', '')
@@ -1098,6 +1101,16 @@ def execute_agent_task():
             ctx.data['user_id'] = user_id
             ctx.data['execution_id'] = execution_id
             ctx.data['agent_role'] = agent_role
+            ctx.data['recent_project_key'] = recent_project_key
+            try:
+                from services.pa_snapshot import resolve_project_context
+                project_context = resolve_project_context(
+                    task, explicit_key=project_key_input, recent_key=recent_project_key)
+                ctx.data['project_candidates'] = project_context.get('candidates') or []
+                if project_context.get('key'):
+                    ctx.data['project_key'] = project_context['key']
+            except Exception as _pe:
+                logger.warning('项目上下文解析失败: %s', _pe)
 
             # 附带图片：解码保存到临时文件，注入上下文
             if image_data:
@@ -1186,15 +1199,16 @@ def execute_agent_task():
                     'depends_on': []
                 })
 
-            yield f"data: {json.dumps({'type': 'plan_created', 'steps': steps, 'plan_summary': plan.summary, 'is_ai_generated': plan.is_ai_generated})}\n\n"
+            yield f"data: {json.dumps({'type': 'plan_created', 'steps': steps, 'plan_summary': localize_result(plan.summary), 'is_ai_generated': plan.is_ai_generated}, ensure_ascii=False)}\n\n"
 
             # 更新执行记录
             agent_v2.update_execution(execution_id, status='executing', total_steps=len(steps), plan_summary=plan.summary)
 
             # 步骤2：执行每个步骤
             completed = 0
-            # 从任务中提取项目名称（兜底机制）
-            default_project_key = _extract_project_key(task)
+            # 从任务 + 当前项目上下文解析；没有上下文时不默认任何项目
+            default_project_key = ctx.data.get('project_key') or _extract_project_key(
+                task, explicit_key=project_key_input, recent_key=recent_project_key)
             for i, step in enumerate(steps):
                 tool_name = (step.get('tool_name') or '').strip()
                 reasoning = step.get('reasoning', '')
@@ -1290,8 +1304,10 @@ def execute_agent_task():
 
             # 步骤3：生成最终结果
             final_result = ctx.data.get('last_report') or ctx.data.get('final_result') or {'message': '任务执行完成', 'completed_steps': completed, 'total_steps': len(steps)}
+            # 对外只换独立项目 Key 为显示名；CR 号（EKSANTOS-9047）与反引号内 JQL 保留
+            final_result = localize_result(final_result)
 
-            yield f"data: {json.dumps({'type': 'final_result', 'result': final_result})}\n\n"
+            yield f"data: {json.dumps({'type': 'final_result', 'result': final_result}, ensure_ascii=False)}\n\n"
 
             # 更新执行记录为完成
             agent_v2.update_execution(execution_id, status='completed', final_result=json.dumps(final_result, ensure_ascii=False) if isinstance(final_result, dict) else str(final_result))
@@ -1316,24 +1332,11 @@ def execute_agent_task():
     })
 
 
-def _extract_project_key(task):
-    """从任务文本中提取项目名称"""
-    task_lower = task.lower()
-    # 常见项目名称映射
-    project_mapping = {
-        'santos': 'EKSANTOS',
-        'pasha': 'EKPASHA',
-        'rhodes': 'EKRHODES',
-        'gopher': 'EKGOPHER',
-        'eksantos': 'EKSANTOS',
-        'ekpasha': 'EKPASHA',
-        'ekrhodes': 'EKRHODES',
-        'ekgopher': 'EKGOPHER'
-    }
-    for keyword, project_key in project_mapping.items():
-        if keyword in task_lower:
-            return project_key
-    return 'EKSANTOS'  # 默认值
+def _extract_project_key(task, explicit_key='', recent_key=''):
+    """从任务文本 + 当前项目上下文解析项目；无法确定时返回 None，不默认 EKSANTOS。"""
+    from services.pa_snapshot import resolve_project_context
+    result = resolve_project_context(task, explicit_key=explicit_key, recent_key=recent_key)
+    return result.get('key') or None
 
 
 def _parse_mention(task):
@@ -1444,7 +1447,7 @@ def _execute_multi_agent_task(user_id, task, session_id):
             yield f"data: {json.dumps({'type': 'execution_started', 'execution_id': execution_id, 'session_id': session_id, 'agent_role': 'multi', 'agent_name': '多Agent协作'})}\n\n"
 
             # 执行协作任务
-            result = orchestrator.execute_collaborative_task(task, on_event=on_event)
+            result = localize_result(orchestrator.execute_collaborative_task(task, on_event=on_event))
 
             # 更新执行记录
             agent_v2.update_execution(
@@ -1478,12 +1481,16 @@ def _generate_simple_plan(task, ctx):
 
     # 项目状态查询相关
     if any(kw in task_lower for kw in ['项目状态', '检查项目', '项目情况', 'project status']):
-        # 提取项目名
-        project_key = 'EKSANTOS'  # 默认
-        for kw in ['santos', 'pasha', 'ekpasha', 'eksantos']:
-            if kw in task_lower:
-                project_key = 'EK' + kw.upper().replace('EK', '') if not kw.upper().startswith('EK') else kw.upper()
-                break
+        # 项目名从文本/上下文解析；解析不到就不生成“查 EKSANTOS”的假计划
+        from services.pa_snapshot import resolve_project_context
+        project_context = resolve_project_context(
+            task,
+            explicit_key=(ctx.data.get('project_key') if ctx else '') or '',
+            recent_key=(ctx.data.get('recent_project_key') if ctx else '') or '',
+        )
+        project_key = project_context.get('key')
+        if not project_key:
+            return {'steps': [], 'summary': '未指定项目；请说明要检查 Santos、Pasha 还是其他项目。'}
         steps.append({
             'tool_name': 'query_project_status',
             'tool_input': {'project_key': project_key},
@@ -1612,7 +1619,7 @@ def execute_multi_agent_task():
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
 
             # 执行协作任务
-            result = orchestrator.execute_collaborative_task(task, on_event=on_event)
+            result = localize_result(orchestrator.execute_collaborative_task(task, on_event=on_event))
 
             # 更新执行记录
             agent_v2.update_execution(

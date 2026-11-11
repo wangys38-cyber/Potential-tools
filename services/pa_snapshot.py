@@ -160,6 +160,70 @@ def resolve_project(text, projects=None):
     return client.resolve_project(text, projects)
 
 
+def _normalize_project_key(key):
+    key = str(key or '').strip().upper()
+    if not key:
+        return ''
+    if not key.startswith('EK'):
+        key = 'EK' + key
+    return key
+
+
+def list_project_choices():
+    """本地已同步项目清单（只读快照目录，不请求 Jira）。"""
+    rows = list_snapshot_summaries()
+    out = []
+    for row in rows:
+        key = str(row.get('key') or '').strip()
+        if not key:
+            continue
+        out.append({'key': key, 'name': str(row.get('name') or '').strip()})
+    return out
+
+
+def resolve_project_context(text='', explicit_key='', recent_key=''):
+    """按「文本显式项目 → 请求上下文 → 最近项目」解析项目，绝不默认 EKSANTOS。
+
+    返回 dict：key / name / source / candidates。
+    key 为空表示无法确定，调用方必须让用户选择，不能猜测。
+    """
+    choices = list_project_choices()
+    by_key = {str(c['key']).upper(): c for c in choices}
+
+    def _valid(key):
+        key = _normalize_project_key(key)
+        return key if key in by_key else ''
+
+    # 1) 文本里显式点名的项目，最长别名优先，避免 PASHA 命中 PASHALOC。
+    matched = []
+    text_lower = str(text or '').lower()
+    for choice in choices:
+        key = str(choice['key']).upper()
+        aliases = {key.lower(), key[2:].lower() if key.startswith('EK') else key.lower()}
+        name = str(choice.get('name') or '').strip().lower()
+        if name:
+            aliases.add(name)
+        for alias in aliases:
+            if alias and alias in text_lower:
+                matched.append((len(alias), choice, alias))
+                break
+    if matched:
+        matched.sort(key=lambda item: (-item[0], item[2]))
+        best = matched[0][1]
+        return {'key': best['key'], 'name': best.get('name') or best['key'],
+                'source': 'text', 'candidates': choices}
+
+    # 2) 请求携带的当前项目；3) 会话最近项目。
+    for source, candidate in (('request', explicit_key), ('recent', recent_key)):
+        key = _valid(candidate)
+        if key:
+            choice = by_key[key]
+            return {'key': key, 'name': choice.get('name') or key,
+                    'source': source, 'candidates': choices}
+
+    return {'key': '', 'name': '', 'source': 'none', 'candidates': choices}
+
+
 # ============================ 快照读写 ============================
 @ttl_cache.ttl_cache(ttl_seconds=10, key_prefix='pa_snapshot')
 def load_snapshot(project_key):

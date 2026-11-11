@@ -63,7 +63,7 @@ def test_previous_stale_reopen_are_populated(monkeypatch):
     cur = _snap(open_blockers=3, open_criticals=2, stale_created="2025-01-01", reopen=2)
     base = _snap(open_blockers=5, open_criticals=4, stale_created="2025-01-01", reopen=1)
     monkeypatch.setattr(pa, "load_snapshot", lambda key: cur)
-    monkeypatch.setattr(pa, "_load_baseline", lambda key, snap: {
+    monkeypatch.setattr(pa, "_load_baseline", lambda key, snap, **kwargs: {
         "available": True, "day": "2026-11-10", "snap": base, "reason": "",
         "gap_days": 1, "coverage_days": 5,
     })
@@ -88,7 +88,7 @@ def test_previous_stale_reopen_are_populated(monkeypatch):
 def test_no_baseline_degrades_with_reason(monkeypatch):
     cur = _snap(open_blockers=3, open_criticals=2)
     monkeypatch.setattr(pa, "load_snapshot", lambda key: cur)
-    monkeypatch.setattr(pa, "_load_baseline", lambda key, snap: {
+    monkeypatch.setattr(pa, "_load_baseline", lambda key, snap, **kwargs: {
         "available": False, "day": None, "snap": None,
         "reason": "Fewer than 2 archived snapshots", "coverage_days": 1,
     })

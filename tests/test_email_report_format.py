@@ -67,3 +67,16 @@ def test_email_body_is_wrapped_inside_report_content():
     assert '<div class="report-content">' in html
     assert "<blockquote>" in html
     assert "Red · 42/100" in html
+
+
+def test_email_tags_only_action_table_for_mobile_column_trim():
+    html = _render(
+        '<table><thead><tr><th>优先级</th><th>后续行动</th><th>Owner</th></tr></thead></table>'
+        '<table><thead><tr><th>指标</th><th>当前</th></tr></thead></table>'
+    )
+    assert html.count('class="action-table"') == 1
+    assert html.index('class="action-table"') < html.index('<th>指标</th>')
+    # 390 下隐藏 Gate / 完成标准 / 首次提出，只保留五列
+    assert 'table.action-table th:nth-child(5)' in html
+    assert 'table.action-table th:nth-child(8)' in html
+    assert 'display:none !important' in html

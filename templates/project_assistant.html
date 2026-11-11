@@ -4716,6 +4716,108 @@ html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-status-tag {
   background: rgba(76, 195, 138, 0.14) !important;
 }
 html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-cache { color: #8b93a5 !important; }
+
+/* v10.9 行动台账：只读、跨期状态，深色卡片 + 单一蓝色语义 */
+html body div.pa-page .pa-ledger-card {
+  margin-top: 16px !important;
+  padding: 18px 20px 16px !important;
+  min-width: 0;
+}
+html body div.pa-page .pa-ledger-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+html body div.pa-page .pa-ledger-sub {
+  margin-top: 4px;
+  color: #7a8296 !important;
+  font-size: 12px;
+  line-height: 16px;
+}
+html body div.pa-page .pa-ledger-kpis {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  color: #a3a9b8 !important;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+html body div.pa-page .pa-ledger-kpis b {
+  color: #eef0f5 !important;
+  font-size: 15px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  margin-right: 4px;
+}
+html body div.pa-page .pa-ledger-kpis .warn b { color: #ffb454 !important; }
+html body div.pa-page .pa-ledger-kpis .ok b { color: #4cc38a !important; }
+html body div.pa-page .pa-ledger-table {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+html body div.pa-page .pa-ledger-table table {
+  width: 100%;
+  min-width: 620px;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+html body div.pa-page .pa-ledger-table th {
+  text-align: left;
+  padding: 0 10px 8px;
+  color: #7a8296 !important;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  border-bottom: 1px solid rgba(238, 240, 245, 0.08);
+  white-space: nowrap;
+}
+html body div.pa-page .pa-ledger-table td {
+  padding: 9px 10px;
+  color: #cfd4de !important;
+  font-size: 12px;
+  line-height: 18px;
+  border-bottom: 1px solid rgba(238, 240, 245, 0.06);
+  vertical-align: top;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html body div.pa-page .pa-ledger-table td.title { color: #eef0f5 !important; }
+html body div.pa-page .pa-ledger-table td.mono {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+html body div.pa-page .pa-ledger-table tr:last-child td { border-bottom: 0; }
+html body div.pa-page .pa-ledger-table .pa-ledger-status {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 5px;
+  font-size: 11px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+html body div.pa-page .pa-ledger-table .st-new { color: #9cc0ff !important; background: rgba(87, 143, 255, 0.14); }
+html body div.pa-page .pa-ledger-table .st-carried { color: #a3a9b8 !important; background: rgba(238, 240, 245, 0.06); }
+html body div.pa-page .pa-ledger-table .st-overdue { color: #ff9b9b !important; background: rgba(229, 72, 77, 0.14); }
+html body div.pa-page .pa-ledger-table .st-cleared { color: #78d6a8 !important; background: rgba(76, 195, 138, 0.12); }
+html body div.pa-page .pa-ledger-empty {
+  padding: 18px 0 14px;
+  color: #7a8296 !important;
+  font-size: 12px;
+  line-height: 18px;
+}
+@media (max-width: 640px) {
+  html body div.pa-page .pa-ledger-card { padding: 14px !important; }
+  html body div.pa-page .pa-ledger-kpis { gap: 10px; }
+  html body div.pa-page .pa-ledger-table table { min-width: 560px; }
+}
 </style>
 </body>
 </html>

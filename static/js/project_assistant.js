@@ -267,6 +267,66 @@
     loadAutoRefreshStatus();
   }
 
+  /* ---------------- 行动台账（只读） ---------------- */
+  function loadActionLedger(key) {
+    var table = $('paLedgerTable'), empty = $('paLedgerEmpty');
+    if (!table || !empty) return;
+    table.innerHTML = '';
+    empty.style.display = '';
+    empty.textContent = '读取行动台账…';
+    fetch('/api/project/action-ledger?project_key=' + encodeURIComponent(key),
+          { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j.status !== 'success') throw new Error(j.error || '读取失败');
+        renderActionLedger(j.data || {});
+      })
+      .catch(function () {
+        empty.style.display = '';
+        empty.textContent = '行动台账暂不可用；生成日报后会自动记录。';
+      });
+  }
+
+  function renderActionLedger(data) {
+    var rows = data.rows || [];
+    var open = data.open || 0, overdue = data.overdue || 0, cleared = data.cleared || 0;
+    var kOpen = $('paLedgerOpen'), kOver = $('paLedgerOverdue'), kClear = $('paLedgerCleared');
+    if (kOpen) kOpen.textContent = open;
+    if (kOver) kOver.textContent = overdue;
+    if (kClear) kClear.textContent = cleared;
+
+    var table = $('paLedgerTable'), empty = $('paLedgerEmpty');
+    if (!rows.length) {
+      table.innerHTML = '';
+      empty.style.display = '';
+      empty.textContent = '暂无行动台账；生成一次日报后开始记录。';
+      return;
+    }
+    empty.style.display = 'none';
+    var today = new Date().toISOString().slice(0, 10);
+    var shown = rows.slice(0, 8);
+    var html = '<table><colgroup><col style="width:68px"><col><col style="width:92px">' +
+      '<col style="width:92px"><col style="width:64px"><col style="width:96px"></colgroup>' +
+      '<thead><tr><th>状态</th><th>行动</th><th>Owner</th><th>Due</th><th>Gate</th>' +
+      '<th>首次提出</th></tr></thead><tbody>';
+    shown.forEach(function (r) {
+      var label = '结转', cls = 'st-carried';
+      if (r.status === 'cleared') { label = '已关闭'; cls = 'st-cleared'; }
+      else if (r.overdue) { label = '逾期'; cls = 'st-overdue'; }
+      else if (String(r.first_seen || '') === today) { label = '新增'; cls = 'st-new'; }
+      html += '<tr>' +
+        '<td><span class="pa-ledger-status ' + cls + '">' + label + '</span></td>' +
+        '<td class="title">' + esc(r.title || r.action_key || '') + '</td>' +
+        '<td>' + esc(r.owner || '–') + '</td>' +
+        '<td class="mono">' + esc(r.due || '–') + '</td>' +
+        '<td>' + esc(r.gate || '–') + '</td>' +
+        '<td class="mono">' + esc(r.first_seen || '–') + '</td>' +
+        '</tr>';
+    });
+    html += '</tbody></table>';
+    table.innerHTML = html;
+  }
+
   /* ---------------- 项目健康度评分 ---------------- */
   function renderHealthScore(st, snap) {
     var total = st.total != null ? st.total : 0;
@@ -1706,6 +1766,7 @@
       if (window.PaOps) window.PaOps.boot(lastKey || '');
     });
   }
+  window.PaActionLedger = { load: loadActionLedger };
 })();
 
 /* V9.1 周报生成按钮 */

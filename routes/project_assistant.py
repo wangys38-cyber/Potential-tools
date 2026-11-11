@@ -71,6 +71,24 @@ def create_project_blueprint():
         overview_cache.update({'ts': now, 'payload': payload})
         return jsonify(payload)
 
+    # ---------------- 行动台账（只读） ----------------
+    @bp.route('/api/project/action-ledger', methods=['GET'])
+    @login_required_or_guest
+    def project_action_ledger():
+        project_key = (request.args.get('project_key') or '').strip()
+        if not project_key:
+            return jsonify({'status': 'error', 'error': '缺少 project_key'}), 400
+        try:
+            from db import report_actions
+            resolved = pa.resolve_project_context(project_key, explicit_key=project_key)
+            key = resolved.get('key') or project_key.upper()
+            data = report_actions.ledger_summary(key)
+            data['project_key'] = key
+            return jsonify({'status': 'success', 'data': data})
+        except Exception as e:
+            logger.error('读取行动台账失败: %s', traceback.format_exc())
+            return jsonify({'status': 'error', 'error': f'{type(e).__name__}: {e}'}), 200
+
     # ---------------- 加载 / 生成项目状态（后台任务） ----------------
     @bp.route('/api/project/load', methods=['POST'])
     @login_required_or_guest
