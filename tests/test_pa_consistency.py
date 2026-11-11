@@ -26,6 +26,11 @@ from services.cr_status_summary import _is_resolved  # noqa: E402
 from services.health_score import health_score  # noqa: E402
 
 REAL_SNAPSHOT = os.path.join(ROOT, 'data', 'project_cache', 'EKHARMONY.json')
+_NEW_HEADER = ','.join([
+    'Issue key', 'Summary', 'Issue Type', 'Status', 'Assignee', 'Component/s',
+    'Labels', 'Created', 'Resolved', 'Fix Version/s', 'Priority',
+    'Custom field (Severity)', 'Custom field (Closed Date)',
+])
 
 
 def _real():
@@ -195,7 +200,7 @@ def test_prune_project_csvs_ignores_user_uploads():
         for i in range(5):
             p = os.path.join(tmp, f'excel_hist{i}.csv')
             with open(p, 'w', encoding='utf-8') as f:
-                f.write(ps.CSV_SNAPSHOT_HEADER + '\nEKTEST-1,x\n')
+                f.write(_NEW_HEADER + '\nEKTEST-1,x\n')
             os.utime(p, (1000 + i, 1000 + i))
         user = os.path.join(tmp, 'excel_user.csv')
         with open(user, 'w', encoding='utf-8') as f:
@@ -207,6 +212,32 @@ def test_prune_project_csvs_ignores_user_uploads():
     finally:
         ps.UPLOAD_DIR, ps.CACHE_DIR = old_upload, old_cache
         shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_bug_only_scoring_excludes_story_and_checklist():
+    """评分只吃 Bug 单：Story（需求）、Check List、Engineering Work 不计入 BC/FAIL。"""
+    from services.cr_status_summary import build_module_summary, is_bug_issue
+
+    assert is_bug_issue({'issue_type': 'Bug'}) is True
+    assert is_bug_issue({'issue_type': 'Sub-task'}) is False
+    assert is_bug_issue({'issue_type': 'Story'}) is False
+    assert is_bug_issue({'issue_type': 'Check List'}) is False
+    assert is_bug_issue({'issue_type': 'Engineering Work'}) is False
+    assert is_bug_issue({'issue_type': ''}) is True, '旧 CSV 没有类型时保持原口径'
+
+    mixed = [
+        {'id': 'P-1', 'title': 'bug1', 'module': 'M1', 'severity': 'P0', 'status': 'New', 'issue_type': 'Bug'},
+        {'id': 'P-2', 'title': 'story1', 'module': 'M1', 'severity': 'P0', 'status': 'New', 'issue_type': 'Story'},
+        {'id': 'P-3', 'title': 'check1', 'module': 'M2', 'severity': 'P0', 'status': 'New', 'issue_type': 'Check List'},
+        {'id': 'P-4', 'title': 'bug closed', 'module': 'M2', 'severity': 'P1', 'status': 'Closed', 'issue_type': 'Bug'},
+    ]
+    bugs = [it for it in mixed if is_bug_issue(it)]
+    md, stats = build_module_summary(bugs, project_name='P')
+    assert stats['total'] == 2, stats
+    assert stats['unresolved'] == 1, stats
+    assert stats['bc_unresolved'] == 1, stats
+    fail_modules = [line for line in md.splitlines() if '❌' in line]
+    assert fail_modules, md
 
 
 def test_aging_unresolved_matches_kpi():

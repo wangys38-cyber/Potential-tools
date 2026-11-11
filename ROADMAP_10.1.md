@@ -57,6 +57,20 @@
   只回收表头一致的本系统生成文件；一次性清理 488 份 / 945.8 MB
 - [ ] 后续：`Review Resolved`（待验证）是否也视为终态，等 eDart 流程确认
 
+## v10.3.2 追加（2026-11-11）：评分只统计 Bug 单
+
+- [x] Jira CSV 11 → 13 列，新增 `Issue Type` / `Priority`；两条分析链路把
+  `issue_type` 带进 `all_issues`
+- [x] `cr_status_summary.is_bug_issue()` 统一判定；快照、老化分析、模块明细抽屉、
+  AI 上下文全部改为只吃 Bug 单
+- [x] 快照新增 `bug_total` / `non_bug_total` / `non_bug_types` / `severity_totals` /
+  `csv_rows`；`stats` 新增 `total_all` / `bug_total` / `non_bug_total` / `type_unknown`
+- [x] 七个项目按新口径重建：EKHARMONY 未解决 234 → 181、BC 115 → 113、分 17 → 19；
+  EKANDES 229 → 192、BC 141 → 105、分 18 → 19；EKATLAS 1730 → 1632、BC 353 → 341
+- [x] 值班台 KPI「CR 总数」改为「Bug 单」，并展示「另有 N 条非 Bug 单不计入评分」
+- [x] pytest 131 passed（新增 Story / Check List 剔除用例）
+- [ ] 后续：趋势图（近 30 天新增/解决）仍按全量单据统计，若要与评分同源需再改分析器
+
 ## 明确不做
 
 - 不动 `templates/_navbar.html` 里「内容铺满整屏」的全站策略（改面太大，继续逐页覆盖）

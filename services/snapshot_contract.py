@@ -183,8 +183,8 @@ def kb_doc_errors(markdown, snap, score):
     if '健康度评分：** %s/100' % score not in md:
         errors.append('健康度评分未写入或与计算结果不一致（期望 %s/100）' % score)
 
-    for label, value in (('| CR 总数 |', total),
-                         ('| 未解决 CR |', unresolved),
+    for label, value in (('| Bug 总数 |', total),
+                         ('| 未解决 Bug |', unresolved),
                          ('| 未解决 BC（Blocker+Critical） |', bc),
                          ('| FAIL 模块 |', fail_n),
                          ('| PASS 模块 |', pass_n)):
@@ -218,8 +218,8 @@ def readback_markers(snap, score):
     return [
         '# 项目状态 - %s（%s）' % (_text(snap.get('project_name')), _text(snap.get('project_key'))),
         '健康度评分：** %s/100' % score,
-        '| CR 总数 | %s |' % snap.get('total'),
-        '| 未解决 CR | %s |' % stats.get('unresolved'),
+        '| Bug 总数 | %s |' % snap.get('total'),
+        '| 未解决 Bug | %s |' % stats.get('unresolved'),
         '| 未解决 BC（Blocker+Critical） | %s |' % stats.get('bc_unresolved'),
         '| FAIL 模块 | %d |' % fail_n,
         '| PASS 模块 | %d |' % pass_n,

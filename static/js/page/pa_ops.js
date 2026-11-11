@@ -138,7 +138,7 @@
     if (n.title) n.title.textContent = module === '*' ? '全部模块' : module;
     if (n.sub) {
       n.sub.innerHTML = '<b>' + fmt(bc) + '</b> 条未解决 BC · <b>' + fmt(unresolved) + '</b> 条未解决 · ' +
-        '<b>' + fmt(total) + '</b> 条 CR 总数';
+        '<b>' + fmt(total) + '</b> 条 Bug 单';
     }
     if (n.bc) n.bc.textContent = fmt(bc);
     if (n.all) n.all.textContent = fmt(unresolved);
@@ -414,6 +414,10 @@
     var mods = fail + passm;
     var resolveRate = total ? Math.round(((total - unresolved) / total) * 1000) / 10 : 0;
     var latest = state.projects.filter(function (p) { return p.key === snap.project_key; })[0] || {};
+    var nonBug = snap.non_bug_total;
+    var scopeNote = nonBug == null ? '' :
+      '<div class="ops-meta ops-scope-note">统计口径：只计 Bug 单；另有 ' + fmt(nonBug) +
+      ' 条需求 / 任务 / checklist 等非 Bug 单不计入评分</div>';
 
     box.innerHTML =
       '<header class="ops-detail-head">' +
@@ -430,11 +434,11 @@
       '</header>' +
 
       '<div class="ops-stats">' +
-        '<div class="ops-stat"><span class="ops-stat-num">' + fmt(total) + '</span><span class="ops-stat-label">CR 总数</span></div>' +
+        '<div class="ops-stat"><span class="ops-stat-num">' + fmt(total) + '</span><span class="ops-stat-label">Bug 单</span></div>' +
         '<div class="ops-stat"><span class="ops-stat-num">' + fmt(unresolved) + '</span><span class="ops-stat-label">未解决</span></div>' +
         '<div class="ops-stat"><span class="ops-stat-num is-accent">' + fmt(bc) + '</span><span class="ops-stat-label">未解决 BC</span></div>' +
         '<div class="ops-stat"><span class="ops-stat-num">' + fmt(fail) + '<small> / ' + fmt(mods) + '</small></span><span class="ops-stat-label">FAIL 模块</span></div>' +
-      '</div>' +
+      '</div>' + scopeNote +
 
       '<section class="ops-panel ops-section">' +
         '<div class="ops-panel-head"><span class="ops-panel-title">近 30 天新增与解决</span>' +

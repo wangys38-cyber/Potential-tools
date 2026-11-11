@@ -67,6 +67,32 @@ def _issue_num(issue_id):
     return int(digits[-1]) if digits else 0
 
 
+# 只有 Bug 类单据参与项目评分：eDart 里同一批 CR 混着 Bug / Story（需求）/
+# Task / Engineering Work / Check List / Epic 等类型，把它们一起计入会让
+# 「未解决率」「BC」「模块 FAIL」被需求单和 checklist 稀释或放大。
+_BUG_TYPE_KW = ('bug', 'defect', '缺陷', '故障', '问题单')
+_NON_BUG_TYPE_KW = ('story', 'task', 'requirement', 'feature', 'checklist', 'check list',
+                    'epic', 'engineering work', 'sub-task', 'app launchcal',
+                    '需求', '检查', '任务', '特性')
+
+
+def is_bug_issue(issue):
+    """判断单据是否为 Bug 类型。
+
+    以 Issue Type 为准；没有 Issue Type 列的旧 CSV（或用户上传的导出）无法判断时
+    按 Bug 处理，保持历史口径不突然缩水，并在快照里单独记录 unknown 数量。
+    """
+    t = str((issue or {}).get('issue_type') or '').strip().lower()
+    if not t:
+        return True
+    if any(k in t for k in _BUG_TYPE_KW):
+        return True
+    if any(k in t for k in _NON_BUG_TYPE_KW):
+        return False
+    return False
+
+
+
 def _g(issue, *keys, default=''):
     for k in keys:
         v = issue.get(k)
@@ -151,12 +177,15 @@ def build_module_summary(issues, project_name='Santos', date_str=None, top_n=TOP
     md.append("## 一、总体概览\n")
     md.append("| 指标 | 数值 |")
     md.append("|---|--:|")
-    md.append(f"| CR 总数 | {total} |")
+    md.append(f"| Bug 总数 | {total} |")
     md.append(f"| 未解决（含 Verified） | {total_unres} |")
     md.append(f"| 未解决 BC（Blocker+Critical） | {total_bc_unres} |")
     md.append(f"| 模块总数 | {len(entries)} |")
     md.append(f"| ❌ FAIL 模块 | {fail_n} |")
     md.append(f"| ✅ PASS 模块 | {pass_n} |")
+    md.append("")
+    md.append("> 统计口径：仅 Bug 单；Story（需求）、Task、Engineering Work、Check List 等"
+              "非 Bug 单不计入评分，但保留在原始数据中。")
     md.append("")
 
     # 二、模块放行状态（精简，不含每模块总数）

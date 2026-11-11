@@ -72,6 +72,14 @@
   color: var(--ops-text-2);
 }
 
+/* 统计口径提示：解释「为什么总数小于 CSV 行数」——评分只算 Bug 单 */
+.ops-scope-note {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ops-text-3);
+}
+
 .ops-head-actions {
   display: flex;
   align-items: center;

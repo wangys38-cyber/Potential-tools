@@ -80,8 +80,8 @@ def format_snapshot_for_kb(snap):
     lines.append('')
     lines.append('| 指标 | 数值 |')
     lines.append('|------|------|')
-    lines.append('| CR 总数 | %s |' % total)
-    lines.append('| 未解决 CR | %s |' % unresolved)
+    lines.append('| Bug 总数 | %s |' % total)
+    lines.append('| 未解决 Bug | %s |' % unresolved)
     lines.append('| 未解决率 | %.1f%% |' % unresolved_rate)
     lines.append('| 未解决 BC（Blocker+Critical） | %s |' % bc_unresolved)
     lines.append('| 未解决 Blocker | %s |' % detail['blocker_count'])
@@ -109,7 +109,7 @@ def format_snapshot_for_kb(snap):
     lines.append('### FAIL 模块（%d 个）' % len(fail_modules))
     lines.append('')
     if fail_modules:
-        lines.append('| 模块 | CR总数 | 未解决 | BC数 |')
+        lines.append('| 模块 | Bug数 | 未解决 | BC数 |')
         lines.append('|------|--------|--------|------|')
         for m in fail_modules[:FAIL_MODULE_LIMIT]:
             lines.append('| %s | %s | %s | %s |' % (
@@ -124,7 +124,7 @@ def format_snapshot_for_kb(snap):
     lines.append('### PASS 模块（%d 个）' % len(pass_modules))
     lines.append('')
     if pass_modules:
-        lines.append('| 模块 | CR总数 | 未解决 | BC数 |')
+        lines.append('| 模块 | Bug数 | 未解决 | BC数 |')
         lines.append('|------|--------|--------|------|')
         for m in pass_modules[:PASS_MODULE_LIMIT]:
             lines.append('| %s | %s | %s | %s |' % (

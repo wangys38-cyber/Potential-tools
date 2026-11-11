@@ -74,21 +74,38 @@ def build_system_prompt(snap):
         "才算已解决（Verified 计未解决）；模块只要存在未解决的 Blocker 或 Critical（合称 BC）"
         "即 FAIL，否则 PASS。")
     # 明确统计未解决的Blocker和Critical数量（避免AI混淆）
-    _blocker_unresolved = int(summ.get('blocker_unresolved', 0) or 0)
-    _critical_unresolved = int((summ.get('critical_total', 0) or 0) - (summ.get('critical_resolved', 0) or 0))
+    # v10.3.2 起统计口径只看 Bug 单：优先用快照里 bug-only 的 severity_totals，
+    # 老快照没有该字段时退回 summary。
+    _sev = snap.get('severity_totals') or {}
+    if _sev:
+        _blocker_unresolved = int((_sev.get('blocker') or {}).get('total', 0)) - int((_sev.get('blocker') or {}).get('resolved', 0))
+        _critical_unresolved = int((_sev.get('critical') or {}).get('total', 0)) - int((_sev.get('critical') or {}).get('resolved', 0))
+    else:
+        _blocker_unresolved = int(summ.get('blocker_unresolved', 0) or 0)
+        _critical_unresolved = int((summ.get('critical_total', 0) or 0) - (summ.get('critical_resolved', 0) or 0))
+    _non_bug = st.get('non_bug_total')
+    _scope_note = (f"（统计口径：只计 Bug 单，另有 {_non_bug} 条需求/任务/checklist 等非 Bug 单不计入）"
+                   if _non_bug is not None else '')
     lines.append(
-        f"总体：CR 总数 {st.get('total',0)}，未解决 {st.get('unresolved',0)}，"
+        f"总体：Bug 总数 {st.get('total',0)}，未解决 {st.get('unresolved',0)}，"
         f"未解决 BC {st.get('bc_unresolved',0)}（其中 Blocker {_blocker_unresolved} 个、Critical {_critical_unresolved} 个）；"
-        f"模块 {st.get('modules',0)} 个，其中 FAIL {st.get('fail',0)}、PASS {st.get('pass',0)}。")
+        f"模块 {st.get('modules',0)} 个，其中 FAIL {st.get('fail',0)}、PASS {st.get('pass',0)}。{_scope_note}")
 
     sev_bits = []
-    for label, tk, rk in (('Blocker', 'blocker_total', 'blocker_resolved'),
-                          ('Critical', 'critical_total', 'critical_resolved'),
-                          ('Major', 'major_total', 'major_resolved')):
-        total = summ.get(tk)
-        if total is not None:
-            resolved = summ.get(rk, 0) or 0
+    if _sev:
+        for label, key in (('Blocker', 'blocker'), ('Critical', 'critical'), ('Major', 'major')):
+            d = _sev.get(key) or {}
+            total = int(d.get('total', 0) or 0)
+            resolved = int(d.get('resolved', 0) or 0)
             sev_bits.append(f'{label} {total}（未解决 {total - resolved}）')
+    else:
+        for label, tk, rk in (('Blocker', 'blocker_total', 'blocker_resolved'),
+                              ('Critical', 'critical_total', 'critical_resolved'),
+                              ('Major', 'major_total', 'major_resolved')):
+            total = summ.get(tk)
+            if total is not None:
+                resolved = summ.get(rk, 0) or 0
+                sev_bits.append(f'{label} {total}（未解决 {total - resolved}）')
     if sev_bits:
         lines.append('严重度分布（总数/未解决）：' + '；'.join(sev_bits) + '。')
         lines.append(
@@ -106,7 +123,7 @@ def build_system_prompt(snap):
     # 范围汇总：模块级 总量/未解决/未解决BC，供带范围的问题直接引用，避免模型自行加总算错
     mods = snap.get('modules') or []
     if mods:
-        lines.append('\n===== 范围汇总（每行：模块 / 总CR / 未解决 / 未解决BC(Blocker·Critical)）=====')
+        lines.append('\n===== 范围汇总（每行：模块 / Bug 数 / 未解决 / 未解决BC(Blocker·Critical)）=====')
         for m in mods:
             bc_n = int(m.get('bc') or m.get('open_bc_count') or 0)
             lines.append(f"{m.get('module','')} / {m.get('total',0)} / {m.get('unresolved',0)} / "
@@ -230,7 +247,7 @@ def build_system_prompt(snap):
         '\n【固定格式输出】\n'
         '11. 用户要邮件/周报/放行报告/牛马笔记时，直接输出可一键复制的完整Markdown，不设字数限制，必须完整输出所有符合条件的问题，绝对不能省略或截断，格式严格按以下顺序：\n'
         '    第一部分【趋势结论】：一句话总结近14天趋势（新增/解决/风险变化）。\n'
-        '    第二部分【总体状态】：CR总数/未解决/未解决BC/FAIL模块数，一句话。\n'
+        '    第二部分【总体状态】：Bug总数/未解决/未解决BC/FAIL模块数，一句话。\n'
         '    第三部分【未解决 BC（不含 iOS APP）】：Markdown表格，列出所有未解决且模块不包含IOS_APP/iOS/Apps-iOS的Blocker和Critical，全部列出；列：严重度 | CR ID | 模块 | 状态 | 经办人。\n'
         '    第四部分【iOS APP 未解决 BC】：Markdown表格，列出所有未解决且模块包含IOS_APP/iOS/Apps-iOS的Blocker和Critical，全部列出；列同上。\n'
         '    - 重要：状态列必须使用上面提供的实际状态（New/In Progress/Verified/Open等），严禁编造或默认写成New！\n'
@@ -294,13 +311,20 @@ def generate_stat_answer(snap, question, context=None):
     total = st.get('total', 0)
     unresolved = st.get('unresolved', 0)
     bc_unresolved = st.get('bc_unresolved', 0)
+    non_bug_total = st.get('non_bug_total') or 0
     fail_count = st.get('fail', 0)
     pass_count = st.get('pass', 0)
     total_modules = st.get('modules', len(modules))
     
-    blocker_unresolved = int(summ.get('blocker_unresolved', 0) or 0)
-    critical_total = int(summ.get('critical_total', 0) or 0)
-    critical_resolved = int(summ.get('critical_resolved', 0) or 0)
+    sev = snap.get('severity_totals') or {}
+    if sev:
+        blocker_unresolved = int((sev.get('blocker') or {}).get('total', 0)) - int((sev.get('blocker') or {}).get('resolved', 0))
+        critical_total = int((sev.get('critical') or {}).get('total', 0))
+        critical_resolved = int((sev.get('critical') or {}).get('resolved', 0))
+    else:
+        blocker_unresolved = int(summ.get('blocker_unresolved', 0) or 0)
+        critical_total = int(summ.get('critical_total', 0) or 0)
+        critical_resolved = int(summ.get('critical_resolved', 0) or 0)
     critical_unresolved = critical_total - critical_resolved
     resolve_rate = round((total - unresolved) / max(total, 1) * 100, 1)
     
@@ -704,7 +728,9 @@ def generate_stat_answer(snap, question, context=None):
     elif is_unresolved_q:
         lines.append(f"目前{project_name}有 **{unresolved} 个未解决的 CR**，整体解决率 {resolve_rate}%。")
         lines.append("")
-        lines.append(f"CR 总数 {total} 个，已解决 {total - unresolved} 个。")
+        lines.append(f"Bug 总数 {total} 个，已解决 {total - unresolved} 个。")
+        if non_bug_total:
+            lines.append(f"另有 {non_bug_total} 条需求 / 任务 / checklist 等非 Bug 单，不计入评分。")
         lines.append(f"未解决的问题中，有 {bc_unresolved} 个是 BC 级别（Blocker {blocker_unresolved} + Critical {critical_unresolved}），需要优先处理。")
         lines.append("")
     
@@ -745,7 +771,9 @@ def generate_stat_answer(snap, question, context=None):
         # 核心指标
         lines.append("📊 **核心指标**")
         lines.append("")
-        lines.append(f"- CR 总数：**{total}** 个 | 未解决：**{unresolved}** 个 | 解决率：**{resolve_rate}%**")
+        lines.append(f"- Bug 总数：**{total}** 个 | 未解决：**{unresolved}** 个 | 解决率：**{resolve_rate}%**")
+        if non_bug_total:
+            lines.append(f"- 统计口径：只计 Bug 单，另有 {non_bug_total} 条需求/任务/checklist 等非 Bug 单不计入")
         lines.append(f"- 未解决 BC：**{bc_unresolved}** 个（Blocker **{blocker_unresolved}** + Critical **{critical_unresolved}**）")
         lines.append(f"- 模块状态：**{fail_count}** 个 FAIL / **{pass_count}** 个 PASS（共 {total_modules} 个）")
         lines.append(f"- 健康度评分：**{health_score}** 分")
@@ -854,7 +882,9 @@ def generate_stat_answer(snap, question, context=None):
     else:
         lines.append(f"{project_name}目前的整体状态：")
         lines.append("")
-        lines.append(f"- CR 总数 {total} 个，未解决 {unresolved} 个，解决率 {resolve_rate}%")
+        lines.append(f"- Bug 总数 {total} 个，未解决 {unresolved} 个，解决率 {resolve_rate}%")
+        if non_bug_total:
+            lines.append(f"- 另有 {non_bug_total} 条非 Bug 单（需求/任务/checklist）不计入评分")
         lines.append(f"- 未解决 BC {bc_unresolved} 个（Blocker {blocker_unresolved} + Critical {critical_unresolved}）")
         lines.append(f"- 模块状态：{fail_count} 个 FAIL / {pass_count} 个 PASS")
         lines.append(f"- 健康度评分：{health_score} 分")
@@ -1068,7 +1098,7 @@ def generate_report_markdown(snap):
     bc_unresolved = st.get('bc_unresolved', 0)
     fail_count = st.get('fail', 0)
     pass_count = st.get('pass', 0)
-    lines.append(f"**核心指标**：CR总数 {total_cr} ｜ 未解决 {unresolved} ｜ 未解决BC {bc_unresolved} ｜ 模块 FAIL {fail_count}/PASS {pass_count} ｜ 本周新增BC {total_bc}（Blocker {total_blocker}）")
+    lines.append(f"**核心指标**：Bug 总数 {total_cr} ｜ 未解决 {unresolved} ｜ 未解决BC {bc_unresolved} ｜ 模块 FAIL {fail_count}/PASS {pass_count} ｜ 本周新增BC {total_bc}（Blocker {total_blocker}）")
     lines.append("")
 
     # ===== 3. 每日趋势与累计 BUG 曲线 =====

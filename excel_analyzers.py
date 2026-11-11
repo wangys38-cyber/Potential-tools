@@ -203,6 +203,7 @@ def _analyze_issue_sheet(file_path, sheet_name):
             'id': _safe_get(cells, col_map.get('id', -1)),
             'title': _safe_get(cells, col_map.get('title', -1)),
             'module': _safe_get(cells, col_map.get('module', -1)),
+            'issue_type': _safe_get(cells, col_map.get('issue_type', -1)),
             'severity': _safe_get(cells, col_map.get('severity', -1)),
             'status': _safe_get(cells, col_map.get('status', -1)),
             'developer': _safe_get(cells, col_map.get('developer', -1)),
@@ -534,6 +535,7 @@ def _analyze_issue_sheet(file_path, sheet_name):
             'issue_id': issue.get('id', ''),
             'title': issue.get('title', ''),
             'module': issue.get('module', ''),
+            'issue_type': issue.get('issue_type', ''),
             'developer': issue.get('developer', ''),
             'status': issue.get('status', ''),
             'severity': issue.get('severity', ''),
@@ -1199,6 +1201,7 @@ def _analyze_issue_sheet_fast(file_path, sheet_name, progress_cb=None):
     col_fix_version = get_col('fix_version')
     col_resolution = get_col('resolution')
     col_labels = get_col('labels')
+    col_issue_type = get_col('issue_type')
 
     total = len(df)
 
@@ -1391,6 +1394,7 @@ def _analyze_issue_sheet_fast(file_path, sheet_name, progress_cb=None):
             'id': str(col_id.iloc[i]) if i < len(col_id) else '',
             'title': str(col_title.iloc[i]) if i < len(col_title) else '',
             'module': str(col_module.iloc[i]) if i < len(col_module) else '',
+            'issue_type': str(col_issue_type.iloc[i]) if i < len(col_issue_type) else '',
             'developer': str(col_developer.iloc[i]) if i < len(col_developer) else '',
             'status': str(col_status.iloc[i]) if i < len(col_status) else '',
             'severity': str(col_severity.iloc[i]) if i < len(col_severity) else '',

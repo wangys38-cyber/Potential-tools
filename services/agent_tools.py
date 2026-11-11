@@ -1,4 +1,4 @@
-﻿# -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """
 Potential-tools 9.0 - Agent 工具注册
 将平台内核心功能注册为 Agent 可调用的工具
@@ -621,7 +621,7 @@ def register_builtin_tools():
 
 | 指标 | 数值 | 状态 |
 |------|------|------|
-| CR 总数 | {_total_cr} | - |
+| Bug 总数 | {_total_cr} | - |
 | 未解决 CR | {_open_cr} | {"⚠️ 偏高" if _total_cr > 0 and _open_cr / _total_cr >= 0.3 else "✅ 正常"} |
 | Blocker 缺陷 | {_blocker_count} | {"🔴 严重" if _blocker_count >= 5 else "🟡 关注" if _blocker_count >= 2 else "✅ 正常"} |
 | Critical 缺陷 | {_critical_count} | {"🔴 严重" if _critical_count >= 10 else "🟡 关注" if _critical_count >= 5 else "✅ 正常"} |

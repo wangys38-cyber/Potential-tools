@@ -700,7 +700,7 @@ def generate_weekly_report(project_key, reporter=""):
     lines.append("")
     lines.append("| 指标 | 数值 | 说明 |")
     lines.append("|------|------|------|")
-    lines.append(f"| CR总数 | {total} | 累计问题数 |")
+    lines.append(f"| Bug总数 | {total} | 累计问题数 |")
     lines.append(f"| 未解决CR | {unresolved} | 待处理问题 |")
     lines.append(f"| 解决率 | {resolve_rate}% | 已解决占比 |")
     lines.append(f"| 未解决BC | {bc_count} | Blocker+Critical |")

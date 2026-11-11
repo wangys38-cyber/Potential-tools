@@ -21,7 +21,7 @@ from services.project_status_sync import sync_to_knowledge_base
 from services.snapshot_contract import assert_snapshot
 from services.health_score import health_score as compute_health_score
 from services.cr_status_summary import (
-    build_module_summary, _is_resolved, _SEV_RANK, _issue_num,
+    build_module_summary, _is_resolved, _SEV_RANK, _issue_num, is_bug_issue,
 )
 
 logger = logging.getLogger(__name__)
@@ -38,9 +38,11 @@ PROJECTS_TTL = 24 * 3600
 # 每个项目保留最近几份快照 CSV（更早的、且无快照引用的会被回收）
 CSV_KEEP_VERSIONS = 3
 # 快照生成器（jira_client.issues_to_rows）写出的 CSV 表头，用来区分「我们自己生成的」
-# 与「用户上传的 Jira/Excel 导出」，回收时只动前者。
-CSV_SNAPSHOT_HEADER = ('Issue key,Summary,Status,Assignee,Component/s,Labels,Created,Resolved,'
-                       'Fix Version/s,Custom field (Severity),Custom field (Closed Date)')
+# 与「用户上传的 Jira/Excel 导出」，回收时只动前者。历史文件是 v10.3.1 的 11 列，
+# 新版本多了 Issue Type / Priority，两种表头都认。
+_LEGACY_CSV_HEADER = ('Issue key,Summary,Status,Assignee,Component/s,Labels,Created,Resolved,'
+                      'Fix Version/s,Custom field (Severity),Custom field (Closed Date)')
+CSV_SNAPSHOT_HEADERS = {','.join(jc.CSV_HEADERS), _LEGACY_CSV_HEADER}
 
 _SEV_CN = {'blocker': 'Blocker', 'critical': 'Critical', 'major': 'Major',
            'minor': 'Minor', 'trivial': 'Trivial', '': '未知'}
@@ -358,7 +360,7 @@ def _prune_project_csvs(project_key, keep=CSV_KEEP_VERSIONS):
                 first = f.readline()
         except Exception:
             continue
-        if header != CSV_SNAPSHOT_HEADER:
+        if header not in CSV_SNAPSHOT_HEADERS:
             continue
         prefix = first.split('-')[0].strip() if first and '-' in first else ''
         if prefix != project_key:
@@ -649,21 +651,60 @@ def build_project_snapshot(project_text, on_progress=None, force=False):
             priority_map[_it['key']] = _pr['name']
     severity_fallback_count = apply_priority_fallback(all_issues, priority_map)
 
+    # 评分只看 Bug 单：eDart 同一项目里混着 Story（需求）/ Task / Engineering Work /
+    # Check List / Epic 等类型，它们没有缺陷语义，计入会让未解决率、BC、模块 FAIL 失真。
+    # 非 Bug 单据仍保留在 CSV 与标签索引里，但不参与健康分与模块判定。
+    bug_issues = [it for it in all_issues if is_bug_issue(it)]
+    non_bug_issues = [it for it in all_issues if not is_bug_issue(it)]
+    type_unknown_count = sum(1 for it in all_issues if not str(it.get('issue_type') or '').strip())
+
     today = datetime.datetime.now().strftime('%Y-%m-%d')
-    module_md, stats = build_module_summary(all_issues, project_name=name or key,
+    module_md, stats = build_module_summary(bug_issues, project_name=name or key,
                                             date_str=today)
-    modules, unresolved_bc = structure_modules(all_issues)
+    stats['total_all'] = len(all_issues)
+    stats['bug_total'] = len(bug_issues)
+    stats['non_bug_total'] = len(non_bug_issues)
+    stats['type_unknown'] = type_unknown_count
+    modules, unresolved_bc = structure_modules(bug_issues)
     # 全量未解决的状态/严重度分布：AI 回答与多项目监控的中心数字都读这里，
     # 不再用「每个模块 top5 + BC 清单」的抽样冒充全量。
     unresolved_status_counts = Counter()
     unresolved_severity_counts = Counter()
-    for it in all_issues:
+    for it in bug_issues:
         if _is_resolved(it.get('status')):
             continue
         unresolved_status_counts[str(it.get('status') or '未知').strip()] += 1
         unresolved_severity_counts[_match_severity_level(it.get('severity')) or 'unknown'] += 1
+    non_bug_status_counts = Counter(
+        str(it.get('issue_type') or '未知').strip() for it in non_bug_issues
+    )
+    severity_totals = {k: {'total': 0, 'resolved': 0}
+                       for k in ('blocker', 'critical', 'major', 'minor', 'trivial')}
+    for it in bug_issues:
+        lvl = _match_severity_level(it.get('severity'))
+        if lvl in severity_totals:
+            severity_totals[lvl]['total'] += 1
+            if _is_resolved(it.get('status')):
+                severity_totals[lvl]['resolved'] += 1
     # 全量标签索引（覆盖所有状态，供确定性标签检索）
     label_index = build_label_index(all_issues)
+
+    # 趋势图与 KPI 同源：只统计 Bug 单的新增/解决，避免需求单把曲线抬高
+    daily_skeleton = result.get('daily_stats', []) or []
+    daily_stats = daily_skeleton
+    if daily_skeleton:
+        counts = {d.get('date'): {'new': 0, 'resolved': 0} for d in daily_skeleton}
+        for it in bug_issues:
+            c = str(it.get('create_date') or '')[:10]
+            if c in counts:
+                counts[c]['new'] += 1
+            r = str(it.get('resolved_date') or '')[:10]
+            if r in counts:
+                counts[r]['resolved'] += 1
+        daily_stats = [{'date': d.get('date'),
+                        'new_count': counts[d.get('date')]['new'],
+                        'resolved_count': counts[d.get('date')]['resolved']}
+                       for d in daily_skeleton]
 
     snap = {
         'project_key': key,
@@ -673,10 +714,15 @@ def build_project_snapshot(project_text, on_progress=None, force=False):
         'source_base_url': (cfg.get('base_url') or '').rstrip('/'),
         'jql': jql,
         'csv_file_id': file_id,
-        'total': n,
+        'total': len(bug_issues),
+        'csv_rows': n,
+        'bug_total': len(bug_issues),
+        'non_bug_total': len(non_bug_issues),
+        'non_bug_types': dict(non_bug_status_counts),
+        'severity_totals': severity_totals,
         'stats': stats,
         'summary': result.get('summary', {}),
-        'daily_stats': result.get('daily_stats', []),
+        'daily_stats': daily_stats,
         'modules': modules,
         'unresolved_bc': unresolved_bc,
         'unresolved_status_counts': dict(unresolved_status_counts),
@@ -762,7 +808,7 @@ def analyze_issue_aging(project_key, force=False):
         logger.error('老化分析读取 CR 数据失败: %s', e)
         return None, f'读取 CR 数据失败: {e}'
 
-    issues = analyzed.get('all_issues', []) or []
+    issues = [it for it in (analyzed.get('all_issues', []) or []) if is_bug_issue(it)]
     today = datetime.date.today()
 
     buckets = {n: [] for n in _AGING_BUCKETS}
@@ -818,6 +864,7 @@ _MODULE_CR_LIMIT = 200
 _COL_HINTS = {
     'id': ('issue key', 'issue_key', 'key', '问题单号', '单号'),
     'title': ('summary', 'title', '标题'),
+    'issue_type': ('issue type', 'issuetype', '类型'),
     'status': ('status', '状态'),
     'assignee': ('assignee', 'developer', '负责人', '经办人'),
     'module': ('component', '模块'),
@@ -871,6 +918,9 @@ def _load_module_rows(csv_path):
 
             for row in reader:
                 if not row:
+                    continue
+                # 与健康分/模块榜同口径：非 Bug 单（Story / Task / Check List 等）不进明细
+                if not is_bug_issue({'issue_type': cell(row, 'issue_type')}):
                     continue
                 total += 1
                 if _is_resolved(cell(row, 'status')):

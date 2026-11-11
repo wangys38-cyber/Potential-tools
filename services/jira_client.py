@@ -55,6 +55,7 @@ _SYSTEM_FIELDS = {
 CSV_HEADERS = [
     "Issue key",
     "Summary",
+    "Issue Type",
     "Status",
     "Assignee",
     "Component/s",
@@ -62,6 +63,7 @@ CSV_HEADERS = [
     "Created",
     "Resolved",
     "Fix Version/s",
+    "Priority",
     "Custom field (Severity)",
     "Custom field (Closed Date)",
 ]
@@ -917,10 +919,12 @@ class JiraClient:
             fix_versions = _names(fields.get("fixVersions"))
             severity = _extract_option(f(issue, sev_id)) if sev_id else ""
             closed = _fmt_datetime(f(issue, closed_id)) if closed_id else ""
+            issue_type = _names(fields.get("issuetype"))
+            priority = _names(fields.get("priority"))
 
             rows.append([
-                key, summary, status, str(assignee).strip(), components, labels,
-                created, resolved, fix_versions, severity, closed,
+                key, summary, issue_type, status, str(assignee).strip(), components, labels,
+                created, resolved, fix_versions, priority, severity, closed,
             ])
         return rows
 

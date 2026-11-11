@@ -1,5 +1,71 @@
 # Potential-tools 更新日志
 
+# v10.3.2 — 2026-11-11
+
+## 评分口径收窄：健康分 / FAIL 模块 / 未解决率 / BC 只统计 Bug 单
+
+eDart 的同一个项目里混着 Bug、Story（需求）、Task、Engineering Work、Check List、
+Sub-task、Epic 等类型的单据。此前评分把全部单据一起当 CR 算，导致：
+
+- 未解决率的分母被需求单撑大，缺陷密度被稀释；
+- 需求类单据一旦挂了 Blocker/Critical 字段，会被当成 BC 计入；
+- 模块只要有一条需求单带 BC 就判 FAIL，模块通过率失真。
+
+v10.3.2 起，健康分、模块 FAIL、未解决数、未解决 BC 全部只吃 **Bug 单**；
+非 Bug 单仍保留在快照 CSV 与模块明细里，但不参与任何评分。
+
+### 1. 数据源头带上 Issue Type
+
+`jira_client.issues_to_rows` 输出的 CSV 从 11 列扩到 13 列，新增 `Issue Type`
+（紧跟 Summary）与 `Priority`（紧跟 Fix Version/s），历史 11 列 CSV 的表头仍被
+回收策略识别。分析链路（`_analyze_issue_sheet` 与 `_analyze_issue_sheet_fast`）
+同步把 `issue_type` 带进 `all_issues`。
+
+### 2. 判定函数集中在 cr_status_summary
+
+新增 `is_bug_issue(issue)`：类型含 bug/defect/缺陷/故障/问题单 → Bug；
+含 story/task/requirement/feature/checklist/check list/epic/engineering work/
+sub-task/app launchcal/需求/检查/任务/特性 → 非 Bug；类型为空按 Bug 处理（兼容
+旧 CSV 与用户上传的导出，避免未解决数突然腰斩）。
+
+### 3. 快照聚合只吃 Bug 单
+
+`build_project_snapshot` 先过滤出 `bug_issues`，再用它计算模块汇总、未解决分布、
+`unresolved_bc`、严重度分布；快照新增 `bug_total` / `non_bug_total` /
+`non_bug_types` / `severity_totals` / `csv_rows`，`stats` 新增
+`total_all` / `bug_total` / `non_bug_total` / `type_unknown`。
+快照 `total` 与 `stats.total` 现在都等于 Bug 单数，`csv_rows` 记录原始行数。
+老化分析、模块明细抽屉、AI 上下文（`project_assistant`）同步只算 Bug 单，
+AI 回答里会带上「另有 N 条需求/任务/checklist 不计入」的口径说明。
+
+### 4. 前端标明口径
+
+值班台详情 KPI 的「CR 总数」改为「Bug 单」，并在 KPI 下新增一行说明：
+「统计口径：只计 Bug 单；另有 N 条需求 / 任务 / checklist 等非 Bug 单不计入评分」。
+
+### 五个项目的实测对照（同一批数据，重建后）
+
+| 项目 | Bug 单 / 非 Bug | 未解决 | 未解决 BC | FAIL / 模块 | 健康分 |
+|---|---|---|--:|--:|--:|--:|
+| EKHARMONY | 566 / 100 | 234 → **181** | 115 → **113** | 21/26 → **21/25** | 17 → **19** |
+| EKANDES | 599 / 51 | 229 → **192** | 141 → **105** | 26/38 → **26/37** | 18 → **19** |
+| EKATLAS | 20986 / 2839 | 1730 → **1632** | 353 → **341** | 74/157 → **74/150** | 31 → **30** |
+| EKSANTOS | 9962 / 236 | 383 → **353** | 77 → **75** | 27/98 → **26/95** | 41 → **41** |
+| EKPASHA | 5258 / 159 | 250 → **246** | 31 → **30** | 12/67 → **11/64** | 45 → **45** |
+| EKPASHALOC | 1386 / 21 | 108 → **100** | 24 → **22** | 13/64 → **13/64** | 45 → **45** |
+| EKARCEAULT | 1 / 9 | 9 → **1** | 8 → **0** | 1/2 → **0/1** | 10 → **80** |
+
+EKHARMONY 的 100 条非 Bug 单里 Story 91、Task 8、Engineering Work 1；
+其未解决共 231 条，其中 56 条不是缺陷单。EKARCEAULT 是体检型项目，
+10 条单据里 9 条是 Check List，收窄后只剩 1 条 Major Bug，分数因此回升。
+
+### 测试
+
+pytest 131 passed；新增 `test_bug_only_scoring_excludes_story_and_checklist`，
+覆盖 Story / Check List 不计入 BC 与 FAIL、空类型按 Bug 处理。
+
+---
+
 # v10.3.1 — 2026-11-11
 
 ## 口径补齐：Severity 用 Priority 兜底、Review 终态不再阻塞、历史快照 CSV 收敛
