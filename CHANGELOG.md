@@ -9,11 +9,12 @@
 - **项目工作台**：新增 `/project/<KEY>` 与 `GET /api/project/<KEY>/workspace`。workspace 只编排既有 `pa_snapshot`、`health_score`、`mm_insights.build_plan_dashboard`、`report_actions.ledger_summary`，不复制健康分/计划算法；未知 Key 返回 404 和候选项目列表，不落到 Santos。
 - **四块一页**：`Now / Plan / Next / Evidence`。Now 保留健康分、趋势、四项统计与优先 BC；Plan 显示软件计划、模块到期/延期/逾期、下一节点与口径；Next 给 3 条可执行动作；Evidence 列出来源与时间。
 - **上下文 SSOT**：`/project-assistant` 与 `/plan-generator` 启动时都优先读 `?project`，再回退本地最近项目；值班台计划行改为“项目工作台 → `/project/<KEY>`”与“计划生成器 → `/plan-generator?project=<KEY>`”，运行路径不再默认 EKSANTOS。
-- **区块级新鲜度**：快照 24h、计划 24h、行动台账 7d；每块返回 `as_of / source / state / age_hours / max_age_hours`，缺失与过期分开显示，stale 只影响对应区块。
-- **计划实际完成日**：节点新增 `doneDate`；`doneDate` 存在时以实际完成日对 CWV 判按期/延期，`basis=actual`；缺失时仍用计划日期代理，`basis=plan`；同模块混用时 `basis=mixed`。计划生成器节点抽屉可填写“实际完成日期”，只读显示当前“完成口径”。
+- **区块级新鲜度**：快照 24h、计划 24h、行动台账 7d；每块返回 `as_of / source / state / age_hours / max_age_hours`，缺失显示“缺失”、过期显示“旧”，stale 只影响对应区块。
+- **计划实际完成日**：节点新增 `doneDate`；`doneDate` 存在时以实际完成日对 CWV 判按期/延期，`basis=actual`；缺失时仍用计划日期代理，`basis=plan`；同模块混用时 `basis=mixed`。计划生成器节点抽屉可填写“实际完成日期”，完成口径随状态和日期即时联动。
 - **Next 3**：按逾期 → 优先级 → due 排序，页面显示编号、Owner、Due、来源、Gate 与 P1/逾期标记。
-- **项目内只读 Copilot**：`/api/project/chat` 把 workspace 摘要压进系统提示，回答可引用健康、计划、Next 3 与各区块时间；提示词明确“只引用数字/时间，缺失就说缺失，本工作台只读，不执行写操作”。
-- **移动端**：390 首屏只保留项目头 + Now，Plan/Actions/Evidence 顺序下移；风险标题改为换行，计划表头补齐“模块/到期/延期/逾期”；1440/1024/390 无横向溢出、无 pageerror。
+- **项目内只读 Copilot**：`/api/project/chat` 把 workspace 摘要压进系统提示，回答可引用健康、计划、Next 3 与各区块时间；提示词明确“只引用数字/时间，缺失就说缺失，本工作台只读，可基于 Next 3 解释优先级但不新增行动、不执行写操作”。
+- **错误与空态**：未知项目 Key 显示“未找到项目 + Key”和候选项目列表，四块改为明确错误文案，Ask 禁用并说明原因；网络失败同样不再停留在“读取中”。
+- **移动端**：390 首屏只保留项目头 + Now，Plan/Actions/Evidence 顺序下移；头部压缩为项目选择 + 双按钮，风险标题改为换行；1440/1024/390 无横向溢出、无 pageerror。
 - **测试与版本**：新增 7 条 workspace 测试（actual/plan/mixed、freshness、Next 3、doneDate、AI context），全量 **208 passed**；`/health` 200，版本 `11.0.0`。
 
 **本版不做**：重做 `/multi-monitor` 组合视图；第二套设计系统；为无计划项目造计划；权限/SSO/多租户；自动创建 CR 或自动发报告。

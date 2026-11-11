@@ -112,3 +112,5 @@ def test_ai_context_carries_evidence_and_read_only_rule():
     assert '还没有关联计划' in text
     assert 'open 7' in text
     assert '只读' in text
+    assert 'Next 3' in text
+    assert '不要新增行动' in text

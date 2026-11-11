@@ -216,6 +216,12 @@
 .pw-health-score.is-good { color: var(--mmp-positive); }
 .pw-health-score.is-warning { color: var(--mmp-warning); }
 .pw-health-score.is-danger { color: var(--mmp-negative); }
+.pw-health-score.is-error {
+  font-size: 28px;
+  line-height: 34px;
+  letter-spacing: 0;
+  color: var(--mmp-t3);
+}
 .pw-health-copy { min-width: 0; }
 .pw-health-label {
   margin: 0 0 2px;
@@ -511,6 +517,17 @@
   outline: none;
   border-color: var(--mmp-accent);
 }
+.pw-ask-form input:disabled {
+  color: var(--mmp-t3);
+  background: var(--mmp-raised);
+  cursor: not-allowed;
+}
+.pw-ask-form button:disabled {
+  color: var(--mmp-t3);
+  border-color: var(--mmp-hair);
+  background: var(--mmp-raised);
+  cursor: not-allowed;
+}
 .pw-ask-log { margin-top: 10px; }
 .pw-ask-msg {
   padding: 9px 0;
@@ -552,6 +569,13 @@
 
 @media (max-width: 520px) {
   .pw-page { padding: 16px 12px 32px; }
+  .pw-head { gap: 8px; padding-bottom: 14px; }
+  .pw-eyebrow { margin-bottom: 6px; }
+  .pw-head-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pw-head-actions .pw-switch { grid-column: 1 / -1; width: 100%; }
+  .pw-switch select { width: 100%; max-width: none; }
+  .pw-head-actions .mmp-btn { width: 100%; justify-content: center; }
+  .pw-stamp { display: none; }
   .pw-page h1.pw-h1 { font-size: 24px; line-height: 30px; white-space: normal; }
   .pw-title-row { align-items: flex-start; flex-direction: column; gap: 4px; }
   .pw-card { padding: 16px; border-radius: 10px; }

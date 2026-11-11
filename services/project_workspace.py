@@ -239,7 +239,7 @@ def build_ai_context(payload):
         lines.append('优先 BC：' + '；'.join(
             '%s %s（%s·%s）' % (r.get('id') or '', r.get('title') or '', r.get('severity') or '', r.get('module') or '')
             for r in risks))
-    lines.append('回答规则：只引用上面的数字和时间；数据缺失就说缺失；本工作台只读，不要建议或执行写操作。')
+    lines.append('回答规则：只引用上面的数字和时间；数据缺失就说缺失；本工作台只读，可以基于 Next 3 说明优先级，但不要新增行动或执行任何写操作。')
     return '\n'.join(lines)
 
 

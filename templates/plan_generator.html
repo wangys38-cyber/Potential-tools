@@ -257,7 +257,7 @@
         </div>
         <div class="pg-form-row">
             <label class="pg-field"><span>状态</span>
-                <select id="dn_status">
+                <select id="dn_status" onchange="refreshDoneBasis()">
                     <option value="pending">待开始</option>
                     <option value="in-progress">进行中</option>
                     <option value="done">已完成</option>
@@ -272,7 +272,7 @@
             <label class="pg-field"><span>CWV 日期</span><input type="date" id="dn_cwv" onchange="refreshDrawerDiff()"></label>
         </div>
         <div class="pg-form-row">
-            <label class="pg-field"><span>实际完成日期</span><input type="date" id="dn_done"></label>
+            <label class="pg-field"><span>实际完成日期</span><input type="date" id="dn_done" title="只有状态为“已完成”时才参与达成计算" onchange="refreshDoneBasis()"></label>
             <label class="pg-field"><span>完成口径</span><input type="text" id="dn_basis" readonly placeholder="填写后按实际完成日计算"></label>
         </div>
         <label class="pg-field pg-field-block"><span>依赖节点（逗号分隔）</span><input type="text" id="dn_deps" placeholder="如 CP0, FC"></label>
@@ -833,7 +833,7 @@
         document.getElementById('dn_date').value = n.planDate || n.date || '';
         document.getElementById('dn_cwv').value = n.cwvDate || '';
         document.getElementById('dn_done').value = n.doneDate || '';
-        document.getElementById('dn_basis').value = n.doneDate ? '按实际完成日' : '按计划日期';
+        refreshDoneBasis();
         refreshDrawerDiff();
         document.getElementById('dn_deps').value = (n.deps || []).join(', ');
         document.getElementById('dn_note').value = n.note || '';
@@ -851,6 +851,18 @@
         const d = Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
         box.value = d > 0 ? '晚 ' + d + ' 天' : d < 0 ? '早 ' + Math.abs(d) + ' 天' : '一致';
         box.className = d > 0 ? 'is-late' : d < 0 ? 'is-early' : 'is-same';
+    }
+
+    function refreshDoneBasis() {
+        const box = document.getElementById('dn_basis');
+        if (!box) return;
+        const status = document.getElementById('dn_status').value;
+        const done = document.getElementById('dn_done').value;
+        if (status !== 'done') {
+            box.value = '未完成，不参与达成';
+            return;
+        }
+        box.value = done ? '按实际完成日' : '按计划日期';
     }
 
     let _openNodeIndex = -1;

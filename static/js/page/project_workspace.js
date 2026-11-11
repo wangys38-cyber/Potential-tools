@@ -43,13 +43,14 @@
   function badge(el, f) {
     if (!el || !f) return;
     var state = f.state || 'missing';
-    var text = (f.source || '') + ' ' + (f.as_of ? timeOnly(f.as_of) : '无');
+    var stateText = state === 'stale' ? ' · 旧' : (state === 'missing' ? ' · 缺失' : '');
+    var text = (f.source || '') + stateText + ' ' + (f.as_of ? timeOnly(f.as_of) : '');
     el.textContent = text;
     el.className = 'pw-fresh' + (state === 'stale' ? ' is-stale' : '') +
       (state === 'missing' ? ' is-missing' : '') +
       (state === 'error' ? ' is-error' : '');
     var title = f.as_of ? ('数据时间 ' + f.as_of + '；' + (f.age_hours != null ? f.age_hours + 'h 前' : '') +
-      '；阈值 ' + f.max_age_hours + 'h') : '暂无可用数据';
+      '；阈值 ' + f.max_age_hours + 'h' + (state === 'stale' ? '，已超过阈值' : '')) : '暂无可用数据';
     el.title = title;
   }
 
@@ -66,6 +67,41 @@
       el.textContent = '';
       el.classList.remove('is-visible');
     }
+  }
+
+  function setAskEnabled(enabled) {
+    var input = $('pwAskInput');
+    var btn = $('pwAskBtn');
+    if (input) input.disabled = !enabled;
+    if (btn) btn.disabled = !enabled;
+  }
+
+  function setErrorState(message, note) {
+    var empty = function (text) { return '<p class="pw-empty is-error">' + esc(text) + '</p>'; };
+    $('pwStamp').textContent = '读取失败';
+    $('pwSnapshotFresh').textContent = '快照 · 不可用';
+    $('pwSnapshotFresh').className = 'pw-fresh is-error';
+    $('pwPlanFresh').textContent = '计划 · 不可用';
+    $('pwPlanFresh').className = 'pw-fresh is-error';
+    $('pwActionsFresh').textContent = '台账 · 不可用';
+    $('pwActionsFresh').className = 'pw-fresh is-error';
+    $('pwHealthLabel').textContent = '无法读取';
+    $('pwHealthNote').textContent = note || message;
+    $('pwHealthScore').textContent = '—';
+    $('pwHealthScore').className = 'pw-health-score is-error';
+    $('pwTrend').textContent = '趋势：无数据';
+    $('pwRiskMeta').textContent = '—';
+    $('pwRisks').innerHTML = '<li class="pw-empty is-error">项目未加载，无法读取风险</li>';
+    $('pwPlanMeta').textContent = '—';
+    $('pwPlanBody').innerHTML = empty('项目未加载，无法读取计划');
+    $('pwPlanBasis').textContent = '口径 —';
+    $('pwPlanBasis').className = 'pw-basis';
+    $('pwActionsMeta').textContent = '—';
+    $('pwActions').innerHTML = empty('项目未加载，无法读取行动');
+    $('pwEvidence').innerHTML = empty('项目未加载，无法读取证据');
+    $('pwAskMeta').textContent = '项目未加载，无法提问';
+    $('pwAskInput').placeholder = '项目未加载，暂时无法提问';
+    setAskEnabled(false);
   }
 
   function keyFromPath() {
@@ -230,6 +266,9 @@
   function render(data) {
     state.data = data;
     clearBanner();
+    setAskEnabled(true);
+    $('pwAskInput').placeholder = '例如：现在最该先处理哪三件事？';
+    $('pwAskMeta').textContent = '只读 · 引用快照 / 计划 / 行动';
     renderHeader(data);
     renderNow(data);
     renderPlan(data);
@@ -251,16 +290,20 @@
       if (!resp.ok || !payload || payload.status !== 'success') {
         var err = (payload && (payload.error || payload.message)) || ('HTTP ' + resp.status);
         if (payload && payload.projects) renderProjectOptions(payload.projects, '');
+        if (resp.status === 404) {
+          $('pwProjectName').textContent = '未找到项目';
+          $('pwProjectKey').textContent = state.key || '—';
+          $('pwCrumbKey').textContent = state.key || '—';
+        }
         showBanner(err);
-        $('pwStamp').textContent = '读取失败';
-        $('pwHealthLabel').textContent = '无法读取';
-        $('pwHealthNote').textContent = err;
+        setErrorState(err, resp.status === 404 ? '从项目列表选择另一个项目后重试' : '');
         return;
       }
       render(payload.data);
     } catch (e) {
-      showBanner('读取项目工作台失败：' + (e && e.message ? e.message : e));
-      $('pwStamp').textContent = '读取失败';
+      var msg = '读取项目工作台失败：' + (e && e.message ? e.message : e);
+      showBanner(msg);
+      setErrorState(msg);
     } finally {
       state.loading = false;
     }
@@ -331,7 +374,7 @@
       answer.className = 'pw-ask-msg is-error';
       answer.textContent = '提问失败：' + (e && e.message ? e.message : e);
     } finally {
-      btn.disabled = false;
+      btn.disabled = $('pwAskInput').disabled;
     }
   }
 
