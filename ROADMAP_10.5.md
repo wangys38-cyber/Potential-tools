@@ -58,3 +58,16 @@ V10.5 不加新页面、不拉 Jira 全量 changelog，只修这三类。
 - 实测 Santos：6 条动作全部有 Owner/Due；4 条决策有角色与 Required By；
   `Risk Trend: Mixed — unresolved -41; worse Blocker +1, Stale +19; better Critical -4, BC -3`；
   FAIL 表头 `Top 12 of 25`；Blocker 对账 `all 11 reconciled`。
+
+## v10.5.1 补丁（2026-11-11）：主里程碑以计划库为准
+
+- 背景：日报的 Primary Milestone 仍取 `data/dev_stage_config.json` 的 `CF`，
+  第四节仍是旧的 `SR4/FC → SR5 → SR6 → CF → RRR` 配置，与 `/plan-generator`
+  里 Santos 计划的 `MR0 start(10-26, in-progress) → MR0 FC(11-16)` 不一致。
+- 新增 `services/plan_schedule.py`：按项目名匹配计划，取当前阶段之后的节点序列；
+  第一个不早于今天的 pending gate 作为 Primary Milestone，显示其分类名。
+- 第四节改为计划库表：`Milestone | Planned Date | Status | Days to Gate | Risk Reason`。
+- 无计划的项目保留原配置表回退。
+- 实测 Santos：所有 Key Issue / Action / Decision 的 Primary Milestone = `MR0`；
+  第四节从 `MR0 start` 到 `Launch 2026-12-10`；`pytest` **149 passed**。
+

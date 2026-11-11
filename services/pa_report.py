@@ -19,6 +19,7 @@ from services.pa_config import (
 from services.snapshot_contract import assert_report_structure
 from services.health_score import health_score
 from services import snapshot_history
+from services.plan_schedule import get_plan_schedule
 
 NA_TEXT = "Not Available"
 STALE_DAYS = 30          # 未解决 BC 超过该天数记为 stale
@@ -460,8 +461,14 @@ def generate_daily_report(project_key, reporter=""):
 
     # ==================== 构建日报（AIW Daily Executive Report 格式） ====================
     NA = "Not Available"
+    # Primary Milestone 以 /plan-generator 的计划库为准（如 Santos 的 MR0 FC），
+    # 计划库不可用时才回退到 dev_stage 配置。
+    plan_schedule = get_plan_schedule(project_name)
     dev_stage = get_project_dev_stage(project_key) or ""
-    dev_milestone = dev_stage or "Active Milestone"
+    if plan_schedule:
+        dev_milestone = plan_schedule["primary_label"]
+    else:
+        dev_milestone = dev_stage or "Active Milestone"
 
     # 健康度 / 风险趋势
     health = "Green" if score >= 80 else ("Yellow" if score >= 60 else "Red")
@@ -797,42 +804,68 @@ def generate_daily_report(project_key, reporter=""):
     # 4. Milestone Readiness
     lines.append("### 4. MILESTONE READINESS")
     lines.append("")
-    lines.append("| Milestone | Planned Date | Actual Date | Schedule Gap | Gap / Risk Reason |")
-    lines.append("|---|---|---|---|---|")
     _milestones = get_project_milestones(project_key)
-    if not _milestones:
-        _milestones = [{"name": st, "planned": "", "actual": ""}
-                       for st in ["SQR3a", "SQR3b", "SQR4", "CF/SQR5", "RRR"]]
-    dev_upper = dev_stage.upper()
-    _cur_ms = None
-    for _m in _milestones:
-        _st = _m["name"]
-        _planned = _m["planned"] or NA
-        _actual = _m["actual"] or NA
-        _gap = "NA"
-        try:
-            if _m["planned"] and _m["actual"]:
-                _pd = _datetime_str_to_date(_m["planned"])
-                _ad = _datetime_str_to_date(_m["actual"])
-                if _pd and _ad:
-                    _gap = f"{(_ad - _pd).days:+d}d"
-        except Exception:
-            pass
-        _st_upper = _st.upper()
-        _is_current = (_st_upper in dev_upper or dev_upper.startswith(_st_upper)
-                       or (_st_upper.split('/')[0] in dev_upper))
-        if _is_current:
-            _cur_ms = _st
-        _reason = ("Current active milestone; open Blocker/Stale backlog is the critical path."
-                   if _is_current else "Historical gate; closure record not in this snapshot.")
-        lines.append(f"| {_st} | {_planned} | {_actual} | {_gap} | {_reason} |")
-    lines.append("")
-    if _cur_ms:
-        _ms_note = (f"Current active milestone is {_cur_ms}; it is running behind plan by the gap above and is the primary "
-                    f"quality sign-off gate. Closure of open Blockers/Critical issues is the critical path.")
+    if plan_schedule:
+        lines.append("| Milestone | Planned Date | Status | Days to Gate | Risk Reason |")
+        lines.append("|---|---|---|---|---|")
+        _today_d = _datetime_str_to_date(today) or datetime.date.today()
+        for _m in plan_schedule["milestones"]:
+            _status = _m["status"] or "pending"
+            _days = (_m["date"] - _today_d).days
+            if _status == "done":
+                _days_txt = "Closed"
+                _reason = "Closed."
+            elif _status == "in-progress":
+                _days_txt = f"{_days:+d}d"
+                _reason = "Current phase; open Blocker/Stale backlog is the critical path."
+            else:
+                _days_txt = f"{_days:+d}d"
+                _reason = "Future gate." if _m["date"] > plan_schedule["primary"]["date"] else "Next sign-off gate."
+            lines.append(f"| {_m['name']} | {_m['date'].isoformat()} | {_status} | {_days_txt} | {_reason} |")
+        lines.append("")
+        _primary = plan_schedule["primary"]
+        _gate_days = (_primary["date"] - _today_d).days
+        lines.append(
+            f"- **Milestone Assessment:** Plan library `{plan_schedule.get('plan_name', '')}` drives this report; "
+            f"current phase is {plan_schedule['primary_label']}, next gate **{_primary['name']}** on "
+            f"{_primary['date'].isoformat()} ({_gate_days:+d} days). Closure of open Blockers/Stale issues is the critical path."
+        )
     else:
-        _ms_note = f"{dev_milestone} is the primary readiness gate for quality sign-off."
-    lines.append(f"- **Milestone Assessment:** {_ms_note}")
+        lines.append("| Milestone | Planned Date | Actual Date | Schedule Gap | Gap / Risk Reason |")
+        lines.append("|---|---|---|---|---|")
+        if not _milestones:
+            _milestones = [{"name": st, "planned": "", "actual": ""}
+                           for st in ["SQR3a", "SQR3b", "SQR4", "CF/SQR5", "RRR"]]
+        dev_upper = dev_stage.upper()
+        _cur_ms = None
+        for _m in _milestones:
+            _st = _m["name"]
+            _planned = _m["planned"] or NA
+            _actual = _m["actual"] or NA
+            _gap = "NA"
+            try:
+                if _m["planned"] and _m["actual"]:
+                    _pd = _datetime_str_to_date(_m["planned"])
+                    _ad = _datetime_str_to_date(_m["actual"])
+                    if _pd and _ad:
+                        _gap = f"{(_ad - _pd).days:+d}d"
+            except Exception:
+                pass
+            _st_upper = _st.upper()
+            _is_current = (_st_upper in dev_upper or dev_upper.startswith(_st_upper)
+                           or (_st_upper.split('/')[0] in dev_upper))
+            if _is_current:
+                _cur_ms = _st
+            _reason = ("Current active milestone; open Blocker/Stale backlog is the critical path."
+                       if _is_current else "Historical gate; closure record not in this snapshot.")
+            lines.append(f"| {_st} | {_planned} | {_actual} | {_gap} | {_reason} |")
+        lines.append("")
+        if _cur_ms:
+            _ms_note = (f"Current active milestone is {_cur_ms}; it is running behind plan by the gap above and is the primary "
+                        f"quality sign-off gate. Closure of open Blockers/Critical issues is the critical path.")
+        else:
+            _ms_note = f"{dev_milestone} is the primary readiness gate for quality sign-off."
+        lines.append(f"- **Milestone Assessment:** {_ms_note}")
     lines.append("")
     lines.append("---")
     lines.append("")

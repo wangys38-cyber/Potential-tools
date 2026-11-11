@@ -1,5 +1,21 @@
 # Potential-tools 更新日志
 
+# v10.5.1 — 2026-11-11
+
+## 日报主里程碑改由计划库驱动
+
+- 新增 `services/plan_schedule.py`：按项目名读取 `/plan-generator` 计划库，
+  取当前阶段（最晚 in-progress 里程碑所属分类）之后的里程碑序列；
+- Primary Milestone 从 `dev_stage_config.json` 的静态阶段改为计划库的当前 gate：
+  Santos 由 `CF` → **`MR0`**，下一个 gate 为 `MR0 FC 2026-11-16`；
+- 第四节由旧的 `SR4/FC / SR5 / SR6 / CF / RRR` 配置表改为计划库表：
+  `MR0 start(10-26, in-progress) → MR0 FC(11-16) → DF(11-17) → CF(11-24) → RRR(12-02) → Launch(12-10)`；
+- 无计划库的项目（如 Harmony）继续回退到 `milestone_config.json`，行为不变；
+- `data/dev_stage_config.json` 的 EKSANTOS 阶段同步改为 `MR0`，看板与日报口径一致；
+- 新增 `tests/test_plan_schedule.py` 3 条；全量 **149 passed**。
+
+---
+
 # v10.5.0 — 2026-11-11
 
 ## 日报可执行性：动作有主有期，判定不再打架
