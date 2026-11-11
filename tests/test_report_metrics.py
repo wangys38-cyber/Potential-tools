@@ -73,8 +73,8 @@ def test_previous_stale_reopen_are_populated(monkeypatch):
     rows = _rows(md)
 
     # 每行都有 Previous，不再是整列 Not Available
-    for label in ("Blocker (open)", "Critical (open)", "Unresolved BC", "Resolve Rate %",
-                  "Module Pass %", "Reopen", "Stale Critical Issues"):
+    for label in ("Blocker (open)", "Critical (open)", "Unresolved BC", "Cumulative Closure %",
+                  "Open Rate %", "Module Pass %", "Reopen", "Stale Critical Issues"):
         assert rows[label][1] != "Not Available", label
         assert rows[label][3] != "Not Available", label
 

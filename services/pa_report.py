@@ -268,6 +268,38 @@ def _business_day_after(start_date, days):
     return d.strftime("%Y-%m-%d")
 
 
+def _business_day_before(end_date, days):
+    """从 end_date 往前推 N 个工作日，用于把动作/决策压到 gate 之前。"""
+    try:
+        d = _datetime_str_to_date(str(end_date)) or datetime.date.today()
+    except Exception:
+        d = datetime.date.today()
+    removed = 0
+    while removed < max(int(days), 0):
+        d -= datetime.timedelta(days=1)
+        if d.weekday() < 5:
+            removed += 1
+    return d.strftime("%Y-%m-%d")
+
+
+def _business_days_between(start_date, end_date):
+    """start_date 之后到 end_date（含）之间的工作日数。"""
+    try:
+        s = _datetime_str_to_date(str(start_date))
+        e = _datetime_str_to_date(str(end_date))
+    except Exception:
+        return None
+    if not s or not e or e < s:
+        return None
+    n, d = 0, s
+    while d < e:
+        d += datetime.timedelta(days=1)
+        if d.weekday() < 5:
+            n += 1
+    return n
+
+
+
 def _archive_has_no_created(snap):
     """旧归档的 unresolved_bc 没有 created 字段，stale 无法回算，需要明说。"""
     items = (snap or {}).get("unresolved_bc") or []
@@ -383,6 +415,7 @@ def generate_daily_report(project_key, reporter=""):
     fail_modules = stats.get("fail", 0)
     pass_modules = stats.get("pass", 0)
     resolve_rate = round((total - unresolved) / max(total, 1) * 100, 1)
+    open_rate = round(unresolved / max(total, 1) * 100, 1)
     total_modules = fail_modules + pass_modules
     pass_rate = round(pass_modules / max(total_modules, 1) * 100, 1)
     fail_rate = round(fail_modules / max(total_modules, 1) * 100, 1)
@@ -470,6 +503,30 @@ def generate_daily_report(project_key, reporter=""):
     else:
         dev_milestone = dev_stage or "Active Milestone"
 
+    # gate 前的最后一个工作日：动作 / 决策的截止日不能晚于它，否则「before the gate」自相矛盾
+    _gate_iso = plan_schedule["gate_date"].isoformat() if plan_schedule else ""
+    _gate_cutoff = _business_day_before(_gate_iso, 1) if _gate_iso else ""
+
+    def _capped_due(days):
+        due = _business_day_after(today, days)
+        if _gate_cutoff and due > _gate_cutoff:
+            return _gate_cutoff
+        return due
+
+    def _milestone_for_due(due):
+        """按 Due 落在哪个 gate 区间推导该行里程碑，避免整表都写当前 gate。"""
+        if not plan_schedule or not due:
+            return dev_milestone
+        gates = [m for m in plan_schedule["milestones"] if m["date"].isoformat() <= due]
+        if not gates:
+            return dev_milestone
+        gate = gates[-1]
+        if gate["index"] == plan_schedule["primary"]["index"]:
+            return dev_milestone
+        if gate["index"] > plan_schedule["primary"]["index"]:
+            return gate["name"]
+        return gate["category"] or gate["name"]
+
     # 健康度 / 风险趋势
     health = "Green" if score >= 80 else ("Yellow" if score >= 60 else "Red")
     # Executive Summary 末尾的一行总状态：只统计 Bug 单，数字与 KPI / 快照同源
@@ -540,12 +597,17 @@ def generate_daily_report(project_key, reporter=""):
             overall_trend = "Improving"
         else:
             overall_trend = "Stable"
-        _vtxt = f"{risk_trend} on open unresolved over 7 days"
-        if _worse:
-            _vtxt += "; worsening: " + ", ".join(_worse[:3])
-        if _better:
-            _vtxt += "; improving: " + ", ".join(_better[:3])
-        trend_detail = _vtxt + "."
+        if _worse and _better:
+            trend_detail = (f"Mixed — worsening: {', '.join(_worse[:3])}; improving: {', '.join(_better[:3])}; "
+                            f"net unresolved {_net7:+g} over 7 days." if _net7 is not None else
+                            f"Mixed — worsening: {', '.join(_worse[:3])}; improving: {', '.join(_better[:3])}.")
+        else:
+            _vtxt = f"{risk_trend} on open unresolved over 7 days"
+            if _worse:
+                _vtxt += "; worsening: " + ", ".join(_worse[:3])
+            if _better:
+                _vtxt += "; improving: " + ", ".join(_better[:3])
+            trend_detail = _vtxt + "."
 
     critical_count = metrics["critical"]
 
@@ -594,7 +656,7 @@ def generate_daily_report(project_key, reporter=""):
         schedule_impact = f"On track against the {dev_milestone} baseline; no schedule buffer compression detected."
 
     quality_impact = (f"{blocker_count} Blocker / {critical_count} Critical / {bc_count} unresolved BC in scope; "
-                      f"resolve rate {resolve_rate}% (target ≥80%), module pass {pass_rate}% ({pass_modules}/{total_modules}); "
+                      f"open rate {open_rate}% (target ≤10%), cumulative closure {resolve_rate}%, module pass {pass_rate}% ({pass_modules}/{total_modules}); "
                       f"{fail_modules} module(s) in FAIL.")
     if fail_by_bc:
         quality_impact += (" Top FAIL modules by open BC: " + ", ".join(m.get('module', '') for m in fail_by_bc[:3]) + ".")
@@ -606,7 +668,29 @@ def generate_daily_report(project_key, reporter=""):
         mgmt_actions.append(f"Approve a focused quality sprint to lift module pass rate ({fail_modules} modules in FAIL).")
     if functional_blockers and len(functional_blockers) > 3:
         mgmt_actions.append("Uplift functional-issue priority to protect core experience.")
-    slt_needed = "; ".join(mgmt_actions) if mgmt_actions else "None — project on track; no executive intervention required this window."
+    slt_needed = " ".join(a.rstrip(".") + "." for a in mgmt_actions) if mgmt_actions else "None — project on track; no executive intervention required this window."
+
+    # Gate 可达成性：给出到 gate 的工作日、需要关的 Blocker 数和最近一版净变化
+    gate_burndown = ""
+    if plan_schedule:
+        _gate = plan_schedule["primary"]
+        _wd = _business_days_between(today, _gate["date"].isoformat())
+        _net_b = _delta(blocker_count, prev.get("blocker")) if (prev and prev.get("blocker") is not None) else None
+        if _wd is None or _wd <= 0:
+            gate_burndown = (f"{blocker_count} Blocker ({len(functional_blockers)} functional) against "
+                             f"{dev_milestone} gate on {_gate['date'].isoformat()}: gate date reached; "
+                             f"closure status must be confirmed today.")
+        else:
+            _pace = round(blocker_count / _wd, 1)
+            if blocker_count == 0:
+                _verdict = "gate Blocker criteria met"
+            elif _net_b is not None and _net_b >= 0:
+                _verdict = f"not on track (latest Blocker change {_net_b:+g})"
+            else:
+                _verdict = f"direction improving, required pace {_pace}/working day"
+            gate_burndown = (f"{blocker_count} Blocker ({len(functional_blockers)} functional) vs "
+                             f"{_wd} working day(s) to {_gate['name']}; need "
+                             f"{_pace} closure(s)/working day — {_verdict}.")
 
     if health == "Red":
         assessment = (f"Conclusion first: {project_name} readiness is critically threatened by {blocker_count} active Blocker(s) and {critical_count} Critical issue(s), "
@@ -620,7 +704,7 @@ def generate_daily_report(project_key, reporter=""):
     # Header
     _chart_days = 30 if len([d for d in daily_stats if isinstance(d, dict)]) >= 30 else 14
     lines.append(f"## AIW Daily Executive Report — {project_name}")
-    lines.append(f"Program Manager: {reporter or 'Wang Yongshuo'} | Date: {today} | Reporting Window: Past 48 Hours | Chart Window: {_chart_days} Days")
+    lines.append(f"Program Manager: {reporter or 'Wang Yongshuo'} | Date: {today} | Detail 48h | Trend 7d | Chart {_chart_days}d")
     lines.append(f"Data snapshot: {snap_data_time} | Report generated: {today}")
     lines.append("")
     lines.append("---")
@@ -639,7 +723,7 @@ def generate_daily_report(project_key, reporter=""):
         lines.append(f"- **Risk Trend:** {overall_trend} — unresolved {_net7:+d} over 7 days{_risk_extra}")
     else:
         lines.append(f"- **Risk Trend:** {overall_trend}")
-    lines.append(f"- **Volume & Quality Snapshot:** {total} issues tracked; {unresolved} open ({round(unresolved / max(total, 1) * 100, 1)}%); {bc_count} unresolved BC; resolve rate {resolve_rate}% (target ≥80%); module pass {pass_rate}% ({pass_modules}/{total_modules}); {fail_modules} module(s) in FAIL.")
+    lines.append(f"- **Volume & Quality Snapshot:** {total} issues tracked; {unresolved} open ({open_rate}%, target ≤10%); {bc_count} unresolved BC; cumulative closure {resolve_rate}% (all-time); module pass {pass_rate}% ({pass_modules}/{total_modules}); {fail_modules} module(s) in FAIL.")
     _baseline_note = (f"baseline {baseline['day']}" if baseline["available"]
                       else f"baseline unavailable ({baseline['reason']})")
     _non_bug_note = stats.get("non_bug_total")
@@ -656,6 +740,8 @@ def generate_daily_report(project_key, reporter=""):
     for i, a in enumerate(attention[:4], 1):
         lines.append(f"  {i}. {a}")
     lines.append(f"- **Schedule Impact:** {schedule_impact}")
+    if gate_burndown:
+        lines.append(f"- **Gate Burn-down:** {gate_burndown}")
     lines.append(f"- **Quality Impact:** {quality_impact}")
     lines.append(f"- **SLT Support Needed:** {slt_needed}")
     lines.append(f"- **Executive Assessment:** {assessment}")
@@ -725,11 +811,13 @@ def generate_daily_report(project_key, reporter=""):
         _owner = _short_name(it.get("developer"))
         if _owner == NA:
             _owner = "Issue Owner"
+        _due = _capped_due(3)
         actions.append(dict(
             prio="P1",
             act=f"Close {it.get('id', '')} — {_one_line(it.get('title', ''))[:55]} ({it.get('module', '')}, Blocker/{it.get('status', '')}) and verify.",
-            owner=_owner, due=_business_day_after(today, 3),
-            outcome="Blocker closed; verification evidence attached.", ms=dev_milestone))
+            owner=_owner, due=_due,
+            outcome="Blocker closed; verification evidence attached.",
+            ms=_milestone_for_due(_due)))
         if it.get("id"):
             _covered.add(it.get("id"))
     _extra_func = [it for it in functional_blockers if it.get("id") not in _covered]
@@ -737,22 +825,28 @@ def generate_daily_report(project_key, reporter=""):
         _func_owner = _short_name(_extra_func[0].get("developer"))
         if _func_owner == NA:
             _func_owner = "FW Lead"
+        _due = _capped_due(3)
         actions.append(dict(
             prio="P1",
             act=f"Burn down the remaining {len(_extra_func)} user-facing functional Blocker(s) before the {dev_milestone} gate.",
             owner=_func_owner,
-            due=_business_day_after(today, 5),
-            outcome="Functional blocker count reaches zero.", ms=dev_milestone))
+            due=_due,
+            outcome="Functional blocker count reaches zero.",
+            ms=_milestone_for_due(_due)))
     for tf in fail_by_bc[:2]:
+        _due = _business_day_after(today, 10)
         actions.append(dict(
             prio="P2",
             act=f"Run a focused sprint on {tf.get('module', '')} to cut {tf.get('open_bc_count', tf.get('bc', 0))} unresolved BC.",
-            owner=_module_owner(tf), due=_business_day_after(today, 10),
-            outcome=f"{tf.get('module', '')} returns to PASS.", ms=dev_milestone))
+            owner=_module_owner(tf), due=_due,
+            outcome=f"{tf.get('module', '')} returns to PASS.",
+            ms=_milestone_for_due(_due)))
     if not actions:
+        _due = _business_day_after(today, 10)
         actions.append(dict(prio="P2", act="Continue on-track execution and maintain current quality.",
-                            owner="Program Manager", due=_business_day_after(today, 10),
-                            outcome="Milestone stays on baseline.", ms=dev_milestone))
+                            owner="Program Manager", due=_due,
+                            outcome="Milestone stays on baseline.",
+                            ms=_milestone_for_due(_due)))
     # 同一条动作只留一次，最多 6 条，避免执行清单被重复行占满
     _seen_act, _uniq = set(), []
     for a in actions:
@@ -769,34 +863,35 @@ def generate_daily_report(project_key, reporter=""):
     lines.append("**DECISIONS NEEDED**")
     lines.append("")
     dec_rows = []
-    _dec_due = _business_day_after(today, 5)
+    _dec_due = _capped_due(5)
     if blocker_count > 5:
         dec_rows.append(dict(dec="Escalate resources to clear the Blocker backlog.",
                              why=f"{blocker_count} open Blockers across {mods_with_blockers} module(s) exceed current closure capacity.",
-                             owner="Program Manager + FW Lead", by=_dec_due,
+                             owner="Program Manager + FW Lead", by=_dec_due, gate=dev_milestone,
                              impact="Milestone entrance criteria blocked."))
     if fail_rate > 0.4:
         dec_rows.append(dict(dec="Approve a focused quality sprint for FAIL modules.",
                              why=f"Module pass rate {pass_rate}% ({fail_modules} FAIL) below tolerance.",
-                             owner="Quality Lead", by=_dec_due,
+                             owner="Quality Lead", by=_dec_due, gate=dev_milestone,
                              impact="Readiness degraded; schedule slip risk."))
     if functional_blockers and len(functional_blockers) > 3:
         dec_rows.append(dict(dec="Approve priority uplift for functional blockers.",
                              why="Core experience at risk; functional flow blocked.",
-                             owner="Program Manager", by=_dec_due,
+                             owner="Program Manager", by=_dec_due, gate=dev_milestone,
                              impact="Release gate blocked."))
     if score < 60:
         dec_rows.append(dict(dec="Re-baseline the milestone or delivery date.",
                              why=f"Health score {score}/100 below threshold.",
-                             owner="Program Manager / SLT", by=_dec_due,
+                             owner="Program Manager / SLT", by=_dec_due, gate=dev_milestone,
                              impact="Milestone slip; governance review required."))
     if not dec_rows:
         dec_rows.append(dict(dec="No executive decision required this window.",
-                             why="Project on track.", owner="Program Manager", by=_dec_due, impact="None."))
-    lines.append("| Decision Required | Why Needed | Decision Owner | Required By | Impact if Delayed |")
-    lines.append("|---|---|---|---|---|")
+                             why="Project on track.", owner="Program Manager", by=_dec_due,
+                             gate=dev_milestone, impact="None."))
+    lines.append("| Decision Required | Why Needed | Decision Owner | Required By | Gate Protected | Impact if Delayed |")
+    lines.append("|---|---|---|---|---|---|")
     for d in dec_rows[:5]:
-        lines.append(f"| {d['dec']} | {d['why']} | {d['owner']} | {d['by']} | {d['impact']} |")
+        lines.append(f"| {d['dec']} | {d['why']} | {d['owner']} | {d['by']} | {d['gate']} | {d['impact']} |")
     lines.append("")
     lines.append("---")
     lines.append("")
@@ -817,7 +912,10 @@ def generate_daily_report(project_key, reporter=""):
                 _reason = "Closed."
             elif _status == "in-progress":
                 _days_txt = f"{_days:+d}d"
-                _reason = "Current phase; open Blocker/Stale backlog is the critical path."
+                if _days < 0:
+                    _reason = f"Start slipped {abs(_days)}d vs plan; no actual start recorded."
+                else:
+                    _reason = "Current phase; open Blocker/Stale backlog is the critical path."
             else:
                 _days_txt = f"{_days:+d}d"
                 _reason = "Future gate." if _m["date"] > plan_schedule["primary"]["date"] else "Next sign-off gate."
@@ -828,7 +926,8 @@ def generate_daily_report(project_key, reporter=""):
         lines.append(
             f"- **Milestone Assessment:** Plan library `{plan_schedule.get('plan_name', '')}` drives this report; "
             f"current phase is {plan_schedule['primary_label']}, next gate **{_primary['name']}** on "
-            f"{_primary['date'].isoformat()} ({_gate_days:+d} days). Closure of open Blockers/Stale issues is the critical path."
+            f"{_primary['date'].isoformat()} ({_gate_days:+d} days). Closure of open Blockers/Stale issues is the critical path. "
+            f"Entrance criteria: 0 Blocker (currently {blocker_count}), 0 functional Blocker (currently {len(functional_blockers)})."
         )
     else:
         lines.append("| Milestone | Planned Date | Actual Date | Schedule Gap | Gap / Risk Reason |")
@@ -894,9 +993,13 @@ def generate_daily_report(project_key, reporter=""):
         qrows.append(_fmt_row("Unresolved BC", p.get("bc"), bc_count,
                               _delta(bc_count, p.get("bc")), "Decreasing",
                               "7-day net open BC change", False))
-        qrows.append(_fmt_row("Resolve Rate %", p.get("resolve_rate"), resolve_rate,
-                              _delta(resolve_rate, p.get("resolve_rate")), "≥80",
+        qrows.append(_fmt_row("Cumulative Closure %", p.get("resolve_rate"), resolve_rate,
+                              _delta(resolve_rate, p.get("resolve_rate")), "≥80 (all-time)",
                               f"{'Below' if resolve_rate < 80 else 'At/above'} target", True, pct=True))
+        _prev_open = round((p.get("unresolved") or 0) / max(p.get("total") or 1, 1) * 100, 1)
+        qrows.append(_fmt_row("Open Rate %", _prev_open, open_rate,
+                              _delta(open_rate, _prev_open), "≤10",
+                              f"{'Above' if open_rate > 10 else 'At/below'} target", False, pct=True))
         qrows.append(_fmt_row("Module Pass %", p.get("pass_rate"), pass_rate,
                               _delta(pass_rate, p.get("pass_rate")), "≥80",
                               f"{fail_modules} module(s) in FAIL", True, pct=True))
@@ -924,8 +1027,10 @@ def generate_daily_report(project_key, reporter=""):
              f"{critical_count} open", NA_TEXT),
             ("Unresolved BC", NA_TEXT, bc_count, NA_TEXT, "Decreasing",
              "7-day net open BC change", risk_trend),
-            ("Resolve Rate %", NA_TEXT, resolve_rate, NA_TEXT, "≥80",
+            ("Cumulative Closure %", NA_TEXT, resolve_rate, NA_TEXT, "≥80 (all-time)",
              f"{'Below' if resolve_rate < 80 else 'At/above'} target", NA_TEXT),
+            ("Open Rate %", NA_TEXT, open_rate, NA_TEXT, "≤10",
+             f"{'Above' if open_rate > 10 else 'At/below'} target", NA_TEXT),
             ("Module Pass %", NA_TEXT, pass_rate, NA_TEXT, "≥80",
              f"{fail_modules} module(s) in FAIL", NA_TEXT),
             ("Today Added / Resolved", NA_TEXT, f"{today_new} / {today_resolved}", NA_TEXT,
@@ -941,8 +1046,12 @@ def generate_daily_report(project_key, reporter=""):
         lines.append(f"| {q[0]} | {q[1]} | {q[2]} | {q[3]} | {q[4]} | {q[5]} | {q[6]} |")
     lines.append("")
     most_gap = (blocker_list[0].get('title') or NA) if blocker_list else ("No blocker reported." if blocker_count == 0 else NA)
+    _top_owner = _short_name(blocker_list[0].get("developer")) if blocker_list else "Issue Owner"
+    if _top_owner == NA:
+        _top_owner = "Issue Owner"
+    _top_due = _capped_due(3) if blocker_list else NA
     lines.append(f"- **Overall Quality Trend:** {overall_trend}")
-    lines.append(f"- **Top Defect Owned For Closure:** {most_gap}")
+    lines.append(f"- **Top Defect Owned For Closure:** {most_gap} ({_top_owner}, due {_top_due})")
     lines.append(f"- **Trend Explanation:** {trend_detail}")
     lines.append("")
     lines.append("---")

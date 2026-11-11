@@ -1,5 +1,27 @@
 # Potential-tools 更新日志
 
+# v10.6.0 — 2026-11-11
+
+## 日报口径一致性与 Gate 可达成性
+
+- **截止日与 gate 对齐**：新增 `_business_day_before` / `_business_days_between`，
+  P1 动作与全部决策的 Due 封顶到 gate 前最后一个工作日（Santos `2026-11-13`），
+  不再出现「before the gate」而日期在 gate 之后；P2 保持 +10 工作日（`2026-11-25`）。
+- **Gate Burn-down**：摘要新增 Blocker 数（含 functional）、剩余工作日、每日需关闭数、
+  最近一版净变化与 on-track 判定。
+- **Mixed 解释中性化**：先列 worsening、再列 improving，末尾给 7 日未解决净变化。
+- **关闭率口径拆分**：`Resolve Rate %` → `Cumulative Closure %`（≥80 all-time）
+  + 新增 `Open Rate %`（≤10，越低越好）；摘要与 Quality Impact 同步。
+- **里程碑延误差值**：in-progress 且 days<0 改 `Start slipped Nd vs plan; no actual start recorded.`；
+  Milestone Assessment 补 Entrance criteria（0 Blocker / 0 functional Blocker 及当前值）。
+- **里程碑归属与排版**：新增 `_milestone_for_due`，P1/决策归属 `MR0`、P2 跨到 `CF`；
+  决策表新增 `Gate Protected` 列；SLT 三条各自成句；报告头改
+  `Detail 48h | Trend 7d | Chart Nd`；Top Defect 追加 owner 与 due。
+- 测试：`tests/test_plan_schedule.py` 增至 5 条，`tests/test_report_metrics.py` 跟进新标签；
+  全量 **150 passed**。
+
+---
+
 # v10.5.1 — 2026-11-11
 
 ## 日报主里程碑改由计划库驱动

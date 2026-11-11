@@ -43,10 +43,27 @@ def test_santos_report_uses_mr0_everywhere():
     assert err is None
     sec3 = md.split("### 3. ACTION ITEMS", 1)[1].split("### 4. MILESTONE", 1)[0]
     rows = [l for l in sec3.splitlines() if l.startswith("| P1 |") or l.startswith("| P2 |")]
-    assert rows and all("| MR0 |" in r for r in rows), sec3[:400]
+    assert rows
+    p1 = [r for r in rows if r.startswith("| P1 |")]
+    assert all("| MR0 |" in r for r in p1), p1
+    # P1 / 决策必须压在 MR0 FC 之前（11-13），P2 可以跨到后续 gate
+    assert all("| 2026-11-13 |" in r for r in p1), p1
+    p2 = [r for r in rows if r.startswith("| P2 |")]
+    assert p2 and all("| 2026-11-25 |" in r for r in p2), p2
+    assert all("| CF |" in r for r in p2), p2
     sec4 = md.split("### 4. MILESTONE READINESS", 1)[1].split("### 5.", 1)[0]
     assert "MR0 FC" in sec4 and "Plan library" in sec4
     assert "SR4/FC" not in sec4
+
+
+def test_gate_burndown_and_decision_gate_are_present():
+    from services.pa_report import generate_daily_report
+    md, err = generate_daily_report("EKSANTOS")
+    assert err is None
+    assert "**Gate Burn-down:**" in md and "working day(s) to MR0 FC" in md
+    dec = md.split("**DECISIONS NEEDED**", 1)[1].split("### 4.", 1)[0]
+    assert "| Gate Protected |" in dec
+    assert dec.count("| MR0 |") == 4
 
 
 def test_project_without_plan_falls_back_to_config_table():

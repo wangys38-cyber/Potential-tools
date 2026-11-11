@@ -4,12 +4,26 @@
 
 覆盖 CR 缺陷分析、项目状态日报、智能知识库、研发智能体、计划与测试报告、邮件与会议纪要等 20+ 工具页。
 
-[![Version](https://img.shields.io/badge/version-v10.5.1-blue.svg)](https://github.com/wangys38-cyber/Potential-tools)
+[![Version](https://img.shields.io/badge/version-v10.6.0-blue.svg)](https://github.com/wangys38-cyber/Potential-tools)
 [![Python](https://img.shields.io/badge/python-3.13-green.svg)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.x-lightgrey.svg)](https://flask.palletsprojects.com/)
 [![License](https://img.shields.io/badge/license-MIT-orange.svg)](LICENSE)
 
 ---
+
+## v10.6 重点：截止日、gate 与口径不再互相打架
+
+v10.6 只修 v10.5 日报里自己跟自己矛盾的地方。
+
+- **动作截止日压在 gate 之前**：P1 与决策的 Due 由 gate 反推，Santos 统一为 `2026-11-13`
+  （`MR0 FC` 前最后一个工作日）；P2 保持 +10 个工作日并归属后续 `CF`；
+- **Gate Burn-down**：摘要直接给出「11 Blocker vs 3 个工作日、每天需关 3.7 条、最近净变化 +1、not on track」；
+- **Mixed 讲清两个方向**：worsening 在前、improving 在后，末尾给 7 日未解决净变化；
+- **关闭率拆成两个口径**：`Cumulative Closure %`（≥80，all-time）与 `Open Rate %`（≤10，越低越好），
+  避免把 96.5% 的历史关闭率读成当前关闭能力；
+- **里程碑延期给原因**：`MR0 start` 显示 `Start slipped 16d vs plan; no actual start recorded.`，
+  并补 Entrance criteria（0 Blocker / 0 functional Blocker 及当前值）；
+- **决策表多一列 `Gate Protected`**，每条决策都能看出在保护哪个 gate。
 
 ## v10.5 重点：日报能直接拿去开会
 
@@ -100,7 +114,7 @@ v10.3.2 起：
 
 ### 回归基线
 
-`pytest tests -q` — **149 passed**。口径、CSV 回收、日报结构与渲染、历史对比与
+`pytest tests -q` — **150 passed**。口径、CSV 回收、日报结构与渲染、历史对比与
 Stale/Reopen、动作可执行性与判定一致性、计划库里程碑均有对应用例。
 
 ---
@@ -255,6 +269,7 @@ Potential-tools/
 
 ## 更新日志（摘要）
 
+- **v10.6.0** — 日报口径一致性：截止日压在 gate 前、Gate Burn-down、关闭率拆成累计/当期、里程碑延误差值与 `Gate Protected`
 - **v10.5.1** — 日报主里程碑改由计划库驱动：Santos 从 CF 改为 MR0，下一 gate MR0 FC 2026-11-16
 - **v10.5.0** — 日报可执行性：Action 有 Owner/Due、Decision 有角色与日期、总判定支持 Mixed、证据覆盖标注
 - **v10.4.0** — 报表可审计：健康分统一、Previous/Change/Trend 用历史快照填充、Stale/Reopen 真算、周报图表统一、Data Confidence
