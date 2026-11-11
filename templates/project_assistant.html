@@ -4613,6 +4613,109 @@ html body div.pa-page .pa-chat-modal .pa-md-table th {
 html body div.pa-page .pa-chat-modal .pa-msg.bot .pa-bubble table tr:nth-child(even) td { background: transparent !important; }
 /* 消息右侧的裸复制按钮与动作行重复，收掉 */
 html body div.pa-page .pa-chat-modal .pa-msg .pa-copy { display: none !important; }
+
+/* ===== RCA 正文可读性终局覆盖 =====
+   旧规则把 .pa-msg.bot .pa-bubble 的 p / li / h2 写死成 #1d1d1f，
+   而气泡本身在暗色下是透明深底，导致正文与列表全部"深底深字"看不见。
+   这里用更高特异性把 RCA 正文统一到暗色阅读色阶，并压出一套清楚的层级。 */
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body {
+  color: #cfd4de !important;
+  font-size: 13.5px !important;
+  line-height: 1.8 !important;
+}
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body h1,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body h2,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body h3,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body h4,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body h5,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body h6 {
+  color: #f5f7fa !important;
+  font-weight: 600 !important;
+  letter-spacing: 0 !important;
+  line-height: 1.4 !important;
+}
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body h1 { font-size: 19px !important; margin: 18px 0 9px !important; }
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body h2 { font-size: 17px !important; margin: 22px 0 9px !important; }
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body h3 { font-size: 15px !important; margin: 18px 0 7px !important; }
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body h1:first-child,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body h2:first-child,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body h3:first-child { margin-top: 2px !important; }
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body p,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body li,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body span,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body div,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body td {
+  color: #cfd4de !important;
+}
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body p { margin: 6px 0 10px !important; }
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body ul,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body ol {
+  margin: 6px 0 12px !important;
+  padding-left: 20px !important;
+}
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body li { margin: 4px 0 !important; padding-left: 2px !important; }
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body li::marker { color: #8b93a5 !important; }
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body strong,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body b {
+  color: #ffffff !important;
+  font-weight: 600 !important;
+}
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body em { color: #a3a9b8 !important; }
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body a { color: #a3a9b8 !important; text-decoration: underline !important; }
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body blockquote {
+  color: #a3a9b8 !important;
+  border-left: 3px solid #8b93a5 !important;
+  background: rgba(238, 240, 245, 0.04) !important;
+  margin: 10px 0 !important;
+  padding: 6px 12px !important;
+}
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body code {
+  color: #eef0f5 !important;
+  background: rgba(238, 240, 245, 0.10) !important;
+}
+
+/* RCA 证据面板：旧规则同样把 div/span 压成 #1d1d1f，chip 文字全隐形 */
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-meta,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-meta div,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-meta span {
+  color: #cfd4de !important;
+}
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-meta-title {
+  color: #eef0f5 !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+}
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-line { color: #cfd4de !important; }
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-line b,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-lbl {
+  color: #8b93a5 !important;
+  font-weight: 500 !important;
+}
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-chip {
+  color: #cfd4de !important;
+  background: rgba(238, 240, 245, 0.06) !important;
+  border-color: rgba(238, 240, 245, 0.12) !important;
+}
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-chip.hot {
+  color: #ff8f8f !important;
+  background: rgba(229, 72, 77, 0.14) !important;
+  border-color: rgba(229, 72, 77, 0.30) !important;
+}
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-chip.warn {
+  color: #ffb454 !important;
+  background: rgba(255, 149, 0, 0.13) !important;
+  border-color: rgba(255, 149, 0, 0.28) !important;
+}
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-chip.file {
+  color: #a3a9b8 !important;
+  background: rgba(238, 240, 245, 0.05) !important;
+  border-color: rgba(238, 240, 245, 0.10) !important;
+}
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-status-tag {
+  color: #4cc38a !important;
+  background: rgba(76, 195, 138, 0.14) !important;
+}
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-cache { color: #8b93a5 !important; }
 </style>
 </body>
 </html>
