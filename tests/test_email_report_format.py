@@ -85,7 +85,7 @@ def test_email_tags_only_action_table_for_mobile_column_trim():
 def test_email_chart_replaces_svg_with_cid_image():
     body = (
         '<table><tbody><tr><td>353</td></tr></tbody></table>'
-        '<svg xmlns="http://www.w3.org/2000/svg" aria-label="Bug 每日新增 vs 已解决（仅 Bug，近 30 天）">'
+        '<svg xmlns="http://www.w3.org/2000/svg" aria-label="Bug Daily New vs Resolved (Bug-only, 30d)">'
         '<polyline points="1,2 3,4"/></svg><p>after</p>'
     )
     updated, replaced = scheduler._replace_svg_chart_with_png(body, b'\x89PNG\r\n\x1a\nfake')

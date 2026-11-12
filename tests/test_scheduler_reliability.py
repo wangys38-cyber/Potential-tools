@@ -393,8 +393,8 @@ def test_daily_report_data_time_matches_snapshot():
     snap = _ORIG_LOAD_SNAPSHOT('EKSANTOS')
     stamp = snap.get('generated_at')
     assert stamp, '快照缺 generated_at'
-    assert '数据快照：%s' % stamp in md, '正文数据时间与快照不一致'
-    assert '数据截至 %s（快照）' % stamp in md, '页脚数据时间与快照不一致'
+    assert 'generated at %s' % stamp in md, '正文数据时间与快照不一致'
+    assert 'data as of %s (snapshot)' % stamp in md, '页脚数据时间与快照不一致'
 
 
 # ---------------------------------------------------------------- runner

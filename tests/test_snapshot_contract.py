@@ -200,16 +200,16 @@ def test_daily_report_structure_passes():
 def test_daily_report_missing_section_blocked():
     from services import project_assistant as pa
     md, _ = pa.generate_daily_report('EKSANTOS', reporter='Wang Yongshuo')
-    bad = md.replace('### 5. 质量指标与趋势', '### 5. QUALITY')
+    bad = md.replace('### 5. QUALITY METRICS & TRENDS', '### 5. QUALITY')
     msg = _assert_raises(assert_report_structure, bad, pa.DAILY_REPORT_SECTIONS)
-    assert msg and '质量指标与趋势' in msg, msg
+    assert msg and 'QUALITY METRICS' in msg, msg
 
 
 def test_daily_report_section_order_blocked():
     from services import project_assistant as pa
     md, _ = pa.generate_daily_report('EKSANTOS', reporter='Wang Yongshuo')
-    head, _, tail = md.partition('### 2. 关键问题')
-    moved = head + tail + '\n' + '### 2. 关键问题\n\n'
+    head, _, tail = md.partition('### 2. KEY ISSUES')
+    moved = head + tail + '\n' + '### 2. KEY ISSUES\n\n'
     msg = _assert_raises(assert_report_structure, moved, pa.DAILY_REPORT_SECTIONS)
     assert msg and '顺序' in msg, msg
 

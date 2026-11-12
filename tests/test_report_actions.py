@@ -18,8 +18,8 @@ def _section(md, start, end):
 def test_action_and_decision_rows_have_owner_and_due_date():
     md, err = pa.generate_daily_report("EKHARMONY")
     assert err is None
-    sec = _section(md, "### 3. 行动项与待决策", "### 4. 里程碑就绪")
-    assert "暂不可用" not in sec, "动作/决策里仍有占位"
+    sec = _section(md, "### 3. ACTION ITEMS", "### 4. MILESTONE")
+    assert "Not Available" not in sec, "动作/决策里仍有占位"
     rows = [l for l in sec.splitlines() if l.startswith("| P1 |") or l.startswith("| P2 |")]
     assert rows, "没有解析到动作行"
     for r in rows:
@@ -31,18 +31,17 @@ def test_action_and_decision_rows_have_owner_and_due_date():
 def test_risk_and_quality_verdict_are_consistent():
     md, err = pa.generate_daily_report("EKSANTOS")
     assert err is None
-    risk = re.search(r"\*\*风险趋势：\*\* ([^（—\n]+)", md).group(1).strip()
-    quality = re.search(r"\*\*整体质量趋势：\*\* ([^\n]+)", md).group(1).strip()
-    quality = quality.split("（", 1)[0].strip()
+    risk = re.search(r"\*\*Risk Trend:\*\* (\w+)", md).group(1)
+    quality = re.search(r"\*\*Overall Quality Trend:\*\* (\w+)", md).group(1)
     assert risk == quality, f"两个总判定不一致: {risk} vs {quality}"
-    assert risk in ("改善", "恶化", "持平", "混合")
+    assert risk in ("Improving", "Worsening", "Stable", "Mixed")
 
 
 def test_appendix_states_coverage_scope():
     md, err = pa.generate_daily_report("EKSANTOS")
     assert err is None
-    assert re.search(r"FAIL 模块（按未解决 BC 取前 \d+ 个，共 \d+ 个）", md) or re.search(r"FAIL 模块（共 \d+ 个", md)
-    assert "已在模块明细中对上" in md or "覆盖缺口" in md
+    assert re.search(r"FAIL Modules \(Top \d+ of \d+ by open BC\)", md)
+    assert "reconciled in module detail" in md or "coverage gap" in md
 
 
 def test_legacy_archive_detection():

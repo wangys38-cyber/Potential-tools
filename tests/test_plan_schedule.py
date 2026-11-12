@@ -41,7 +41,7 @@ def test_santos_report_uses_mr0_everywhere():
     from services.pa_report import generate_daily_report
     md, err = generate_daily_report("EKSANTOS")
     assert err is None
-    sec3 = md.split("### 3. 行动项与待决策", 1)[1].split("### 4. 里程碑就绪", 1)[0]
+    sec3 = md.split("### 3. ACTION ITEMS", 1)[1].split("### 4. MILESTONE", 1)[0]
     rows = [l for l in sec3.splitlines() if l.startswith("| P1 |") or l.startswith("| P2 |")]
     assert rows
     p1 = [r for r in rows if r.startswith("| P1 |")]
@@ -53,8 +53,8 @@ def test_santos_report_uses_mr0_everywhere():
     p2_due = [r.strip("|").split("|")[3].strip() for r in p2]
     assert p2 and all(d >= "2026-11-25" for d in p2_due), p2_due
     assert all("| CF |" in r for r in p2), p2
-    sec4 = md.split("### 4. 里程碑就绪", 1)[1].split("### 5.", 1)[0]
-    assert "MR0 FC" in sec4 and "计划库" in sec4
+    sec4 = md.split("### 4. MILESTONE READINESS", 1)[1].split("### 5.", 1)[0]
+    assert "MR0 FC" in sec4 and "Plan library" in sec4
     assert "SR4/FC" not in sec4
 
 
@@ -62,9 +62,9 @@ def test_gate_burndown_and_decision_gate_are_present():
     from services.pa_report import generate_daily_report
     md, err = generate_daily_report("EKSANTOS")
     assert err is None
-    assert "**Gate 燃尽：**" in md and "个工作日后的 MR0 FC" in md
-    dec = md.split("**待决策**", 1)[1].split("### 4.", 1)[0]
-    assert "| 保护的 Gate |" in dec
+    assert "**Gate Burn-down:**" in md and "working day(s) to MR0 FC" in md
+    dec = md.split("**DECISIONS NEEDED**", 1)[1].split("### 4.", 1)[0]
+    assert "| Gate Protected |" in dec
     assert dec.count("| MR0 |") == 4
 
 
@@ -72,5 +72,5 @@ def test_project_without_plan_falls_back_to_config_table():
     from services.pa_report import generate_daily_report
     md, err = generate_daily_report("EKHARMONY")
     assert err is None
-    sec4 = md.split("### 4. 里程碑就绪", 1)[1].split("### 5.", 1)[0]
-    assert "| 里程碑 | 计划日期 | 实际日期 | 排期偏差 |" in sec4
+    sec4 = md.split("### 4. MILESTONE READINESS", 1)[1].split("### 5.", 1)[0]
+    assert "| Milestone | Planned Date | Actual Date | Schedule Gap |" in sec4

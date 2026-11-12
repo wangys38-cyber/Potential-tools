@@ -60,9 +60,9 @@ def test_daily_report_has_bug_trend_chart_and_overall_status():
     assert '<svg' in md and '<polyline' in md, '日报缺少内联折线图'
     assert '<svg' in html, '折线图未被 python-markdown 保留'
 
-    # 一行总状态：必须在执行摘要内，且是最后一行的内容
-    es = md.split('### 1. 执行摘要', 1)[1].split('### 2. 关键问题', 1)[0]
+    # 一行总状态：必须在 EXECUTIVE SUMMARY 内，且是最后一行的内容
+    es = md.split('### 1. EXECUTIVE SUMMARY', 1)[1].split('### 2. KEY ISSUES', 1)[0]
     bullets = [l for l in es.splitlines() if l.startswith('- **')]
-    assert bullets[-1].startswith('- **CR 总状态（仅 Bug）：**'), bullets[-1][:80]
-    for token in ('条 Bug 跟踪', '条未解决 BC', '模块通过', '健康', '条非 Bug 单不计入'):
+    assert bullets[-1].startswith('- **CR Overall Status (Bug-only):**'), bullets[-1][:80]
+    for token in ('bugs tracked', 'open BC', 'module pass', 'health', 'non-Bug issue(s) excluded'):
         assert token in bullets[-1], f'CR 总状态缺少字段: {token}'
