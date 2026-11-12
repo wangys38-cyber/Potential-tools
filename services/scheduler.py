@@ -56,8 +56,12 @@ CATCHUP_GRACE_SECONDS = 180
 SNAPSHOT_MAX_AGE_HOURS = 26
 
 
-def _send_scheduler_email(to_emails, subject, html_content):
-    """发送定时任务邮件（使用系统SMTP配置）"""
+def _send_scheduler_email(to_emails, subject, html_content, inline_images=None):
+    """发送定时任务邮件（使用系统SMTP配置）。
+
+    inline_images: [(content_id, bytes, subtype)]，用于把折线图以 CID 内嵌，
+    避免 Outlook 桌面端不渲染内联 SVG。
+    """
     try:
         import sys
         import os
@@ -84,19 +88,29 @@ def _send_scheduler_email(to_emails, subject, html_content):
         import smtplib
         import ssl
         from email.mime.text import MIMEText
+        from email.mime.image import MIMEImage
         from email.mime.multipart import MIMEMultipart
         from email.utils import formataddr
         from email.header import Header
         
         # 构建邮件
-        msg = MIMEMultipart('alternative')
+        html_part = MIMEText(html_content, 'html', 'utf-8')
+        if inline_images:
+            msg = MIMEMultipart('related', type='text/html')
+            alt = MIMEMultipart('alternative')
+            alt.attach(html_part)
+            msg.attach(alt)
+            for content_id, data, subtype in inline_images:
+                image = MIMEImage(data, _subtype=subtype)
+                image.add_header('Content-ID', f'<{content_id}>')
+                image.add_header('Content-Disposition', 'inline', filename=f'{content_id}.{subtype}')
+                msg.attach(image)
+        else:
+            msg = MIMEMultipart('alternative')
+            msg.attach(html_part)
         msg['Subject'] = Header(subject, 'utf-8')
         msg['From'] = formataddr((str(Header(from_name, 'utf-8')), username))
         msg['To'] = ', '.join(to_emails) if isinstance(to_emails, list) else to_emails
-        
-        # HTML正文
-        html_part = MIMEText(html_content, 'html', 'utf-8')
-        msg.attach(html_part)
         
         # 587端口强制使用TLS
         if smtp_port == 587:
@@ -148,6 +162,23 @@ def _tag_action_table(html_body):
             return block.replace('<table', '<table class="action-table"', 1)
         return block
     return re.sub(r'<table.*?</table>', _one, html_body or '', flags=re.S)
+
+
+def _replace_svg_chart_with_png(html_body, png_bytes, content_id='bug-trend-chart'):
+    """把报告里的内联 SVG 折线图替换为 CID 图片；无图时原样返回。"""
+    import re
+    if not html_body or not png_bytes:
+        return html_body, False
+    pattern = re.compile(
+        r'<svg\b[^>]*\baria-label="Bug Daily New vs Resolved[^"]*"[^>]*>.*?</svg>',
+        re.S,
+    )
+    replacement = (
+        f'<img src="cid:{content_id}" width="720" height="240" alt="Bug Daily New vs Resolved" '
+        'style="display:block;width:100%;max-width:720px;height:auto;margin:18px 0 4px;border:0;">'
+    )
+    updated, count = pattern.subn(replacement, html_body, count=1)
+    return updated, count > 0
 
 
 def _wrap_report_email(html_body, report_type, project_key, generated_at):
@@ -872,6 +903,20 @@ def _execute_task_once(task):
                     report_content = _re.sub(r'[#*`>-]', '', report_content)
                     report_content = report_content.replace('\n', '<br>')
                 
+                inline_images = None
+                if task["type"] in (TASK_TYPE_DAILY_REPORT, TASK_TYPE_WEEKLY_REPORT):
+                    try:
+                        if '<svg' in report_content:
+                            from services import pa_report as _par
+                            chart_png = _par.generate_bug_trend_png(task["project_key"])
+                            report_content, chart_replaced = _replace_svg_chart_with_png(
+                                report_content, chart_png
+                            )
+                            if chart_replaced:
+                                inline_images = [('bug-trend-chart', chart_png, 'png')]
+                    except Exception as chart_err:
+                        logger.warning('报告图表转 PNG 失败，邮件保留原 SVG: %s', chart_err)
+
                 html_email = _wrap_report_email(
                     report_content, report_type, project_label, datetime.now()
                 )
@@ -886,7 +931,10 @@ def _execute_task_once(task):
                         result["email_deduped"] = True
                         result["message"] += "，今日该报告已发送过，跳过重复邮件"
                 if not skip_send:
-                    success, msg = _send_scheduler_email(task["email_recipients"], subject, html_email)
+                    success, msg = _send_scheduler_email(
+                        task["email_recipients"], subject, html_email,
+                        inline_images=inline_images
+                    )
                     if success:
                         result["email_sent"] = True
                         result["message"] += f"，邮件已发送给: {', '.join(task['email_recipients'])}"

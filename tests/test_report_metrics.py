@@ -167,6 +167,23 @@ def test_chart_30_day_window(monkeypatch):
     assert svg.count("<circle") >= 4  # 两个系列末值点 + 图例点
 
 
+def test_chart_png_for_email_uses_same_daily_data():
+    import io
+    from PIL import Image
+    daily = [{"date": f"2026-10-{d:02d}", "new_count": d % 3,
+              "resolved_count": d % 2} for d in range(1, 31)]
+    png = pa._generate_daily_bug_png(daily, days=30, title="Bug Daily New vs Resolved")
+    assert png.startswith(b"\x89PNG\r\n\x1a\n")
+    image = Image.open(io.BytesIO(png))
+    assert image.size == (720, 240)
+
+
+def test_daily_chart_sits_before_risk_trend():
+    md, err = pa.generate_daily_report("EKSANTOS", reporter="Wang Yongshuo")
+    assert err is None
+    assert md.index("<svg") < md.index("**Risk Trend:**")
+
+
 def test_cached_snapshot_invariants():
     path = os.path.join(ROOT, "data", "project_cache", "EKHARMONY.json")
     if not os.path.exists(path):

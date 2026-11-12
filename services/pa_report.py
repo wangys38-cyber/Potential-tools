@@ -412,10 +412,10 @@ def _generate_daily_bug_svg(daily_stats, days=14, width=720, height=240,
     def poly(pts):
         return ' '.join(f'{x},{y}' for x, y in pts)
 
-    def circles(pts, color, val):
+    def circles(pts, color, val, offset=0):
         x, y = pts[-1]
         return (f'<circle cx="{x}" cy="{y}" r="3.2" fill="{color}"/>'
-                f'<text x="{x}" y="{y - 7}" text-anchor="middle" font-size="11" '
+                f'<text x="{x}" y="{y - 7 + offset}" text-anchor="middle" font-size="11" '
                 f'font-family="-apple-system,Segoe UI,Roboto,sans-serif" fill="{color}">{val}</text>')
 
     grid = []
@@ -452,11 +452,121 @@ def _generate_daily_bug_svg(daily_stats, days=14, width=720, height=240,
         + f'<polyline points="{poly(new_pts)}" fill="none" stroke="#0071e3" stroke-width="2" stroke-linejoin="round"/>'
         + f'<polyline points="{poly(res_pts)}" fill="none" stroke="#16a34a" stroke-width="2" stroke-linejoin="round"/>'
         + circles(new_pts, '#0071e3', new_vals[-1])
-        + circles(res_pts, '#16a34a', res_vals[-1])
+        + circles(res_pts, '#16a34a', res_vals[-1],
+                  offset=14 if new_vals[-1] == res_vals[-1] else 0)
         + ''.join(xlabels)
         + '</svg>'
     )
     return svg
+
+
+def _png_font(size, bold=False):
+    """邮件 PNG 用字体：优先 Arial，缺失时退回 PIL 默认字体。"""
+    from PIL import ImageFont
+    for name in (('arialbd.ttf', 'arial.ttf') if bold else ('arial.ttf',)):
+        try:
+            return ImageFont.truetype(name, size)
+        except Exception:
+            continue
+    try:
+        return ImageFont.truetype('DejaVuSans-Bold.ttf' if bold else 'DejaVuSans.ttf', size)
+    except Exception:
+        return ImageFont.load_default()
+
+
+def _generate_daily_bug_png(daily_stats, days=14, width=720, height=240,
+                           title="Bug Daily New vs Resolved"):
+    """日报/周报邮件用的 PNG 折线图。
+
+    邮件客户端（尤其 Outlook 桌面端）不渲染内联 SVG，因此邮件正文使用
+    CID 内嵌的本图；牛马笔记与 Markdown 仍保留矢量 SVG。
+    """
+    import io
+    from PIL import Image, ImageDraw
+
+    data = [d for d in (daily_stats or []) if isinstance(d, dict)][-days:]
+    if len(data) < 2:
+        return b""
+
+    dates = [str(d.get("date", "")) for d in data]
+    new_vals = [int(d.get("new_count", d.get("new", 0)) or 0) for d in data]
+    res_vals = [int(d.get("resolved_count", d.get("resolved", 0)) or 0) for d in data]
+    max_val = max(new_vals + res_vals + [1])
+
+    scale = 2
+    w, h = width * scale, height * scale
+    pad_l, pad_r, pad_t, pad_b = 46 * scale, 18 * scale, 40 * scale, 34 * scale
+    plot_w, plot_h = w - pad_l - pad_r, h - pad_t - pad_b
+    n = len(data)
+    step = plot_w / max(n - 1, 1)
+
+    img = Image.new("RGB", (w, h), (255, 255, 255))
+    draw = ImageDraw.Draw(img)
+    text, muted = (29, 29, 31), (110, 110, 115)
+    blue, green = (0, 113, 227), (22, 163, 74)
+
+    title_font = _png_font(26, bold=True)
+    axis_font = _png_font(19)
+    value_font = _png_font(21, bold=True)
+
+    draw.text((pad_l, 10 * scale), title, font=title_font, fill=text)
+    lx = w - 172 * scale
+    draw.ellipse((lx - 8, 26, lx + 8, 42), fill=blue)
+    draw.text((lx + 18, 20 * scale), "New", font=axis_font, fill=muted)
+    lx2 = w - 108 * scale
+    draw.ellipse((lx2 - 8, 26, lx2 + 8, 42), fill=green)
+    draw.text((lx2 + 18, 20 * scale), "Resolved", font=axis_font, fill=muted)
+
+    def points(vals):
+        return [(pad_l + step * i, pad_t + plot_h - (v / max_val) * plot_h)
+                for i, v in enumerate(vals)]
+
+    new_pts, res_pts = points(new_vals), points(res_vals)
+
+    for i in range(4):
+        v = round(max_val * i / 3, 1)
+        y = pad_t + plot_h - (v / max_val) * plot_h
+        draw.line((pad_l, y, w - pad_r, y), fill=(232, 232, 237), width=2)
+        draw.text((pad_l - 10 * scale, y), str(int(v)), font=axis_font,
+                  fill=muted, anchor="rm")
+
+    draw.line(new_pts, fill=blue, width=4, joint="curve")
+    draw.line(res_pts, fill=green, width=4, joint="curve")
+
+    for pts, vals, color in ((new_pts, new_vals, blue), (res_pts, res_vals, green)):
+        x, y = pts[-1]
+        draw.ellipse((x - 7, y - 7, x + 7, y + 7), fill=color)
+        same = new_vals[-1] == res_vals[-1]
+        if color == green and same:
+            draw.text((x, y + 9), str(vals[-1]), font=value_font, fill=color,
+                      anchor="mt")
+        else:
+            draw.text((x, y - 18), str(vals[-1]), font=value_font, fill=color,
+                      anchor="ms")
+
+    every = 2 if n <= 8 else (3 if n <= 20 else 5)
+    for i, d in enumerate(dates):
+        if i % every and i != n - 1:
+            continue
+        x = pad_l + step * i
+        label = d[5:] if len(d) >= 10 else d
+        draw.text((x, h - 14 * scale), label, font=axis_font, fill=muted,
+                  anchor="ms")
+
+    img = img.resize((width, height), Image.LANCZOS)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+
+
+def generate_bug_trend_png(project_key):
+    """按项目快照生成邮件用 Bug 趋势 PNG；数据不足时返回空 bytes。"""
+    snap = load_snapshot(project_key) or {}
+    daily = snap.get("daily_stats", [])
+    days = 30 if len([d for d in daily if isinstance(d, dict)]) >= 30 else 14
+    return _generate_daily_bug_png(
+        daily, days=days,
+        title=f"Bug Daily New vs Resolved (Bug-only, {days}d)")
 
 
 def generate_daily_report(project_key, reporter=""):
@@ -787,6 +897,10 @@ def generate_daily_report(project_key, reporter=""):
     lines.append("|---|---|---|---|---|---|")
     lines.append(f"| {unresolved} | {open_rate}% | {bc_count} | {blocker_count} / {critical_count} | {pass_rate}% ({pass_modules}/{total_modules}) | {resolve_rate}% |")
     lines.append("")
+    lines.append(_generate_daily_bug_svg(
+        daily_stats, days=_chart_days,
+        title=f"Bug Daily New vs Resolved (Bug-only, {_chart_days}d)"))
+    lines.append("")
     if _net7 is not None:
         _risk_extra = ""
         if _worse:
@@ -826,10 +940,6 @@ def generate_daily_report(project_key, reporter=""):
     lines.append(f"**Ask.** {slt_needed}")
     lines.append("")
     lines.append(f"**Assessment.** {assessment}")
-    lines.append("")
-    lines.append(_generate_daily_bug_svg(
-        daily_stats, days=_chart_days,
-        title=f"Bug Daily New vs Resolved (Bug-only, {_chart_days}d)"))
     lines.append("")
     lines.append(f"- **CR Overall Status (Bug-only):** {cr_overall_line}")
     lines.append("")

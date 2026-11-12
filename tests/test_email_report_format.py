@@ -80,3 +80,59 @@ def test_email_tags_only_action_table_for_mobile_column_trim():
     assert 'table.action-table th:nth-child(5)' in html
     assert 'table.action-table th:nth-child(8)' in html
     assert 'display:none !important' in html
+
+
+def test_email_chart_replaces_svg_with_cid_image():
+    body = (
+        '<table><tbody><tr><td>353</td></tr></tbody></table>'
+        '<svg xmlns="http://www.w3.org/2000/svg" aria-label="Bug Daily New vs Resolved (Bug-only, 30d)">'
+        '<polyline points="1,2 3,4"/></svg><p>after</p>'
+    )
+    updated, replaced = scheduler._replace_svg_chart_with_png(body, b'\x89PNG\r\n\x1a\nfake')
+    assert replaced is True
+    assert '<svg' not in updated
+    assert 'src="cid:bug-trend-chart"' in updated
+    assert updated.index('cid:bug-trend-chart') < updated.index('<p>after</p>')
+
+
+def test_email_keeps_svg_when_chart_png_unavailable():
+    body = '<svg aria-label="Bug Daily New vs Resolved"><polyline points="1,2 3,4"/></svg>'
+    updated, replaced = scheduler._replace_svg_chart_with_png(body, b'')
+    assert replaced is False
+    assert updated == body
+
+
+def test_email_message_is_multipart_related_with_cid(monkeypatch):
+    import base64
+    import smtplib
+    from db import config as db_config
+
+    monkeypatch.setattr(
+        db_config, "get_config",
+        lambda key: {"smtp_host": "smtp.example.com", "smtp_port": 2525,
+                     "username": "bot@example.com",
+                     "password": base64.b64encode(b"pw").decode(),
+                     "use_tls": False, "from_name": "Potential Tools"},
+    )
+
+    class FakeSMTP:
+        sent = None
+        def __init__(self, *args, **kwargs): pass
+        def ehlo(self): pass
+        def starttls(self, context=None): pass
+        def login(self, user, password): pass
+        def sendmail(self, sender, recipients, message): FakeSMTP.sent = message
+        def quit(self): pass
+
+    monkeypatch.setattr(smtplib, "SMTP", FakeSMTP)
+    ok, msg = scheduler._send_scheduler_email(
+        ["to@example.com"], "日报", "<p>chart</p>",
+        inline_images=[("bug-trend-chart", b"\x89PNG\r\n\x1a\nfake", "png")],
+    )
+    assert ok, msg
+    sent = FakeSMTP.sent
+    assert 'multipart/related' in sent
+    assert 'Content-ID: <bug-trend-chart>' in sent
+    assert 'src="cid:bug-trend-chart"' not in sent  # 正文单独测试，MIME 只验证图片段
+    assert 'Content-Disposition: inline' in sent
+
