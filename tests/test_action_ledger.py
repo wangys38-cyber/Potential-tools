@@ -97,8 +97,8 @@ def test_daily_and_weekly_reports_render_continuity(monkeypatch):
     from services import pa_report
     md, err = pa_report.generate_daily_report('EKSANTOS')
     assert err is None
-    assert 'Action Continuity:' in md
-    assert '| Priority | Follow-up Action | Owner | Due Date | Gate | Status | First Seen |' in md
+    assert '行动连续性：' in md
+    assert '| 优先级 | 后续行动 | Owner | 截止日 | 保护的 Gate | 完成标准 | 状态 | 首次提出 |' in md
 
     wmd, werr = pa_report.generate_weekly_report('EKSANTOS')
     assert werr is None

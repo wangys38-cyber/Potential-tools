@@ -170,11 +170,11 @@ def _replace_svg_chart_with_png(html_body, png_bytes, content_id='bug-trend-char
     if not html_body or not png_bytes:
         return html_body, False
     pattern = re.compile(
-        r'<svg\b[^>]*\baria-label="Bug Daily New vs Resolved[^"]*"[^>]*>.*?</svg>',
+        r'<svg\b[^>]*\baria-label="(?:Bug 每日新增[^"]*|Bug Daily New vs Resolved[^"]*)"[^>]*>.*?</svg>',
         re.S,
     )
     replacement = (
-        f'<img src="cid:{content_id}" width="720" height="240" alt="Bug Daily New vs Resolved" '
+        f'<img src="cid:{content_id}" width="720" height="240" alt="Bug 每日新增 vs 已解决（仅 Bug）" '
         'style="display:block;width:100%;max-width:720px;height:auto;margin:18px 0 4px;border:0;">'
     )
     updated, count = pattern.subn(replacement, html_body, count=1)

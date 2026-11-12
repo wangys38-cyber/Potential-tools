@@ -158,3 +158,12 @@
 }
 .nb-preview-pane td:nth-child(4){white-space:nowrap;}
 .nb-preview-pane .nb-nowrap{white-space:nowrap;}
+/* 行动项八列表格：压缩单元格内边距，状态与首次日期不拆行 */
+.nb-preview-pane .nb-action-table th,
+.nb-preview-pane .nb-action-table td{padding:8px 6px}
+.nb-preview-pane .nb-action-table td:nth-child(7),
+.nb-preview-pane .nb-action-table td:nth-child(8){white-space:nowrap}
+@media (max-width:768px){
+  .nb-preview-pane .nb-action-table th,
+  .nb-preview-pane .nb-action-table td{padding:7px 5px}
+}
