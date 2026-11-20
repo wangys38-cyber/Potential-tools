@@ -1,5 +1,16 @@
 # Potential-tools 更新日志
 
+# v11.0.1 — 2026-11-20
+
+## 云盘切换与运行可靠性
+
+- **知识库云盘**：移除坚果云 WebDAV（`services/webdav_cloud.py` 删除），改为 Microsoft OneDrive（Graph OAuth）。绑定走 Microsoft 账号授权，token 加密存于 `app_config`；原始文档备份到 `Potential-tools-KB`。配置项 `ONEDRIVE_CLIENT_ID` / `ONEDRIVE_CLIENT_SECRET` / `ONEDRIVE_REDIRECT_URI` / `ONEDRIVE_FOLDER`。
+- **知识库后台同步**：项目状态同步改为进程内队列，同一项目只保留最新待同步快照，日报保存和快照刷新不再等待切片/嵌入。
+- **计划库读取**：计划列表 60 秒缓存，保存/删除即失效；项目名改为词边界匹配，避免 `Santos` 误配到其他含该子串的计划。
+- **运行可靠性**：watchdog 改为 `/api/scheduler/status` HTTP 健康检查，连续 2 次失败才重启；watchdog 与 app runtime 日志按大小轮转。
+- **开发依赖**：`requirements-dev.txt` 增加 `ruff` / `mypy`。
+- **修复**：恢复上一提交中被清空的 `services/plan_schedule.py` 与两份测试文件。
+
 # v11.0.0 — 2026-11-12
 
 ## 一个项目，一个工作台

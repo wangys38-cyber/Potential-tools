@@ -13,6 +13,8 @@ import datetime
 import hashlib
 import logging
 import os
+import queue
+import threading
 
 from services.ai.knowledge_base import get_knowledge_base
 from services.health_score import health_label, health_score
@@ -21,6 +23,13 @@ from services.snapshot_contract import (
 )
 
 logger = logging.getLogger(__name__)
+
+# 后台同步队列：日报保存、快照刷新只入队，不等待切片/嵌入。
+_SYNC_QUEUE = queue.Queue()
+_SYNC_PENDING = {}
+_SYNC_QUEUED = set()
+_SYNC_LOCK = threading.Lock()
+_SYNC_WORKER = None
 
 # 历史版本归档：知识库文档本身仍是"固定 doc_id 覆盖"，覆盖前把上一版正文
 # 落一份纯文本到 data/kb_archive/<doc_id>/<YYYY-MM-DD>.md，既能回溯又不会二次污染检索。
@@ -271,6 +280,49 @@ def _restore(kb, doc_id, title, old_text, metadata):
     except Exception as e:
         logger.error('回滚异常: %s（%s）', doc_id, e)
         return False
+
+
+def _ensure_sync_worker():
+    global _SYNC_WORKER
+    with _SYNC_LOCK:
+        if _SYNC_WORKER and _SYNC_WORKER.is_alive():
+            return
+        _SYNC_WORKER = threading.Thread(target=_sync_worker_loop, name='kb-project-sync', daemon=True)
+        _SYNC_WORKER.start()
+
+
+def _sync_worker_loop():
+    while True:
+        key = _SYNC_QUEUE.get()
+        with _SYNC_LOCK:
+            item = _SYNC_PENDING.pop(key, None)
+            _SYNC_QUEUED.discard(key)
+        if not item:
+            continue
+        snap, user_id = item
+        try:
+            sync_to_knowledge_base(snap, user_id=user_id)
+        except Exception as exc:
+            logger.warning('后台同步项目状态到知识库失败 %s: %s', key, exc, exc_info=True)
+
+
+def enqueue_sync(snap, user_id=1):
+    """把快照放入后台同步队列；同一项目只保留最新一份待同步内容。
+
+    返回值只表示是否成功入队，不代表知识库已经写完。
+    """
+    key = str((snap or {}).get('project_key') or '').strip()
+    if not key:
+        logger.warning('知识库后台同步跳过：快照缺少 project_key')
+        return False
+    _ensure_sync_worker()
+    with _SYNC_LOCK:
+        _SYNC_PENDING[key] = (snap, user_id)
+        if key in _SYNC_QUEUED:
+            return True
+        _SYNC_QUEUED.add(key)
+    _SYNC_QUEUE.put(key)
+    return True
 
 
 def sync_to_knowledge_base(snap, user_id=1):

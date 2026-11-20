@@ -346,9 +346,12 @@
         .kb-cloudbar { flex-shrink: 0; padding: 8px 16px; border-bottom: 1px solid rgba(238,240,245,.08); }
         .kb-cloud-row { display: flex; align-items: center; gap: 8px; }
         .kb-cloud-status { font-size: 12px; color: #7a8296; }
-        .kb-cloud-row .kb-btn { margin-left: auto; height: 24px; padding: 0 8px; font-size: 12px; }
+        .kb-cloud-row .kb-btn { height: 24px; padding: 0 8px; font-size: 12px; }
+        .kb-cloud-row #cloudBtn { margin-left: auto; }
         .kb-cloud-form { margin-top: 8px; display: none; }
         .kb-cloud-form.open { display: block; }
+        .kb-cloud-hint { margin: 0 0 6px; font-size: 12px; line-height: 1.6; color: #7a8296; }
+        .kb-cloud-hint b { color: #c9cfdc; font-weight: 500; }
         .kb-cloud-form input {
             width: 100%; padding: 6px 8px; margin-bottom: 4px;
             border: 1px solid rgba(238,240,245,.10); border-radius: 6px;
@@ -431,17 +434,16 @@
 
         <div class="kb-cloudbar" id="cloudBar">
             <div class="kb-cloud-row">
-                <span class="kb-cloud-status" id="cloudStatus">检查云盘…</span>
+                <span class="kb-cloud-status" id="cloudStatus">检查 OneDrive…</span>
                 <button class="kb-btn" id="cloudBtn">绑定</button>
+                <button class="kb-btn" id="cloudUnbindBtn" style="display:none;" onclick="unbindCloud()">解绑</button>
             </div>
             <div class="kb-cloud-form" id="cloudForm" style="display:none;">
-                <input type="text" id="cloudUser" placeholder="坚果云账号（邮箱）">
-                <input type="password" id="cloudPass" placeholder="应用密码（非登录密码）">
+                <p class="kb-cloud-hint">使用 Microsoft 账号授权，把知识库原始文件备份到 OneDrive 的 <b>Potential-tools-KB</b> 文件夹。</p>
                 <div class="row">
-                    <button class="kb-btn kb-btn-primary" onclick="bindCloud()">确认绑定</button>
+                    <button class="kb-btn kb-btn-primary" onclick="connectOnedrive()">使用 Microsoft 账号登录</button>
                     <button class="kb-btn" onclick="document.getElementById('cloudForm').style.display='none'">取消</button>
                 </div>
-                <a class="kb-cloud-help" href="https://help.jianguoyun.com/?p=2064" target="_blank">如何获取应用密码</a>
             </div>
         </div>
 
@@ -1140,41 +1142,51 @@ async function loadCloudStatus() {
         const s = await r.json();
         const status = document.getElementById('cloudStatus');
         const btn = document.getElementById('cloudBtn');
+        const unbindBtn = document.getElementById('cloudUnbindBtn');
+        const form = document.getElementById('cloudForm');
+        const label = s.account_name || s.account_email || 'OneDrive';
         if (s.bound) {
-            status.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M17.5 19a4.5 4.5 0 1 0-.5-8.97 4.5 4.5 0 0 0-8.5 1.47A4 4 0 0 0 9 19z"/></svg> <b>${s.account_name||'坚果云'}</b>`;
+            status.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M17.5 19a4.5 4.5 0 1 0-.5-8.97 4.5 4.5 0 0 0-8.5 1.47A4 4 0 0 0 9 19z"/></svg> <b>${escapeHtml(label)}</b>`;
             btn.textContent = '同步';
+            btn.disabled = false;
             btn.onclick = syncCloud;
-        } else {
-            status.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M17.5 19a4.5 4.5 0 1 0-.5-8.97 4.5 4.5 0 0 0-8.5 1.47A4 4 0 0 0 9 19z"/></svg> 未绑定云盘';
+            unbindBtn.style.display = '';
+            form.classList.remove('open');
+        } else if (s.configured) {
+            status.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M17.5 19a4.5 4.5 0 1 0-.5-8.97 4.5 4.5 0 0 0-8.5 1.47A4 4 0 0 0 9 19z"/></svg> 未绑定 OneDrive';
             btn.textContent = '绑定';
-            btn.onclick = () => {
-                const f = document.getElementById('cloudForm');
-                f.style.display = f.style.display === 'none' ? 'block' : 'none';
-            };
+            btn.disabled = false;
+            btn.onclick = () => form.classList.toggle('open');
+            unbindBtn.style.display = 'none';
+        } else {
+            status.textContent = 'OneDrive 未配置（缺少应用凭据）';
+            btn.textContent = '未配置';
+            btn.disabled = true;
+            btn.onclick = null;
+            unbindBtn.style.display = 'none';
+            form.classList.remove('open');
         }
     } catch (e) {}
 }
 
-async function bindCloud() {
-    const username = document.getElementById('cloudUser').value.trim();
-    const password = document.getElementById('cloudPass').value.trim();
-    if (!username || !password) { alert('请填写账号和应用密码'); return; }
-    const btn = event.target;
-    btn.textContent = '绑定中...'; btn.disabled = true;
+function escapeHtml(value) {
+    return String(value || '').replace(/[&<>"']/g, ch => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[ch]));
+}
+
+function connectOnedrive() {
+    window.location.href = '/knowledge-base/onedrive/authorize';
+}
+
+async function unbindCloud() {
+    if (!confirm('确定解绑 OneDrive？本地知识库文档不会被删除。')) return;
     try {
-        const r = await fetch('/knowledge-base/cloud/bind', {
-            method: 'POST', headers: {'Content-Type':'application/json'},
-            body: JSON.stringify({username, password})
-        });
+        const r = await fetch('/knowledge-base/cloud/unbind', {method:'POST'});
         const j = await r.json();
-        if (j.status === 'success') {
-            document.getElementById('cloudForm').style.display = 'none';
-            loadCloudStatus();
-        } else {
-            alert(j.error || '绑定失败');
-        }
-    } catch(e) { alert('绑定失败: ' + e.message); }
-    btn.textContent = '确认绑定'; btn.disabled = false;
+        if (j.status === 'success') loadCloudStatus();
+        else alert(j.error || '解绑失败');
+    } catch(e) { alert('解绑失败: ' + e.message); }
 }
 
 async function syncCloud() {
@@ -1187,6 +1199,21 @@ async function syncCloud() {
     } catch(e) { alert('同步失败'); }
     btn.textContent = '同步'; btn.disabled = false;
 }
+
+(function reportOnedriveResult() {
+    const result = new URLSearchParams(window.location.search).get('onedrive');
+    if (!result) return;
+    const messages = {
+        connected: 'OneDrive 绑定成功',
+        error: 'OneDrive 授权失败，请重试',
+        invalid_state: 'OneDrive 授权校验失败，请重新发起绑定',
+        not_configured: 'OneDrive 应用未配置，请设置 ONEDRIVE_CLIENT_ID / ONEDRIVE_CLIENT_SECRET'
+    };
+    alert(messages[result] || 'OneDrive 操作完成');
+    const url = new URL(window.location.href);
+    url.searchParams.delete('onedrive');
+    window.history.replaceState({}, '', url.toString());
+})();
 
 async function checkReindexStatus() {
     try {

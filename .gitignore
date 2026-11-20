@@ -99,7 +99,9 @@ start_server.bat
 # 项目助手历史迭代版本（当前仅引用 project_assistant.js）
 /static/js/project_assistant_v*.js
 
-# 运行态与内部数据（公开仓库不入库）
+# 运行日志（watchdog / app runtime，含本机路径）
+/logs/
+
 /data/scheduler/logs.json
 /data/scheduler/tasks.json
 /data/scheduler/idempotency.json

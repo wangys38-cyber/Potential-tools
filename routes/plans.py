@@ -150,6 +150,11 @@ def save_plan(user_id, payload, plan_id=None):
                  'src': source, 'nodes': json.dumps(nodes, ensure_ascii=False),
                  'meta': json.dumps(meta, ensure_ascii=False), 'ca': created, 'up': now}
             )
+    try:
+        from services.plan_schedule import invalidate_plan_cache
+        invalidate_plan_cache(user_id)
+    except Exception:
+        pass
     return get_plan(user_id, pid)
 
 
@@ -157,6 +162,11 @@ def delete_plan(user_id, plan_id):
     with engine.begin() as conn:
         res = conn.execute(text("DELETE FROM plans WHERE id = :pid AND user_id = :uid"),
                            {'pid': plan_id, 'uid': user_id})
+    try:
+        from services.plan_schedule import invalidate_plan_cache
+        invalidate_plan_cache(user_id)
+    except Exception:
+        pass
     return res.rowcount
 
 

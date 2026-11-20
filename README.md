@@ -216,7 +216,10 @@ Stale/Reopen、动作可执行性与判定一致性、计划库里程碑均有�
 - 甘特图解析：识别项目排期，提取 Plan/CWV 日期；
 - 学习闭环：点赞/点踩反馈驱动权重；
 - Multi-hop 推理、知识洞察、知识图谱（人-模块-项目实体关系）；
-- 每日简报与 CR 周报摘要。
+- 每日简报与 CR 周报摘要；
+- 云盘备份：Microsoft OneDrive（Graph OAuth），把原始文档备份到 `Potential-tools-KB`。
+  需设置 `ONEDRIVE_CLIENT_ID`、`ONEDRIVE_CLIENT_SECRET`；回调地址默认
+  `http://localhost:5000/knowledge-base/onedrive/callback`，可用 `ONEDRIVE_REDIRECT_URI` 覆盖。
 
 ### 研发智能体（`/agent`、`/ai-agent`、`/workflow-editor`）
 

@@ -1575,12 +1575,15 @@ def save_daily_report_to_notes(project_key, reporter="", user_id=1, report=None,
     except Exception as e:
         return None, "保存到牛马笔记失败: " + str(e)
 
-    # 日报落库后，把当天项目状态同步一份到智能知识库（与拉数据时共用同一份文档，覆盖更新）
+    # 日报落库后，把当天项目状态交给知识库后台队列（覆盖更新，不阻塞保存）
     try:
-        from services.project_status_sync import sync_project_status_to_kb
-        sync_project_status_to_kb(project_key, user_id=user_id, snap=snap)
+        from services.project_status_sync import enqueue_sync
+        if snap is None:
+            snap = load_snapshot(project_key)
+        if snap:
+            enqueue_sync(snap, user_id=user_id)
     except Exception as e:
-        logger.warning('日报保存后同步知识库失败（不影响主流程）: %s', e)
+        logger.warning('日报保存后加入知识库同步队列失败（不影响主流程）: %s', e)
 
     return note, None
 

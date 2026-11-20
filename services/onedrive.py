@@ -1,65 +1,74 @@
+# -*- coding: utf-8 -*-
+"""OneDrive 云盘集成 - Microsoft Graph API。
+
+配置方式（Azure Portal → Microsoft Entra ID → 应用注册）：
+- 环境变量 ONEDRIVE_CLIENT_ID
+- 环境变量 ONEDRIVE_CLIENT_SECRET
+- 回调地址默认 http://localhost:5000/knowledge-base/onedrive/callback
+  线上部署请设置 ONEDRIVE_REDIRECT_URI
 """
-OneDrive 云盘集成 - Microsoft Graph API
-"""
-import os
-import json
-import time
 import logging
-import sqlite3
-import requests
+import os
+import time
 from datetime import datetime
+from urllib.parse import quote, urlencode
+
+import requests
+
+from crypto_utils import decrypt, encrypt
+from db.config import delete_config, get_config, set_config
 
 logger = logging.getLogger(__name__)
 
-DB_PATH = r'D:\app\data\users.db'
-
-# Azure AD 应用配置（用户需在 Azure Portal 注册后填入）
-# 注册地址: https://portal.azure.com → Microsoft Entra ID → 应用注册
-CLIENT_ID = os.environ.get('ONEDRIVE_CLIENT_ID', '')
-CLIENT_SECRET = os.environ.get('ONEDRIVE_CLIENT_SECRET', '')
-REDIRECT_URI = 'http://localhost:5000/knowledge-base/onedrive/callback'
+CLIENT_ID = os.environ.get('ONEDRIVE_CLIENT_ID', '').strip()
+CLIENT_SECRET = os.environ.get('ONEDRIVE_CLIENT_SECRET', '').strip()
+REDIRECT_URI = os.environ.get(
+    'ONEDRIVE_REDIRECT_URI',
+    'http://localhost:5000/knowledge-base/onedrive/callback',
+).strip()
 AUTHORITY = 'https://login.microsoftonline.com/common'
 GRAPH_BASE = 'https://graph.microsoft.com/v1.0'
 SCOPES = 'offline_access Files.ReadWrite.All User.Read'
+FOLDER = os.environ.get('ONEDRIVE_FOLDER', 'Potential-tools-KB').strip() or 'Potential-tools-KB'
 
 
-def _db():
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
+def is_configured():
+    """OAuth 应用是否已配置（仅检查服务端环境变量）。"""
+    return bool(CLIENT_ID and CLIENT_SECRET and REDIRECT_URI)
 
 
-def init_db():
-    """创建OneDrive token表"""
-    conn = _db()
-    conn.execute('''CREATE TABLE IF NOT EXISTS onedrive_tokens (
-        user_id INTEGER PRIMARY KEY,
-        access_token TEXT,
-        refresh_token TEXT,
-        expires_at REAL,
-        account_name TEXT,
-        account_email TEXT,
-        created_at TEXT
-    )''')
-    conn.commit()
-    conn.close()
+def _token_key(user_id):
+    return 'onedrive_token_%s' % int(user_id or 1)
 
 
-def get_auth_url():
-    """获取OAuth授权URL"""
-    from urllib.parse import urlencode
+def _load_record(user_id):
+    value = get_config(_token_key(user_id), {})
+    return value if isinstance(value, dict) else {}
+
+
+def _save_record(user_id, record):
+    set_config(_token_key(user_id), record)
+
+
+def get_auth_url(state=''):
+    """获取 OAuth 授权 URL；未配置应用时返回空字符串。"""
+    if not is_configured():
+        return ''
     params = {
         'client_id': CLIENT_ID,
         'response_type': 'code',
         'redirect_uri': REDIRECT_URI,
         'scope': SCOPES,
         'response_mode': 'query',
+        'prompt': 'select_account',
     }
-    return f"{AUTHORITY}/oauth2/v2.0/authorize?{urlencode(params)}"
+    if state:
+        params['state'] = state
+    return '%s/oauth2/v2.0/authorize?%s' % (AUTHORITY, urlencode(params))
 
 
 def exchange_code(code):
-    """用授权码换token"""
+    """用授权码换 token。"""
     data = {
         'client_id': CLIENT_ID,
         'client_secret': CLIENT_SECRET,
@@ -68,185 +77,214 @@ def exchange_code(code):
         'grant_type': 'authorization_code',
         'scope': SCOPES,
     }
-    r = requests.post(f'{AUTHORITY}/oauth2/v2.0/token', data=data, timeout=15)
-    r.raise_for_status()
-    return r.json()
+    response = requests.post('%s/oauth2/v2.0/token' % AUTHORITY, data=data, timeout=15)
+    response.raise_for_status()
+    return response.json()
+
+
+def _graph_get(url, token, timeout=10):
+    return requests.get(url, headers={'Authorization': 'Bearer %s' % token}, timeout=timeout)
+
+
+def _account_info(token):
+    try:
+        response = _graph_get('%s/me' % GRAPH_BASE, token, timeout=10)
+        if response.ok:
+            me = response.json()
+            return (
+                str(me.get('displayName') or ''),
+                str(me.get('userPrincipalName') or me.get('mail') or ''),
+            )
+    except Exception as exc:
+        logger.warning('读取 OneDrive 账号信息失败: %s', exc)
+    return '', ''
+
+
+def save_tokens(user_id, tokens):
+    """加密保存 access/refresh token。"""
+    access_token = str(tokens.get('access_token') or '')
+    refresh_token = str(tokens.get('refresh_token') or '')
+    if not access_token:
+        return
+    old = _load_record(user_id)
+    account_name, account_email = _account_info(access_token)
+    _save_record(user_id, {
+        'access_token': encrypt(access_token),
+        'refresh_token': encrypt(refresh_token) if refresh_token else old.get('refresh_token', ''),
+        'expires_at': time.time() + int(tokens.get('expires_in', 3600)) - 300,
+        'account_name': account_name or old.get('account_name', ''),
+        'account_email': account_email or old.get('account_email', ''),
+        'created_at': old.get('created_at') or datetime.now().isoformat(),
+    })
 
 
 def refresh_access_token(user_id):
-    """刷新access_token"""
-    conn = _db()
-    row = conn.execute('SELECT refresh_token FROM onedrive_tokens WHERE user_id=?', (user_id,)).fetchone()
-    conn.close()
-    if not row:
+    """刷新 access token，失败返回 None。"""
+    record = _load_record(user_id)
+    refresh_token = decrypt(str(record.get('refresh_token') or ''))
+    if not refresh_token or not is_configured():
         return None
     data = {
         'client_id': CLIENT_ID,
         'client_secret': CLIENT_SECRET,
-        'refresh_token': row['refresh_token'],
+        'refresh_token': refresh_token,
         'grant_type': 'refresh_token',
         'scope': SCOPES,
     }
-    r = requests.post(f'{AUTHORITY}/oauth2/v2.0/token', data=data, timeout=15)
-    r.raise_for_status()
-    tokens = r.json()
-    conn = _db()
-    conn.execute('UPDATE onedrive_tokens SET access_token=?, expires_at=? WHERE user_id=?',
-                 (tokens['access_token'], time.time() + tokens.get('expires_in', 3600) - 300, user_id))
-    conn.commit()
-    conn.close()
-    return tokens['access_token']
+    try:
+        response = requests.post('%s/oauth2/v2.0/token' % AUTHORITY, data=data, timeout=15)
+        response.raise_for_status()
+        tokens = response.json()
+    except Exception as exc:
+        logger.warning('刷新 OneDrive token 失败: %s', exc)
+        return None
+    record['access_token'] = encrypt(str(tokens.get('access_token') or ''))
+    record['expires_at'] = time.time() + int(tokens.get('expires_in', 3600)) - 300
+    if tokens.get('refresh_token'):
+        record['refresh_token'] = encrypt(str(tokens['refresh_token']))
+    _save_record(user_id, record)
+    return str(tokens.get('access_token') or '') or None
 
 
 def get_valid_token(user_id):
-    """获取有效的access_token，过期自动刷新"""
-    conn = _db()
-    row = conn.execute('SELECT access_token, expires_at FROM onedrive_tokens WHERE user_id=?', (user_id,)).fetchone()
-    conn.close()
-    if not row:
+    """获取有效 access token，过期自动刷新。"""
+    record = _load_record(user_id)
+    if not record:
         return None
-    if row['expires_at'] and time.time() < row['expires_at']:
-        return row['access_token']
+    token = decrypt(str(record.get('access_token') or ''))
+    expires_at = record.get('expires_at') or 0
+    if token and expires_at and time.time() < float(expires_at):
+        return token
     return refresh_access_token(user_id)
 
 
-def save_tokens(user_id, tokens):
-    """保存token"""
-    init_db()
-    # 获取用户信息
-    headers = {'Authorization': f'Bearer {tokens["access_token"]}'}
-    account_name = ''
-    account_email = ''
-    try:
-        r = requests.get(f'{GRAPH_BASE}/me', headers=headers, timeout=10)
-        if r.ok:
-            me = r.json()
-            account_name = me.get('displayName', '')
-            account_email = me.get('userPrincipalName', me.get('mail', ''))
-    except Exception:
-        pass
-
-    conn = _db()
-    conn.execute('''INSERT OR REPLACE INTO onedrive_tokens
-        (user_id, access_token, refresh_token, expires_at, account_name, account_email, created_at)
-        VALUES (?,?,?,?,?,?,?)''',
-        (user_id, tokens['access_token'], tokens.get('refresh_token', ''),
-         time.time() + tokens.get('expires_in', 3600) - 300,
-         account_name, account_email, datetime.now().isoformat()))
-    conn.commit()
-    conn.close()
-
-
 def get_status(user_id):
-    """获取绑定状态"""
-    init_db()
-    conn = _db()
-    row = conn.execute('SELECT account_name, account_email, created_at FROM onedrive_tokens WHERE user_id=?', (user_id,)).fetchone()
-    conn.close()
-    if not row:
-        return {'bound': False, 'configured': bool(CLIENT_ID)}
+    """返回绑定状态；不向前端暴露 token。"""
+    configured = is_configured()
+    record = _load_record(user_id)
+    bound = bool(record.get('access_token') or record.get('refresh_token'))
     return {
-        'bound': True,
-        'configured': True,
-        'account_name': row['account_name'],
-        'account_email': row['account_email'],
+        'bound': bound,
+        'configured': configured,
+        'provider': 'onedrive',
+        'provider_name': 'OneDrive',
+        'account_name': str(record.get('account_name') or ''),
+        'account_email': str(record.get('account_email') or ''),
     }
 
 
 def unbind(user_id):
-    """解绑"""
-    conn = _db()
-    conn.execute('DELETE FROM onedrive_tokens WHERE user_id=?', (user_id,))
-    conn.commit()
-    conn.close()
+    delete_config(_token_key(user_id))
 
 
-def upload_file(user_id, local_path, remote_name, folder='Potential-tools-KB'):
-    """上传文件到OneDrive，返回file_id"""
+def _ensure_folder(token, folder=FOLDER):
+    """确保目标文件夹存在，返回错误响应或 None。"""
+    url = '%s/me/drive/root:/%s:' % (GRAPH_BASE, quote(folder))
+    response = _graph_get(url, token, timeout=10)
+    if response.ok:
+        return None
+    response = requests.post(
+        '%s/me/drive/root/children' % GRAPH_BASE,
+        headers={'Authorization': 'Bearer %s' % token, 'Content-Type': 'application/json'},
+        json={'name': folder, 'folder': {}, '@microsoft.graph.conflictBehavior': 'replace'},
+        timeout=10,
+    )
+    return None if response.ok else response
+
+
+def upload_file(user_id, local_path, remote_name, folder=FOLDER):
+    """上传文件到 OneDrive，返回 file_id。"""
     token = get_valid_token(user_id)
     if not token:
         return None
-    headers = {'Authorization': f'Bearer {token}'}
+    folder_error = _ensure_folder(token, folder)
+    if folder_error is not None:
+        logger.error('OneDrive 文件夹创建失败: %s %s', folder_error.status_code, folder_error.text[:200])
+        return None
 
-    # 确保文件夹存在
-    folder_url = f'{GRAPH_BASE}/me/drive/root:/{folder}:'
-    r = requests.get(folder_url, headers=headers, timeout=10)
-    if not r.ok:
-        # 创建文件夹
-        r = requests.post(f'{GRAPH_BASE}/me/drive/root/children',
-            headers={**headers, 'Content-Type': 'application/json'},
-            json={'name': folder, 'folder': {}, '@microsoft.graph.conflictBehavior': 'replace'},
-            timeout=10)
-
-    # 上传文件（<4MB用简单上传）
     file_size = os.path.getsize(local_path)
     if file_size < 4 * 1024 * 1024:
-        url = f'{GRAPH_BASE}/me/drive/root:/{folder}/{remote_name}:/content'
-        with open(local_path, 'rb') as f:
-            r = requests.put(url, headers=headers, data=f, timeout=60)
+        url = '%s/me/drive/root:/%s/%s:/content' % (
+            GRAPH_BASE, quote(folder), quote(str(remote_name)))
+        with open(local_path, 'rb') as file_obj:
+            response = requests.put(
+                url,
+                headers={'Authorization': 'Bearer %s' % token},
+                data=file_obj,
+                timeout=60,
+            )
     else:
-        # 大文件分片上传
-        r = _upload_large(token, local_path, folder, remote_name)
+        response = _upload_large(token, local_path, folder, remote_name)
 
-    if r.ok:
-        return r.json().get('id')
-    logger.error(f"OneDrive上传失败: {r.status_code} {r.text[:200]}")
+    if response is not None and response.ok:
+        try:
+            return response.json().get('id')
+        except Exception:
+            return ''
+    if response is not None:
+        logger.error('OneDrive 上传失败: %s %s', response.status_code, response.text[:200])
     return None
 
 
 def _upload_large(token, local_path, folder, remote_name):
-    """大文件分片上传"""
-    headers = {'Authorization': f'Bearer {token}'}
+    """大文件分片上传。"""
     file_size = os.path.getsize(local_path)
+    url = '%s/me/drive/root:/%s/%s:/createUploadSession' % (
+        GRAPH_BASE, quote(folder), quote(str(remote_name)))
+    response = requests.post(
+        url,
+        headers={'Authorization': 'Bearer %s' % token, 'Content-Type': 'application/json'},
+        json={},
+        timeout=15,
+    )
+    if not response.ok:
+        return response
+    upload_url = response.json()['uploadUrl']
 
-    # 创建上传会话
-    url = f'{GRAPH_BASE}/me/drive/root:/{folder}/{remote_name}:/createUploadSession'
-    r = requests.post(url, headers={**headers, 'Content-Type': 'application/json'}, json={}, timeout=15)
-    if not r.ok:
-        return r
-    upload_url = r.json()['uploadUrl']
-
-    # 分片上传
-    chunk_size = 320 * 1024  # 320KB
-    with open(local_path, 'rb') as f:
+    chunk_size = 320 * 1024
+    with open(local_path, 'rb') as file_obj:
         offset = 0
         while offset < file_size:
-            chunk = f.read(chunk_size)
+            chunk = file_obj.read(chunk_size)
             end = min(offset + len(chunk), file_size) - 1
-            r = requests.put(upload_url, headers={
-                'Content-Length': str(len(chunk)),
-                'Content-Range': f'bytes {offset}-{end}/{file_size}',
-            }, data=chunk, timeout=60)
-            if not r.ok and r.status_code != 202:
-                return r
+            response = requests.put(
+                upload_url,
+                headers={
+                    'Content-Length': str(len(chunk)),
+                    'Content-Range': 'bytes %s-%s/%s' % (offset, end, file_size),
+                },
+                data=chunk,
+                timeout=60,
+            )
+            if not response.ok and response.status_code != 202:
+                return response
             offset = end + 1
-    return r
+    return response
 
 
-def download_file(user_id, remote_name, local_path, folder='Potential-tools-KB'):
-    """从OneDrive下载文件"""
+def download_file(user_id, remote_name, local_path, folder=FOLDER):
+    """从 OneDrive 下载文件。"""
     token = get_valid_token(user_id)
     if not token:
         return False
-    url = f'{GRAPH_BASE}/me/drive/root:/{folder}/{remote_name}:/content'
-    headers = {'Authorization': f'Bearer {token}'}
-    r = requests.get(url, headers=headers, timeout=60, allow_redirects=True)
-    if r.ok:
-        os.makedirs(os.path.dirname(local_path), exist_ok=True)
-        with open(local_path, 'wb') as f:
-            f.write(r.content)
-        return True
-    return False
+    url = '%s/me/drive/root:/%s/%s:/content' % (
+        GRAPH_BASE, quote(folder), quote(str(remote_name)))
+    response = _graph_get(url, token, timeout=60)
+    if not response.ok:
+        return False
+    os.makedirs(os.path.dirname(local_path), exist_ok=True)
+    with open(local_path, 'wb') as file_obj:
+        file_obj.write(response.content)
+    return True
 
 
-def list_files(user_id, folder='Potential-tools-KB'):
-    """列出云盘文件"""
+def list_files(user_id, folder=FOLDER):
+    """列出云盘文件夹内容。"""
     token = get_valid_token(user_id)
     if not token:
         return []
-    url = f'{GRAPH_BASE}/me/drive/root:/{folder}:/children'
-    headers = {'Authorization': f'Bearer {token}'}
-    r = requests.get(url, headers=headers, timeout=15)
-    if r.ok:
-        return r.json().get('value', [])
+    url = '%s/me/drive/root:/%s:/children' % (GRAPH_BASE, quote(folder))
+    response = _graph_get(url, token, timeout=15)
+    if response.ok:
+        return response.json().get('value', [])
     return []

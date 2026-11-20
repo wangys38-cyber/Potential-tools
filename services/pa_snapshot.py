@@ -11,13 +11,12 @@ import time
 import hashlib
 import logging
 import datetime
-import threading
 import ttl_cache
 from collections import defaultdict, Counter
 
 from excel_analyzers import _analyze_issue_sheet, _match_severity_level
 from services import jira_client as jc
-from services.project_status_sync import sync_to_knowledge_base
+from services.project_status_sync import enqueue_sync
 from services.snapshot_contract import assert_snapshot
 from services.health_score import health_score as compute_health_score
 from services.cr_status_summary import (
@@ -622,20 +621,11 @@ def close_labels(name, li, limit=8):
 
 # ============================ 构建快照（拉取 -> 分析） ============================
 def _sync_knowledge_base_async(snap):
-    """后台同步智能知识库：单飞 + daemon，快照生成不再等这 60 秒。"""
-    def _run():
-        if not _KB_SYNC_LOCK.acquire(blocking=False):
-            logger.info('知识库同步仍在进行，跳过本次快照同步')
-            return
-        try:
-            sync_to_knowledge_base(snap, user_id=1)
-            logger.info('快照已同步到知识库: %s', snap.get('project_key'))
-        except Exception as e:
-            logger.warning('自动同步知识库失败（不影响主流程）: %s', e)
-        finally:
-            _KB_SYNC_LOCK.release()
-
-    threading.Thread(target=_run, daemon=True, name='pa-kb-sync').start()
+    """把快照交给知识库后台队列：仅入队，不阻塞快照生成。"""
+    if enqueue_sync(snap, user_id=1):
+        logger.info('快照已加入知识库同步队列: %s', snap.get('project_key'))
+    else:
+        logger.warning('快照入队失败，跳过知识库同步: %s', snap.get('project_key'))
 
 
 def build_project_snapshot(project_text, on_progress=None, force=False):
@@ -815,7 +805,6 @@ def build_project_snapshot(project_text, on_progress=None, force=False):
 # 老化分析复用快照同一份 CSV（与 CR 分析页同一口径），按创建日期分桶统计未解决 CR。
 _AGING_CACHE = {}
 _AGING_CACHE_TTL = 3600
-_KB_SYNC_LOCK = threading.Lock()
 # 快照每次重建都会生成新的 csv_file_id，若不设上限，两个缓存会随重建次数无限增长
 _AGING_CACHE_MAX = 32
 _MODULE_CR_CACHE_MAX = 8

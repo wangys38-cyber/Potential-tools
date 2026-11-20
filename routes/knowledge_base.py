@@ -7,11 +7,12 @@ os.environ['HF_HUB_DISABLE_XET'] = '1'
 import csv
 import io
 import logging
+import secrets
 import sqlite3
 import threading
 import time
 from datetime import datetime
-from flask import Blueprint, request, jsonify, render_template, g, Response, current_app
+from flask import Blueprint, request, jsonify, render_template, g, Response, current_app, redirect, session, url_for
 from werkzeug.exceptions import RequestEntityTooLarge
 from services.ai.knowledge_base import get_knowledge_base, analyze_image_with_ai, get_llm_response
 
@@ -759,18 +760,18 @@ def upload_file():
             conn.commit()
             conn.close()
 
-            # 异步同步到OneDrive
+            # 异步备份到 OneDrive
             if saved_path:
                 try:
                     import threading as _th
-                    from services.webdav_cloud import _get_creds as _gvt, upload_file as _odup
-                    def _sync_od():
+                    from services import onedrive as _onedrive
+                    def _sync_onedrive():
                         try:
-                            if _gvt(user_id):
-                                _odup(user_id, saved_path, f'{doc_id}_{filename}')
-                        except Exception:
-                            pass
-                    _th.Thread(target=_sync_od, daemon=True).start()
+                            if _onedrive.get_status(user_id).get('bound'):
+                                _onedrive.upload_file(user_id, saved_path, f'{doc_id}_{filename}')
+                        except Exception as _exc:
+                            logger.warning('自动备份到 OneDrive 失败: %s', _exc)
+                    _th.Thread(target=_sync_onedrive, daemon=True).start()
                 except Exception:
                     pass
 
@@ -1522,46 +1523,70 @@ def full_search():
     results = kb.full_text_search(keyword, top_k=20)
     return jsonify({"status": "success", "results": results, "count": len(results)})
 
-# ========== 坚果云 WebDAV 云盘集成 ==========
+# ========== OneDrive 云盘集成（Microsoft Graph OAuth） ==========
 
 @kb_bp.route('/cloud/status', methods=['GET'])
 def cloud_status():
-    from services.webdav_cloud import get_status
+    from services import onedrive
     user_id = g.user_id if hasattr(g, 'user_id') else 1
-    return jsonify(get_status(user_id))
+    return jsonify(onedrive.get_status(user_id))
 
 
-@kb_bp.route('/cloud/bind', methods=['POST'])
-def cloud_bind():
-    from services.webdav_cloud import test_connection, save_config
-    data = request.get_json() or {}
-    username = (data.get('username') or '').strip()
-    password = (data.get('password') or '').strip()
-    webdav_url = (data.get('webdav_url') or '').strip() or None
-    if not username or not password:
-        return jsonify({"status": "error", "error": "请填写账号和应用密码"}), 400
-    if not test_connection(username, password, webdav_url):
-        return jsonify({"status": "error", "error": "连接失败，请检查账号和应用密码"}), 400
-    user_id = g.user_id if hasattr(g, 'user_id') else 1
-    save_config(user_id, username, password, webdav_url)
-    return jsonify({"status": "success", "message": "绑定成功"})
+@kb_bp.route('/onedrive/authorize', methods=['GET'])
+def onedrive_authorize():
+    """跳转到 Microsoft 授权页。"""
+    from services import onedrive
+    if not onedrive.is_configured():
+        return redirect(url_for('knowledge_base.index', onedrive='not_configured'))
+    state = secrets.token_urlsafe(24)
+    session['onedrive_oauth_state'] = state
+    return redirect(onedrive.get_auth_url(state))
+
+
+@kb_bp.route('/onedrive/callback', methods=['GET'])
+def onedrive_callback():
+    """Microsoft OAuth 回调：校验 state、换 token、绑定当前用户。"""
+    from services import onedrive
+    error = (request.args.get('error') or '').strip()
+    if error:
+        logger.warning('OneDrive 授权被拒绝: %s', error)
+        return redirect(url_for('knowledge_base.index', onedrive='error'))
+
+    state = (request.args.get('state') or '').strip()
+    expected = session.pop('onedrive_oauth_state', '')
+    if not expected or state != expected:
+        logger.warning('OneDrive OAuth state 校验失败')
+        return redirect(url_for('knowledge_base.index', onedrive='invalid_state'))
+
+    code = (request.args.get('code') or '').strip()
+    if not code:
+        return redirect(url_for('knowledge_base.index', onedrive='error'))
+
+    user_id = g.user_id if hasattr(g, 'user_id') else session.get('user_id', 1)
+    try:
+        tokens = onedrive.exchange_code(code)
+        onedrive.save_tokens(user_id, tokens)
+    except Exception as exc:
+        logger.warning('OneDrive 授权回调失败: %s', exc)
+        return redirect(url_for('knowledge_base.index', onedrive='error'))
+    return redirect(url_for('knowledge_base.index', onedrive='connected'))
 
 
 @kb_bp.route('/cloud/unbind', methods=['POST'])
 def cloud_unbind():
-    from services.webdav_cloud import unbind
+    from services import onedrive
     user_id = g.user_id if hasattr(g, 'user_id') else 1
-    unbind(user_id)
-    return jsonify({"status": "success", "message": "已解绑"})
+    onedrive.unbind(user_id)
+    return jsonify({"status": "success", "message": "已解绑 OneDrive"})
 
 
 @kb_bp.route('/cloud/sync', methods=['POST'])
 def cloud_sync():
-    """将本地所有文档同步到云盘"""
-    from services.webdav_cloud import _get_creds, upload_file
+    """将本地所有原始文档上传到 OneDrive。"""
+    from services import onedrive
     user_id = g.user_id if hasattr(g, 'user_id') else 1
-    if not _get_creds(user_id):
-        return jsonify({"status": "error", "error": "未绑定云盘"}), 400
+    if not onedrive.get_status(user_id).get('bound'):
+        return jsonify({"status": "error", "error": "未绑定 OneDrive"}), 400
 
     conn = _get_db()
     cur = conn.cursor()
@@ -1575,12 +1600,13 @@ def cloud_sync():
         try:
             if file_path and os.path.exists(file_path):
                 remote_name = f'{doc_id}_{file_name}'
-                fid = upload_file(user_id, file_path, remote_name)
-                if fid:
+                file_id = onedrive.upload_file(user_id, file_path, remote_name)
+                if file_id:
                     success += 1
                 else:
                     failed.append(title)
         except Exception as e:
+            logger.warning('同步 OneDrive 失败 %s: %s', title, e)
             failed.append(f'{title}')
 
     return jsonify({"status": "success", "message": f"同步完成: {success}个成功, {len(failed)}个失败", "failed": failed})
