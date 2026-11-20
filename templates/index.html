@@ -354,6 +354,7 @@
         display: flex;
         align-items: center;
         gap: 12px;
+        flex-wrap: wrap;
     }
     .hero-btn-primary,
     .hero-btn-secondary {
@@ -654,7 +655,9 @@
             <p class="hero-sub">项目状态、CR 风险、图表与知识检索，一屏看完</p>
             <div class="hero-actions">
               <a href="#heroMoreTools" class="hero-btn-primary" onclick="scrollToTools();return false;">查看全部工具</a>
-              <a href="/project-assistant" class="hero-btn-secondary">项目状态</a>
+              <a href="/project/EKSANTOS" class="hero-btn-secondary">项目工作台</a>
+              <a href="/ebl?project=EKSANTOS" class="hero-btn-secondary">EBL 电池寿命</a>
+              <a href="/cr-reminder?project=EKSANTOS" class="hero-btn-secondary">CR 催办</a>
             </div>
           </div>
           <div class="hero-live" id="heroLive" aria-live="polite">
@@ -671,7 +674,7 @@
       <div class="relative z-[2] max-w-[1040px] mx-auto px-5 pt-12 pb-12" id="heroMoreTools">
         <div class="mb-6" style="display:flex;align-items:baseline;justify-content:space-between;">
           <span style="font-size:14px;font-weight:600;color:#eef0f5;">全部工具</span>
-          <span style="font-size:12px;color:#7a8296;font-family:var(--pt-font-mono);">33</span>
+          <span style="font-size:12px;color:#7a8296;font-family:var(--pt-font-mono);">36</span>
         </div>
         <div id="heroMoreList" class="tool-index"></div>
       </div>
@@ -911,6 +914,9 @@
       var otherTools = [
         { name: 'AI Agent', url: '/ai-agent', group: 'V{{ VERSION_SHORT }}新功能' },
         { name: '工作流编辑器', url: '/workflow-editor', group: 'V{{ VERSION_SHORT }}新功能' },
+        { name: '项目工作台', url: '/project/EKSANTOS', group: 'V{{ VERSION_SHORT }}新功能' },
+        { name: 'EBL 电池寿命', url: '/ebl?project=EKSANTOS', group: 'V{{ VERSION_SHORT }}新功能' },
+        { name: 'CR 催办', url: '/cr-reminder?project=EKSANTOS', group: 'V{{ VERSION_SHORT }}新功能' },
         { name: '项目助手', url: '/project-assistant', group: 'V{{ VERSION_SHORT }}新功能' },
         { name: '多项目监控', url: '/multi-monitor', group: 'V{{ VERSION_SHORT }}新功能' },
         { name: '智能预警', url: '/alerts', group: 'V{{ VERSION_SHORT }}新功能' },

@@ -175,9 +175,12 @@ def test_compare_without_history(monkeypatch, tmp_path):
 
 def test_load_latest_before_falls_back(monkeypatch, tmp_path):
     from services import snapshot_history as sh
-    _archive(monkeypatch, tmp_path, '2026-10-20', score_bc=4)
-    day, snap = sh.load_latest_before('TEST', '2026-10-24')
-    assert day == '2026-10-20'
+    # 使用相对日期，避免固定用例超过 30 天保留期后被清理（2026-11 的旧用例已踩过）。
+    archive_day = time.strftime('%Y-%m-%d', time.localtime(time.time() - 5 * 86400))
+    target_day = time.strftime('%Y-%m-%d', time.localtime(time.time() - 86400))
+    _archive(monkeypatch, tmp_path, archive_day, score_bc=4)
+    day, snap = sh.load_latest_before('TEST', target_day)
+    assert day == archive_day
     assert snap['stats']['bc_unresolved'] == 4
 
 
@@ -342,12 +345,12 @@ def test_trace_json_roundtrip_and_line():
 
 # ---------------------------------------------------------------- 日报/周报结构
 def _daily_markdown(with_table=True):
-    sections = ['### 1. EXECUTIVE SUMMARY', '### 2. KEY ISSUES',
-                '### 3. ACTION ITEMS & DECISIONS NEEDED', '### 4. MILESTONE READINESS',
-                '### 5. QUALITY METRICS & TRENDS', '### 6. APPENDIX']
+    sections = ['### 1. 执行摘要', '### 2. 关键问题',
+                '### 3. 行动项与待决策', '### 4. 里程碑就绪',
+                '### 5. 质量指标与趋势', '### 6. 附录']
     body = ['## AIW Daily Executive Report — Demo',
-            'Program Manager: Wang Yongshuo | Date: 2026-11-05',
-            'Data snapshot: 2026-11-05 16:46 | Report generated: 2026-11-05']
+            '汇报人：Wang Yongshuo | 日期：2026-11-05',
+            '数据快照：2026-11-05 16:46 | 报告生成：2026-11-05']
     for s in sections:
         body.append(s)
         body.append('')
@@ -375,7 +378,7 @@ def test_daily_report_structure_rejects_broken_table():
 def test_daily_report_structure_rejects_missing_section():
     from services.project_assistant import DAILY_REPORT_SECTIONS
     from services.snapshot_contract import ContractError, assert_report_structure
-    md = _daily_markdown().replace('### 6. APPENDIX', '')
+    md = _daily_markdown().replace('### 6. 附录', '')
     with pytest.raises(ContractError):
         assert_report_structure(md, DAILY_REPORT_SECTIONS)
 

@@ -37,6 +37,8 @@ TASK_TYPE_COMPETITOR = "competitor_analysis"       # 竞品分析
 TASK_TYPE_EXCEL_WEEKLY = "excel_weekly_report"     # Excel周报自动生成
 # V10.0 新增任务类型
 TASK_TYPE_WORKFLOW = "workflow_execution"           # 工作流执行
+# EBL 数据同步
+TASK_TYPE_EBL_SYNC = "ebl_sync"                     # 拉取指定项目的 EBL 数据
 
 
 # 执行频率
@@ -96,15 +98,19 @@ def _send_scheduler_email(to_emails, subject, html_content, inline_images=None):
         # 构建邮件
         html_part = MIMEText(html_content, 'html', 'utf-8')
         if inline_images:
-            msg = MIMEMultipart('related', type='text/html')
-            alt = MIMEMultipart('alternative')
-            alt.attach(html_part)
-            msg.attach(alt)
+            # 标准结构：alternative(plain, related(html + 内嵌图片))。
+            # related 的根必须是 HTML，不能让客户端把 alternative 当根后找不到 CID 资源。
+            related = MIMEMultipart('related')
+            related.attach(html_part)
             for content_id, data, subtype in inline_images:
                 image = MIMEImage(data, _subtype=subtype)
                 image.add_header('Content-ID', f'<{content_id}>')
                 image.add_header('Content-Disposition', 'inline', filename=f'{content_id}.{subtype}')
-                msg.attach(image)
+                image.add_header('X-Attachment-Id', content_id)
+                related.attach(image)
+            msg = MIMEMultipart('alternative')
+            msg.attach(MIMEText('请使用支持 HTML 的邮件客户端查看本报告。', 'plain', 'utf-8'))
+            msg.attach(related)
         else:
             msg = MIMEMultipart('alternative')
             msg.attach(html_part)
@@ -170,11 +176,11 @@ def _replace_svg_chart_with_png(html_body, png_bytes, content_id='bug-trend-char
     if not html_body or not png_bytes:
         return html_body, False
     pattern = re.compile(
-        r'<svg\b[^>]*\baria-label="Bug Daily New vs Resolved[^"]*"[^>]*>.*?</svg>',
+        r'<svg\b[^>]*\baria-label="(?:Bug 每日新增[^"]*|Bug Daily New vs Resolved[^"]*)"[^>]*>.*?</svg>',
         re.S,
     )
     replacement = (
-        f'<img src="cid:{content_id}" width="720" height="240" alt="Bug Daily New vs Resolved" '
+        f'<img src="cid:{content_id}" width="720" height="240" alt="Bug 每日新增 vs 已解决（仅 Bug）" '
         'style="display:block;width:100%;max-width:720px;height:auto;margin:18px 0 4px;border:0;">'
     )
     updated, count = pattern.subn(replacement, html_body, count=1)
@@ -257,8 +263,50 @@ def _wrap_report_email(html_body, report_type, project_key, generated_at):
 
 
 
-def _send_feishu_notification(title, content):
-    """发送飞书机器人通知"""
+def _bringup_notification_summary(project_name):
+    """读取 bring up 计划并生成飞书通知用的精简摘要。"""
+    try:
+        from services.plan_schedule import get_plan_detail
+        detail = get_plan_detail(project_name, keyword="bring up")
+        if not detail:
+            return None
+        nodes = [n for n in (detail.get("nodes") or []) if isinstance(n, dict)]
+        if not nodes:
+            return None
+        counts = {"done": 0, "in-progress": 0, "pending": 0, "delayed": 0}
+        active_names = []
+        for node in nodes:
+            status = str(node.get("status") or "").strip().lower()
+            if status in ("done", "completed", "closed"):
+                counts["done"] += 1
+            elif status in ("in-progress", "in progress", "doing"):
+                counts["in-progress"] += 1
+                if node.get("name"):
+                    active_names.append(str(node["name"]))
+            elif status in ("delayed", "delay", "overdue"):
+                counts["delayed"] += 1
+            else:
+                counts["pending"] += 1
+        return {
+            "bringup_plan_name": detail.get("plan_name", ""),
+            "bringup_total": len(nodes),
+            "bringup_done": counts["done"],
+            "bringup_in_progress": counts["in-progress"],
+            "bringup_pending": counts["pending"],
+            "bringup_delayed": counts["delayed"],
+            "bringup_in_progress_names": active_names[:3],
+        }
+    except Exception as e:
+        logger.warning("bring up 通知摘要生成失败: %s", e)
+        return None
+
+
+def _send_feishu_notification(title, content, webhook_url=None, secret=None):
+    """发送飞书机器人通知。
+
+    webhook_url / secret 由定时任务单独配置时优先使用；任务未单独配置时
+    回退到定时任务默认机器人，保持旧任务兼容。
+    """
     try:
         import sys
         import os
@@ -272,12 +320,17 @@ def _send_feishu_notification(title, content):
         sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         from db.config import get_config
         
-        # 获取飞书Webhook配置
-        cfg = get_config('feishu_bot_config') or {}
-        webhook_url = cfg.get('webhook_url', '')
-        secret = cfg.get('secret', '')
-        
-        if not webhook_url:
+        # 任务级机器人优先；未单独配置时回退到定时任务默认机器人
+        task_webhook = (webhook_url or "").strip()
+        if task_webhook:
+            final_webhook = task_webhook
+            final_secret = (secret or "").strip()
+        else:
+            cfg = get_config('feishu_bot_config') or {}
+            final_webhook = (cfg.get('webhook_url') or '').strip()
+            final_secret = (cfg.get('secret') or '').strip()
+
+        if not final_webhook:
             return False, "未配置飞书Webhook"
         
         # 计算签名（如果配置了secret）
@@ -289,8 +342,8 @@ def _send_feishu_notification(title, content):
             }
         }
         
-        if secret:
-            string_to_sign = f"{timestamp}\n{secret}"
+        if final_secret:
+            string_to_sign = f"{timestamp}\n{final_secret}"
             hmac_code = hmac.new(string_to_sign.encode('utf-8'), digestmod=hashlib.sha256).digest()
             sign = base64.b64encode(hmac_code).decode('utf-8')
             message["timestamp"] = str(timestamp)
@@ -299,7 +352,7 @@ def _send_feishu_notification(title, content):
         # 发送请求
         data = json.dumps(message).encode('utf-8')
         req = urllib.request.Request(
-            webhook_url,
+            final_webhook,
             data=data,
             headers={'Content-Type': 'application/json'},
             method='POST'
@@ -372,17 +425,17 @@ def _save_log(log_entry):
 
 def create_task(task_type, project_key, freq, time_str="18:00", weekday=4,
                  interval_minutes=60, email_recipients=None, enabled=True, name="",
-                 feishu_notify=False):
+                 feishu_notify=False, feishu_webhook="", feishu_secret=""):
     """创建定时任务"""
     with _FILE_LOCK:
         return _create_task_locked(task_type, project_key, freq, time_str, weekday,
                                    interval_minutes, email_recipients, enabled, name,
-                                   feishu_notify)
+                                   feishu_notify, feishu_webhook, feishu_secret)
 
 
 def _create_task_locked(task_type, project_key, freq, time_str, weekday,
                         interval_minutes, email_recipients, enabled, name,
-                        feishu_notify):
+                        feishu_notify, feishu_webhook="", feishu_secret=""):
     tasks = _load_tasks()
     task_id = f"task_{int(time.time() * 1000)}"
     
@@ -397,6 +450,9 @@ def _create_task_locked(task_type, project_key, freq, time_str, weekday,
         "interval_minutes": interval_minutes,  # 仅interval有效
         "email_recipients": email_recipients or [],
         "feishu_notify": feishu_notify,
+        # 定时任务专属飞书机器人；留空则使用定时任务默认机器人
+        "feishu_webhook": (feishu_webhook or "").strip(),
+        "feishu_secret": (feishu_secret or "").strip(),
         "enabled": enabled,
         "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "last_run": None,
@@ -421,7 +477,7 @@ def update_task(task_id, **kwargs):
         for task in tasks:
             if task["id"] == task_id:
                 for key, value in kwargs.items():
-                    if key in task:
+                    if key in task or key in ("feishu_webhook", "feishu_secret"):
                         task[key] = value
                 task["next_run"] = _calculate_next_run(task)
                 _save_tasks(tasks)
@@ -549,12 +605,22 @@ def _execute_task_once(task):
                 result["message"] += (
                     f"⚠️ 数据刷新失败（{(snap_err or '未知原因')[:80]}），"
                     f"使用 {snap_age}h 前的旧快照；")
-            # 生成日报
-            report, err = pa.generate_daily_report(task["project_key"])
+            # 生成日报（复用刚刚校验过的快照，避免重复读盘）
+            report, err = pa.generate_daily_report(task["project_key"], snap=snap)
             if err:
                 raise Exception(err)
-            # 保存到笔记
-            note, err = pa.save_daily_report_to_notes(task["project_key"])
+            # 飞书通知摘要：CR 指标 + bring up 计划进展
+            _snap_stats = (snap or {}).get("stats", {}) or {}
+            result["total_crs"] = _snap_stats.get("total", 0)
+            result["bc_unresolved"] = _snap_stats.get("bc_unresolved", 0)
+            result["fail_modules"] = _snap_stats.get("fail", 0)
+            _bringup = _bringup_notification_summary(
+                (snap or {}).get("project_name") or task["project_key"]
+            )
+            if _bringup:
+                result.update(_bringup)
+            # 保存到笔记（直接复用已生成的日报，避免二次生成）
+            note, err = pa.save_daily_report_to_notes(task["project_key"], report=report, snap=snap)
             if err:
                 raise Exception(err)
             result["message"] += f"日报已生成并保存: {note.get('title', '')}"
@@ -570,11 +636,12 @@ def _execute_task_once(task):
                 result["message"] += (
                     f"⚠️ 数据刷新失败（{(snap_err or '未知原因')[:80]}），"
                     f"使用 {snap_age}h 前的旧快照；")
-            # 生成周报
-            report, err = pa.generate_weekly_report(task["project_key"])
+            # 生成周报（复用刚刚校验过的快照，避免重复读盘）
+            report, err = pa.generate_weekly_report(task["project_key"], snap=snap)
             if err:
                 raise Exception(err)
-            note, err = pa.save_weekly_report_to_notes(task["project_key"])
+            # 保存到笔记（直接复用已生成的周报，避免二次生成）
+            note, err = pa.save_weekly_report_to_notes(task["project_key"], report=report, snap=snap)
             if err:
                 raise Exception(err)
             result["message"] += f"周报已生成并保存: {note.get('title', '')}"
@@ -609,6 +676,27 @@ def _execute_task_once(task):
                 result["fail_modules"] = stats.get("fail", 0)
             except Exception as e:
                 raise Exception(f"拉取数据失败: {str(e)}")
+
+        elif task["type"] == TASK_TYPE_EBL_SYNC:
+            # 拉取指定项目的 EBL 数据并写入 EBL 数据页 / 日报共用快照
+            from services import ebl_data
+            sync_result = ebl_data.sync_project(task["project_key"])
+            status = sync_result.get("status")
+            if status == "ok":
+                result["message"] = sync_result.get("message") or "EBL 数据已同步"
+                result["ebl_status"] = "ok"
+                result["ebl_series_count"] = len((sync_result.get("series") or []))
+            elif status == "auth_required":
+                result["ebl_status"] = "auth_required"
+                raise Exception(
+                    "EBL 拉取被 Google 登录拦截，请在 EBL 数据页打开登录窗口完成登录后重试"
+                )
+            elif status == "running":
+                result["ebl_status"] = "running"
+                raise Exception("已有 EBL 同步任务正在执行，本次跳过")
+            else:
+                result["ebl_status"] = status or "error"
+                raise Exception(sync_result.get("message") or "EBL 数据拉取失败")
         
         elif task["type"] == TASK_TYPE_CR_TIMEOUT:
             # CR超时提醒
@@ -853,6 +941,7 @@ def _execute_task_once(task):
                     "aging_report": "老化预警报告",
                     "alert_check": "智能预警检查",
                     "data_refresh": "数据刷新",
+                    "ebl_sync": "EBL 数据同步",
                 }
                 report_type = type_names.get(task["type"], task["type"])
                 subject = f"【{report_type}】{project_label} - {datetime.now().strftime('%Y-%m-%d')}"
@@ -986,6 +1075,20 @@ def _execute_task_once(task):
                     feishu_lines.append(f"CR总数: {result.get('total_crs', '未知')}")
                     feishu_lines.append(f"未解决BC: {result.get('bc_unresolved', '未知')}")
                     feishu_lines.append(f"FAIL模块: {result.get('fail_modules', '未知')}")
+                    if result.get("bringup_total"):
+                        feishu_lines.append("")
+                        feishu_lines.append(f"bring up进展: {result.get('bringup_plan_name', '')}")
+                        feishu_lines.append(
+                            f"共 {result['bringup_total']} 项 · 已完成 {result.get('bringup_done', 0)}"
+                            f" · 进行中 {result.get('bringup_in_progress', 0)}"
+                            f" · 待开始 {result.get('bringup_pending', 0)}"
+                        )
+                        if result.get("bringup_delayed"):
+                            feishu_lines.append(f"延期: {result['bringup_delayed']} 项")
+                        if result.get("bringup_in_progress_names"):
+                            feishu_lines.append(
+                                "进行中: " + "、".join(result["bringup_in_progress_names"])
+                            )
                 
                 elif task["type"] == "weekly_report":
                     feishu_lines.append(f"📈 项目周报")
@@ -1009,7 +1112,9 @@ def _execute_task_once(task):
                 if not feishu_skip:
                     feishu_success, feishu_msg = _send_feishu_notification(
                         f"【定时任务通知】{task.get('name', task['type'])}",
-                        feishu_content
+                        feishu_content,
+                        webhook_url=task.get("feishu_webhook", ""),
+                        secret=task.get("feishu_secret", ""),
                     )
                     if feishu_success:
                         result["message"] += "，飞书通知已发送"
@@ -1042,7 +1147,12 @@ def _alert_failure(task, result, consecutive_failures, last_success):
     channels = []
 
     try:
-        ok, msg = _send_feishu_notification(subject, text)
+        ok, msg = _send_feishu_notification(
+            subject,
+            text,
+            webhook_url=task.get("feishu_webhook", ""),
+            secret=task.get("feishu_secret", ""),
+        )
         channels.append("feishu:" + ("ok" if ok else msg))
     except Exception as e:
         channels.append(f"feishu:error {e}")
@@ -1102,6 +1212,11 @@ def _execute_task_unlocked(task):
         result = _execute_task_once(task)
         result["attempts"] = attempt + 1
         if result.get("status") == "success":
+            break
+
+        # EBL 被 Google 登录拦截时重试没有意义，直接进入失败告警，等用户登录后手动重跑
+        if result.get("ebl_status") == "auth_required":
+            result["failure_category"] = "auth_required"
             break
 
         err_text = result.get("error") or result.get("message") or ""

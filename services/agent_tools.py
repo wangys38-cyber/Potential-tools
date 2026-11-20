@@ -132,8 +132,33 @@ def _parse_checklist_descriptions(text):
         return []
 
 
+def _parse_pipe_table_rows(text):
+    """从纯文本表格里取每行第一列作为标题（跳过表头/分隔线），用于没有 JSON 的表格文本。"""
+    if not text or '|' not in text:
+        return []
+    rows = []
+    seen = set()
+    for line in str(text).splitlines():
+        if '|' not in line:
+            continue
+        cells = [c.strip() for c in line.split('|')]
+        cells = [c for c in cells if c]
+        if not cells:
+            continue
+        first = cells[0]
+        if not first or all(ch in '-: ' for ch in first):
+            continue
+        low = first.lower()
+        if any(kw in low for kw in ('节点', '标题', 'summary', '描述', '序号', 'issue', 'id')):
+            continue
+        if first not in seen:
+            seen.add(first)
+            rows.append(first)
+    return rows
+
+
 def _extract_cr_rows(params, ctx):
-    """解析要创建的 CR 行：优先 AI 给的 summary（list 或 string），否则从识别图片表格提取"""
+    """解析要创建的 CR 行：优先 AI 给的 summary（list 或 string），否则从识别图片/表格提取"""
     s = params.get('summary')
     if isinstance(s, list):
         rows = [str(x).strip() for x in s if str(x).strip()]
@@ -141,7 +166,12 @@ def _extract_cr_rows(params, ctx):
             return rows
     if isinstance(s, str) and s.strip():
         return [s.strip()]
-    return _parse_checklist_rows(str(ctx.data.get('image_text') or ''))
+    image_text = str(ctx.data.get('image_text') or '')
+    sheet_text = str(ctx.data.get('sheet_text') or '')
+    return (_parse_checklist_rows(image_text)
+            or _parse_checklist_rows(sheet_text)
+            or _parse_pipe_table_rows(image_text)
+            or _parse_pipe_table_rows(sheet_text))
 
 
 def _existing_cr_summaries(client, project_key, issuetype):

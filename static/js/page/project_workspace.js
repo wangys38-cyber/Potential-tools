@@ -99,6 +99,8 @@
     $('pwActionsMeta').textContent = '—';
     $('pwActions').innerHTML = empty('项目未加载，无法读取行动');
     $('pwEvidence').innerHTML = empty('项目未加载，无法读取证据');
+    var eblCard = $('pwEblCard');
+    if (eblCard) eblCard.hidden = true;
     $('pwAskMeta').textContent = '项目未加载，无法提问';
     $('pwAskInput').placeholder = '项目未加载，暂时无法提问';
     setAskEnabled(false);
@@ -263,6 +265,47 @@
     }).join('')) + '</div>';
   }
 
+  function fixed2(v) {
+    var n = Number(v);
+    return isFinite(n) ? n.toFixed(2) : '—';
+  }
+
+  function renderEbl(data) {
+    var card = $('pwEblCard');
+    var ebl = data.ebl;
+    if (!card) return;
+    if (!ebl || !ebl.latest || !ebl.latest.length) {
+      card.hidden = true;
+      return;
+    }
+    card.hidden = false;
+    var metric = ebl.metric || {};
+    var rows = ebl.latest;
+    $('pwEblLede').textContent = (metric.label || 'EBL 75th') + ' percentile，单位' +
+      (metric.unit || '天') + ' · 最新 ' + rows.length + ' 个固件版本';
+    badge($('pwEblFresh'), ebl.freshness);
+    var head = '<div class="pw-ebl-head">' +
+      '<span>固件</span><span>EBL 75th</span><span>样本</span><span>环比</span></div>';
+    $('pwEblBody').innerHTML = head + rows.map(function (r) {
+      var delta = r.delta;
+      var deltaText = delta == null ? '—' : ((delta > 0 ? '+' : '') + fixed2(delta));
+      var deltaClass = delta == null ? '' : (delta > 0 ? ' is-up' : (delta < 0 ? ' is-down' : ' is-flat'));
+      var tag = r.is_latest ? '<em>最新</em>' : '';
+      return '<div class="pw-ebl-row' + (r.is_latest ? ' is-latest' : '') + '">' +
+        '<span class="pw-ebl-ver" title="' + esc(r.firmware) + '">' + esc(r.firmware) + tag + '</span>' +
+        '<span class="pw-ebl-value">' + fixed2(r.value) + ' <small>天</small></span>' +
+        '<span class="pw-ebl-count">' + (r.record_count == null ? '—' : num(r.record_count)) + '</span>' +
+        '<span class="pw-ebl-delta' + deltaClass + '">' + deltaText + '</span>' +
+        '</div>';
+    }).join('');
+    $('pwEblNote').textContent = ebl.selection_note || '';
+    var link = $('pwEblLink');
+    if (link) {
+      link.href = (ebl.source && ebl.source.url) || '#';
+      link.textContent = (ebl.source && ebl.source.label) || 'Looker Studio';
+    }
+  }
+
   function render(data) {
     state.data = data;
     clearBanner();
@@ -274,6 +317,7 @@
     renderPlan(data);
     renderActions(data);
     renderEvidence(data);
+    renderEbl(data);
   }
 
   async function load() {

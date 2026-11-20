@@ -6,6 +6,21 @@ from services import scheduler as sched
 
 bp = Blueprint('scheduler', __name__, url_prefix='/api/scheduler')
 
+_FEISHU_WEBHOOK_PREFIX = 'https://open.feishu.cn/open-apis/bot/v2/hook/'
+
+
+def _validate_feishu_fields(data):
+    """校验并归一化任务级飞书机器人配置。未传字段时返回空字典。"""
+    result = {}
+    if 'feishu_webhook' in data:
+        webhook = (data.get('feishu_webhook') or '').strip()
+        if webhook and not webhook.startswith(_FEISHU_WEBHOOK_PREFIX):
+            return None, '飞书 Webhook URL 格式不正确'
+        result['feishu_webhook'] = webhook
+    if 'feishu_secret' in data:
+        result['feishu_secret'] = (data.get('feishu_secret') or '').strip()
+    return result, None
+
 
 @bp.route('/status', methods=['GET'])
 def scheduler_status():
@@ -39,29 +54,9 @@ def stop_scheduler():
 
 @bp.route('/tasks', methods=['GET'])
 def list_tasks():
-    """获取所有定时任务（自动更新过期的下次执行时间）"""
+    """获取所有定时任务（只读，不推进 next_run）"""
     try:
-        from datetime import datetime
         tasks = sched.get_all_tasks()
-        
-        # 自动更新过期的任务时间
-        updated = False
-        for task in tasks:
-            if not task.get("next_run") or not task.get("enabled", True):
-                continue
-            try:
-                next_run = datetime.strptime(task["next_run"], "%Y-%m-%d %H:%M:%S")
-                # 如果下次执行时间已经过去了，更新到下次时间
-                if datetime.now() > next_run:
-                    sched.update_task(task["id"])
-                    updated = True
-            except:
-                pass
-        
-        # 如果有更新，重新加载任务列表
-        if updated:
-            tasks = sched.get_all_tasks()
-        
         return jsonify({'status': 'success', 'data': {'tasks': tasks}})
     except Exception as e:
         return jsonify({'status': 'error', 'error': str(e)}), 200
@@ -80,6 +75,10 @@ def create_task():
         interval_minutes = int(data.get('interval_minutes', 60))
         email_recipients = data.get('email_recipients', [])
         name = data.get('name', '')
+        feishu_notify = bool(data.get('feishu_notify', False))
+        feishu_fields, err = _validate_feishu_fields(data)
+        if err:
+            return jsonify({'status': 'error', 'error': err}), 400
         
         if not task_type or not project_key:
             return jsonify({'status': 'error', 'error': '任务类型和项目Key不能为空'}), 400
@@ -93,6 +92,9 @@ def create_task():
             interval_minutes=interval_minutes,
             email_recipients=email_recipients,
             name=name,
+            feishu_notify=feishu_notify,
+            feishu_webhook=feishu_fields.get('feishu_webhook', ''),
+            feishu_secret=feishu_fields.get('feishu_secret', ''),
         )
         return jsonify({'status': 'success', 'data': {'task': task}})
     except Exception as e:
@@ -116,6 +118,10 @@ def update_task(task_id):
     """更新定时任务"""
     try:
         data = request.get_json(silent=True) or {}
+        feishu_fields, err = _validate_feishu_fields(data)
+        if err:
+            return jsonify({'status': 'error', 'error': err}), 400
+        data.update(feishu_fields)
         task = sched.update_task(task_id, **data)
         if not task:
             return jsonify({'status': 'error', 'error': '任务不存在'}), 404

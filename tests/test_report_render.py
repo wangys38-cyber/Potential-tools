@@ -50,19 +50,28 @@ def test_weekly_report_renders_tables():
     assert not _check_table_spacing(md, '周报'), _check_table_spacing(md, '周报')
 
 
-def test_daily_report_has_bug_trend_chart_and_overall_status():
-    """日报第 1 节末尾要有 Bug 每日新增/解决折线图，并压一行 CR 总状态。"""
+def test_daily_report_has_no_chart():
+    """日报正文不包含折线图（PNG 与 SVG 两种模式都不应出现）。"""
+    for fmt in ('png', 'svg'):
+        md, err = pa.generate_daily_report('EKSANTOS', reporter='Wang Yongshuo', chart_format=fmt)
+        assert md and err is None, err
+        assert '<img src="data:image/png;base64,' not in md, f'{fmt} 模式不应再有 PNG 图表'
+        assert '<svg' not in md and '<polyline' not in md, f'{fmt} 模式不应再有内联折线图'
+        assert 'Bug 每日新增 vs 已解决' not in md, '日报仍残留折线图标题'
+
+
+def test_daily_report_has_overall_status_without_chart():
+    """日报第 1 节保留 CR 总状态，但不再放 Bug 每日新增/解决折线图。"""
     md, err = pa.generate_daily_report('EKSANTOS', reporter='Wang Yongshuo')
     assert md and err is None, err
     html = _render(md)
 
-    # 折线图：两条系列（新增 / 解决），且不能被渲染器吃掉
-    assert '<svg' in md and '<polyline' in md, '日报缺少内联折线图'
-    assert '<svg' in html, '折线图未被 python-markdown 保留'
+    assert '<svg' not in md and '<polyline' not in md, '日报不应再有内联折线图'
+    assert '<svg' not in html, '日报 HTML 中不应再出现折线图'
 
-    # 一行总状态：必须在 EXECUTIVE SUMMARY 内，且是最后一行的内容
-    es = md.split('### 1. EXECUTIVE SUMMARY', 1)[1].split('### 2. KEY ISSUES', 1)[0]
+    # 一行总状态：必须在执行摘要内，且是最后一行的内容
+    es = md.split('### 1. 执行摘要', 1)[1].split('### 2. 关键问题', 1)[0]
     bullets = [l for l in es.splitlines() if l.startswith('- **')]
-    assert bullets[-1].startswith('- **CR Overall Status (Bug-only):**'), bullets[-1][:80]
-    for token in ('bugs tracked', 'open BC', 'module pass', 'health', 'non-Bug issue(s) excluded'):
+    assert bullets[-1].startswith('- **CR 总状态（仅 Bug）：**'), bullets[-1][:80]
+    for token in ('条 Bug 跟踪', '条未解决 BC', '模块通过', '健康', '条非 Bug 单不计入'):
         assert token in bullets[-1], f'CR 总状态缺少字段: {token}'

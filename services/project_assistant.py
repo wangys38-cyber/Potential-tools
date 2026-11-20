@@ -31,7 +31,7 @@ from services.health_score import health_score as compute_health_score
 
 # ---- 拆分子模块（V10.0 P4）：这里重新导出，保持 `project_assistant.xxx` 调用方式不变 ----
 from services.pa_report import (  # noqa: F401
-    DAILY_REPORT_SECTIONS, WEEKLY_REPORT_SECTIONS,
+    DAILY_REPORT_SECTIONS, DAILY_REPORT_SECTIONS_WITH_EBL, WEEKLY_REPORT_SECTIONS,
     _generate_svg_line_chart, generate_daily_report, save_daily_report_to_notes,
     generate_weekly_report, save_weekly_report_to_notes,
 )

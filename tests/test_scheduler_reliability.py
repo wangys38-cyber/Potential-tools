@@ -159,12 +159,14 @@ def test_fatal_error_no_retry():
         return r
 
     orig = scheduler._execute_task_once
+    orig_feishu = scheduler._send_feishu_notification
     scheduler._execute_task_once = fake_once
+    scheduler._send_feishu_notification = lambda *a, **k: (True, 'ok')
     try:
-        scheduler._send_feishu_notification = lambda *a, **k: (True, 'ok')
         res = scheduler._execute_task(dict(task))
     finally:
         scheduler._execute_task_once = orig
+        scheduler._send_feishu_notification = orig_feishu
 
     assert calls['n'] == 1, calls
     assert res['attempts'] == 1
@@ -181,7 +183,7 @@ def test_failure_alert_has_error_time_and_count():
 
     sent = {}
 
-    def fake_feishu(title, content):
+    def fake_feishu(title, content, **kwargs):
         sent['title'] = title
         sent['content'] = content
         return True, 'ok'
@@ -393,8 +395,8 @@ def test_daily_report_data_time_matches_snapshot():
     snap = _ORIG_LOAD_SNAPSHOT('EKSANTOS')
     stamp = snap.get('generated_at')
     assert stamp, '快照缺 generated_at'
-    assert 'generated at %s' % stamp in md, '正文数据时间与快照不一致'
-    assert 'data as of %s (snapshot)' % stamp in md, '页脚数据时间与快照不一致'
+    assert '数据快照：%s' % stamp in md, '正文数据时间与快照不一致'
+    assert '数据截至 %s（快照）' % stamp in md, '页脚数据时间与快照不一致'
 
 
 # ---------------------------------------------------------------- runner

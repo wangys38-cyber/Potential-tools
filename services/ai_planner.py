@@ -56,13 +56,14 @@ class AIPlanner:
 - **send_feishu_notification** 的 webhook_url 可选，**未提供时工具会自动使用系统配置的飞书机器人**，不要编造占位符地址（如 your_webhook_url）；必须提供 content
 - **knowledge_search** 必须提供 query 参数
 - **create_note** 必须提供 title 和 content 参数
+- **create_cr**：用户说「创建/新建/提 CR」或「根据表格/图片内容创建 CR」时，必须把它作为主步骤；summary 可留空，由执行器从表格/图片识别内容后逐行创建，并自动跳过重复标题。不要先查项目状态，也不要额外评估项目风险。
 
 ## 规划规则
-1. 仔细分析用户任务，确定需要哪些工具来完成
+1. 仔细分析用户任务，确定需要哪些工具来完成；**以用户明确要求的动作和产出为主**，不要用「查状态 / 评估风险」替代创建、写入或分析类任务
 2. 每个步骤必须使用上面列出的工具之一
-3. 第一个步骤通常是 query_project_status（如果任务涉及项目数据）
+3. 只有当任务确实需要项目数据、且不是创建/写入操作时，第一步才用 query_project_status；创建 CR、建计划、发邮件等写入任务不要先查项目状态
 4. 步骤之间可以有依赖关系（depends_on），依赖的步骤必须先执行
-5. 如果任务简单，一个步骤即可
+5. 如果任务简单，一个步骤即可；**「根据表格内容创建 CR，注意不要重复」这类请求只生成一个 create_cr 步骤**，不要额外拆出风险或报告步骤
 6. 如果任务复杂，分解为多个串行步骤
 7. 每个步骤需要说明推理过程（reasoning）
 8. **必须为每个工具提供正确的 tool_input 参数，不能为空对象**
@@ -146,7 +147,7 @@ class AIPlanner:
                 ChatMessage(role='user', content=prompt)
             ]
 
-            response = ai_service.chat(messages, temperature=0.3, max_tokens=2000)
+            response = ai_service.chat(messages, temperature=0.3, max_tokens=4096)
             plan_data = self._parse_plan_response(response.content)
 
             if plan_data:
@@ -235,24 +236,33 @@ class AIPlanner:
             }
 
     def _parse_plan_response(self, content: str) -> Optional[Dict]:
-        """解析AI返回的计划JSON"""
+        """解析AI返回的计划JSON（兼容 ```json 代码块与 JSON 前后的说明文字）"""
+        if not content:
+            return None
+        text = content.strip()
+        if text.startswith('```'):
+            lines = text.splitlines()
+            if lines and lines[0].strip().startswith('```'):
+                lines = lines[1:]
+            if lines and lines[-1].strip() == '```':
+                lines = lines[:-1]
+            text = '\n'.join(lines).strip()
         try:
-            # 尝试直接解析
-            return json.loads(content)
+            return json.loads(text)
         except json.JSONDecodeError:
             pass
 
-        try:
-            # 尝试提取JSON块
-            start = content.find('{')
-            end = content.rfind('}')
-            if start >= 0 and end > start:
-                json_str = content[start:end+1]
-                return json.loads(json_str)
-        except (json.JSONDecodeError, ValueError):
-            pass
+        start = text.find('{')
+        if start >= 0:
+            try:
+                decoder = json.JSONDecoder()
+                obj, _end = decoder.raw_decode(text[start:])
+                if isinstance(obj, dict):
+                    return obj
+            except (json.JSONDecodeError, ValueError):
+                pass
 
-        logger.warning(f"无法解析计划响应: {content[:200]}")
+        logger.warning(f"无法解析计划响应: {text[:200]}")
         return None
 
     def _parse_reflection_response(self, content: str) -> Dict:
@@ -278,7 +288,18 @@ class AIPlanner:
         task_lower = task.lower()
         steps = []
 
-        if any(kw in task_lower for kw in ['项目状态', '检查项目', '项目情况']):
+        create_cr_kw = ['创建cr', '创建 cr', '新建cr', '新建 cr', '建cr', '建 cr',
+                       '提cr', '提 cr', '创建工单', '新建工单']
+        if any(kw in task_lower for kw in create_cr_kw):
+            steps.append(PlanStep(
+                id='step_1',
+                description='根据表格内容创建 CR',
+                tool_name='create_cr',
+                tool_input={'project_key': ''},
+                reasoning='从用户附带的表格或图片内容逐行创建 CR，执行器会自动跳过已存在的同标题工单'
+            ))
+            summary = '根据表格内容创建 CR（自动跳过重复）'
+        elif any(kw in task_lower for kw in ['项目状态', '检查项目', '项目情况']):
             steps.append(PlanStep(
                 id='step_1',
                 description='查询项目状态数据',

@@ -13,6 +13,11 @@ body.pg-body{padding:0;background:var(--bg-primary);color:var(--text-primary)}
 .pg-rail-title{font-size:13px;font-weight:500;color:var(--text-primary);letter-spacing:0}
 .pg-rail-count{font-size:12px;color:var(--text-tertiary);font-variant-numeric:tabular-nums}
 .pg-rail-list{display:flex;flex-direction:column;gap:2px;overflow-y:auto;flex:1;min-height:0}
+.pg-rail-group{margin-bottom:8px}
+.pg-rail-group:last-child{margin-bottom:0}
+.pg-rail-group-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px 4px;color:var(--text-tertiary);font-size:11px;line-height:16px}
+.pg-rail-group-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;letter-spacing:.01em}
+.pg-rail-group-count{flex:none;font-variant-numeric:tabular-nums;color:#5c6474}
 .pg-plan-row{padding:8px 10px;border-radius:8px;cursor:pointer;border:1px solid transparent;transition:background-color .16s cubic-bezier(.22,1,.36,1),border-color .16s cubic-bezier(.22,1,.36,1)}
 .pg-plan-row:hover{background:#161a23}
 .pg-plan-row.is-active{background:#1a1e28;border-color:rgba(238,240,245,.10)}
@@ -106,15 +111,45 @@ body.pg-body{padding:0;background:var(--bg-primary);color:var(--text-primary)}
 .pg-more-menu button:hover{background:#232833;color:var(--text-primary)}
 
 /* 表 */
-.pg-canvas .plan-table{display:table;width:100%;margin-top:6px;border:0;border-radius:0}
+.pg-canvas .plan-table{display:table;table-layout:fixed;width:100%;margin-top:6px;border:0;border-radius:0}
 .pg-canvas .plan-table thead th{background:transparent;border-bottom:1px solid rgba(238,240,245,.08);color:var(--text-tertiary);font-weight:500;font-size:12px;text-align:left;padding:10px 12px;letter-spacing:0}
 .pg-canvas .plan-table tbody td{padding:11px 12px;font-size:13px;text-align:left;border-bottom:1px solid rgba(238,240,245,.05);white-space:nowrap;color:var(--text-primary)}
 .pg-canvas .plan-table tbody tr:hover{background:#161a23}
 .pg-node-row{cursor:pointer}
 .pg-node-row.milestone .node-name{color:#eef0f5}
+.pg-canvas .plan-table .node-name{overflow:hidden;text-overflow:ellipsis}
 .pg-seq{font-variant-numeric:tabular-nums;color:var(--text-tertiary);font-size:12px}
 .pg-node-row.milestone .pg-seq{color:#eef0f5}
 .pg-date,.pg-week{font-variant-numeric:tabular-nums;color:var(--text-secondary);font-family:ui-monospace,'Geist Mono',Menlo,monospace;font-size:12.5px}
+.pg-edit-cell{padding-left:6px!important;padding-right:6px!important}
+.pg-inline-date,.pg-inline-week,.pg-inline-status,.pg-inline-duration{height:26px;border:1px solid transparent;border-radius:5px;background:transparent;color:var(--text-secondary);font:inherit;font-size:12.5px;outline:0;transition:border-color .14s ease,background-color .14s ease,color .14s ease}
+/* 覆盖 design-system.css 中 [data-theme=dark] input/select 的 !important 实心底色：行内编辑默认无框，悬停/聚焦才出现 */
+[data-theme="dark"] .pg-canvas .plan-table .pg-inline-date,
+[data-theme="dark"] .pg-canvas .plan-table .pg-inline-week,
+[data-theme="dark"] .pg-canvas .plan-table .pg-inline-duration,
+[data-theme="dark"] .pg-canvas .plan-table .pg-inline-status{background:transparent!important;border-color:transparent!important;box-shadow:none!important;color:var(--text-secondary)!important}
+.pg-inline-date{width:104px;padding:0 6px;text-align:right;font-family:ui-monospace,'Geist Mono',Menlo,monospace;font-variant-numeric:tabular-nums}
+.pg-inline-duration{width:36px;padding:0 2px;text-align:right;font-family:ui-monospace,'Geist Mono',Menlo,monospace;font-variant-numeric:tabular-nums;-moz-appearance:textfield}
+.pg-inline-duration::-webkit-outer-spin-button,.pg-inline-duration::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.pg-duration-edit{display:flex;align-items:center;justify-content:center;gap:1px;color:var(--text-tertiary);font-size:12.5px}
+.pg-inline-week{width:30px;padding:0 2px;text-align:right;font-family:ui-monospace,'Geist Mono',Menlo,monospace;font-variant-numeric:tabular-nums;-moz-appearance:textfield}
+.pg-inline-week::-webkit-outer-spin-button,.pg-inline-week::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.pg-week-prefix{color:var(--text-tertiary);font-family:ui-monospace,'Geist Mono',Menlo,monospace;font-size:12.5px}
+.pg-inline-status{width:90px;padding:0 4px;cursor:pointer;text-align:center;appearance:none;-webkit-appearance:none}
+[data-theme="dark"] .pg-canvas .plan-table .pg-inline-status:hover,
+[data-theme="dark"] .pg-canvas .plan-table .pg-inline-status:focus{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='5' viewBox='0 0 8 5'%3E%3Cpath d='M1 1l3 3 3-3' fill='none' stroke='%237a8296' stroke-width='1.2' stroke-linecap='round'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 4px center!important;background-size:8px 5px!important}
+[data-theme="dark"] .pg-canvas .plan-table .pg-inline-date:hover,
+[data-theme="dark"] .pg-canvas .plan-table .pg-inline-week:hover,
+[data-theme="dark"] .pg-canvas .plan-table .pg-inline-status:hover,
+[data-theme="dark"] .pg-canvas .plan-table .pg-inline-duration:hover{background-color:rgba(238,240,245,.035)!important;border-color:rgba(238,240,245,.10)!important;color:var(--text-primary)!important}
+[data-theme="dark"] .pg-canvas .plan-table .pg-inline-date:focus,
+[data-theme="dark"] .pg-canvas .plan-table .pg-inline-week:focus,
+[data-theme="dark"] .pg-canvas .plan-table .pg-inline-status:focus,
+[data-theme="dark"] .pg-canvas .plan-table .pg-inline-duration:focus{background-color:rgba(238,240,245,.06)!important;border-color:rgba(238,240,245,.22)!important;color:var(--text-primary)!important;box-shadow:none!important}
+[data-theme="dark"] .pg-canvas .plan-table .pg-inline-status.status-done{color:#4cc38a!important}
+[data-theme="dark"] .pg-canvas .plan-table .pg-inline-status.status-in-progress{color:#eef0f5!important}
+[data-theme="dark"] .pg-canvas .plan-table .pg-inline-status.status-delayed{color:#e5484d!important}
+.pg-status-cell{padding-left:4px!important;padding-right:4px!important}
 .pg-owner{margin-left:10px;padding:1px 7px;border-radius:4px;background:rgba(238,240,245,.06);color:var(--text-tertiary);font-size:12px}
 .pg-detail-cell{text-align:right}
 .pg-canvas .plan-table td.pg-detail-cell,.pg-canvas .plan-table thead th:nth-child(8){padding-left:0;padding-right:8px}
@@ -377,7 +412,7 @@ body.pg-body{padding:0;background:var(--bg-primary);color:var(--text-primary)}
    避免数值列被甩到离节点名 500px 之外 */
 .pg-canvas .plan-table th.pg-col-pad,.pg-canvas .plan-table td.pg-col-pad{width:0;padding:0;border-bottom:1px solid rgba(238,240,245,.05)}
 .pg-canvas .plan-table thead th.pg-col-pad{border-bottom:1px solid rgba(238,240,245,.08)}
-@media (min-width:1500px){
+@media (min-width:1700px){
     .pg-canvas .plan-table th:nth-child(1){width:56px}
     .pg-canvas .plan-table th:nth-child(2){width:420px}
     .pg-canvas .plan-table th:nth-child(3){width:96px}

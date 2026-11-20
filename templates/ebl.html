@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EBL 电池寿命 · AIW&amp;IOT SW Dashboard</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236f9bb5' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M4 7h13a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z'/><path d='M21 10v4'/></svg>">
+    <link rel="stylesheet" href="/static/css/theme.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/mm.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/ebl.css?v={{ STATIC_VERSION }}">
+</head>
+<body class="mmp-body ebl-body">
+    {% include '_navbar.html' %}
+
+    <main class="ebl-page" id="eblPage">
+        <header class="ebl-head">
+            <div class="ebl-head-id">
+                <p class="ebl-eyebrow">
+                    <a href="/multi-monitor">项目组合</a><span>/</span>
+                    <a id="eblProjectCrumb" href="/project/EKSANTOS">Santos</a><span>/</span>
+                    <span>Battery Life</span>
+                </p>
+                <div class="ebl-title-row">
+                    <h1 class="ebl-h1">EBL 电池寿命</h1>
+                    <span class="ebl-key" id="eblProjectBadge">EKSANTOS</span>
+                </div>
+                <p class="ebl-lede">Looker Studio 固件对比 · EBL 75th percentile · 最新 3 个版本单独标记。数据由定时任务同步，登录失效时在这里完成 Google 登录。</p>
+            </div>
+            <div class="ebl-head-actions">
+                <label class="ebl-select">
+                    <span class="ebl-sr">切换项目</span>
+                    <select id="eblProjectSelect" aria-label="切换项目"></select>
+                </label>
+                <button class="ebl-btn ebl-btn-primary" id="eblSyncBtn" type="button">立即同步</button>
+                <button class="ebl-btn ebl-btn-secondary ebl-hidden" id="eblLoginBtn" type="button">登录 Looker</button>
+                <a class="ebl-btn ebl-btn-secondary" id="eblScheduleLink" href="/scheduler?type=ebl_sync&project=EKSANTOS">定时任务</a>
+            </div>
+        </header>
+
+        <div class="ebl-banner ebl-hidden" id="eblBanner" role="status" aria-live="polite">
+            <span class="ebl-banner-dot" id="eblBannerDot"></span>
+            <span id="eblBannerText">读取中</span>
+            <button class="ebl-banner-action ebl-hidden" id="eblBannerAction" type="button">打开登录窗口</button>
+        </div>
+
+        <section class="ebl-kpis" id="eblKpis" aria-label="EBL 关键指标">
+            <article class="ebl-kpi">
+                <p class="ebl-kpi-label">最新版本</p>
+                <div class="ebl-kpi-value"><span id="eblLatestValue">—</span><small>天</small></div>
+                <p class="ebl-kpi-foot"><span id="eblLatestFirmware">—</span><span class="ebl-kpi-delta" id="eblLatestDelta">—</span></p>
+            </article>
+            <article class="ebl-kpi">
+                <p class="ebl-kpi-label">最新 3 版均值</p>
+                <div class="ebl-kpi-value"><span id="eblAvg3">—</span><small>天</small></div>
+                <p class="ebl-kpi-foot"><span id="eblAvg3Note">—</span></p>
+            </article>
+            <article class="ebl-kpi">
+                <p class="ebl-kpi-label">已知样本</p>
+                <div class="ebl-kpi-value"><span id="eblSample">—</span><small>条</small></div>
+                <p class="ebl-kpi-foot"><span id="eblSampleNote">—</span></p>
+            </article>
+            <article class="ebl-kpi">
+                <p class="ebl-kpi-label">数据时间</p>
+                <div class="ebl-kpi-value ebl-kpi-time" id="eblDataTime">—</div>
+                <p class="ebl-kpi-foot"><span id="eblFreshness">—</span></p>
+            </article>
+        </section>
+
+        <section class="ebl-grid">
+            <article class="ebl-card ebl-chart-card" aria-labelledby="eblChartTitle">
+                <div class="ebl-card-head">
+                    <div>
+                        <p class="ebl-kicker">Firmware comparison</p>
+                        <h2 id="eblChartTitle">各固件 EBL 75th 对比</h2>
+                    </div>
+                    <span class="ebl-meta" id="eblChartMeta">—</span>
+                </div>
+                <div class="ebl-chart-wrap">
+                    <div class="ebl-chart-svg" id="eblChart" role="img" aria-label="各固件 EBL 75th 折线图"></div>
+                    <p class="ebl-empty ebl-hidden" id="eblChartEmpty">暂无 EBL 数据</p>
+                </div>
+                <div class="ebl-chart-foot">
+                    <span><i class="ebl-legend-line"></i>全部固件</span>
+                    <span><i class="ebl-legend-dot"></i>最新 3 个版本</span>
+                    <span class="ebl-note-inline" id="eblChartNote">横轴由旧到新；纵轴单位天</span>
+                </div>
+            </article>
+
+            <aside class="ebl-side">
+                <article class="ebl-card ebl-latest-card" aria-labelledby="eblLatestTitle">
+                    <div class="ebl-card-head">
+                        <div>
+                            <p class="ebl-kicker">Latest</p>
+                            <h2 id="eblLatestTitle">最新 3 个固件</h2>
+                        </div>
+                        <span class="ebl-meta" id="eblLatestMeta">—</span>
+                    </div>
+                    <div class="ebl-latest-body" id="eblLatestBody">
+                        <p class="ebl-empty">正在读取</p>
+                    </div>
+                </article>
+
+                <article class="ebl-card ebl-sync-card" aria-labelledby="eblSyncTitle">
+                    <div class="ebl-card-head">
+                        <div>
+                            <p class="ebl-kicker">Automation</p>
+                            <h2 id="eblSyncTitle">同步状态</h2>
+                        </div>
+                        <span class="ebl-status" id="eblSyncStatus">读取中</span>
+                    </div>
+                    <dl class="ebl-sync-list">
+                        <div><dt>最近成功</dt><dd id="eblLastSuccess">—</dd></div>
+                        <div><dt>最近尝试</dt><dd id="eblLastAttempt">—</dd></div>
+                        <div><dt>定时任务</dt><dd id="eblScheduleState">—</dd></div>
+                        <div><dt>数据源</dt><dd id="eblSourceState">Looker Studio</dd></div>
+                    </dl>
+                    <p class="ebl-sync-message" id="eblSyncMessage">—</p>
+                </article>
+            </aside>
+        </section>
+
+        <section class="ebl-card ebl-series-card" aria-labelledby="eblSeriesTitle">
+            <div class="ebl-card-head">
+                <div>
+                    <p class="ebl-kicker">Full series</p>
+                    <h2 id="eblSeriesTitle">固件序列</h2>
+                </div>
+                <span class="ebl-meta" id="eblSeriesMeta">—</span>
+            </div>
+            <div class="ebl-table-wrap">
+                <table class="ebl-table">
+                    <thead>
+                        <tr><th scope="col">#</th><th scope="col">固件</th><th scope="col" class="is-num">EBL 75th（天）</th><th scope="col" class="is-num">样本</th><th scope="col" class="is-num">环比</th><th scope="col">状态</th></tr>
+                    </thead>
+                    <tbody id="eblSeriesBody">
+                        <tr><td colspan="6" class="ebl-empty">正在读取</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <p class="ebl-source-note" id="eblSourceNote">—</p>
+        </section>
+
+        <section class="ebl-card ebl-history-card" aria-labelledby="eblHistoryTitle">
+            <div class="ebl-card-head">
+                <div>
+                    <p class="ebl-kicker">Sync history</p>
+                    <h2 id="eblHistoryTitle">同步记录</h2>
+                </div>
+                <span class="ebl-meta">最近 8 次</span>
+            </div>
+            <div class="ebl-table-wrap">
+                <table class="ebl-table">
+                    <thead>
+                        <tr><th scope="col">同步时间</th><th scope="col">数据时间</th><th scope="col" class="is-num">固件数</th><th scope="col">最新 3 个版本</th></tr>
+                    </thead>
+                    <tbody id="eblHistoryBody">
+                        <tr><td colspan="4" class="ebl-empty">尚无同步记录</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <div class="ebl-modal" id="eblAuthModal" hidden>
+        <div class="ebl-modal-backdrop" data-ebl-close></div>
+        <div class="ebl-modal-card" role="dialog" aria-modal="true" aria-labelledby="eblAuthTitle">
+            <p class="ebl-kicker">Looker Studio</p>
+            <h2 id="eblAuthTitle">需要登录 Google</h2>
+            <p class="ebl-modal-text" id="eblAuthText">EBL 数据来自 Looker Studio。当前登录会话不可用，无法拉取最新固件数据。</p>
+            <ol class="ebl-modal-steps">
+                <li><span>1</span>打开登录窗口</li>
+                <li><span>2</span>在 Chrome 中完成 Google 登录</li>
+                <li><span>3</span>回到此页重新同步</li>
+            </ol>
+            <p class="ebl-modal-hint" id="eblAuthHint">登录窗口与定时任务共用同一份浏览器配置，登录一次即可长期复用。</p>
+            <div class="ebl-modal-actions">
+                <button class="ebl-btn ebl-btn-primary" id="eblAuthStart" type="button">打开登录窗口</button>
+                <button class="ebl-btn ebl-btn-secondary" id="eblAuthRetry" type="button">我已登录，重新同步</button>
+                <button class="ebl-btn ebl-btn-ghost" id="eblAuthLater" type="button">稍后</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/page/ebl.js?v={{ STATIC_VERSION }}"></script>
+</body>
+</html>

@@ -30,6 +30,8 @@ deploy_status.png
 node_modules/
 backups/
 *.db
+*.db-wal
+*.db-shm
 优化分析报告.html
 _extract_*.py
 _batch_*.py
@@ -104,3 +106,16 @@ start_server.bat
 /data/milestone_config.json
 data/pa_csv_manifest.json
 data/pa_gc_*.json
+
+# EBL 登录态、浏览器 profile 与同步状态（含凭据/账号信息，不入库）
+data/ebl_auth_state.json
+data/ebl/
+data/ebl_browser_profile/
+data/ebl_history.json
+data/ebl_santos.json
+data/ebl_sync_state.json
+
+# 本地知识库与 CR 提醒联系人数据（含内部信息，不入库）
+data/knowledge_base/
+data/cr_reminder.json
+data/cr_reminder_contacts.json

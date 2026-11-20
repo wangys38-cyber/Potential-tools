@@ -111,6 +111,14 @@ def create_pages_blueprint(cached_render):
         # project_key 由前端从 URL 读取并请求聚合接口；模板本身不做项目级缓存。
         return cached_render('project_workspace.html', nav_title='项目工作台')
 
+    @bp.route('/ebl')
+    def ebl_page():
+        return cached_render('ebl.html', nav_title='EBL 电池寿命')
+
+    @bp.route('/cr-reminder')
+    def cr_reminder_page():
+        return cached_render('cr_reminder.html', nav_title='CR 催办')
+
     @bp.route('/multi-monitor')
     def multi_monitor():
         return cached_render('multi_monitor.html', nav_title='多项目监控')

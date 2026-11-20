@@ -73,10 +73,10 @@ def test_plan_name_normalization_removes_stage_and_suffix():
     assert _normalize_name('Arceau Lite 软件计划') == 'arceau lite'
 
 
-def _node(name, category, plan, cwv='', status='pending'):
+def _node(name, category, plan, cwv='', status='pending', done_date=''):
     return {
         'name': name, 'category': category, 'planDate': plan, 'cwvDate': cwv,
-        'status': status, 'isMilestone': True,
+        'doneDate': done_date, 'status': status, 'isMilestone': True,
     }
 
 
@@ -85,7 +85,7 @@ def test_plan_summary_counts_on_time_late_and_overdue():
         'id': 'p1', 'projectName': 'Santos 软件计划', 'updatedAt': 1,
         'nodes': [
             _node('FC1', 'Device SW', '2026-09-14', '2026-09-14', 'done'),
-            _node('FC2', 'Device SW', '2026-09-30', '2026-09-28', 'done'),
+            _node('FC2', 'Device SW', '2026-09-14', '2026-09-28', 'done', done_date='2026-09-30'),
             _node('CF', 'Device SW', '2026-10-25', '2026-10-25', 'pending'),
             _node('TR', 'Device HW', '2026-11-01', '', 'pending'),
             _node('UI lock', 'IOS APP', '2026-11-30', '', 'pending'),

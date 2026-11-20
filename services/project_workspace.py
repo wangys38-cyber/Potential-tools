@@ -7,6 +7,8 @@
 - 行动：db.report_actions.ledger_summary
 - 快照：services.pa_snapshot.load_snapshot / list_snapshot_summaries
 """
+import json
+import os
 from datetime import datetime
 
 from services import mm_insights, pa_snapshot
@@ -17,12 +19,17 @@ FRESH_HOURS = {
     'snapshot': 24,
     'plan': 24,
     'actions': 24 * 7,
+    'ebl': 24 * 7,
 }
 SOURCE_LABEL = {
     'snapshot': '项目快照',
     'plan': '计划生成器',
     'actions': '行动台账',
+    'ebl': 'Looker Studio',
 }
+EBL_PROJECT_KEY = 'EKSANTOS'
+EBL_DATA_PATH = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data', 'ebl_santos.json')
 
 
 def _as_of_text(value):
@@ -74,6 +81,71 @@ def _freshness(as_of, source, max_age_hours, now=None):
         'state': 'fresh' if age <= max_age_hours else 'stale',
         'age_hours': round(age, 1),
         'max_age_hours': max_age_hours,
+    }
+
+
+def _ebl_payload(project_key, now=None):
+    """读取项目 EBL 快照，按快照内的 latest_limit 取最新 N 个固件。
+
+    EBL 来自外部 Looker Studio，没有可调用的数据接口，因此用本地快照固化
+    指标值、样本数和来源时间；不在请求时抓网页，也不把页面数字写死进代码。
+    """
+    key = str(project_key or '').strip().upper()
+    if key != EBL_PROJECT_KEY or not os.path.exists(EBL_DATA_PATH):
+        return None
+    try:
+        with open(EBL_DATA_PATH, 'r', encoding='utf-8') as f:
+            cfg = json.load(f)
+    except (OSError, ValueError, TypeError):
+        return None
+    if str(cfg.get('project_key') or '').strip().upper() != key:
+        return None
+
+    raw_series = cfg.get('series') or []
+    series = []
+    for item in raw_series:
+        try:
+            value = float(item.get('ebl75_days'))
+        except (TypeError, ValueError):
+            continue
+        series.append({
+            'firmware': str(item.get('firmware') or ''),
+            'ebl75_days': round(value, 2),
+            'record_count': item.get('record_count'),
+        })
+    if not series:
+        return None
+
+    try:
+        limit = max(1, int(cfg.get('latest_limit') or 3))
+    except (TypeError, ValueError):
+        limit = 3
+    latest = []
+    for offset in range(min(limit, len(series))):
+        idx = len(series) - 1 - offset
+        row = dict(series[idx])
+        prev = series[idx - 1] if idx > 0 else None
+        delta = round(row['ebl75_days'] - prev['ebl75_days'], 2) if prev else None
+        latest.append({
+            'firmware': row['firmware'],
+            'value': row['ebl75_days'],
+            'record_count': row['record_count'],
+            'delta': delta,
+            'delta_dir': 'up' if delta is not None and delta > 0 else (
+                'down' if delta is not None and delta < 0 else 'flat'),
+            'is_latest': offset == 0,
+        })
+
+    source = cfg.get('source') or {}
+    as_of = _as_of_text(source.get('as_of'))
+    return {
+        'metric': cfg.get('metric') or {'label': 'EBL 75th', 'unit': '天'},
+        'source': source,
+        'as_of': as_of,
+        'freshness': _freshness(as_of, SOURCE_LABEL['ebl'], FRESH_HOURS['ebl'], now),
+        'selection_note': cfg.get('selection_note') or '',
+        'latest': latest,
+        'series': series,
     }
 
 
@@ -239,6 +311,23 @@ def build_ai_context(payload):
         lines.append('优先 BC：' + '；'.join(
             '%s %s（%s·%s）' % (r.get('id') or '', r.get('title') or '', r.get('severity') or '', r.get('module') or '')
             for r in risks))
+    ebl = payload.get('ebl') or {}
+    if ebl.get('latest'):
+        metric = ebl.get('metric') or {}
+        rows = []
+        for row in ebl['latest']:
+            extra = []
+            if row.get('record_count') is not None:
+                extra.append('样本 %s' % row['record_count'])
+            if row.get('delta') is not None:
+                extra.append('环比 %+g' % row['delta'])
+            rows.append('%s %s%s' % (
+                row.get('firmware') or '', row.get('value'),
+                ('（%s）' % '，'.join(extra)) if extra else ''))
+        lines.append('EBL（%s，单位%s）：%s；来源 %s，数据时间 %s。' % (
+            metric.get('label') or 'EBL 75th', metric.get('unit') or '天',
+            '；'.join(rows), (ebl.get('source') or {}).get('label') or 'Looker Studio',
+            ebl.get('as_of') or '无'))
     lines.append('回答规则：只引用上面的数字和时间；数据缺失就说缺失；本工作台只读，可以基于 Next 3 说明优先级，但不要新增行动或执行任何写操作。')
     return '\n'.join(lines)
 
@@ -338,6 +427,7 @@ def build_workspace(project_key, user_id=None, today=None):
         'risks': _top_risks(snap),
         'plan': _plan_payload(plan, choice, key),
         'actions': actions,
+        'ebl': _ebl_payload(key, now),
         'evidence': {
             'snapshot_at': snapshot_as_of,
             'plan_at': plan_as_of,

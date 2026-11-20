@@ -10,6 +10,7 @@
 2. 每日日报保存之后（见 save_daily_report_to_notes）
 """
 import datetime
+import hashlib
 import logging
 import os
 
@@ -193,6 +194,17 @@ def _read_doc(kb, doc_id):
     return '\n'.join(_strip_chunk_prefix(c) for c in docs)
 
 
+def _read_doc_meta(kb, doc_id):
+    """读取已存文档的 metadata（用于判断内容是否变化，跳过重复切片/嵌入）。"""
+    try:
+        data = kb.collection.get(where={'doc_id': doc_id}, include=['metadatas'])
+    except Exception as e:
+        logger.warning('读取知识库文档 metadata 失败: %s（%s）', doc_id, e)
+        return {}
+    metas = (data or {}).get('metadatas') or []
+    return metas[0] if metas and isinstance(metas[0], dict) else {}
+
+
 def _archive_previous(doc_id, text, keep_days=ARCHIVE_KEEP_DAYS):
     """覆盖前把旧正文落一份到 data/kb_archive/<doc_id>/<日期>.md，并清理过期归档。
 
@@ -295,9 +307,21 @@ def sync_to_knowledge_base(snap, user_id=1):
 
         kb = get_knowledge_base(user_id)
         metadata = _kb_metadata(snap, key, name)
+        content_hash = hashlib.sha256(content.encode('utf-8')).hexdigest()
+        metadata['content_hash'] = content_hash
+
+        # 内容未变化时直接跳过：避免重复归档、删除、切片和向量嵌入（单次可能耗时十几秒）。
+        existing_meta = _read_doc_meta(kb, doc_id)
+        if existing_meta.get('content_hash') == content_hash:
+            logger.info('项目状态内容未变化，跳过知识库同步: %s', doc_id)
+            return True
+
+        old_text = _read_doc(kb, doc_id)
+        if old_text.strip() and old_text.strip() == content.strip():
+            logger.info('项目状态内容未变化（按正文比对），跳过知识库同步: %s', doc_id)
+            return True
 
         # 3) 覆盖前留底：先读旧正文、归档历史版本，再覆盖（失败时用同一份副本回滚）
-        old_text = _read_doc(kb, doc_id)
         archived = _archive_previous(doc_id, old_text)
         if archived:
             logger.info('已归档知识库历史版本: %s', archived)
@@ -328,11 +352,15 @@ def sync_to_knowledge_base(snap, user_id=1):
         return False
 
 
-def sync_project_status_to_kb(project_key, user_id=1):
-    """按项目 KEY 读取当前快照并同步到知识库（日报等入口复用）。"""
+def sync_project_status_to_kb(project_key, user_id=1, snap=None):
+    """按项目 KEY 读取当前快照并同步到知识库（日报等入口复用）。
+
+    调用方已有快照时可直接传入 snap，避免重复读盘。
+    """
     try:
-        from services.project_assistant import load_snapshot
-        snap = load_snapshot(project_key)
+        if snap is None:
+            from services.project_assistant import load_snapshot
+            snap = load_snapshot(project_key)
         if not snap:
             logger.warning('同步知识库跳过：%s 暂无项目状态快照', project_key)
             return False

@@ -19,7 +19,8 @@ from services.pa_config import (
 from services.snapshot_contract import assert_report_structure
 from services.health_score import health_score
 from services import snapshot_history
-from services.plan_schedule import get_plan_schedule
+from services import ebl_data
+from services.plan_schedule import get_plan_schedule, get_plan_detail
 
 NA_TEXT = "Not Available"
 STALE_DAYS = 30          # 未解决 BC 超过该天数记为 stale
@@ -74,12 +75,43 @@ def _record_action_ledger(project_key, actions, report_date, modules,
 
 # 日报 / 周报的结构契约：六段固定，顺序固定（路线图 10.0 · P1）
 DAILY_REPORT_SECTIONS = (
-    '### 1. EXECUTIVE SUMMARY',
-    '### 2. KEY ISSUES',
-    '### 3. ACTION ITEMS & DECISIONS NEEDED',
-    '### 4. MILESTONE READINESS',
-    '### 5. QUALITY METRICS & TRENDS',
-    '### 6. APPENDIX',
+    '### 1. 执行摘要',
+    '### 2. 关键问题',
+    '### 3. 行动项与待决策',
+    '### 4. 里程碑就绪',
+    '### 5. 质量指标与趋势',
+    '### 6. 附录',
+)
+# 配置了 EBL 数据源的项目（当前为 Santos）在质量指标之前插入独立 EBL 模块，
+# 后续章节顺延；其他项目继续使用六段结构。
+DAILY_REPORT_SECTIONS_WITH_EBL = (
+    '### 1. 执行摘要',
+    '### 2. 关键问题',
+    '### 3. 行动项与待决策',
+    '### 4. 里程碑就绪',
+    '### 5. EBL 电池寿命',
+    '### 6. 质量指标与趋势',
+    '### 7. 附录',
+)
+# 有任务型 bring up 计划的项目在里程碑之后增加「bring up进展」，后续章节顺延。
+DAILY_REPORT_SECTIONS_WITH_BRINGUP = (
+    '### 1. 执行摘要',
+    '### 2. 关键问题',
+    '### 3. 行动项与待决策',
+    '### 4. 里程碑就绪',
+    '### 5. bring up进展',
+    '### 6. 质量指标与趋势',
+    '### 7. 附录',
+)
+DAILY_REPORT_SECTIONS_WITH_BRINGUP_EBL = (
+    '### 1. 执行摘要',
+    '### 2. 关键问题',
+    '### 3. 行动项与待决策',
+    '### 4. 里程碑就绪',
+    '### 5. bring up进展',
+    '### 6. EBL 电池寿命',
+    '### 7. 质量指标与趋势',
+    '### 8. 附录',
 )
 WEEKLY_REPORT_SECTIONS = (
     '## 一、执行摘要',
@@ -377,7 +409,7 @@ def _archive_has_no_created(snap):
 
 
 def _generate_daily_bug_svg(daily_stats, days=14, width=720, height=240,
-                           title="Bug Daily New vs Resolved"):
+                           title="Bug 每日新增 vs 已解决（仅 Bug）"):
     """日报用的每日新增/解决折线图（内联 SVG，Markdown/HTML 渲染器直接可读）。
 
     只读取快照里的 Bug 单统计（daily_stats 已按 Bug 单过滤），所以曲线与
@@ -445,9 +477,9 @@ def _generate_daily_bug_svg(daily_stats, days=14, width=720, height=240,
         f'<text x="{pad_l}" y="22" font-size="13" font-weight="600" '
         f'font-family="-apple-system,Segoe UI,Roboto,sans-serif" fill="currentColor">{title}</text>'
         f'<circle cx="{width - 172}" cy="18" r="4" fill="#0071e3"/>'
-        f'<text x="{width - 162}" y="22" font-size="11" font-family="-apple-system,Segoe UI,Roboto,sans-serif" fill="currentColor" fill-opacity="0.65">New</text>'
+        f'<text x="{width - 162}" y="22" font-size="11" font-family="-apple-system,Segoe UI,Roboto,sans-serif" fill="currentColor" fill-opacity="0.65">新增</text>'
         f'<circle cx="{width - 108}" cy="18" r="4" fill="#16a34a"/>'
-        f'<text x="{width - 98}" y="22" font-size="11" font-family="-apple-system,Segoe UI,Roboto,sans-serif" fill="currentColor" fill-opacity="0.65">Resolved</text>'
+        f'<text x="{width - 98}" y="22" font-size="11" font-family="-apple-system,Segoe UI,Roboto,sans-serif" fill="currentColor" fill-opacity="0.65">已解决</text>'
         + ''.join(grid)
         + f'<polyline points="{poly(new_pts)}" fill="none" stroke="#0071e3" stroke-width="2" stroke-linejoin="round"/>'
         + f'<polyline points="{poly(res_pts)}" fill="none" stroke="#16a34a" stroke-width="2" stroke-linejoin="round"/>'
@@ -461,9 +493,14 @@ def _generate_daily_bug_svg(daily_stats, days=14, width=720, height=240,
 
 
 def _png_font(size, bold=False):
-    """邮件 PNG 用字体：优先 Arial，缺失时退回 PIL 默认字体。"""
+    """邮件 PNG 用字体：优先中文字体，缺失时退回 Arial / PIL 默认字体。"""
     from PIL import ImageFont
-    for name in (('arialbd.ttf', 'arial.ttf') if bold else ('arial.ttf',)):
+    candidates = (
+        ('msyhbd.ttc', 'msyh.ttc', 'simhei.ttf') if bold
+        else ('msyh.ttc', 'simhei.ttf')
+    )
+    candidates += (('arialbd.ttf', 'arial.ttf') if bold else ('arial.ttf',))
+    for name in candidates:
         try:
             return ImageFont.truetype(name, size)
         except Exception:
@@ -475,7 +512,7 @@ def _png_font(size, bold=False):
 
 
 def _generate_daily_bug_png(daily_stats, days=14, width=720, height=240,
-                           title="Bug Daily New vs Resolved"):
+                           title="Bug 每日新增 vs 已解决（仅 Bug）"):
     """日报/周报邮件用的 PNG 折线图。
 
     邮件客户端（尤其 Outlook 桌面端）不渲染内联 SVG，因此邮件正文使用
@@ -512,10 +549,10 @@ def _generate_daily_bug_png(daily_stats, days=14, width=720, height=240,
     draw.text((pad_l, 10 * scale), title, font=title_font, fill=text)
     lx = w - 172 * scale
     draw.ellipse((lx - 8, 26, lx + 8, 42), fill=blue)
-    draw.text((lx + 18, 20 * scale), "New", font=axis_font, fill=muted)
+    draw.text((lx + 18, 20 * scale), "新增", font=axis_font, fill=muted)
     lx2 = w - 108 * scale
     draw.ellipse((lx2 - 8, 26, lx2 + 8, 42), fill=green)
-    draw.text((lx2 + 18, 20 * scale), "Resolved", font=axis_font, fill=muted)
+    draw.text((lx2 + 18, 20 * scale), "已解决", font=axis_font, fill=muted)
 
     def points(vals):
         return [(pad_l + step * i, pad_t + plot_h - (v / max_val) * plot_h)
@@ -566,13 +603,18 @@ def generate_bug_trend_png(project_key):
     days = 30 if len([d for d in daily if isinstance(d, dict)]) >= 30 else 14
     return _generate_daily_bug_png(
         daily, days=days,
-        title=f"Bug Daily New vs Resolved (Bug-only, {days}d)")
+        title=f"Bug 每日新增 vs 已解决（仅 Bug，近 {days} 天）")
 
 
-def generate_daily_report(project_key, reporter=""):
-    """基于项目状态快照生成项目日报，返回Markdown格式的日报内容"""
+def generate_daily_report(project_key, reporter="", chart_format="svg", snap=None):
+    """基于项目状态快照生成项目日报，返回Markdown格式的日报内容。
+
+    日报正文不放折线图；chart_format 保留仅为兼容既有调用方
+    （save_daily_report_to_notes 仍会传 "png"），不再影响正文。
+    """
     import datetime
-    snap = load_snapshot(project_key)
+    if snap is None:
+        snap = load_snapshot(project_key)
     if not snap:
         return None, "项目状态尚未生成，请先生成项目状态"
 
@@ -670,7 +712,20 @@ def generate_daily_report(project_key, reporter=""):
             })
 
     # ==================== 构建日报（AIW Daily Executive Report 格式） ====================
-    NA = "Not Available"
+    NA = "暂不可用"
+    _trend_cn = {"Worsening": "恶化", "Improving": "改善", "Stable": "持平", "Mixed": "喜忧参半"}
+    _status_cn = {
+        "new": "新建", "open": "未关闭", "in progress": "处理中",
+        "reopened": "重开", "resolved": "已解决", "closed": "已关闭",
+        "pending": "待开始", "done": "已完成", "in-progress": "进行中",
+    }
+
+    def _zh_status(value):
+        key = str(value or "").strip()
+        return _status_cn.get(key.lower(), key or NA)
+
+    def _cell(value):
+        return str(value if value is not None else "").replace("|", "/").replace("\n", " ")
     # Primary Milestone 以 /plan-generator 的计划库为准（如 Santos 的 MR0 FC），
     # 计划库不可用时才回退到 dev_stage 配置。
     plan_schedule = get_plan_schedule(project_name)
@@ -712,15 +767,15 @@ def generate_daily_report(project_key, reporter=""):
     _c_open = int((_sev.get("critical") or {}).get("total", 0)) - int((_sev.get("critical") or {}).get("resolved", 0))
     _non_bug = stats.get("non_bug_total")
     cr_overall_line = (
-        f"{total} bug{'s' if total != 1 else ''} tracked · {unresolved} open "
-        f"({round(unresolved / max(total, 1) * 100, 1)}%) · {bc_count} open BC "
-        f"({_b_open} Blocker / {_c_open} Critical) · module pass {pass_rate}% "
-        f"({pass_modules}/{total_modules}) · health {health} {score}/100"
+        f"{total} 条 Bug 跟踪 · {unresolved} 条未解决 "
+        f"（{round(unresolved / max(total, 1) * 100, 1)}%） · {bc_count} 条未解决 BC "
+        f"（{_b_open} 个 Blocker / {_c_open} 个 Critical） · 模块通过 {pass_rate}% "
+        f"（{pass_modules}/{total_modules}） · 健康 {score}/100"
     )
     if _non_bug is not None:
-        cr_overall_line += f" · {_non_bug} non-Bug issue(s) excluded (Story / Task / Check List)"
+        cr_overall_line += f" · {_non_bug} 条非 Bug 单不计入（Story / Task / Check List）"
     risk_trend = "Stable"
-    trend_detail = "Insufficient daily data for trend comparison."
+    trend_detail = "每日数据不足，暂不做趋势对比。"
     _net7 = None
     _added7 = 0
     _resolved7 = 0
@@ -733,19 +788,19 @@ def generate_daily_report(project_key, reporter=""):
         _resolved7 = resolved
         if diff > 0:
             risk_trend = "Worsening"
-            trend_detail = f"Open unresolved rose by {diff} over the last 7 days (added {added}, resolved {resolved}); new inflow outpaces closure."
+            trend_detail = f"近 7 天未解决增加 {diff} 条（新增 {added} 条、解决 {resolved} 条）；新增流入快于关闭。"
         elif diff < 0:
             risk_trend = "Improving"
-            trend_detail = f"Open unresolved decreased by {abs(diff)} over the last 7 days (added {added}, resolved {resolved}); closure outpaces new inflow."
+            trend_detail = f"近 7 天未解决减少 {abs(diff)} 条（新增 {added} 条、解决 {resolved} 条）；关闭快于新增流入。"
         else:
             risk_trend = "Stable"
-            trend_detail = f"Open unresolved held flat over the last 7 days (added {added}, resolved {resolved})."
+            trend_detail = f"近 7 天未解决持平（新增 {added} 条、解决 {resolved} 条）。"
     elif daily_stats and len(daily_stats) >= 2:
         last = daily_stats[-1]
         prev_d = daily_stats[-2]
         net = (last.get("new_count", 0) - last.get("resolved_count", 0)) - (prev_d.get("new_count", 0) - prev_d.get("resolved_count", 0))
         risk_trend = "Worsening" if net > 0 else ("Improving" if net < 0 else "Stable")
-        trend_detail = f"Latest day net change vs prior day: {net:+d}."
+        trend_detail = f"最近一日净变化较前一日：{net:+d}。"
 
     # 总判定：不能只看未解决总数。Blocker / Critical / Stale / 解决率各自有方向，
     # 只要同时存在改善项与恶化项，就输出 Mixed，避免「Risk Trend 恶化、Quality Trend 改善」自相矛盾。
@@ -755,11 +810,11 @@ def generate_daily_report(project_key, reporter=""):
         _signals = [
             ("Blocker", _delta(metrics.get("blocker"), prev.get("blocker")), False, ""),
             ("Critical", _delta(metrics.get("critical"), prev.get("critical")), False, ""),
-            ("BC", _delta(metrics.get("bc"), prev.get("bc")), False, ""),
-            ("Stale", _delta(metrics.get("stale"), prev.get("stale")), False, ""),
-            ("Reopen", _delta(metrics.get("reopen"), prev.get("reopen")), False, ""),
-            ("Resolve", _delta(resolve_rate, prev.get("resolve_rate")), True, "%"),
-            ("Pass", _delta(pass_rate, prev.get("pass_rate")), True, "%"),
+            ("未解决 BC", _delta(metrics.get("bc"), prev.get("bc")), False, ""),
+            ("超期问题", _delta(metrics.get("stale"), prev.get("stale")), False, ""),
+            ("重开", _delta(metrics.get("reopen"), prev.get("reopen")), False, ""),
+            ("累计关闭率", _delta(resolve_rate, prev.get("resolve_rate")), True, "%"),
+            ("模块通过率", _delta(pass_rate, prev.get("pass_rate")), True, "%"),
         ]
         for label, d, higher, suffix in _signals:
             if d is None or abs(d) < 0.05:
@@ -775,16 +830,16 @@ def generate_daily_report(project_key, reporter=""):
         else:
             overall_trend = "Stable"
         if _worse and _better:
-            trend_detail = (f"Mixed — worsening: {', '.join(_worse[:3])}; improving: {', '.join(_better[:3])}; "
-                            f"net unresolved {_net7:+g} over 7 days." if _net7 is not None else
-                            f"Mixed — worsening: {', '.join(_worse[:3])}; improving: {', '.join(_better[:3])}.")
+            trend_detail = (f"喜忧参半 — 恶化：{', '.join(_worse[:3])}；改善：{', '.join(_better[:3])}；"
+                            f"近 7 天未解决净变化 {_net7:+g}。" if _net7 is not None else
+                            f"喜忧参半 — 恶化：{', '.join(_worse[:3])}；改善：{', '.join(_better[:3])}。")
         else:
-            _vtxt = f"{risk_trend} on open unresolved over 7 days"
+            _vtxt = f"近 7 天未解决走势：{_trend_cn.get(risk_trend, risk_trend)}"
             if _worse:
-                _vtxt += "; worsening: " + ", ".join(_worse[:3])
+                _vtxt += "；恶化项：" + ", ".join(_worse[:3])
             if _better:
-                _vtxt += "; improving: " + ", ".join(_better[:3])
-            trend_detail = _vtxt + "."
+                _vtxt += "；改善项：" + ", ".join(_better[:3])
+            trend_detail = _vtxt + "。"
 
     critical_count = metrics["critical"]
 
@@ -813,39 +868,44 @@ def generate_daily_report(project_key, reporter=""):
     # 最需关注（Top，带模块与状态）
     attention = []
     for it in blocker_list[:4]:
-        attention.append(f"{it.get('id', '')} — {_one_line(it.get('title', ''))[:90]} ({it.get('module', '')}, {it.get('status', '')})")
+        attention.append(f"{it.get('id', '')} — {_one_line(it.get('title', ''))[:90]}"
+                         f"（{it.get('module', '')}，{_zh_status(it.get('status', ''))}）")
     for it in functional_blockers[:2]:
         if it.get('id') and it.get('id') not in [b.get('id') for b in blocker_list]:
-            attention.append(f"{it.get('id', '')} — {_one_line(it.get('title', ''))[:90]} ({it.get('module', '')}, {it.get('status', '')})")
+            attention.append(f"{it.get('id', '')} — {_one_line(it.get('title', ''))[:90]}"
+                             f"（{it.get('module', '')}，{_zh_status(it.get('status', ''))}）")
     if fail_by_bc and not attention:
         tf = fail_by_bc[0]
-        attention.append(f"{tf.get('module', '')} module: {tf.get('bc', 0)} unresolved BC ({tf.get('b', 0)} Blocker / {tf.get('c', 0)} Critical).")
+        attention.append(f"{tf.get('module', '')} 模块：{tf.get('bc', 0)} 条未解决 BC"
+                         f"（{tf.get('b', 0)} 个 Blocker / {tf.get('c', 0)} 个 Critical）。")
     if not attention:
-        attention.append("No open Blocker or functional issue in scope this window.")
+        attention.append("本期范围内无未关闭 Blocker 或功能性阻塞。")
 
-    # Schedule / Quality / SLT impact（更具体）
+    # 排期 / 质量 / SLT 影响
     if blocker_count > 0 or functional_blockers:
-        schedule_impact = (f"{blocker_count} active Blocker(s) across {mods_with_blockers} module(s) are compressing the "
-                           f"{dev_milestone} integration buffer; advancement is contingent on priority closure.")
+        schedule_impact = (f"{blocker_count} 个未关闭 Blocker 分布在 {mods_with_blockers} 个模块，"
+                           f"正在压缩 {dev_milestone} 的集成缓冲；推进取决于优先级关闭。")
     elif fail_rate > 0.3:
-        schedule_impact = f"{fail_modules} module(s) in FAIL compress the {dev_milestone} readiness window."
+        schedule_impact = f"{fail_modules} 个模块处于 FAIL，压缩 {dev_milestone} 的就绪窗口。"
     else:
-        schedule_impact = f"On track against the {dev_milestone} baseline; no schedule buffer compression detected."
+        schedule_impact = f"相对 {dev_milestone} 基线按计划推进，未发现排期缓冲被压缩。"
 
-    quality_impact = (f"{blocker_count} Blocker / {critical_count} Critical / {bc_count} unresolved BC in scope; "
-                      f"open rate {open_rate}% (target ≤10%), cumulative closure {resolve_rate}%, module pass {pass_rate}% ({pass_modules}/{total_modules}); "
-                      f"{fail_modules} module(s) in FAIL.")
+    quality_impact = (f"范围内 {blocker_count} 个 Blocker / {critical_count} 个 Critical / {bc_count} 条未解决 BC；"
+                      f"未解决率 {open_rate}%（目标 ≤10%），累计关闭率 {resolve_rate}%，"
+                      f"模块通过率 {pass_rate}%（{pass_modules}/{total_modules}）；"
+                      f"{fail_modules} 个模块处于 FAIL。")
     if fail_by_bc:
-        quality_impact += (" Top FAIL modules by open BC: " + ", ".join(m.get('module', '') for m in fail_by_bc[:3]) + ".")
+        quality_impact += (" 未解决 BC 最多的 FAIL 模块："
+                           + "、".join(m.get('module', '') for m in fail_by_bc[:3]) + "。")
 
     mgmt_actions = []
     if blocker_count > 5:
-        mgmt_actions.append(f"Escalate resources to clear {blocker_count} accumulated Blocker(s).")
+        mgmt_actions.append(f"升级资源，清空 {blocker_count} 个积压 Blocker。")
     if fail_rate > 0.4:
-        mgmt_actions.append(f"Approve a focused quality sprint to lift module pass rate ({fail_modules} modules in FAIL).")
+        mgmt_actions.append(f"批准专项质量冲刺，提升模块通过率（{fail_modules} 个模块 FAIL）。")
     if functional_blockers and len(functional_blockers) > 3:
-        mgmt_actions.append("Uplift functional-issue priority to protect core experience.")
-    slt_needed = " ".join(a.rstrip(".") + "." for a in mgmt_actions) if mgmt_actions else "None — project on track; no executive intervention required this window."
+        mgmt_actions.append("上调功能性问题的优先级，保护核心体验。")
+    slt_needed = " ".join(a.rstrip("。") + "。" for a in mgmt_actions) if mgmt_actions else "无 — 项目按当前节奏推进，本期无需高管介入。"
 
     # Gate 可达成性：给出到 gate 的工作日、需要关的 Blocker 数和最近一版净变化
     gate_burndown = ""
@@ -854,132 +914,150 @@ def generate_daily_report(project_key, reporter=""):
         _wd = _business_days_between(today, _gate["date"].isoformat())
         _net_b = _delta(blocker_count, prev.get("blocker")) if (prev and prev.get("blocker") is not None) else None
         if _wd is None or _wd <= 0:
-            gate_burndown = (f"{blocker_count} Blocker ({len(functional_blockers)} functional) against "
-                             f"{dev_milestone} gate on {_gate['date'].isoformat()}: gate date reached; "
-                             f"closure status must be confirmed today.")
+            gate_burndown = (f"{blocker_count} 个 Blocker（其中 {len(functional_blockers)} 个功能性）"
+                             f"对 {dev_milestone} gate（{_gate['date'].isoformat()}）：gate 日期已到，"
+                             f"需要今天确认关闭状态。")
         else:
             _pace = round(blocker_count / _wd, 1)
             if blocker_count == 0:
-                _verdict = "gate Blocker criteria met"
+                _verdict = "已达到 gate 的 Blocker 准入条件"
             elif _net_b is not None and _net_b >= 0:
-                _verdict = f"not on track (latest Blocker change {_net_b:+g})"
+                _verdict = f"未达节奏（较上一版 Blocker {_net_b:+g}）"
             else:
-                _verdict = f"direction improving, required pace {_pace}/working day"
-            gate_burndown = (f"{blocker_count} Blocker ({len(functional_blockers)} functional) vs "
-                             f"{_wd} working day(s) to {_gate['name']}; need "
-                             f"{_pace} closure(s)/working day — {_verdict}.")
+                _verdict = f"方向改善，需保持 {_pace} 条/工作日的关闭节奏"
+            gate_burndown = (f"{blocker_count} 个 Blocker（其中 {len(functional_blockers)} 个功能性）"
+                             f"对 {_wd} 个工作日后的 {_gate['name']}：需要 {_pace} 条/工作日关闭 — {_verdict}。")
 
     if health == "Red":
-        assessment = (f"Conclusion first: {project_name} readiness is critically threatened by {blocker_count} active Blocker(s) and {critical_count} Critical issue(s), "
-                      f"demanding immediate escalation and scope governance before {dev_milestone} can be qualified.")
+        assessment = (f"结论先行：{project_name} 的就绪度受 {blocker_count} 个未关闭 Blocker 和 "
+                      f"{critical_count} 个 Critical 问题直接威胁，需要在 {dev_milestone} 前立即升级处理并收敛范围。")
     elif health == "Yellow":
-        assessment = (f"Conclusion first: {project_name} is at risk; {blocker_count} Blocker(s) and {critical_count} Critical issue(s) must be prioritized to protect the {dev_milestone} window.")
+        assessment = (f"结论先行：{project_name} 存在风险，{blocker_count} 个 Blocker 和 "
+                      f"{critical_count} 个 Critical 必须优先关闭，才能保住 {dev_milestone} 窗口。")
     else:
-        assessment = (f"Conclusion first: {project_name} is healthy and on track; {blocker_count} Blocker(s) remaining are within normal closure cadence for {dev_milestone}.")
+        assessment = (f"结论先行：{project_name} 状态正常，剩余 {blocker_count} 个 Blocker "
+                      f"处于 {dev_milestone} 的正常关闭节奏内。")
 
     lines = []
-    # Header
-    _chart_days = 30 if len([d for d in daily_stats if isinstance(d, dict)]) >= 30 else 14
+    # 当前只有 Santos 配置了 Looker EBL 数据源；其他项目保持六段结构。
+    _ebl_enabled = bool(ebl_data.get_project(project_key))
+    # 开发初期 CR 数据少时，用计划库里的 bring up 计划补足执行进展（如 Arceau lite）。
+    _bringup = get_plan_detail(project_name, keyword="bring up")
+    _bringup_nodes = [n for n in (_bringup or {}).get("nodes", []) if isinstance(n, dict)]
+    _bringup_enabled = bool(_bringup_nodes)
+    if _bringup_enabled:
+        _bringup_no = 5
+        if _ebl_enabled:
+            _ebl_no, _quality_no, _appendix_no = 6, 7, 8
+        else:
+            _ebl_no, _quality_no, _appendix_no = None, 6, 7
+    else:
+        _bringup_no = None
+        _ebl_no = 5 if _ebl_enabled else None
+        _quality_no = 6 if _ebl_enabled else 5
+        _appendix_no = 7 if _ebl_enabled else 6
+    # Header（主标题保持英文，其余正文用中文）
     lines.append(f"## AIW Daily Executive Report — {project_name}")
-    lines.append(f"Program Manager: {reporter or 'Wang Yongshuo'} | Date: {today} | Detail 48h | Trend 7d | Chart {_chart_days}d")
-    lines.append(f"Data snapshot: {snap_data_time} | Report generated: {today}")
+    lines.append(f"汇报人：{reporter or 'Wang Yongshuo'} | 日期：{today} | 明细窗口：48 小时 | 趋势窗口：7 天")
+    lines.append(f"数据快照：{snap_data_time} | 报告生成：{today}")
     lines.append("")
     lines.append("---")
     lines.append("")
 
-    # 1. Executive Summary
-    lines.append("### 1. EXECUTIVE SUMMARY")
+    # 1. 执行摘要
+    lines.append("### 1. 执行摘要")
     lines.append("")
-    # 一句话结论 + 一行硬指标，先给判断再给证据，避免九条同构 bullet
-    lines.append(f"> **{health} · {score}/100** — {unresolved} open ({open_rate}%) · {blocker_count} Blocker / {critical_count} Critical · {bc_count} unresolved BC")
+    # 一句话结论 + 一行硬指标，先给判断再给证据
+    lines.append(f"> **{health_status} · {score}/100** — {unresolved} 条未解决（{open_rate}%） · "
+                 f"{blocker_count} 个 Blocker / {critical_count} 个 Critical · {bc_count} 条未解决 BC")
     lines.append("")
-    lines.append("| Open | Open rate | Unresolved BC | Blocker / Critical | Module pass | Cumulative closure |")
+    lines.append("| 未解决 | 未解决率 | 未解决 BC | Blocker / Critical | 模块通过率 | 累计关闭率 |")
     lines.append("|---|---|---|---|---|---|")
-    lines.append(f"| {unresolved} | {open_rate}% | {bc_count} | {blocker_count} / {critical_count} | {pass_rate}% ({pass_modules}/{total_modules}) | {resolve_rate}% |")
-    lines.append("")
-    lines.append(_generate_daily_bug_svg(
-        daily_stats, days=_chart_days,
-        title=f"Bug Daily New vs Resolved (Bug-only, {_chart_days}d)"))
+    lines.append(f"| {unresolved} | {open_rate}% | {bc_count} | {blocker_count} / {critical_count} | "
+                 f"{pass_rate}% ({pass_modules}/{total_modules}) | {resolve_rate}% |")
     lines.append("")
     if _net7 is not None:
         _risk_extra = ""
         if _worse:
-            _risk_extra += "; worse " + ", ".join(_worse[:2])
+            _risk_extra += "；恶化项：" + "、".join(_worse[:2])
         if _better:
-            _risk_extra += "; better " + ", ".join(_better[:2])
-        lines.append(f"**Risk Trend:** {overall_trend} — unresolved {_net7:+d} over 7 days{_risk_extra}.")
+            _risk_extra += "；改善项：" + "、".join(_better[:2])
+        lines.append(f"**风险趋势：** {_trend_cn.get(overall_trend, overall_trend)} — "
+                     f"近 7 天未解决净变化 {_net7:+d}{_risk_extra}。")
     else:
-        lines.append(f"**Risk Trend:** {overall_trend}.")
+        lines.append(f"**风险趋势：** {_trend_cn.get(overall_trend, overall_trend)}。")
     lines.append("")
-    _baseline_note = (f"baseline {baseline['day']}" if baseline["available"]
-                      else f"baseline unavailable ({baseline['reason']})")
+    _baseline_note = (f"基线 {baseline['day']}" if baseline["available"]
+                      else f"基线不可用（{baseline['reason']}）")
     _non_bug_note = stats.get("non_bug_total")
     _legacy_note = ""
     if baseline["available"] and _archive_has_no_created(baseline.get("snap")):
-        _legacy_note = "; baseline archive lacks issue create dates, so Stale comparison starts today"
+        _legacy_note = "；基线归档缺少问题创建日期，超期对比从今天开始"
     lines.append(
-        f"**Data Confidence:** snapshot {snap_data_time}; {_baseline_note}; "
-        f"history coverage {baseline['coverage_days']} day(s); "
-        f"{_non_bug_note if _non_bug_note is not None else NA} non-Bug issue(s) excluded from scoring"
-        f"{_legacy_note}. Report health (score {score}/100): {health}."
+        f"**数据可信度：** 快照 {snap_data_time}；{_baseline_note}；"
+        f"历史覆盖 {baseline['coverage_days']} 天；"
+        f"{_non_bug_note if _non_bug_note is not None else NA} 条非 Bug 单不计入评分"
+        f"{_legacy_note}。报告健康分 {score}/100（{health_status}）。"
     )
     lines.append("")
-    lines.append(f"**Top Attention — {min(len(attention), 4)} issues to clear first**")
+    lines.append(f"**优先关注 — 建议先处理的 {min(len(attention), 4)} 个问题**")
     lines.append("")
     for i, a in enumerate(attention[:4], 1):
         _ref, _sep, _rest = a.partition(" — ")
         lines.append(f"{i}. **{_ref}** — {_rest}" if _sep else f"{i}. {a}")
     lines.append("")
-    lines.append(f"**Schedule.** {schedule_impact}")
+    lines.append(f"**排期影响。** {schedule_impact}")
     lines.append("")
     if gate_burndown:
-        lines.append(f"**Gate Burn-down:** {gate_burndown}")
+        lines.append(f"**Gate 燃尽：** {gate_burndown}")
         lines.append("")
-    lines.append(f"**Quality.** {quality_impact}")
+    lines.append(f"**质量影响。** {quality_impact}")
     lines.append("")
-    lines.append(f"**Ask.** {slt_needed}")
+    lines.append(f"**需要高管支持。** {slt_needed}")
     lines.append("")
-    lines.append(f"**Assessment.** {assessment}")
+    lines.append(f"**综合判断。** {assessment}")
     lines.append("")
-    lines.append(f"- **CR Overall Status (Bug-only):** {cr_overall_line}")
+    lines.append(f"- **CR 总状态（仅 Bug）：** {cr_overall_line}")
     lines.append("")
     lines.append("---")
     lines.append("")
 
-    # 2. Key Issues
-    lines.append("### 2. KEY ISSUES")
+    # 2. 关键问题
+    lines.append("### 2. 关键问题")
     lines.append("")
     key_rows = []
     for it in blocker_list[:4]:
         if not any(r['ref'] == it.get('id') for r in key_rows):
             key_rows.append(dict(prio="P1", issue=_one_line(it.get('title', '')),
-                                 sched="Compresses milestone integration margin; requires priority closure.",
-                                 qual=f"Blocker — {it.get('module', NA)}; blocks core function delivery.",
+                                 sched="压缩里程碑集成余量，需要优先关闭。",
+                                 qual=f"Blocker —— {it.get('module', NA)}；阻断核心功能交付。",
                                  ms=dev_milestone, owner=_short_name(it.get('developer')), ref=it.get('id') or "-"))
     for it in functional_blockers[:3]:
         if not any(r['ref'] == it.get('id') for r in key_rows):
             key_rows.append(dict(prio="P1", issue=_one_line(it.get('title', '')),
-                                 sched="Blocking functional qualification.",
-                                 qual=f"Functional Blocker — {it.get('module', NA)}; user-facing failure, high severity.",
+                                 sched="阻断功能性验证。",
+                                 qual=f"功能性 Blocker —— {it.get('module', NA)}；用户可感知失败，严重度高。",
                                  ms=dev_milestone, owner=_short_name(it.get('developer')), ref=it.get('id') or "-"))
     if fail_by_bc and not key_rows:
         tf = fail_by_bc[0]
-        key_rows.append(dict(prio="P2", issue=f"{tf.get('module', '')} module: {tf.get('bc', 0)} unresolved BC.",
-                             sched="Module-level risk to the next milestone window.",
-                             qual=f"Module FAIL ({tf.get('b', 0)} Blocker / {tf.get('c', 0)} Critical / {tf.get('unresolved', 0)} open).",
+        key_rows.append(dict(prio="P2", issue=f"{tf.get('module', '')} 模块：{tf.get('bc', 0)} 条未解决 BC。",
+                             sched="对下一个里程碑窗口构成模块级风险。",
+                             qual=f"模块 FAIL（{tf.get('b', 0)} 个 Blocker / {tf.get('c', 0)} 个 Critical / "
+                                  f"{tf.get('unresolved', 0)} 条未解决）。",
                              ms=dev_milestone, owner=NA, ref="-"))
-    lines.append("| Priority | Key Issue | Impact | Owner / Milestone | Reference ID |")
+    lines.append("| 优先级 | 关键问题 | 影响 | 负责人 / 里程碑 | CR |")
     lines.append("|---|---|---|---|---|")
     for r in key_rows[:7]:
-        lines.append(f"| {r['prio']} | {r['issue']} | {r['qual']} | {r['owner']} · {r['ms']} | <span class='nb-nowrap'>{r['ref']}</span> |")
+        lines.append(f"| {r['prio']} | {_cell(r['issue'])} | {_cell(r['qual'])} | "
+                     f"{_cell(r['owner'])} · {_cell(r['ms'])} | <span class='nb-nowrap'>{_cell(r['ref'])}</span> |")
     lines.append("")
     lines.append("---")
     lines.append("")
 
-    # 3. Action Items & Decisions Needed
-    lines.append("### 3. ACTION ITEMS & DECISIONS NEEDED")
+    # 3. 行动项与待决策
+    lines.append("### 3. 行动项与待决策")
     lines.append("")
-    lines.append("**ACTION ITEMS**")
+    lines.append("**行动项**")
     lines.append("")
     actions = []
     _covered = set()
@@ -994,21 +1072,22 @@ def generate_daily_report(project_key, reporter=""):
                     break
         for it in _tl:
             _o = _short_name(it.get("developer"))
-            if _o != NA:
+            if _o not in (NA, "待指派"):
                 return _o
-        return "Module Owner"
+        return "模块负责人"
 
     for it in blocker_list[:3]:
         _owner = _short_name(it.get("developer"))
         if _owner == NA:
-            _owner = "Issue Owner"
+            _owner = "问题负责人"
         _due = _capped_due(3)
         actions.append(dict(
             key=f"issue:{it.get('id')}" if it.get("id") else "",
             prio="P1",
-            act=f"Close {it.get('id', '')} — {_shorten_title(_one_line(it.get('title', '')))} ({it.get('module', '')}, Blocker/{it.get('status', '')}) and verify.",
+            act=f"关闭 {it.get('id', '')} —— {_shorten_title(_one_line(it.get('title', '')))}"
+                f"（{it.get('module', '')}，Blocker/{_zh_status(it.get('status', ''))}）并完成验证。",
             owner=_owner, due=_due,
-            outcome="Blocker closed; verification evidence attached.",
+            outcome="Blocker 关闭，验证证据归档。",
             ms=_milestone_for_due(_due)))
         if it.get("id"):
             _covered.add(it.get("id"))
@@ -1016,30 +1095,30 @@ def generate_daily_report(project_key, reporter=""):
     if len(_extra_func) > 1:
         _func_owner = _short_name(_extra_func[0].get("developer"))
         if _func_owner == NA:
-            _func_owner = "FW Lead"
+            _func_owner = "固件负责人"
         _due = _capped_due(3)
         actions.append(dict(
             key="functional_blockers",
             prio="P1",
-            act=f"Burn down the remaining {len(_extra_func)} user-facing functional Blocker(s) before the {dev_milestone} gate.",
+            act=f"在 {dev_milestone} gate 前清掉剩余 {len(_extra_func)} 个用户可感知的功能性 Blocker。",
             owner=_func_owner,
             due=_due,
-            outcome="Functional blocker count reaches zero.",
+            outcome="功能性 Blocker 数量归零。",
             ms=_milestone_for_due(_due)))
     for tf in fail_by_bc[:2]:
         _due = _business_day_after(today, 10)
         actions.append(dict(
             key=f"module:{tf.get('module', '')}",
             prio="P2",
-            act=f"Run a focused sprint on {tf.get('module', '')} to cut {tf.get('open_bc_count', tf.get('bc', 0))} unresolved BC.",
+            act=f"对 {tf.get('module', '')} 发起专项冲刺，压降 {tf.get('open_bc_count', tf.get('bc', 0))} 条未解决 BC。",
             owner=_module_owner(tf), due=_due,
-            outcome=f"{tf.get('module', '')} returns to PASS.",
+            outcome=f"{tf.get('module', '')} 恢复 PASS。",
             ms=_milestone_for_due(_due)))
     if not actions:
         _due = _business_day_after(today, 10)
-        actions.append(dict(prio="P2", act="Continue on-track execution and maintain current quality.",
-                            owner="Program Manager", due=_due,
-                            outcome="Milestone stays on baseline.",
+        actions.append(dict(prio="P2", act="保持当前执行节奏，维持质量水位。",
+                            owner="项目经理", due=_due,
+                            outcome="里程碑保持在基线。",
                             ms=_milestone_for_due(_due)))
     # 同一条动作只留一次，最多 6 条，避免执行清单被重复行占满
     _seen_act, _uniq = set(), []
@@ -1054,98 +1133,104 @@ def generate_daily_report(project_key, reporter=""):
     if ledger:
         if ledger.get('available'):
             lines.append(
-                f"**Action Continuity:** {ledger['prior_count']} prior "
-                f"({ledger['carried']} carried, {ledger['new']} new) · "
-                f"{ledger['overdue']} overdue · {ledger['cleared']} cleared since last report "
-                f"({ledger.get('prior_date')}).")
+                f"**行动连续性：** 上期 {ledger['prior_count']} 条"
+                f"（结转 {ledger['carried']} 条、新增 {ledger['new']} 条） · "
+                f"逾期 {ledger['overdue']} 条 · 已关闭 {ledger['cleared']} 条"
+                f"（上期报告 {ledger.get('prior_date')}）。")
         else:
-            lines.append("**Action Continuity:** First report for this project — no prior action baseline.")
+            lines.append("**行动连续性：** 本项目首份报告，暂无上期行动基线。")
         lines.append("")
-    lines.append("| Priority | Follow-up Action | Owner | Due Date | Gate | Status | First Seen |")
-    lines.append("|---|---|---|---|---|---|---|")
+    lines.append("| 优先级 | 后续行动 | 负责人 | 截止日 | 保护 Gate | 完成标准 | 状态 | 首次提出 |")
+    lines.append("|---|---|---|---|---|---|---|---|")
+    _ledger_status_cn = {"new": "新增", "carried": "结转", "overdue": "逾期"}
     for a in actions:
         _k = a.get('key')
-        _status = (ledger or {}).get('status', {}).get(_k, '-') if _k else '-'
+        _status = _ledger_status_cn.get((ledger or {}).get('status', {}).get(_k, ''), '-') if _k else '-'
         _first = (ledger or {}).get('first_seen', {}).get(_k, '-') if _k else '-'
-        lines.append(f"| {a['prio']} | {a['act']} | {a['owner']} | {a['due']} | {a['ms']} | {_status} | {_first} |")
+        lines.append(f"| {a['prio']} | {_cell(a['act'])} | {_cell(a['owner'])} | {a['due']} | "
+                     f"{_cell(a['ms'])} | {_cell(a['outcome'])} | {_status} | {_first} |")
     if ledger and ledger.get('cleared_rows'):
         lines.append("")
-        lines.append("**CLEARED SINCE LAST REPORT**")
+        lines.append("**本期已关闭**")
         for c in ledger['cleared_rows'][:5]:
-            lines.append(f"- {c.get('action_key')} — {_shorten_title(c.get('title') or '', 80)} "
-                         f"({c.get('closed_reason') or 'evidence confirmed'})")
+            lines.append(f"- {c.get('action_key')} — {_shorten_title(c.get('title') or '', 80)}"
+                         f"（{c.get('closed_reason') or '证据确认'}）")
     lines.append("")
-    lines.append("**DECISIONS NEEDED**")
+    lines.append("**待决策**")
     lines.append("")
     dec_rows = []
     _dec_due = _capped_due(5)
     if blocker_count > 5:
-        dec_rows.append(dict(dec="Escalate resources to clear the Blocker backlog.",
-                             why=f"{blocker_count} open Blockers across {mods_with_blockers} module(s) exceed current closure capacity.",
-                             owner="Program Manager + FW Lead", by=_dec_due, gate=dev_milestone,
-                             impact="Milestone entrance criteria blocked."))
+        dec_rows.append(dict(dec="升级资源，清空 Blocker 积压。",
+                             why=f"{blocker_count} 个未关闭 Blocker 分布在 {mods_with_blockers} 个模块，超过当前关闭能力。",
+                             owner="项目经理 + 固件负责人", by=_dec_due, gate=dev_milestone,
+                             impact="里程碑准入条件受阻断。"))
     if fail_rate > 0.4:
-        dec_rows.append(dict(dec="Approve a focused quality sprint for FAIL modules.",
-                             why=f"Module pass rate {pass_rate}% ({fail_modules} FAIL) below tolerance.",
-                             owner="Quality Lead", by=_dec_due, gate=dev_milestone,
-                             impact="Readiness degraded; schedule slip risk."))
+        dec_rows.append(dict(dec="批准针对 FAIL 模块的专项质量冲刺。",
+                             why=f"模块通过率 {pass_rate}%（{fail_modules} 个模块 FAIL）低于容忍线。",
+                             owner="质量负责人", by=_dec_due, gate=dev_milestone,
+                             impact="就绪度下降，存在排期滑移风险。"))
     if functional_blockers and len(functional_blockers) > 3:
-        dec_rows.append(dict(dec="Approve priority uplift for functional blockers.",
-                             why="Core experience at risk; functional flow blocked.",
-                             owner="Program Manager", by=_dec_due, gate=dev_milestone,
-                             impact="Release gate blocked."))
+        dec_rows.append(dict(dec="批准上调功能性 Blocker 优先级。",
+                             why="核心体验受威胁，功能流程被阻断。",
+                             owner="项目经理", by=_dec_due, gate=dev_milestone,
+                             impact="发布 gate 被阻断。"))
     if score < 60:
-        dec_rows.append(dict(dec="Re-baseline the milestone or delivery date.",
-                             why=f"Health score {score}/100 below threshold.",
-                             owner="Program Manager / SLT", by=_dec_due, gate=dev_milestone,
-                             impact="Milestone slip; governance review required."))
+        dec_rows.append(dict(dec="重新校准里程碑或交付日期。",
+                             why=f"健康分 {score}/100 低于阈值。",
+                             owner="项目经理 / 管理层", by=_dec_due, gate=dev_milestone,
+                             impact="里程碑滑移，需要治理评审。"))
     if not dec_rows:
-        dec_rows.append(dict(dec="No executive decision required this window.",
-                             why="Project on track.", owner="Program Manager", by=_dec_due,
-                             gate=dev_milestone, impact="None."))
-    lines.append("| Decision Required | Decision Owner | Required By | Gate Protected | Impact if Delayed |")
+        dec_rows.append(dict(dec="本期无需高管决策。",
+                             why="项目按当前节奏推进。", owner="项目经理", by=_dec_due,
+                             gate=dev_milestone, impact="无。"))
+    lines.append("| 待决策事项 | 决策负责人 | 决策截止 | 保护 Gate | 延迟影响 |")
     lines.append("|---|---|---|---|---|")
     for d in dec_rows[:5]:
-        lines.append(f"| {d['dec']} — {d['why']} | {d['owner']} | {d['by']} | {d['gate']} | {d['impact']} |")
+        lines.append(f"| {_cell(d['dec'])} —— {_cell(d['why'])} | {_cell(d['owner'])} | {d['by']} | "
+                     f"{_cell(d['gate'])} | {_cell(d['impact'])} |")
     lines.append("")
     lines.append("---")
     lines.append("")
 
-    # 4. Milestone Readiness
-    lines.append("### 4. MILESTONE READINESS")
+    # 4. 里程碑就绪
+    lines.append("### 4. 里程碑就绪")
     lines.append("")
     _milestones = get_project_milestones(project_key)
     if plan_schedule:
-        lines.append("| Milestone | Planned Date | Status | Days to Gate | Risk Reason |")
+        lines.append("| 里程碑 | 计划日期 | 状态 | 距 Gate | 风险说明 |")
         lines.append("|---|---|---|---|---|")
         _today_d = _datetime_str_to_date(today) or datetime.date.today()
         for _m in plan_schedule["milestones"]:
             _status = _m["status"] or "pending"
             _days = (_m["date"] - _today_d).days
             if _status == "done":
-                _days_txt = "Closed"
-                _reason = "Closed."
+                _days_txt = "已关闭"
+                _reason = "已完成关闭。"
             elif _status == "in-progress":
-                _days_txt = f"{_days:+d}d"
+                _days_txt = f"{_days:+d} 天"
                 if _days < 0:
-                    _reason = f"Start slipped {abs(_days)}d vs plan; no actual start recorded."
+                    _reason = f"实际启动比计划晚 {abs(_days)} 天，系统未记录实际开始日期。"
                 else:
-                    _reason = "Current phase; open Blocker/Stale backlog is the critical path."
+                    _reason = "当前阶段；未关闭 Blocker 与超期问题是关键路径。"
             else:
-                _days_txt = f"{_days:+d}d"
-                _reason = "Future gate." if _m["date"] > plan_schedule["primary"]["date"] else "Next sign-off gate."
-            lines.append(f"| {_m['name']} | {_m['date'].isoformat()} | {_status} | {_days_txt} | {_reason} |")
+                _days_txt = f"{_days:+d} 天"
+                _reason = "未来 Gate。" if _m["date"] > plan_schedule["primary"]["date"] else "下一个签核 Gate。"
+            lines.append(f"| {_cell(_m['name'])} | {_m['date'].isoformat()} | {_zh_status(_status)} | "
+                         f"{_days_txt} | {_cell(_reason)} |")
         lines.append("")
         _primary = plan_schedule["primary"]
         _gate_days = (_primary["date"] - _today_d).days
         lines.append(
-            f"**Milestone Assessment:** Plan library `{plan_schedule.get('plan_name', '')}` drives this report; "
-            f"current phase is {plan_schedule['primary_label']}, next gate **{_primary['name']}** on "
-            f"{_primary['date'].isoformat()} ({_gate_days:+d} days). Closure of open Blockers/Stale issues is the critical path. "
-            f"Entrance criteria: 0 Blocker (currently {blocker_count}), 0 functional Blocker (currently {len(functional_blockers)})."
+            f"**里程碑判断：** 计划库 `{plan_schedule.get('plan_name', '')}` 为本报告提供排期；"
+            f"当前阶段为 {plan_schedule['primary_label']}，下一个 Gate 是 **{_primary['name']}**，"
+            f"计划日期 {_primary['date'].isoformat()}（{_gate_days:+d} 天）。"
+            f"未关闭 Blocker / 超期问题是当前关键路径。"
+            f"准入条件：Blocker 为 0（当前 {blocker_count} 个），功能性 Blocker 为 0"
+            f"（当前 {len(functional_blockers)} 个）。"
         )
     else:
-        lines.append("| Milestone | Planned Date | Actual Date | Schedule Gap | Gap / Risk Reason |")
+        lines.append("| 里程碑 | 计划日期 | 实际日期 | 排期偏差 | 偏差 / 风险说明 |")
         lines.append("|---|---|---|---|---|")
         if not _milestones:
             _milestones = [{"name": st, "planned": "", "actual": ""}
@@ -1154,15 +1239,15 @@ def generate_daily_report(project_key, reporter=""):
         _cur_ms = None
         for _m in _milestones:
             _st = _m["name"]
-            _planned = _m["planned"] or NA
-            _actual = _m["actual"] or NA
-            _gap = "NA"
+            _planned = _m["planned"] or "—"
+            _actual = _m["actual"] or "—"
+            _gap = "—"
             try:
                 if _m["planned"] and _m["actual"]:
                     _pd = _datetime_str_to_date(_m["planned"])
                     _ad = _datetime_str_to_date(_m["actual"])
                     if _pd and _ad:
-                        _gap = f"{(_ad - _pd).days:+d}d"
+                        _gap = f"{(_ad - _pd).days:+d} 天"
             except Exception:
                 pass
             _st_upper = _st.upper()
@@ -1170,131 +1255,231 @@ def generate_daily_report(project_key, reporter=""):
                            or (_st_upper.split('/')[0] in dev_upper))
             if _is_current:
                 _cur_ms = _st
-            _reason = ("Current active milestone; open Blocker/Stale backlog is the critical path."
-                       if _is_current else "Historical gate; closure record not in this snapshot.")
-            lines.append(f"| {_st} | {_planned} | {_actual} | {_gap} | {_reason} |")
+            _reason = ("当前进行中的里程碑；未关闭 Blocker 与超期问题是关键路径。"
+                       if _is_current else "历史 Gate；本快照中无关闭记录。")
+            lines.append(f"| {_cell(_st)} | {_cell(_planned)} | {_cell(_actual)} | {_gap} | {_cell(_reason)} |")
         lines.append("")
         if _cur_ms:
-            _ms_note = (f"Current active milestone is {_cur_ms}; it is running behind plan by the gap above and is the primary "
-                        f"quality sign-off gate. Closure of open Blockers/Critical issues is the critical path.")
+            _ms_note = (f"当前进行中的里程碑是 {_cur_ms}；按上表偏差落后于计划，是本次质量签核的主要 Gate。"
+                        f"未关闭 Blocker / Critical 问题是关键路径。")
         else:
-            _ms_note = f"{dev_milestone} is the primary readiness gate for quality sign-off."
-        lines.append(f"**Milestone Assessment:** {_ms_note}")
+            _ms_note = f"{dev_milestone} 是本次质量签核的主要就绪 Gate。"
+        lines.append(f"**里程碑判断：** {_ms_note}")
     lines.append("")
     lines.append("---")
     lines.append("")
 
-    # 5. Quality Metrics & Trends
-    lines.append("### 5. QUALITY METRICS & TRENDS")
+    # 5. bring up进展（仅当计划库中存在 bring up 计划时）
+    if _bringup_enabled:
+        lines.append(f"### {_bringup_no}. bring up进展")
+        lines.append("")
+        _nodes = sorted(
+            _bringup_nodes,
+            key=lambda n: int(n.get("index")) if str(n.get("index", "")).isdigit() else 0
+        )
+        _start_dates = []
+        _end_dates = []
+        for _n in _nodes:
+            _s = _datetime_str_to_date(_n.get("planDate") or _n.get("date"))
+            _e = _datetime_str_to_date(_n.get("cwvDate") or _n.get("doneDate"))
+            if _s:
+                _start_dates.append(_s)
+            if _e:
+                _end_dates.append(_e)
+        _base_start = min(_start_dates) if _start_dates else None
+        _win_start = _base_start.isoformat() if _base_start else NA
+        _win_end = max(_end_dates).isoformat() if _end_dates else NA
+
+        _counts = {"done": 0, "in-progress": 0, "pending": 0, "delayed": 0, "other": 0}
+        for _n in _nodes:
+            _st = str(_n.get("status") or "").strip().lower()
+            if _st in ("done", "completed", "closed"):
+                _counts["done"] += 1
+            elif _st in ("in-progress", "in progress", "doing"):
+                _counts["in-progress"] += 1
+            elif _st in ("pending", "todo", "not-started"):
+                _counts["pending"] += 1
+            elif _st in ("delayed", "delay", "overdue"):
+                _counts["delayed"] += 1
+            else:
+                _counts["other"] += 1
+        _total_nodes = len(_nodes)
+        _done_pct = round(_counts["done"] / max(_total_nodes, 1) * 100, 1)
+
+        _categories = []
+        for _n in _nodes:
+            _cat = str(_n.get("category") or "").strip()
+            if _cat and _cat not in _categories:
+                _categories.append(_cat)
+        _cat_txt = " / ".join(_categories[:3]) if _categories else NA
+
+        lines.append(f"**计划来源：** 计划库 `{_bringup.get('plan_name', '')}` · {_cat_txt} · "
+                     f"计划窗口 {_win_start} → {_win_end}")
+        lines.append("")
+        lines.append(f"**进展概览：** 共 {_total_nodes} 项 · 已完成 {_counts['done']}"
+                     f"（{_done_pct}%） · 进行中 {_counts['in-progress']} · "
+                     f"待开始 {_counts['pending']} · 延期 {_counts['delayed']}")
+        lines.append("")
+        lines.append("> 项目处于开发初期，CR 数据尚少；以下以 bring up 计划执行状态补足本期进展。")
+        lines.append("")
+        lines.append("| 序号 | 节点 | 工期 | 开始日期 | 完成日期 | 周数 | 状态 |")
+        lines.append("|---|---|---|---|---|---|---|")
+        for _i, _n in enumerate(_nodes, 1):
+            _s = _datetime_str_to_date(_n.get("planDate") or _n.get("date"))
+            _e = _datetime_str_to_date(_n.get("cwvDate") or _n.get("doneDate"))
+            if _s and _e:
+                _duration = f"{max(1, (_e - _s).days)} 天"
+            else:
+                _duration = NA
+            if _s and _base_start:
+                _week = f"W{max(0, (_s - _base_start).days // 7)}"
+            else:
+                _week = NA
+            _st = str(_n.get("status") or "").strip().lower()
+            if _st in ("done", "completed", "closed"):
+                _status_txt = "已完成"
+            elif _st in ("in-progress", "in progress", "doing"):
+                _status_txt = "进行中"
+            elif _st in ("delayed", "delay", "overdue"):
+                _status_txt = "延期"
+            else:
+                _status_txt = _zh_status(_st)
+            lines.append(f"| {_i} | {_cell(_n.get('name', ''))} | {_duration} | "
+                         f"{_s.isoformat() if _s else NA} | {_e.isoformat() if _e else NA} | "
+                         f"{_week} | {_status_txt} |")
+        lines.append("")
+        lines.append("---")
+        lines.append("")
+
+    # 5/6. EBL 电池寿命（仅配置了数据源的项目）
+    if _ebl_enabled:
+        try:
+            lines.extend(ebl_data.build_report_lines(project_key, _ebl_no))
+        except Exception as _ebl_err:
+            lines.append(f"### {_ebl_no}. EBL 电池寿命")
+            lines.append("")
+            lines.append(f"EBL 数据暂不可用（{str(_ebl_err)[:80]}）。")
+            lines.append("")
+        lines.append("---")
+        lines.append("")
+
+    # 质量指标与趋势
+    lines.append(f"### {_quality_no}. 质量指标与趋势")
     lines.append("")
-    lines.append("| Metric | Previous | Current | Change | Readiness Expectation | Quality Gap | Trend |")
+    lines.append("| 指标 | 上期 | 当前 | 变化 | 就绪标准 | 质量差距 | 趋势 |")
     lines.append("|---|---|---|---|---|---|---|")
-    # 质量指标：Previous / Change / Trend 全部由历史快照算出；无基线才降级为 Not Available。
+    # 质量指标：上期 / 变化 / 趋势全部由历史快照算出；无基线才降级为暂不可用。
     p = prev or {}
 
     def _fmt_row(label, prev_txt, cur_txt, delta, expectation, gap, higher=False, pct=False):
         d_txt = _signed(delta, "%" if pct else "")
         trend = _trend(delta, higher_is_better=higher)
-        return (label, prev_txt, cur_txt, d_txt, expectation, gap, trend)
+        return (label, prev_txt, cur_txt, d_txt, expectation, gap,
+                _trend_cn.get(trend, NA if trend == NA_TEXT else trend))
 
     qrows = []
     if baseline["available"]:
-        qrows.append(_fmt_row("Blocker (open)", p.get("blocker"), blocker_count,
+        qrows.append(_fmt_row("Blocker（未解决）", p.get("blocker"), blocker_count,
                               _delta(blocker_count, p.get("blocker")), "0",
-                              f"Open in {mods_with_blockers} module(s)", False))
-        qrows.append(_fmt_row("Critical (open)", p.get("critical"), critical_count,
-                              _delta(critical_count, p.get("critical")), "0 at gate",
-                              f"{critical_count} open", False))
-        qrows.append(_fmt_row("Unresolved BC", p.get("bc"), bc_count,
-                              _delta(bc_count, p.get("bc")), "Decreasing",
-                              "7-day net open BC change", False))
-        qrows.append(_fmt_row("Cumulative Closure %", p.get("resolve_rate"), resolve_rate,
-                              _delta(resolve_rate, p.get("resolve_rate")), "≥80 (all-time)",
-                              f"{'Below' if resolve_rate < 80 else 'At/above'} target", True, pct=True))
+                              f"分布在 {mods_with_blockers} 个模块", False))
+        qrows.append(_fmt_row("Critical（未解决）", p.get("critical"), critical_count,
+                              _delta(critical_count, p.get("critical")), "Gate 前为 0",
+                              f"当前 {critical_count} 个未解决", False))
+        qrows.append(_fmt_row("未解决 BC", p.get("bc"), bc_count,
+                              _delta(bc_count, p.get("bc")), "持续下降",
+                              "近 7 天未解决 BC 净变化", False))
+        qrows.append(_fmt_row("累计关闭率 %", p.get("resolve_rate"), resolve_rate,
+                              _delta(resolve_rate, p.get("resolve_rate")), "≥80（全周期）",
+                              f"{'低于' if resolve_rate < 80 else '达到/高于'}目标", True, pct=True))
         _prev_open = round((p.get("unresolved") or 0) / max(p.get("total") or 1, 1) * 100, 1)
-        qrows.append(_fmt_row("Open Rate %", _prev_open, open_rate,
+        qrows.append(_fmt_row("未解决率 %", _prev_open, open_rate,
                               _delta(open_rate, _prev_open), "≤10",
-                              f"{'Above' if open_rate > 10 else 'At/below'} target", False, pct=True))
-        qrows.append(_fmt_row("Module Pass %", p.get("pass_rate"), pass_rate,
+                              f"{'高于' if open_rate > 10 else '达到/低于'}目标", False, pct=True))
+        qrows.append(_fmt_row("模块通过率 %", p.get("pass_rate"), pass_rate,
                               _delta(pass_rate, p.get("pass_rate")), "≥80",
-                              f"{fail_modules} module(s) in FAIL", True, pct=True))
+                              f"{fail_modules} 个模块 FAIL", True, pct=True))
         t_new, t_res = p.get("today_new", 0), p.get("today_resolved", 0)
         _today_delta = (today_resolved - today_new) - (t_res - t_new)
-        qrows.append(_fmt_row("Today Added / Resolved", f"{t_new} / {t_res}",
+        qrows.append(_fmt_row("当日新增 / 解决", f"{t_new} / {t_res}",
                               f"{today_new} / {today_resolved}", _today_delta,
-                              "Resolved ≥ Added", f"Net {today_resolved - today_new:+d}", True))
+                              "解决 ≥ 新增", f"净变化 {today_resolved - today_new:+d}", True))
         _cur7_net = _resolved7 - _added7
         _prev7_net = int(p.get("resolved7", 0) or 0) - int(p.get("added7", 0) or 0)
-        qrows.append(_fmt_row("7-Day Added / Resolved", f"{p.get('added7', 0)} / {p.get('resolved7', 0)}",
+        qrows.append(_fmt_row("近 7 天新增 / 解决", f"{p.get('added7', 0)} / {p.get('resolved7', 0)}",
                               f"{_added7} / {_resolved7}", _cur7_net - _prev7_net,
-                              "Net ≤ 0", "New inflow vs closure", False))
-        qrows.append(_fmt_row("Reopen", p.get("reopen"), metrics["reopen"],
+                              "净增 ≤ 0", "新增流入与关闭的对比", False))
+        qrows.append(_fmt_row("重开", p.get("reopen"), metrics["reopen"],
                               _delta(metrics["reopen"], p.get("reopen")),
-                              "0", "Currently open with Reopened status", False))
-        qrows.append(_fmt_row("Stale Critical Issues", p.get("stale"), metrics["stale"],
+                              "0", "当前仍为 Reopened 状态", False))
+        qrows.append(_fmt_row("超期 Critical", p.get("stale"), metrics["stale"],
                               _delta(metrics["stale"], p.get("stale")),
-                              "0", f"Open BC older than {STALE_DAYS} days", False))
+                              "0", f"未解决 BC 超过 {STALE_DAYS} 天", False))
     else:
         qrows = [
-            ("Blocker (open)", NA_TEXT, blocker_count, NA_TEXT, "0",
-             f"Open in {mods_with_blockers} module(s)", NA_TEXT),
-            ("Critical (open)", NA_TEXT, critical_count, NA_TEXT, "0 at gate",
-             f"{critical_count} open", NA_TEXT),
-            ("Unresolved BC", NA_TEXT, bc_count, NA_TEXT, "Decreasing",
-             "7-day net open BC change", risk_trend),
-            ("Cumulative Closure %", NA_TEXT, resolve_rate, NA_TEXT, "≥80 (all-time)",
-             f"{'Below' if resolve_rate < 80 else 'At/above'} target", NA_TEXT),
-            ("Open Rate %", NA_TEXT, open_rate, NA_TEXT, "≤10",
-             f"{'Above' if open_rate > 10 else 'At/below'} target", NA_TEXT),
-            ("Module Pass %", NA_TEXT, pass_rate, NA_TEXT, "≥80",
-             f"{fail_modules} module(s) in FAIL", NA_TEXT),
-            ("Today Added / Resolved", NA_TEXT, f"{today_new} / {today_resolved}", NA_TEXT,
-             "Resolved ≥ Added", f"Net {today_resolved - today_new:+d}", risk_trend),
-            ("7-Day Added / Resolved", NA_TEXT, f"{_added7} / {_resolved7}", NA_TEXT,
-             "Net ≤ 0", "New inflow vs closure", risk_trend),
-            ("Reopen", NA_TEXT, metrics["reopen"], NA_TEXT, "0",
-             f"Not Available ({baseline['reason']})", NA_TEXT),
-            ("Stale Critical Issues", NA_TEXT, metrics["stale"], NA_TEXT, "0",
-             f"Not Available ({baseline['reason']})", NA_TEXT),
+            ("Blocker（未解决）", NA, blocker_count, NA, "0",
+             f"分布在 {mods_with_blockers} 个模块", NA),
+            ("Critical（未解决）", NA, critical_count, NA, "Gate 前为 0",
+             f"当前 {critical_count} 个未解决", NA),
+            ("未解决 BC", NA, bc_count, NA, "持续下降",
+             "近 7 天未解决 BC 净变化", _trend_cn.get(risk_trend, risk_trend)),
+            ("累计关闭率 %", NA, resolve_rate, NA, "≥80（全周期）",
+             f"{'低于' if resolve_rate < 80 else '达到/高于'}目标", NA),
+            ("未解决率 %", NA, open_rate, NA, "≤10",
+             f"{'高于' if open_rate > 10 else '达到/低于'}目标", NA),
+            ("模块通过率 %", NA, pass_rate, NA, "≥80",
+             f"{fail_modules} 个模块 FAIL", NA),
+            ("当日新增 / 解决", NA, f"{today_new} / {today_resolved}", NA,
+             "解决 ≥ 新增", f"净变化 {today_resolved - today_new:+d}", _trend_cn.get(risk_trend, risk_trend)),
+            ("近 7 天新增 / 解决", NA, f"{_added7} / {_resolved7}", NA,
+             "净增 ≤ 0", "新增流入与关闭的对比", _trend_cn.get(risk_trend, risk_trend)),
+            ("重开", NA, metrics["reopen"], NA, "0",
+             f"暂不可用（{baseline['reason']}）", NA),
+            ("超期 Critical", NA, metrics["stale"], NA, "0",
+             f"暂不可用（{baseline['reason']}）", NA),
         ]
     for q in qrows:
-        lines.append(f"| {q[0]} | {q[1]} | {q[2]} | {q[3]} | {q[4]} | {q[5]} | {q[6]} |")
+        lines.append(f"| {_cell(q[0])} | {_cell(q[1])} | {_cell(q[2])} | {_cell(q[3])} | "
+                     f"{_cell(q[4])} | {_cell(q[5])} | {_cell(q[6])} |")
     lines.append("")
-    most_gap = (blocker_list[0].get('title') or NA) if blocker_list else ("No blocker reported." if blocker_count == 0 else NA)
-    _top_owner = _short_name(blocker_list[0].get("developer")) if blocker_list else "Issue Owner"
+    most_gap = (blocker_list[0].get('title') or NA) if blocker_list else ("本期未报告 Blocker。" if blocker_count == 0 else NA)
+    _top_owner = _short_name(blocker_list[0].get("developer")) if blocker_list else "问题负责人"
     if _top_owner == NA:
-        _top_owner = "Issue Owner"
+        _top_owner = "问题负责人"
     _top_due = _capped_due(3) if blocker_list else NA
-    lines.append(f"**Overall Quality Trend:** {overall_trend}")
+    lines.append(f"**整体质量趋势：** {_trend_cn.get(overall_trend, overall_trend)}")
     lines.append("")
-    lines.append(f"**Top Defect Owned For Closure:** {most_gap} ({_top_owner}, due {_top_due})")
+    lines.append(f"**第一优先关闭缺陷：** {_cell(most_gap)}（{_top_owner}，建议截止 {_top_due}）")
     lines.append("")
-    lines.append(f"**Trend Explanation:** {trend_detail}")
+    lines.append(f"**趋势说明：** {trend_detail}")
     lines.append("")
     lines.append("---")
     lines.append("")
 
-    # 6. Appendix
-    lines.append("### 6. APPENDIX")
+    # 附录
+    lines.append(f"### {_appendix_no}. 附录")
     lines.append("")
     if daily_stats:
-        _last_date = daily_stats[-1].get('date', 'n/a')
+        _last_date = daily_stats[-1].get('date', '暂无')
     else:
-        _last_date = 'n/a'
-    lines.append(f"**Data Source Traceability.** Extracted from the project status snapshot for {project_key} generated at {snap_data_time}. {total} issues tracked ({unresolved} open) across {total_modules} modules; {today_new} added / {today_resolved} resolved on the latest day ({_last_date}); daily stats run through {_last_date}, chart window {_chart_days} day(s).")
+        _last_date = '暂无'
+    lines.append(f"**数据来源追踪。** 数据取自项目 {project_key} 在 {snap_data_time} 生成的状态快照。"
+                 f"共跟踪 {total} 个问题（{unresolved} 个未解决），覆盖 {total_modules} 个模块；"
+                 f"最新一天（{_last_date}）新增 {today_new} 个、解决 {today_resolved} 个；"
+                 f"每日统计截至 {_last_date}。")
     lines.append("")
     if fail_by_bc:
         _shown = min(12, len(fail_by_bc))
         if len(fail_by_bc) > _shown:
-            _fail_label = f"FAIL Modules (Top {_shown} of {len(fail_by_bc)} by open BC):"
+            _fail_label = f"FAIL 模块（按未解决 BC 取前 {_shown} 个，共 {len(fail_by_bc)} 个）："
         else:
-            _fail_label = f"FAIL Modules (all {len(fail_by_bc)}, by open BC):"
+            _fail_label = f"FAIL 模块（共 {len(fail_by_bc)} 个，按未解决 BC 排序）："
         lines.append(f"**{_fail_label}**")
         lines.append("")
-        lines.append("| Module | Open BC | Blocker | Critical | Open | Total |")
+        lines.append("| 模块 | 未解决 BC | Blocker | Critical | 未解决 | 总数 |")
         lines.append("|---|---|---|---|---|---|")
         for m in fail_by_bc[:12]:
-            lines.append(f"| {m.get('module', '')} | {m.get('bc', 0)} | {m.get('b', 0)} | {m.get('c', 0)} | {m.get('unresolved', 0)} | {m.get('total', 0)} |")
+            lines.append(f"| {_cell(m.get('module', ''))} | {m.get('bc', 0)} | {m.get('b', 0)} | "
+                         f"{m.get('c', 0)} | {m.get('unresolved', 0)} | {m.get('total', 0)} |")
     lines.append("")
     _maps = []
     for m in modules:
@@ -1303,56 +1488,72 @@ def generate_daily_report(project_key, reporter=""):
         if ids:
             _maps.append((m.get('module', ''), ids))
     if _maps:
-        lines.append("**Focal Area Defect Mapping — representative open issues**")
+        lines.append("**重点模块问题映射 —— 代表性未关闭问题**")
         lines.append("")
-        lines.append("| Module | Open issues |")
+        lines.append("| 模块 | 未关闭问题 |")
         lines.append("|---|---|")
         for _mod, _ids in _maps[:12]:
-            lines.append(f"| {_mod} | {', '.join(_ids)} |")
+            lines.append(f"| {_cell(_mod)} | {_cell(', '.join(_ids))} |")
         if len(_maps) > 12:
             lines.append("")
-            lines.append(f"*{len(_maps) - 12} further module(s) with open issues are listed in the project detail view.*")
+            lines.append(f"*另有 {len(_maps) - 12} 个模块的未关闭问题列在项目详情页。*")
         lines.append("")
     blocker_ids = [it.get('id') for it in blocker_list if it.get('id')]
     if len(blocker_ids) >= blocker_count:
-        _acc = f"all {blocker_count} open Blocker(s) reconciled in module detail ({', '.join(blocker_ids)})."
+        _acc = f"全部 {blocker_count} 个未关闭 Blocker 已在模块明细中对上（{', '.join(blocker_ids)}）。"
     else:
-        _acc = (f"{len(blocker_ids)} of {blocker_count} open Blocker(s) appear in module top-N detail; "
-                f"coverage gap {blocker_count - len(blocker_ids)} must be checked in Jira ({', '.join(blocker_ids)}).")
-    lines.append(f"**Blocker & Critical Accounting.** {_acc} {critical_count} open Critical issue(s) (deduplicated by issue).")
+        _acc = (f"{blocker_count} 个未关闭 Blocker 中有 {len(blocker_ids)} 个出现在模块 Top-N 明细；"
+                f"仍有 {blocker_count - len(blocker_ids)} 个覆盖缺口需在 Jira 核对（{', '.join(blocker_ids)}）。")
+    lines.append(f"**Blocker 与 Critical 对账。** {_acc} 当前 {critical_count} 个未解决 Critical 问题（按问题去重）。")
     lines.append("")
     if metrics["reopen"]:
-        lines.append(f"**Reopen Traceability.** {metrics['reopen']} currently open issue(s) carry a Reopened status in the snapshot (point-in-time, not a reopen event count).")
+        lines.append(f"**重开追踪。** 快照中有 {metrics['reopen']} 个当前未关闭问题处于 Reopened 状态"
+                     f"（时点状态，不是重开事件次数）。")
         lines.append("")
     else:
-        lines.append("**Reopen Traceability.** No currently open issue carries a Reopened status in the snapshot (point-in-time check).")
+        lines.append("**重开追踪。** 快照中没有当前未关闭问题处于 Reopened 状态（时点检查）。")
         lines.append("")
     if metrics["stale_items"]:
-        top_stale = ", ".join(f"{s['id']} ({s['days']}d)" for s in metrics["stale_items"][:5])
-        lines.append(f"**Stale Defect Traceability.** {metrics['stale']} open BC older than {STALE_DAYS} days; oldest: {top_stale}.")
+        top_stale = "、".join(f"{s['id']}（{s['days']} 天）" for s in metrics["stale_items"][:5])
+        lines.append(f"**超期缺陷追踪。** {metrics['stale']} 个未解决 BC 已超过 {STALE_DAYS} 天；"
+                     f"最早的是：{top_stale}。")
     else:
-        lines.append(f"**Stale Defect Traceability.** No open BC older than {STALE_DAYS} days in the snapshot.")
+        lines.append(f"**超期缺陷追踪。** 快照中没有超过 {STALE_DAYS} 天的未解决 BC。")
     lines.append("")
     lines.append("---")
     lines.append("")
-    lines.append(f"*Auto-generated by Potential Tools; data as of {snap_data_time} (snapshot) · report generated {today}.*")
+    lines.append(f"*由 Potential Tools 自动生成；数据截至 {snap_data_time}（快照），报告生成于 {today}。*")
     lines.append("")
 
     # 结构契约：缺段/乱序/表格断开直接抛错，不发出半成品日报
     _md = "\n".join(lines)
-    assert_report_structure(_md, DAILY_REPORT_SECTIONS, target='日报 %s' % project_key)
+    if _bringup_enabled and _ebl_enabled:
+        _sections = DAILY_REPORT_SECTIONS_WITH_BRINGUP_EBL
+    elif _bringup_enabled:
+        _sections = DAILY_REPORT_SECTIONS_WITH_BRINGUP
+    elif _ebl_enabled:
+        _sections = DAILY_REPORT_SECTIONS_WITH_EBL
+    else:
+        _sections = DAILY_REPORT_SECTIONS
+    assert_report_structure(_md, _sections, target='日报 %s' % project_key)
     return _md, None
 
 
-def save_daily_report_to_notes(project_key, reporter="", user_id=1):
-    """生成项目日报并保存到牛马笔记"""
+def save_daily_report_to_notes(project_key, reporter="", user_id=1, report=None, snap=None):
+    """生成项目日报并保存到牛马笔记。
+
+    调度器等调用方已经生成过日报时，可直接传入 report/snap，避免重复生成与重复读快照。
+    """
     import datetime
-    report, err = generate_daily_report(project_key, reporter)
-    if err:
-        return None, err
+    if snap is None:
+        snap = load_snapshot(project_key)
+    if report is None:
+        report, err = generate_daily_report(project_key, reporter, chart_format="png", snap=snap)
+        if err:
+            return None, err
 
     note_uid = "daily-report-" + project_key + "-" + datetime.datetime.now().strftime("%Y%m%d")
-    project_name = (load_snapshot(project_key) or {}).get("project_name") or project_key
+    project_name = (snap or {}).get("project_name") or project_key
     title = "【项目日报】" + project_name + " - " + datetime.datetime.now().strftime("%Y-%m-%d")
 
     try:
@@ -1377,7 +1578,7 @@ def save_daily_report_to_notes(project_key, reporter="", user_id=1):
     # 日报落库后，把当天项目状态同步一份到智能知识库（与拉数据时共用同一份文档，覆盖更新）
     try:
         from services.project_status_sync import sync_project_status_to_kb
-        sync_project_status_to_kb(project_key, user_id=user_id)
+        sync_project_status_to_kb(project_key, user_id=user_id, snap=snap)
     except Exception as e:
         logger.warning('日报保存后同步知识库失败（不影响主流程）: %s', e)
 
@@ -1386,10 +1587,11 @@ def save_daily_report_to_notes(project_key, reporter="", user_id=1):
 
 
 
-def generate_weekly_report(project_key, reporter=""):
+def generate_weekly_report(project_key, reporter="", snap=None):
     """基于项目状态快照生成项目周报，与日报共用六段高管结构。"""
     import datetime
-    snap = load_snapshot(project_key)
+    if snap is None:
+        snap = load_snapshot(project_key)
     if not snap:
         return None, "项目状态尚未生成，请先生成项目状态"
 
@@ -1998,17 +2200,23 @@ def generate_weekly_report(project_key, reporter=""):
     return _md, None
 
 
-def save_weekly_report_to_notes(project_key, reporter="", user_id=1):
-    """生成项目周报并保存到牛马笔记"""
+def save_weekly_report_to_notes(project_key, reporter="", user_id=1, report=None, snap=None):
+    """生成项目周报并保存到牛马笔记。
+
+    调度器等调用方已经生成过周报时，可直接传入 report/snap，避免重复生成与重复读快照。
+    """
     import datetime
-    report, err = generate_weekly_report(project_key, reporter)
-    if err:
-        return None, err
-    
+    if snap is None:
+        snap = load_snapshot(project_key)
+    if report is None:
+        report, err = generate_weekly_report(project_key, reporter, snap=snap)
+        if err:
+            return None, err
+
     today = datetime.datetime.now()
     week_num = today.isocalendar()[1]
     note_uid = "weekly-report-" + project_key + "-" + today.strftime("%Y%m%d")
-    project_name = (load_snapshot(project_key) or {}).get("project_name") or project_key
+    project_name = (snap or {}).get("project_name") or project_key
     title = "【项目周报】" + project_name + " - 第" + str(week_num) + "周"
     
     try:

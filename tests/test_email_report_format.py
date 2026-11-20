@@ -1,4 +1,5 @@
 from datetime import datetime
+from email import message_from_string
 
 from services import project_assistant
 from services import scheduler
@@ -85,7 +86,7 @@ def test_email_tags_only_action_table_for_mobile_column_trim():
 def test_email_chart_replaces_svg_with_cid_image():
     body = (
         '<table><tbody><tr><td>353</td></tr></tbody></table>'
-        '<svg xmlns="http://www.w3.org/2000/svg" aria-label="Bug Daily New vs Resolved (Bug-only, 30d)">'
+        '<svg xmlns="http://www.w3.org/2000/svg" aria-label="Bug 每日新增 vs 已解决（仅 Bug，近 30 天）">'
         '<polyline points="1,2 3,4"/></svg><p>after</p>'
     )
     updated, replaced = scheduler._replace_svg_chart_with_png(body, b'\x89PNG\r\n\x1a\nfake')
@@ -135,4 +136,11 @@ def test_email_message_is_multipart_related_with_cid(monkeypatch):
     assert 'Content-ID: <bug-trend-chart>' in sent
     assert 'src="cid:bug-trend-chart"' not in sent  # 正文单独测试，MIME 只验证图片段
     assert 'Content-Disposition: inline' in sent
+
+    parsed = message_from_string(sent)
+    assert parsed.get_content_type() == 'multipart/alternative'
+    related = parsed.get_payload()[1]
+    assert related.get_content_type() == 'multipart/related'
+    assert related.get_payload()[0].get_content_type() == 'text/html'
+    assert related.get_payload()[1].get('Content-ID') == '<bug-trend-chart>'
 

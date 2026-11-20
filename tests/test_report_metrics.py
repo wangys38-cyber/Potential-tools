@@ -50,10 +50,10 @@ def _snap(open_blockers, open_criticals, stale_created="2025-01-01", reopen=0):
 
 
 def _rows(md):
-    section = md.split("### 5. QUALITY METRICS & TRENDS", 1)[1].split("### 6. APPENDIX", 1)[0]
+    section = md.split("### 5. 质量指标与趋势", 1)[1].split("### 6. 附录", 1)[0]
     out = {}
     for line in section.splitlines():
-        if line.startswith("| ") and not line.startswith("| Metric") and not line.startswith("|---"):
+        if line.startswith("| ") and not line.startswith("| 指标") and not line.startswith("|---"):
             cells = [c.strip() for c in line.strip("|").split("|")]
             out[cells[0]] = cells
     return out
@@ -72,17 +72,17 @@ def test_previous_stale_reopen_are_populated(monkeypatch):
     assert err is None
     rows = _rows(md)
 
-    # 每行都有 Previous，不再是整列 Not Available
-    for label in ("Blocker (open)", "Critical (open)", "Unresolved BC", "Cumulative Closure %",
-                  "Open Rate %", "Module Pass %", "Reopen", "Stale Critical Issues"):
-        assert rows[label][1] != "Not Available", label
-        assert rows[label][3] != "Not Available", label
+    # 每行都有上期值，不再是整列暂不可用
+    for label in ("Blocker（未解决）", "Critical（未解决）", "未解决 BC", "累计关闭率 %",
+                  "未解决率 %", "模块通过率 %", "重开", "超期 Critical"):
+        assert rows[label][1] != "暂不可用", label
+        assert rows[label][3] != "暂不可用", label
 
-    assert rows["Blocker (open)"][1:4] == ["5", "3", "-2"]
-    assert rows["Stale Critical Issues"][1:4] == ["9", "5", "-4"]
-    assert rows["Reopen"][1:4] == ["1", "2", "+1"]
-    assert "baseline 2026-11-10" in md
-    assert "history coverage 5 day(s)" in md
+    assert rows["Blocker（未解决）"][1:4] == ["5", "3", "-2"]
+    assert rows["超期 Critical"][1:4] == ["9", "5", "-4"]
+    assert rows["重开"][1:4] == ["1", "2", "+1"]
+    assert "基线 2026-11-10" in md
+    assert "历史覆盖 5 天" in md
 
 
 def test_no_baseline_degrades_with_reason(monkeypatch):
@@ -94,8 +94,8 @@ def test_no_baseline_degrades_with_reason(monkeypatch):
     })
     md, err = pa.generate_daily_report("EKHARMONY")
     assert err is None
-    assert "baseline unavailable (Fewer than 2 archived snapshots)" in md
-    assert "Not Available (Fewer than 2 archived snapshots)" in md
+    assert "基线不可用（Fewer than 2 archived snapshots）" in md
+    assert "暂不可用（Fewer than 2 archived snapshots）" in md
 
 
 def test_review_resolved_switch_default_off(monkeypatch):
@@ -154,7 +154,7 @@ def test_report_health_matches_health_score():
     md, err = pa.generate_daily_report("EKHARMONY")
     assert err is None
     score, _ = pa.health_score(snap)
-    assert f"(score {score}/100)" in md
+    assert f"报告健康分 {score}/100" in md
 
 
 def test_chart_30_day_window(monkeypatch):
@@ -178,10 +178,12 @@ def test_chart_png_for_email_uses_same_daily_data():
     assert image.size == (720, 240)
 
 
-def test_daily_chart_sits_before_risk_trend():
+def test_daily_report_has_no_chart_and_keeps_risk_trend():
     md, err = pa.generate_daily_report("EKSANTOS", reporter="Wang Yongshuo")
     assert err is None
-    assert md.index("<svg") < md.index("**Risk Trend:**")
+    assert "<svg" not in md and "<polyline" not in md
+    assert "Bug 每日新增 vs 已解决" not in md
+    assert "**风险趋势：**" in md
 
 
 def test_cached_snapshot_invariants():

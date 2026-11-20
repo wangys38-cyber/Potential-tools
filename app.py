@@ -51,6 +51,8 @@ from routes.ai import bp as ai_bp
 from routes.plugins import bp as plugins_bp
 from routes.knowledge_base import kb_bp
 from routes.scheduler import bp as scheduler_bp
+from routes.ebl import bp as ebl_bp
+from routes.cr_reminder import bp as cr_reminder_bp
 from routes.project_assistant import create_project_blueprint
 
 # 性能优化：Whitenoise直接服务静态文件，Flask-Compress启用gzip
@@ -1349,6 +1351,8 @@ except ImportError as e:
     logger.warning(f"HLD Blueprint 加载失败: {e}")
 
 app.register_blueprint(scheduler_bp)
+app.register_blueprint(ebl_bp)
+app.register_blueprint(cr_reminder_bp)
 
 logger.info(f"Blueprint 注册完成，应用版本 v{APP_VERSION}")
 logger.info(f"静态资源版本: {_STATIC_VERSION}, 生产环境: {_is_production}")

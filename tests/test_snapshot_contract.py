@@ -194,22 +194,23 @@ def test_daily_report_structure_passes():
     from services import project_assistant as pa
     md, err = pa.generate_daily_report('EKSANTOS', reporter='Wang Yongshuo')
     assert md and err is None, err
-    assert_report_structure(md, pa.DAILY_REPORT_SECTIONS)
+    # Santos 配置了 EBL 数据源，日报为七段（EBL 作为第 5 节）
+    assert_report_structure(md, pa.DAILY_REPORT_SECTIONS_WITH_EBL)
 
 
 def test_daily_report_missing_section_blocked():
     from services import project_assistant as pa
     md, _ = pa.generate_daily_report('EKSANTOS', reporter='Wang Yongshuo')
-    bad = md.replace('### 5. QUALITY METRICS & TRENDS', '### 5. QUALITY')
-    msg = _assert_raises(assert_report_structure, bad, pa.DAILY_REPORT_SECTIONS)
-    assert msg and 'QUALITY METRICS' in msg, msg
+    bad = md.replace('### 6. 质量指标与趋势', '### 6. QUALITY')
+    msg = _assert_raises(assert_report_structure, bad, pa.DAILY_REPORT_SECTIONS_WITH_EBL)
+    assert msg and '质量指标与趋势' in msg, msg
 
 
 def test_daily_report_section_order_blocked():
     from services import project_assistant as pa
     md, _ = pa.generate_daily_report('EKSANTOS', reporter='Wang Yongshuo')
-    head, _, tail = md.partition('### 2. KEY ISSUES')
-    moved = head + tail + '\n' + '### 2. KEY ISSUES\n\n'
+    head, _, tail = md.partition('### 2. 关键问题')
+    moved = head + tail + '\n' + '### 2. 关键问题\n\n'
     msg = _assert_raises(assert_report_structure, moved, pa.DAILY_REPORT_SECTIONS)
     assert msg and '顺序' in msg, msg
 

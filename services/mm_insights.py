@@ -316,25 +316,23 @@ def _category_summary(name, nodes, today):
         plan, cwv = _node_dates(node)
         if not plan and not cwv:
             continue
-        due_date = plan or cwv
+        due_date = cwv or plan
         status = str(node.get('status') or 'pending').lower()
         if status == 'done':
             done = _date_from(node.get('doneDate'))
             if done:
                 actual_done += 1
                 basis_actual += 1
-                # 有实际完成日时，用实际完成日对 CWV；没有 CWV 才退回 Plan 日期。
-                bench = cwv or plan
+                # 有实际完成日时，用实际完成日对完成日期（CWV）判断是否延期。
+                bench = cwv
                 if bench and done > bench:
                     late += 1
                 else:
                     on_time += 1
             else:
+                # 已完成但没有实际完成日：只按状态记达成，不再用开始日期和完成日期做大小比较。
                 basis_plan += 1
-                if plan and cwv and plan > cwv:
-                    late += 1
-                else:
-                    on_time += 1
+                on_time += 1
         elif due_date and due_date < today:
             overdue += 1
         else:
