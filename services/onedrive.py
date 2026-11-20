@@ -7,8 +7,10 @@
 - 回调地址默认 http://localhost:5000/knowledge-base/onedrive/callback
   线上部署请设置 ONEDRIVE_REDIRECT_URI
 """
+import glob
 import logging
 import os
+import shutil
 import time
 from datetime import datetime
 from urllib.parse import quote, urlencode
@@ -30,6 +32,52 @@ AUTHORITY = 'https://login.microsoftonline.com/common'
 GRAPH_BASE = 'https://graph.microsoft.com/v1.0'
 SCOPES = 'offline_access Files.ReadWrite.All User.Read'
 FOLDER = os.environ.get('ONEDRIVE_FOLDER', 'Potential-tools-KB').strip() or 'Potential-tools-KB'
+LOCAL_DIR_OVERRIDE = os.environ.get('ONEDRIVE_LOCAL_DIR', '').strip()
+
+
+def get_local_root():
+    """本机 OneDrive 同步目录；没有桌面客户端时返回空字符串。
+
+    优先 ONEDRIVE_LOCAL_DIR，其次 OneDrive / OneDriveCommercial 环境变量，
+    最后探测用户目录下的 OneDrive* 文件夹。
+    """
+    if LOCAL_DIR_OVERRIDE:
+        return LOCAL_DIR_OVERRIDE if os.path.isdir(LOCAL_DIR_OVERRIDE) else ''
+    for key in ('OneDrive', 'OneDriveCommercial', 'OneDriveConsumer'):
+        value = os.environ.get(key, '').strip()
+        if value and os.path.isdir(value):
+            return value
+    home = os.path.expanduser('~')
+    for path in sorted(glob.glob(os.path.join(home, 'OneDrive*'))):
+        if os.path.isdir(path):
+            return path
+    return ''
+
+
+def get_local_folder(folder=None):
+    root = get_local_root()
+    if not root:
+        return ''
+    return os.path.join(root, (folder or FOLDER).strip() or FOLDER)
+
+
+def is_backup_available(user_id):
+    """OAuth 已绑定，或本机存在 OneDrive 同步目录，都视为可备份。"""
+    record = _load_record(user_id)
+    if record.get('access_token') or record.get('refresh_token'):
+        return True
+    return bool(get_local_root())
+
+
+def backup_mode(user_id):
+    record = _load_record(user_id)
+    if record.get('access_token') or record.get('refresh_token'):
+        return 'oauth'
+    return 'local' if get_local_root() else 'none'
+
+
+def _safe_remote_name(remote_name):
+    return os.path.basename(str(remote_name or '').replace('\\', '/')) or 'untitled'
 
 
 def is_configured():
@@ -163,19 +211,24 @@ def get_valid_token(user_id):
 
 
 def get_status(user_id):
-    """返回绑定状态；不向前端暴露 token。"""
+    """返回绑定/可用状态；不向前端暴露 token。"""
     configured = is_configured()
     record = _load_record(user_id)
     bound = bool(record.get('access_token') or record.get('refresh_token'))
+    local_root = get_local_root()
     return {
         'bound': bound,
         'configured': configured,
+        'mode': 'oauth' if bound else ('local' if local_root else 'none'),
         'provider': 'onedrive',
         'provider_name': 'OneDrive',
         'account_name': str(record.get('account_name') or ''),
         'account_email': str(record.get('account_email') or ''),
         'folder': FOLDER,
         'redirect_uri': REDIRECT_URI,
+        'local_available': bool(local_root),
+        'local_root': local_root,
+        'local_folder': get_local_folder(),
     }
 
 
@@ -198,11 +251,26 @@ def _ensure_folder(token, folder=FOLDER):
     return None if response.ok else response
 
 
+def _upload_local(local_path, remote_name, folder=FOLDER):
+    target_dir = get_local_folder(folder)
+    if not target_dir:
+        return None
+    try:
+        os.makedirs(target_dir, exist_ok=True)
+        target = os.path.join(target_dir, _safe_remote_name(remote_name))
+        if os.path.abspath(local_path) != os.path.abspath(target):
+            shutil.copy2(local_path, target)
+        return 'local:' + target
+    except Exception as exc:
+        logger.error('写入本地 OneDrive 文件夹失败: %s', exc)
+        return None
+
+
 def upload_file(user_id, local_path, remote_name, folder=FOLDER):
-    """上传文件到 OneDrive，返回 file_id。"""
+    """上传文件到 OneDrive，返回 file_id；没有 OAuth 时写入本地同步目录。"""
     token = get_valid_token(user_id)
     if not token:
-        return None
+        return _upload_local(local_path, remote_name, folder)
     folder_error = _ensure_folder(token, folder)
     if folder_error is not None:
         logger.error('OneDrive 文件夹创建失败: %s %s', folder_error.status_code, folder_error.text[:200])

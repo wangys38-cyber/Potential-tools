@@ -767,7 +767,7 @@ def upload_file():
                     from services import onedrive as _onedrive
                     def _sync_onedrive():
                         try:
-                            if _onedrive.get_status(user_id).get('bound'):
+                            if _onedrive.is_backup_available(user_id):
                                 _onedrive.upload_file(user_id, saved_path, f'{doc_id}_{filename}')
                         except Exception as _exc:
                             logger.warning('自动备份到 OneDrive 失败: %s', _exc)
@@ -1585,8 +1585,8 @@ def cloud_sync():
     """将本地所有原始文档上传到 OneDrive。"""
     from services import onedrive
     user_id = g.user_id if hasattr(g, 'user_id') else 1
-    if not onedrive.get_status(user_id).get('bound'):
-        return jsonify({"status": "error", "error": "未绑定 OneDrive"}), 400
+    if not onedrive.is_backup_available(user_id):
+        return jsonify({"status": "error", "error": "未找到可用 OneDrive（未绑定 OAuth，且本机无 OneDrive 同步目录）"}), 400
 
     conn = _get_db()
     cur = conn.cursor()

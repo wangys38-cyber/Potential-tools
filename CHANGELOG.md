@@ -1,5 +1,14 @@
 # Potential-tools 更新日志
 
+# v11.0.2 — 2026-11-20
+
+## OneDrive 无权限也能用
+
+- **本地 OneDrive 备份模式**：没有 Azure 应用注册权限时，自动探测本机 `OneDrive` / `OneDriveCommercial` 同步目录，把知识库原始文档直接写入 `<OneDrive>\Potential-tools-KB`，由 OneDrive 桌面客户端自动上传；无需 OAuth 凭据。
+- **模式自动切换**：已绑定 Graph OAuth 时走云端 API；未绑定但本机存在 OneDrive 目录时走本地同步目录；两者都不可用时才显示配置指引。
+- **页面状态**：本地模式显示“本地 OneDrive 文件夹”，按钮为“同步”，不再出现“未配置”死按钮。
+- 显式目录可用 `ONEDRIVE_LOCAL_DIR` 覆盖；OAuth 仍作为可选方式保留。
+
 # v11.0.1 — 2026-11-20
 
 ## 云盘切换与运行可靠性

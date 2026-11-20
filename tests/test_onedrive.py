@@ -43,6 +43,20 @@ def test_placeholder_credentials_are_not_considered_configured(monkeypatch):
     assert onedrive.is_configured() is False
 
 
+def test_local_folder_fallback_copies_file(tmp_path, monkeypatch):
+    monkeypatch.setattr(onedrive, 'LOCAL_DIR_OVERRIDE', str(tmp_path))
+    monkeypatch.setattr(onedrive, '_load_record', lambda uid: {})
+    monkeypatch.setattr(onedrive, 'get_valid_token', lambda uid: None)
+    source = tmp_path / 'source.txt'
+    source.write_text('hello', encoding='utf-8')
+    assert onedrive.is_backup_available(1) is True
+    assert onedrive.get_status(1)['mode'] == 'local'
+    result = onedrive.upload_file(1, str(source), 'backup.txt')
+    target = tmp_path / 'Potential-tools-KB' / 'backup.txt'
+    assert result == 'local:' + str(target)
+    assert target.read_text(encoding='utf-8') == 'hello'
+
+
 def test_unbind_removes_record(monkeypatch):
     records = {1: {'access_token': 'x'}}
     monkeypatch.setattr(onedrive, '_token_key', lambda uid: 'k%s' % uid)

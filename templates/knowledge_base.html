@@ -1156,6 +1156,13 @@ async function loadCloudStatus() {
             btn.onclick = syncCloud;
             unbindBtn.style.display = '';
             form.classList.remove('open');
+        } else if (s.mode === 'local') {
+            status.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M17.5 19a4.5 4.5 0 1 0-.5-8.97 4.5 4.5 0 0 0-8.5 1.47A4 4 0 0 0 9 19z"/></svg> <b>本地 OneDrive 文件夹</b>`;
+            btn.textContent = '同步';
+            btn.disabled = false;
+            btn.onclick = syncCloud;
+            unbindBtn.style.display = 'none';
+            form.classList.remove('open');
         } else if (s.configured) {
             status.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M17.5 19a4.5 4.5 0 1 0-.5-8.97 4.5 4.5 0 0 0-8.5 1.47A4 4 0 0 0 9 19z"/></svg> 未绑定 OneDrive';
             btn.textContent = '绑定';
