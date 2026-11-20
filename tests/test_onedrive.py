@@ -36,6 +36,13 @@ def test_tokens_are_encrypted_at_rest(monkeypatch):
     assert records[1]['refresh_token'] != 'raw-refresh'
 
 
+def test_placeholder_credentials_are_not_considered_configured(monkeypatch):
+    monkeypatch.setattr(onedrive, 'CLIENT_ID', 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx')
+    monkeypatch.setattr(onedrive, 'CLIENT_SECRET', 'your_secret_here')
+    monkeypatch.setattr(onedrive, 'REDIRECT_URI', 'http://localhost:5000/knowledge-base/onedrive/callback')
+    assert onedrive.is_configured() is False
+
+
 def test_unbind_removes_record(monkeypatch):
     records = {1: {'access_token': 'x'}}
     monkeypatch.setattr(onedrive, '_token_key', lambda uid: 'k%s' % uid)

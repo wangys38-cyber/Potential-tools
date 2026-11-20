@@ -438,11 +438,11 @@
                 <button class="kb-btn" id="cloudBtn">绑定</button>
                 <button class="kb-btn" id="cloudUnbindBtn" style="display:none;" onclick="unbindCloud()">解绑</button>
             </div>
-            <div class="kb-cloud-form" id="cloudForm" style="display:none;">
-                <p class="kb-cloud-hint">使用 Microsoft 账号授权，把知识库原始文件备份到 OneDrive 的 <b>Potential-tools-KB</b> 文件夹。</p>
+            <div class="kb-cloud-form" id="cloudForm">
+                <p class="kb-cloud-hint" id="cloudFormHint">使用 Microsoft 账号授权，把知识库原始文件备份到 OneDrive 的 <b>Potential-tools-KB</b> 文件夹。</p>
                 <div class="row">
-                    <button class="kb-btn kb-btn-primary" onclick="connectOnedrive()">使用 Microsoft 账号登录</button>
-                    <button class="kb-btn" onclick="document.getElementById('cloudForm').style.display='none'">取消</button>
+                    <button class="kb-btn kb-btn-primary" id="cloudConnectBtn" onclick="connectOnedrive()">使用 Microsoft 账号登录</button>
+                    <button class="kb-btn" onclick="closeCloudForm()">取消</button>
                 </div>
             </div>
         </div>
@@ -1144,6 +1144,10 @@ async function loadCloudStatus() {
         const btn = document.getElementById('cloudBtn');
         const unbindBtn = document.getElementById('cloudUnbindBtn');
         const form = document.getElementById('cloudForm');
+        const hint = document.getElementById('cloudFormHint');
+        const connectBtn = document.getElementById('cloudConnectBtn');
+        const folder = s.folder || 'Potential-tools-KB';
+        const redirectUri = s.redirect_uri || (window.location.origin + '/knowledge-base/onedrive/callback');
         const label = s.account_name || s.account_email || 'OneDrive';
         if (s.bound) {
             status.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M17.5 19a4.5 4.5 0 1 0-.5-8.97 4.5 4.5 0 0 0-8.5 1.47A4 4 0 0 0 9 19z"/></svg> <b>${escapeHtml(label)}</b>`;
@@ -1158,15 +1162,28 @@ async function loadCloudStatus() {
             btn.disabled = false;
             btn.onclick = () => form.classList.toggle('open');
             unbindBtn.style.display = 'none';
+            hint.innerHTML = `使用 Microsoft 账号授权，把知识库原始文件备份到 OneDrive 的 <b>${escapeHtml(folder)}</b> 文件夹。`;
+            connectBtn.style.display = '';
         } else {
             status.textContent = 'OneDrive 未配置（缺少应用凭据）';
-            btn.textContent = '未配置';
-            btn.disabled = true;
-            btn.onclick = null;
+            btn.textContent = '配置指引';
+            btn.disabled = false;
+            btn.onclick = () => form.classList.add('open');
             unbindBtn.style.display = 'none';
+            hint.innerHTML = `先在 Azure 注册应用并设置环境变量：<br>`
+                + `<b>ONEDRIVE_CLIENT_ID</b> / <b>ONEDRIVE_CLIENT_SECRET</b><br>`
+                + `回调地址：<b>${escapeHtml(redirectUri)}</b><br>`
+                + `保存到 <b>.env</b> 后重启应用，再回到这里绑定。`;
+            connectBtn.style.display = 'none';
             form.classList.remove('open');
         }
-    } catch (e) {}
+    } catch (e) {
+        document.getElementById('cloudStatus').textContent = 'OneDrive 状态读取失败';
+    }
+}
+
+function closeCloudForm() {
+    document.getElementById('cloudForm').classList.remove('open');
 }
 
 function escapeHtml(value) {

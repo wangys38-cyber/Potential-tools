@@ -34,7 +34,11 @@ FOLDER = os.environ.get('ONEDRIVE_FOLDER', 'Potential-tools-KB').strip() or 'Pot
 
 def is_configured():
     """OAuth 应用是否已配置（仅检查服务端环境变量）。"""
-    return bool(CLIENT_ID and CLIENT_SECRET and REDIRECT_URI)
+    def _real(value):
+        text = str(value or '').strip()
+        low = text.lower()
+        return bool(text) and 'xxxx' not in low and 'your_' not in low and 'change_me' not in low
+    return bool(_real(CLIENT_ID) and _real(CLIENT_SECRET) and _real(REDIRECT_URI))
 
 
 def _token_key(user_id):
@@ -170,6 +174,8 @@ def get_status(user_id):
         'provider_name': 'OneDrive',
         'account_name': str(record.get('account_name') or ''),
         'account_email': str(record.get('account_email') or ''),
+        'folder': FOLDER,
+        'redirect_uri': REDIRECT_URI,
     }
 
 
