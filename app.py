@@ -1474,12 +1474,14 @@ if __name__ == '__main__':
             def _do():
                 try:
                     import time as _t
-                    _t.sleep(3)
+                    _t.sleep(1)
                     from services.ai.knowledge_base import (
                         get_knowledge_base, get_embedding_func, get_rerank_model)
+                    # 先连上集合并读一遍（首屏要的就是这份数据），再做模型预热
+                    kb = get_knowledge_base(1)
+                    kb.list_documents()
                     get_embedding_func()      # 预热embedding模型
                     get_rerank_model()        # 预热reranker模型
-                    kb = get_knowledge_base(1)
                     kb.query('项目计划排期成员名单', top_k=3)  # 触发完整检索链路
                     logger.info("知识库模型预热完成(embedding+reranker)")
                 except Exception as e:
@@ -1503,6 +1505,13 @@ if __name__ == '__main__':
         sched.start_scheduler()
     except Exception as e:
         logger.warning(f'定时任务调度器启动失败(可忽略): {e}')
+
+    # 数据源每日拉取（链接源 / 项目 CR，每天早上执行一次）
+    try:
+        from services import kb_sources
+        kb_sources.start_scheduler()
+    except Exception as e:
+        logger.warning(f'数据源定时拉取启动失败(可忽略): {e}')
 
     # Windows 虚拟环境下 Werkzeug reloader 子进程会丢失 venv 的 site-packages（导致 playwright 等依赖找不到），
     # 因此本地开发保留 debug 错误页但关闭自动重载；生产环境用 WSGI 服务器

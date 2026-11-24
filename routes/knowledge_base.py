@@ -7,6 +7,7 @@ os.environ['HF_HUB_DISABLE_XET'] = '1'
 import csv
 import io
 import logging
+import re
 import secrets
 import sqlite3
 import threading
@@ -14,11 +15,216 @@ import time
 from datetime import datetime
 from flask import Blueprint, request, jsonify, render_template, g, Response, current_app, redirect, session, url_for
 from werkzeug.exceptions import RequestEntityTooLarge
-from services.ai.knowledge_base import get_knowledge_base, analyze_image_with_ai, get_llm_response
+from services.ai.knowledge_base import (get_knowledge_base, analyze_image_with_ai,
+                                       get_llm_response, build_suggestions)
+from services import kb_synthesis
 
 logger = logging.getLogger(__name__)
 
 DB_PATH = r'D:\app\data\users.db'
+
+
+# ==================== 跨项目状态 / PPT ====================
+_CROSS_PROJECT_WORDS = ('所有项目', '全部项目', '各项目', '全项目', '多个项目',
+                        '所有产品', '全部产品')
+_PPT_WORDS = ('ppt', '幻灯片', '演示文稿', 'slides', 'slide')
+
+
+def _wants_all_projects(question):
+    """「所有项目」类问题必须走跨项目汇总，不能交给单项目检索。"""
+    q = (question or '').lower()
+    if any(w in q for w in _CROSS_PROJECT_WORDS):
+        return True
+    return bool(re.search(r'\d+\s*个项目', q))
+
+
+def _wants_ppt(question):
+    return any(w in (question or '').lower() for w in _PPT_WORDS)
+
+
+def _all_projects_answer(question):
+    """确定性的全项目状态回答；要 PPT 时真实生成 .pptx。返回 (answer, contexts)。"""
+    from services.kb_sources import cr_projects
+    rows = cr_projects()
+    if not rows:
+        return ('项目助手还没有项目快照，暂时无法汇总所有项目状态。'
+                '请先在「数据源」页同步 CR 数据。', [])
+
+    total = sum(int(r.get('total') or 0) for r in rows)
+    unresolved = sum(int(r.get('unresolved') or 0) for r in rows)
+    overall = round((total - unresolved) / total * 100, 1) if total else 0
+    label_map = {'good': '健康', 'warning': '关注', 'danger': '风险'}
+
+    table = ['| 项目 | 总 Bug | 未解决 | 解决率 | 健康分 | 更新时间 |',
+             '|:---|---:|---:|---:|---:|---|']
+    for r in rows:
+        score = r.get('health_score')
+        score_txt = f"{int(round(float(score)))}" if score is not None else '—'
+        table.append('| %s · `%s` | %s | %s | %.1f%% | %s %s | %s |' % (
+            r.get('project') or r.get('key') or '', r.get('key') or '',
+            f"{int(r.get('total') or 0):,}", f"{int(r.get('unresolved') or 0):,}",
+            float(r.get('rate') or 0), score_txt,
+            label_map.get(r.get('health_label') or '', ''), r.get('update_time') or ''))
+    table_txt = '\n'.join(table)
+
+    ppt_block = ''
+    if _wants_ppt(question):
+        try:
+            from services.project_status_ppt import build_all_projects_pptx
+            path, filename, count = build_all_projects_pptx()
+            ppt_block = ('\n\n[下载 PPT · 所有项目状态总览](/static/generated/%s)\n' % filename)
+            intro = ('已生成《所有项目状态总览》PPT，共 %d 页，覆盖 %d 个项目，'
+                     '含组合风险分布与逐项目页。\n\n' % (count + 3, count))
+        except Exception as e:
+            logger.error('生成项目状态 PPT 失败: %s', e, exc_info=True)
+            intro = ('PPT 生成失败（%s）。下面是可直接使用的全项目状态汇总。\n\n' % e)
+    else:
+        intro = ('当前 %d 个项目的状态如下（按未解决数量排序）。\n\n' % len(rows))
+
+    summary = ('合计 %s 个 Bug，%s 个未解决，整体解决率 %.1f%%；'
+               '未解决最多的是 %s（%s 个），其次是 %s（%s 个）。\n\n' % (
+                   f'{total:,}', f'{unresolved:,}', overall,
+                   rows[0].get('project') or rows[0].get('key') or '', f"{int(rows[0].get('unresolved') or 0):,}",
+                   (rows[1].get('project') if len(rows) > 1 else '—') or '—',
+                   f"{int(rows[1].get('unresolved') or 0):,}" if len(rows) > 1 else '0'))
+
+    tail = '' if _wants_ppt(question) else '\n\n需要的话，我可以把这份汇总生成一份 PPT。'
+    return intro + summary + table_txt + ppt_block + tail, []
+
+
+# ==================== 单项目 CR / 状态（走项目助手快照，不走文档检索） ====================
+_CR_STATUS_WORDS = ('未解决', '解决率', '健康', '状态', '进展', '情况', '怎么样',
+                    '多少', '几个', '风险', '问题', '质量')
+
+# 指标类措辞：性能/功耗/续航等问题不能走 CR 快照，必须走文档检索
+_METRIC_WORDS = ('性能', '功耗', '续航', '待机', '发热', '温度', '电流', '耗电', 'thermal',
+                 'power', 'battery', 'ebl', '内存', 'cpu', 'fps', '跑分', '卡顿', '流畅')
+
+
+def _wants_project_cr(question):
+    """项目名 + CR/状态类措辞 → 用快照直接回答，避免检索到无关文档。"""
+    q = (question or '').lower()
+    # 指标类措辞（性能/功耗/续航…）优先：用户要的是这项指标的实测情况，
+    # 「功耗问题多吗」里的"问题"不该把它带回 CR 汇总；点名了 CR/Blocker/未解决 的除外
+    if any(w in q for w in _METRIC_WORDS) and not re.search(
+            r'\bcrs?\b|\bbugs?\b|blocker|critical|未解决|解决率', q):
+        return False
+    if re.search(r'\bcrs?\b|\bbugs?\b', q):
+        return True
+    return any(w in q for w in _CR_STATUS_WORDS)
+
+
+def _match_project_row(rows, question):
+    """按显示名 / Key / 去 EK 前缀的 Key 匹配项目，返回最佳行。"""
+    q = ' ' + re.sub(r'\s+', ' ', (question or '').lower().replace('_', ' ')) + ' '
+    best, best_rank = None, None
+    for r in rows:
+        name = (r.get('project') or '').lower().replace('_', ' ').strip()
+        key = (r.get('key') or '').lower().strip()
+        rank = None
+        if name and (' %s ' % name) in q:
+            rank = 0          # 显示名整词命中
+        elif key and (' %s ' % key) in q:
+            rank = 1          # Key 整词命中
+        elif name and name in q:
+            rank = 2
+        elif key and key in q:
+            rank = 3
+        elif key.startswith('ek') and len(key) > 2 and (' %s ' % key[2:]) in q:
+            rank = 4          # EKSANTOS -> santos 兜底
+        if rank is not None and (best_rank is None or rank < best_rank):
+            best, best_rank = r, rank
+    return best
+
+
+def _project_cr_answer(row):
+    """单项目 CR 状态的确定性回答。"""
+    from services.pa_snapshot import load_snapshot
+    label_map = {'good': '健康', 'warning': '关注', 'danger': '风险'}
+    name = row.get('project') or row.get('key') or '该项目'
+    key = row.get('key') or ''
+    total = int(row.get('total') or 0)
+    unresolved = int(row.get('unresolved') or 0)
+    rate = float(row.get('rate') or 0)
+    score = row.get('health_score')
+    score_txt = str(int(round(float(score)))) if score is not None else '—'
+    label = label_map.get(row.get('health_label') or '', '')
+    updated = row.get('update_time') or ''
+    head = ('%s（%s）当前未解决 %s 个：总 Bug %s，解决率 %.1f%%，健康分 %s%s，数据时间 %s。' % (
+        name, key or '—', f'{unresolved:,}', f'{total:,}', rate, score_txt,
+        (' · ' + label) if label else '', updated))
+
+    snap = load_snapshot(key) if key else None
+    lines = []
+    if snap:
+        sev = snap.get('unresolved_severity_counts') or {}
+        parts = ['%s %s' % (k.capitalize(), v) for k, v in (
+            ('blocker', sev.get('blocker', 0)), ('critical', sev.get('critical', 0)),
+            ('major', sev.get('major', 0))) if v]
+        if parts:
+            lines.append('未解决严重度：' + '，'.join(parts) + '。')
+        stats = snap.get('stats') or {}
+        if stats.get('fail') is not None:
+            lines.append('模块状态：FAIL %s 个，PASS %s 个。' % (stats.get('fail'), stats.get('pass')))
+        bc = snap.get('unresolved_bc') or []
+        if bc:
+            lines.append('Top 未解决 Blocker / Critical：')
+            for it in bc[:5]:
+                title = str(it.get('title') or '').strip()
+                if len(title) > 60:
+                    title = title[:60] + '…'
+                lines.append('- [%s] %s（%s，%s）' % (
+                    it.get('id') or '', title, it.get('module') or '',
+                    (it.get('sev') or '').capitalize()))
+    lines.append('口径与「项目助手」一致：状态未关闭即计入未解决（含 Verified）。'
+                 '要看全部项目对比，可以问"所有项目状态"。')
+    return head + '\n\n' + '\n'.join(lines), []
+
+
+def _project_status_answer(question):
+    """单项目 CR/状态问题；未匹配到项目时返回 None（继续走原问答链路）。"""
+    row = _status_row(question)
+    return _project_cr_answer(row) if row else None
+
+
+def _compare_rows(question):
+    """问题里同时点名两个及以上项目、且在问对比 → 返回这几行。"""
+    if not kb_synthesis.is_compare_question(question):
+        return []
+    from services.kb_sources import cr_projects
+    rows = cr_projects() or []
+    q = (question or '').lower()
+    hits = []
+    for r in rows:
+        nm = (r.get('project') or '').lower()
+        key = (r.get('key') or '').lower()
+        if (nm and nm in q) or (key and key in q):
+            hits.append(r)
+    return hits[:2] if len(hits) >= 2 else []
+
+
+def _clarify_projects(question):
+    """状态类问题但没点名项目 → 反问是哪几个项目里的哪一个。"""
+    if not kb_synthesis.is_summary_question(question):
+        return None
+    from services.kb_sources import cr_projects
+    rows = cr_projects() or []
+    if len(rows) < 2:
+        return None
+    names = '、'.join('%s（%s）' % (r.get('project') or '', r.get('key') or '') for r in rows[:6])
+    return ('你问的是哪个项目？当前有实时数据的项目：%s。\n\n'
+            '点名项目后我就能给出带来源的状态综述；如果问的是通用流程/规范，请把问题写具体一点。' % names)
+
+
+def _status_row(question):
+    """问题点名了某个项目且在问 CR / 状态 → 返回该项目在项目助手里的行，否则 None。"""
+    if not _wants_project_cr(question):
+        return None
+    from services.kb_sources import cr_projects
+    rows = cr_projects()
+    if not rows:
+        return None
+    return _match_project_row(rows, question)
 
 
 # ==================== LLM 结果缓存 ====================
@@ -295,7 +501,7 @@ kb_bp = Blueprint('knowledge_base', __name__, url_prefix='/knowledge-base')
 @kb_bp.route('/')
 def index():
     """知识库主页"""
-    return render_template('knowledge_base.html')
+    return render_template('knowledge_base.html', nav_title='智能知识库')
 
 
 @kb_bp.route('/api/archive', methods=['GET'])
@@ -464,7 +670,49 @@ def ask():
         
         user_id = getattr(g, 'user_id', 1) or 1
         kb = get_knowledge_base(user_id)
-        
+
+        if _wants_all_projects(question):
+            answer, contexts = _all_projects_answer(question)
+            save_chat_history(user_id, question, answer)
+            return jsonify({"status": "success", "answer": answer, "contexts": contexts,
+                            "citations": [], "insufficient": False,
+                            "suggestions": build_suggestions(question, contexts)})
+
+        # 多项目对比（Santos vs Pasha 谁风险更高）
+        cmp_rows = [] if doc_filter else _compare_rows(question)
+        if cmp_rows:
+            result = kb_synthesis.synthesize_compare(kb, question, cmp_rows)
+            save_chat_history(user_id, question, result["answer"])
+            return jsonify({"status": "success", "answer": result["answer"],
+                            "contexts": result["contexts"],
+                            "citations": result.get("citations", []),
+                            "insufficient": False,
+                            "suggestions": build_suggestions(question, result["contexts"])})
+
+        # 单项目 CR / 状态：纯查数秒回确定性答案；「最近状态 / 风险 / 进展」类走综述
+        row = _status_row(question)
+        if row is not None:
+            result = None
+            if kb_synthesis.is_summary_question(question):
+                result = kb_synthesis.synthesize(kb, question, row)
+            if result is None:
+                answer, contexts = _project_cr_answer(row)
+                result = {"answer": answer, "contexts": contexts, "citations": [], "insufficient": False}
+            save_chat_history(user_id, question, result["answer"])
+            return jsonify({"status": "success", "answer": result["answer"],
+                            "contexts": result["contexts"],
+                            "citations": result.get("citations", []),
+                            "insufficient": result.get("insufficient", False),
+                            "suggestions": build_suggestions(question, result["contexts"])})
+
+        # 状态类问题没点名项目 → 先反问，别乱猜一个项目
+        clarify = None if row is not None else _clarify_projects(question)
+        if clarify:
+            save_chat_history(user_id, question, clarify)
+            return jsonify({"status": "success", "answer": clarify, "contexts": [],
+                            "citations": [], "insufficient": False,
+                            "suggestions": build_suggestions(question, [])})
+
         # 学习：LLM判断用户意图 + 智能提取
         learn_match = None
         forget_match = None
@@ -557,7 +805,8 @@ def ask():
         else:
             # 检索用原始问题，facts只加到LLM prompt
             recent = _get_chat_history_from_db(user_id, limit=10)
-            result = kb.ask(question, extra_facts=facts, history=recent)
+            result = kb.ask(question, extra_facts=facts, history=recent,
+                            live_block=kb_synthesis.metric_block(question))
         
         # 保存到历史
         save_chat_history(user_id, question, result['answer'])
@@ -567,7 +816,8 @@ def ask():
             "answer": result['answer'],
             "contexts": result['contexts'],
             "citations": result.get('citations', []),
-            "insufficient": result.get('insufficient', False)
+            "insufficient": result.get('insufficient', False),
+            "suggestions": build_suggestions(question, result.get('contexts'))
         })
     except Exception as e:
         logger.error(f"问答失败: {e}")
@@ -583,6 +833,8 @@ def ask_stream_route():
     if not question:
         return jsonify({"status": "error", "error": "问题不能为空"}), 400
     user_id = getattr(g, 'user_id', 1) or 1
+    # @ 引用：前端选中的文档 id 列表，检索只在指定文档内进行
+    doc_filter = [d for d in (data.get('doc_filter') or []) if isinstance(d, str) and d.strip()]
     kb = get_knowledge_base(user_id)
 
     def sse(obj):
@@ -590,6 +842,60 @@ def ask_stream_route():
 
     def generate():
         try:
+            # 全项目状态 / PPT：确定性汇总，绕开单项目检索与五维模板
+            if _wants_all_projects(question):
+                answer, contexts = _all_projects_answer(question)
+                yield sse({"type": "token", "token": answer})
+                yield sse({"type": "done", "contexts": contexts, "citations": [],
+                           "insufficient": False,
+                           "suggestions": build_suggestions(question, contexts)})
+                save_chat_history(user_id, question, answer)
+                return
+
+            # 多项目对比：两个项目的实时数据块并排，按对比结构作答
+            cmp_rows = [] if doc_filter else _compare_rows(question)
+            if cmp_rows:
+                full = ''
+                for ev in kb_synthesis.synthesize_compare_stream(kb, question, cmp_rows):
+                    if ev.get("type") == "token":
+                        full += ev["token"]
+                    yield sse(ev)
+                save_chat_history(user_id, question, full)
+                return
+
+            # 单项目 CR / 状态：纯查数秒回确定性答案；「最近状态 / 风险 / 进展」类走综述。
+            # @ 引用了具体文档时不走这两条，交给通用检索在指定文档内回答。
+            row = None if doc_filter else _status_row(question)
+            if row is not None:
+                events = None
+                if kb_synthesis.is_summary_question(question):
+                    events = kb_synthesis.synthesize_stream(kb, question, row)
+                if events is not None:
+                    full = ''
+                    for ev in events:
+                        if ev.get("type") == "token":
+                            full += ev["token"]
+                        yield sse(ev)
+                    save_chat_history(user_id, question, full)
+                    return
+
+                answer, contexts = _project_cr_answer(row)
+                yield sse({"type": "token", "token": answer})
+                yield sse({"type": "done", "contexts": contexts, "citations": [],
+                           "insufficient": False,
+                           "suggestions": build_suggestions(question, contexts)})
+                save_chat_history(user_id, question, answer)
+                return
+
+            # 状态类问题没点名项目 → 反问哪个项目
+            clarify = None if (row is not None or doc_filter) else _clarify_projects(question)
+            if clarify:
+                yield sse({"type": "token", "token": clarify})
+                yield sse({"type": "done", "contexts": [], "citations": [], "insufficient": False,
+                           "suggestions": build_suggestions(question, [])})
+                save_chat_history(user_id, question, clarify)
+                return
+
             # 学习意图识别（remember/forget/list），命中则直接返回整句
             intent, fact_extracted = detect_intent(question)
             direct_answer = None
@@ -648,23 +954,35 @@ def ask_stream_route():
 
             final_answer_parts = []
             final_contexts = []
-            for ev in kb.ask_stream(question, extra_facts=facts, history=recent):
-                if ev.get("type") == "token":
+            final_suggestions = []
+            for ev in kb.ask_stream(question, extra_facts=facts, history=recent,
+                                    doc_filter=doc_filter,
+                                    live_block=None if doc_filter else kb_synthesis.metric_block(question)):
+                et = ev.get("type")
+                if et == "status":
+                    yield sse(ev)
+                elif et == "token":
                     final_answer_parts.append(ev["token"])
                     yield sse(ev)
-                elif ev.get("type") == "empty":
+                elif et == "empty":
                     msg = "知识库中没有找到相关信息，请先上传文档。"
                     final_answer_parts.append(msg)
                     yield sse({"type": "token", "token": msg})
-                elif ev.get("type") == "done":
+                elif et == "done":
                     final_contexts = ev.get("contexts", [])
+                    final_suggestions = ev.get("suggestions", [])
                     yield sse({"type": "done", "contexts": final_contexts,
                                "citations": ev.get("citations", []),
-                               "insufficient": ev.get("insufficient", False)})
+                               "insufficient": ev.get("insufficient", False),
+                               "suggestions": final_suggestions})
             save_chat_history(user_id, question, "".join(final_answer_parts))
         except Exception as e:
             logger.error(f"流式问答失败: {e}")
-            yield sse({"type": "error", "error": str(e)})
+            msg = str(e)
+            if '401' in msg or 'Unauthorized' in msg:
+                msg = ('模型 API Key 无效或已过期（401），数据类问题可直接问我'
+                       '（如「所有项目状态」「Santos 未解决」），文档问答请先到「AI 助手」页更新 API Key。')
+            yield sse({"type": "error", "error": msg})
 
     return Response(generate(), mimetype='text/event-stream',
                     headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no', 'Connection': 'keep-alive'})
@@ -795,84 +1113,24 @@ def upload_file():
 
 @kb_bp.route('/api/sync-cr', methods=['POST'])
 def sync_cr_to_kb():
-    """将 CR 分析数据同步到知识库（每天更新，自动替换旧数据）"""
+    """将 CR 分析数据同步到数据源（每个项目一条，覆盖该项目最新一份）。"""
     try:
         data = request.get_json()
         if not data:
             return jsonify({"status": "error", "error": "没有数据"}), 400
-        
         user_id = getattr(g, 'user_id', 1) or 1
-        kb = get_knowledge_base(user_id)
-        
-        # 固定的 CR 文档 ID，每天同步时先删除旧的
-        cr_doc_id = "cr_analysis_latest"
-        
-        # 先删除旧的 CR 文档
-        kb.delete_document(cr_doc_id)
-        
-        # 构建结构化的 CR 数据文本
-        summary = data.get('summary', {})
-        module_stats = data.get('module_stats', [])
-        developer_stats = data.get('developer_stats', [])
-        severity_stats = data.get('severity_stats', {})
-        weekly_stats = data.get('weekly_stats', [])
-        issues = data.get('issues', [])
-        
-        content_parts = [
-            "【CR 分析最新数据】",
-            f"项目名称: {data.get('project_name', '未知项目')}",
-            f"更新时间: {data.get('update_time', '今天')}",
-            "",
-            "=== 总体概览 ===",
-            f"总问题数: {summary.get('total_issues', 0)}",
-            f"已解决: {summary.get('total_resolved', 0)}",
-            f"未解决: {summary.get('total_unresolved', 0)}",
-            f"解决率: {summary.get('resolution_rate', '0%')}%",
-            "",
-            "=== 严重程度分布 ===",
-        ]
-        
-        for sev, count in severity_stats.items():
-            content_parts.append(f"{sev}: {count} 个")
-        
-        content_parts.append("")
-        content_parts.append("=== 模块问题分布（Top 10）===")
-        for i, m in enumerate(module_stats[:10]):
-            content_parts.append(f"{i+1}. {m.get('name', '')}: 共 {m.get('total', 0)} 个，未解决 {m.get('unresolved', 0)} 个")
-        
-        content_parts.append("")
-        content_parts.append("=== 开发者问题分布 ===")
-        for i, d in enumerate(developer_stats[:15]):
-            content_parts.append(f"{i+1}. {d.get('name', '')}: 共 {d.get('total', 0)} 个，未解决 {d.get('unresolved', 0)} 个")
-        
-        if weekly_stats:
-            content_parts.append("")
-            content_parts.append("=== 每周趋势 ===")
-            for w in weekly_stats[-8:]:
-                content_parts.append(f"{w.get('week', '')}: 新增 {w.get('new', 0)}，解决 {w.get('resolved', 0)}，累计未解决 {w.get('cumulative_unresolved', 0)}")
-        
-        # 未解决问题列表
-        resolved_keywords = ['resolved', 'fixed', 'closed', 'done', '已解决', '已关闭']
-        unresolved = [i for i in issues if i.get('status', '').lower() not in resolved_keywords]
-        
-        content_parts.append("")
-        content_parts.append("=== 未解决问题列表（前 50 个）===")
-        for i, issue in enumerate(unresolved[:50]):
-            content_parts.append(f"{i+1}. [{issue.get('severity', '')}] {issue.get('title', '')} - 模块: {issue.get('module', '')} - 负责人: {issue.get('developer', '')}")
-        
-        content = "\n".join(content_parts)
-        
-        # 添加到知识库
-        proj_name = data.get("project_name", "").replace(".", "")
-        success = kb.add_document(cr_doc_id, f"CR分析最新数据（{proj_name}）", content, metadata={"type": "cr_analysis"})
-        if success:
-            return jsonify({
-                "status": "success",
-                "message": "CR 数据已同步到知识库",
-                "size": len(content)
-            })
-        else:
-            return jsonify({"status": "error", "error": "同步失败"}), 500
+        from services import kb_sources
+        result = kb_sources.upsert_cr(data, user_id)
+        if result.get('status') != 'success':
+            return jsonify({"status": "error",
+                            "error": result.get('error') or '同步失败'}), 500
+        return jsonify({
+            "status": "success",
+            "message": "CR 数据已同步到数据源",
+            "project": result['source']['name'],
+            "source_id": result['source']['id'],
+            "size": result.get('chars', 0),
+        })
     except Exception as e:
         logger.error(f"CR 同步失败: {e}")
         return jsonify({"status": "error", "error": str(e)}), 500
@@ -1004,15 +1262,27 @@ def save_feedback():
         data = request.get_json()
         user_id = getattr(g, 'user_id', 1) or 1
         question = data.get('question', '')
+        answer = data.get('answer', '')
         feedback = data.get('feedback', '')
-        
+
         # 记录反馈
         conn = _get_db()
         c = conn.cursor()
         c.execute('INSERT INTO kb_feedback (user_id, question, feedback) VALUES (?,?,?)', (user_id, question, feedback))
         conn.commit()
         conn.close()
-        
+        # 带回答全文再落一份 JSONL：把点踩的坏案例转成评测集用例
+        try:
+            import json as _json
+            from datetime import datetime as _dt
+            base = os.environ.get('DB_DIR') or os.path.dirname(DB_PATH) or '.'
+            rec = {'at': _dt.now().strftime('%Y-%m-%d %H:%M:%S'), 'user': user_id,
+                   'question': question, 'feedback': feedback, 'answer': (answer or '')[:4000]}
+            with open(os.path.join(base, 'kb_feedback.jsonl'), 'a', encoding='utf-8') as f:
+                f.write(_json.dumps(rec, ensure_ascii=False) + '\n')
+        except Exception as _e:
+            logger.warning('反馈落盘失败: %s', _e)
+
         # 学习：点踩时降低相关chunk的权重
         if feedback == 'down' and question:
             try:
@@ -1488,7 +1758,7 @@ def _do_reindex(user_id):
                 _reindex_status["failed"].append(f"{title}(内容为空)")
                 continue
             kb.delete_document(doc_id)
-            kb.add_document(doc_id, title, content)
+            kb.add_document(doc_id, title, content, replace_same_title=False)
             _reindex_status["done"] += 1
         except Exception as e:
             _reindex_status["failed"].append(f"{title}({str(e)[:50]})")
@@ -1524,6 +1794,395 @@ def full_search():
     return jsonify({"status": "success", "results": results, "count": len(results)})
 
 # ========== OneDrive 云盘集成（Microsoft Graph OAuth） ==========
+
+_CLOUD_SUPPORTED_EXT = ('.xlsx', '.xls', '.csv', '.txt', '.md', '.pdf', '.doc', '.docx',
+                        '.pptx', '.html', '.htm',
+                        '.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp')
+
+
+def _extract_local_file(path):
+    """按扩展名解析本地文件为知识库正文。"""
+    ext = os.path.splitext(path)[1].lower()
+    if ext in ('.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp'):
+        with open(path, 'rb') as f:
+            content = analyze_image_with_ai(f.read(), ext[1:])
+        if not content or content.startswith('图片识别失败'):
+            raise ValueError(content or '图片识别失败')
+        return '【图片识别结果】\n' + content
+    with open(path, 'rb') as f:
+        if ext in ('.xlsx', '.xls'):
+            return parse_excel_file(f)
+        if ext == '.csv':
+            return parse_csv_file(f)
+        if ext in ('.txt', '.md'):
+            return f.read().decode('utf-8', errors='ignore')
+        if ext == '.pdf':
+            import PyPDF2
+            return "\n".join([p.extract_text() for p in PyPDF2.PdfReader(f).pages])
+        if ext in ('.doc', '.docx'):
+            from docx import Document
+            return "\n".join([p.text for p in Document(f).paragraphs])
+        if ext == '.pptx':
+            from pptx import Presentation
+            prs = Presentation(f)
+            parts = []
+            for idx, slide in enumerate(prs.slides, 1):
+                parts.append('【第 %d 页】' % idx)
+                for shape in slide.shapes:
+                    if shape.has_text_frame and shape.text_frame.text.strip():
+                        parts.append(shape.text_frame.text.strip())
+                    if getattr(shape, 'has_table', False) and shape.has_table:
+                        for row in shape.table.rows:
+                            cells = [c.text.strip() for c in row.cells]
+                            if any(cells):
+                                parts.append(' | '.join(cells))
+                if slide.has_notes_slide and slide.notes_slide.notes_text_frame.text.strip():
+                    parts.append('备注：' + slide.notes_slide.notes_text_frame.text.strip())
+            return "\n".join(parts)
+        if ext in ('.html', '.htm'):
+            from bs4 import BeautifulSoup
+            raw = f.read().decode('utf-8', errors='ignore')
+            soup = BeautifulSoup(raw, 'html.parser')
+            for tag in soup(['script', 'style', 'noscript']):
+                tag.decompose()
+            return soup.get_text('\n', strip=True)
+    raise ValueError('不支持的文件格式: %s' % ext)
+
+
+def _indexed_chunks_by_doc(user_id):
+    """直接读 Chroma 元数据统计每个文档的片段数，避免把整库向量载入内存。"""
+    kb_path = os.path.join(
+        os.path.abspath(os.environ.get('DB_DIR', r'D:\app\data')),
+        'knowledge_base', 'user_%s' % user_id, 'chroma.sqlite3')
+    if os.path.exists(kb_path):
+        try:
+            conn = sqlite3.connect('file:%s?mode=ro' % kb_path.replace('\\', '/'), uri=True, timeout=5)
+            rows = conn.execute(
+                "SELECT string_value, COUNT(*) FROM embedding_metadata "
+                "WHERE key='doc_id' GROUP BY string_value").fetchall()
+            conn.close()
+            return {r[0]: int(r[1]) for r in rows if r[0]}
+        except Exception as e:
+            logger.warning('读取 Chroma 元数据统计失败，回退 list_documents: %s', e)
+    return {d.get('doc_id'): int(d.get('chunk_count') or 0)
+            for d in get_knowledge_base(user_id).list_documents()}
+
+
+def _cloud_file_rows(user_id):
+    """本地 OneDrive 备份目录里的文件清单与索引状态。"""
+    from services import onedrive
+    folder = onedrive.get_local_folder()
+    if not folder or not os.path.isdir(folder):
+        return [], folder
+    indexed = _indexed_chunks_by_doc(user_id)
+    rows = []
+    for root, _dirs, files in os.walk(folder):
+        for name in files:
+            path = os.path.join(root, name)
+            ext = os.path.splitext(name)[1].lower()
+            doc_id = ''
+            if name.startswith('doc_') and '_' in name:
+                candidate = name.split('_', 1)[0] + '_' + name.split('_', 1)[1][:8]
+                if len(candidate) == 12:
+                    doc_id = candidate
+            display = name
+            if doc_id and name.startswith(doc_id + '_'):
+                display = name[len(doc_id) + 1:]
+            try:
+                size = os.path.getsize(path)
+            except OSError:
+                size = 0
+            chunks = indexed.get(doc_id, 0)
+            rows.append({
+                'file_name': display,
+                'stored_name': name,
+                'relative_path': os.path.relpath(path, folder),
+                'doc_id': doc_id,
+                'size': size,
+                'supported': ext in _CLOUD_SUPPORTED_EXT,
+                'indexed': chunks > 0,
+                'chunks': chunks,
+            })
+    rows.sort(key=lambda x: x['file_name'].lower())
+    return rows, folder
+
+
+@kb_bp.route('/cloud/files', methods=['GET'])
+def cloud_files():
+    user_id = getattr(g, 'user_id', 1) or 1
+    rows, folder = _cloud_file_rows(user_id)
+    return jsonify({
+        'status': 'success',
+        'folder': folder,
+        'total': len(rows),
+        'indexed': sum(1 for r in rows if r['indexed']),
+        'missing': sum(1 for r in rows if not r['indexed']),
+        'files': rows,
+    })
+
+
+@kb_bp.route('/cloud/index-files', methods=['POST'])
+def cloud_index_files():
+    """把 OneDrive 目录中尚未索引的文件补入知识库。"""
+    user_id = getattr(g, 'user_id', 1) or 1
+    rows, _folder = _cloud_file_rows(user_id)
+    kb = get_knowledge_base(user_id)
+    existing = {d.get('doc_id'): d for d in kb.list_documents()}
+    titles = {str(d.get('title') or '') for d in existing.values()}
+
+    done, failed = 0, []
+    for row in rows:
+        if row['indexed'] or not row['supported']:
+            continue
+        path = os.path.join(_folder, row['relative_path'])
+        doc_id = row['doc_id']
+        if not doc_id or doc_id in existing:
+            import hashlib
+            doc_id = 'doc_' + hashlib.md5(path.encode('utf-8')).hexdigest()[:8]
+        try:
+            content = _extract_local_file(path)
+            if not content or not content.strip():
+                failed.append(f"{row['file_name']}(内容为空)")
+                continue
+            title = os.path.splitext(row['file_name'])[0]
+            if title in titles:
+                title = f'{title} · {doc_id}'
+            if not kb.add_document(doc_id, title, content, replace_same_title=False):
+                failed.append(f"{row['file_name']}(建立索引失败)")
+                continue
+            conn = _get_db()
+            cur = conn.cursor()
+            cur.execute('SELECT 1 FROM knowledge_docs WHERE doc_id=?', (doc_id,))
+            if cur.fetchone():
+                cur.execute('UPDATE knowledge_docs SET title=?, file_path=?, file_name=?, updated_at=? WHERE doc_id=?',
+                            (title, path, row['file_name'], datetime.now(), doc_id))
+            else:
+                cur.execute('INSERT INTO knowledge_docs (doc_id, user_id, title, file_path, file_name) VALUES (?,?,?,?,?)',
+                            (doc_id, user_id, title, path, row['file_name']))
+            conn.commit()
+            conn.close()
+            titles.add(title)
+            existing[doc_id] = {'doc_id': doc_id, 'title': title}
+            done += 1
+        except Exception as e:
+            logger.warning('导入 OneDrive 文件失败 %s: %s', row['file_name'], e)
+            failed.append(f"{row['file_name']}({str(e)[:60]})")
+    return jsonify({'status': 'success', 'done': done, 'failed': failed})
+
+
+# ========== OneDrive 工作目录数据源（递归扫描 + 后台导入） ==========
+
+@kb_bp.route('/workspace/files', methods=['GET'])
+def workspace_files():
+    """扫描真实 OneDrive 工作目录，返回逐文件索引状态。"""
+    from services import kb_workspace
+    rows, sources = kb_workspace.scan(force=request.args.get('force') == '1')
+    data = kb_workspace.summary(rows)
+    data.update({
+        'status': 'success',
+        'sources': [{'label': s[0], 'path': s[1]} for s in sources],
+        'source_config': kb_workspace.get_source_config(),
+        'files': [{k: r.get(k) for k in ('file_name', 'relative_path', 'folder', 'sub_folder',
+                                         'doc_id', 'size', 'supported', 'indexed', 'chunks',
+                                         'selected', 'duplicate_of')}
+                  for r in rows],
+        'job': kb_workspace.job_state(),
+    })
+    return jsonify(data)
+
+
+@kb_bp.route('/workspace/source', methods=['GET', 'POST'])
+def workspace_source():
+    """读取/修改要索引的目录（由用户在页面上输入）。"""
+    from services import kb_workspace
+    if request.method == 'GET':
+        return jsonify({'status': 'success', 'config': kb_workspace.get_source_config()})
+    payload = request.get_json(silent=True) or {}
+    result = kb_workspace.set_source_dir(payload.get('dir') or '')
+    if result.get('status') == 'success':
+        # 目录变了，旧队列作废
+        kb_workspace.stop_index()
+    return jsonify(result)
+
+
+@kb_bp.route('/workspace/index', methods=['POST'])
+def workspace_index():
+    """把未索引的工作目录文件放入后台队列逐个入库。"""
+    from services import kb_workspace
+    payload = request.get_json(silent=True) or {}
+    folder = (payload.get('folder') or '').strip()
+    started = kb_workspace.start_index(folder_filter=folder)
+    return jsonify({'status': 'success', 'started': started.get('started'),
+                    'job': kb_workspace.job_state()})
+
+
+@kb_bp.route('/workspace/index-status', methods=['GET'])
+def workspace_index_status():
+    from services import kb_workspace
+    return jsonify({'status': 'success', 'job': kb_workspace.job_state()})
+
+
+@kb_bp.route('/workspace/index-stop', methods=['POST'])
+def workspace_index_stop():
+    from services import kb_workspace
+    return jsonify({'status': 'success', 'job': kb_workspace.stop_index()})
+
+
+@kb_bp.route('/sources', methods=['GET', 'POST'])
+def kb_sources_api():
+    """数据源：列表 / 新增（目录、链接、手动输入）。"""
+    from services import kb_sources
+    user_id = getattr(g, 'user_id', 1) or 1
+    if request.method == 'GET':
+        items = kb_sources.list_sources(user_id)
+        # 首次进入页面时补一条目录源（仅首次；用户删除后不再自动重建）
+        source = kb_sources.dir_source(user_id)
+        if source and not any(s['id'] == source['id'] for s in items):
+            items.insert(0, source)
+        kb_sources.ensure_dir_metadata_async(user_id)
+        from services.ai.knowledge_base import get_knowledge_base
+        docs = get_knowledge_base(user_id).list_documents()
+        stats = {}
+        for doc in docs:
+            sid = doc.get('source_id')
+            if sid:
+                stats[sid] = stats.get(sid, 0) + 1
+        dir_stats, dir_jobs = {}, {}
+        for src in items:
+            if src['type'] != 'dir':
+                continue
+            info = kb_sources.dir_scan(src['id'], user_id, force=False)
+            if info.get('status') == 'success':
+                dir_stats[src['id']] = {
+                    'path': info.get('path'),
+                    'supported': info.get('supported', 0),
+                    'indexed': info.get('indexed', 0),
+                    'missing': info.get('missing', 0),
+                    'superseded': info.get('superseded', 0),
+                    'total_files': info.get('total_files', 0),
+                }
+            else:
+                dir_stats[src['id']] = {'path': (src.get('config') or {}).get('path'),
+                                        'error': info.get('error') or '',
+                                        'supported': 0, 'indexed': 0, 'missing': 0,
+                                        'superseded': 0, 'total_files': 0}
+            dir_jobs[src['id']] = info.get('job') or {}
+        return jsonify({'status': 'success', 'sources': items, 'stats': stats,
+                        'dir_stats': dir_stats, 'dir_jobs': dir_jobs,
+                        'cr_stats': kb_sources.cr_stats(user_id),
+                        'cr_projects': kb_sources.cr_projects(user_id),
+                        'docs_dir': kb_sources.docs_dir(),
+                        'scheduler': kb_sources.scheduler_state()})
+    payload = request.get_json(silent=True) or {}
+    stype = (payload.get('type') or '').strip().lower()
+    if stype == 'note':
+        result = kb_sources.add_note(payload.get('title') or '', payload.get('content') or '',
+                                     payload.get('source_id') or None, user_id)
+    elif stype == 'dir':
+        result = kb_sources.create_source('dir', payload.get('name') or '',
+                                          {'path': payload.get('path') or ''}, user_id)
+    else:
+        config = {'url': (payload.get('url') or '').strip(),
+                  'name': payload.get('name') or ''}
+        result = kb_sources.create_source(stype, payload.get('name') or config['url'],
+                                          config, user_id)
+        if result.get('status') == 'success':
+            kb_sources.sync_source(result['source']['id'], user_id)
+            result['source'] = kb_sources.get_source(result['source']['id'], user_id)
+    code = 200 if result.get('status') == 'success' else 400
+    return jsonify(result), code
+
+
+@kb_bp.route('/sources/<int:source_id>', methods=['GET', 'PATCH', 'DELETE'])
+def kb_source_api(source_id):
+    from services import kb_sources
+    user_id = getattr(g, 'user_id', 1) or 1
+    if request.method == 'GET':
+        source = kb_sources.get_source(source_id, user_id)
+        if not source:
+            return jsonify({'status': 'error', 'error': '数据源不存在'}), 404
+        return jsonify({'status': 'success', 'source': source,
+                        'docs': kb_sources.docs_of_source(source_id, user_id)})
+    if request.method == 'DELETE':
+        result = kb_sources.delete_source(source_id, user_id)
+        return jsonify(result)
+    payload = request.get_json(silent=True) or {}
+    before = kb_sources.get_source(source_id, user_id) or {}
+    result = kb_sources.update_source(source_id, user_id, **{
+        k: v for k, v in payload.items() if k in ('name', 'config', 'enabled')})
+    if result.get('status') == 'success' and before.get('type') == 'dir':
+        old_path = (before.get('config') or {}).get('path') or ''
+        new_path = (result.get('source', {}).get('config') or {}).get('path') or ''
+        if old_path and os.path.normcase(os.path.abspath(old_path)) != os.path.normcase(os.path.abspath(new_path or old_path)):
+            from services import kb_workspace
+            kb_workspace.stop_index(source_id)
+            kb_workspace.invalidate(old_path)
+            kb_workspace.invalidate(new_path)
+    return jsonify(result)
+
+
+@kb_bp.route('/sources/<int:source_id>/sync', methods=['POST'])
+def kb_source_sync_api(source_id):
+    from services import kb_sources
+    user_id = getattr(g, 'user_id', 1) or 1
+    result = kb_sources.sync_source(source_id, user_id)
+    return jsonify(result)
+
+
+@kb_bp.route('/sources/<int:source_id>/scan', methods=['POST'])
+def kb_source_scan_api(source_id):
+    """目录源：重新扫描，返回文件统计。"""
+    from services import kb_sources
+    user_id = getattr(g, 'user_id', 1) or 1
+    result = kb_sources.dir_scan(source_id, user_id, force=True)
+    code = 200 if result.get('status') == 'success' else 400
+    return jsonify(result), code
+
+
+@kb_bp.route('/sources/<int:source_id>/import', methods=['POST'])
+def kb_source_import_api(source_id):
+    """目录源：后台导入未索引文件（每个源独立队列）。"""
+    from services import kb_sources
+    user_id = getattr(g, 'user_id', 1) or 1
+    payload = request.get_json(silent=True) or {}
+    result = kb_sources.dir_import(source_id, user_id,
+                                   (payload.get('folder') or '').strip())
+    code = 200 if result.get('status') == 'success' else 400
+    return jsonify(result), code
+
+
+@kb_bp.route('/sources/<int:source_id>/job', methods=['GET'])
+def kb_source_job_api(source_id):
+    from services import kb_sources
+    user_id = getattr(g, 'user_id', 1) or 1
+    result = kb_sources.dir_job(source_id, user_id)
+    code = 200 if result.get('status') == 'success' else 404
+    return jsonify(result), code
+
+
+@kb_bp.route('/sources/<int:source_id>/stop', methods=['POST'])
+def kb_source_stop_api(source_id):
+    from services import kb_sources
+    user_id = getattr(g, 'user_id', 1) or 1
+    return jsonify(kb_sources.dir_stop(source_id, user_id))
+
+
+@kb_bp.route('/sources/<int:source_id>/docs', methods=['GET'])
+def kb_source_docs_api(source_id):
+    from services import kb_sources
+    user_id = getattr(g, 'user_id', 1) or 1
+    docs = kb_sources.docs_of_source(source_id, user_id)
+    source = kb_sources.get_source(source_id, user_id)
+    return jsonify({'status': 'success', 'source': source, 'documents': docs})
+
+
+@kb_bp.route('/sources/pull', methods=['POST'])
+def kb_sources_pull_api():
+    """手动触发一次每日拉取（排查用）。"""
+    from services import kb_sources
+    user_id = getattr(g, 'user_id', 1) or 1
+    return jsonify({'status': 'success', 'result': kb_sources.run_daily_pull(user_id)})
+
 
 @kb_bp.route('/cloud/status', methods=['GET'])
 def cloud_status():

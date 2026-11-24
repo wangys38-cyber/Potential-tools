@@ -60,65 +60,73 @@ def _get_models_list(base_url):
     # 豆包（字节跳动）
     if 'volces.com' in base_url_lower or 'ark.cn-beijing' in base_url_lower:
         return [
-            {'id': 'doubao-pro-32k', 'name': 'Doubao Pro 32K', 'desc': '通用场景，平衡性能与成本'},
-            {'id': 'doubao-lite-32k', 'name': 'Doubao Lite 32K', 'desc': '轻量快速，适合简单任务'},
-            {'id': 'doubao-1.5-pro-32k', 'name': 'Doubao 1.5 Pro 32K', 'desc': '最新版本，更强理解能力'},
+            {'id': 'doubao-seed-2-1-pro-260915', 'name': 'Doubao Seed 2.1 Pro', 'desc': '旗舰全能，Agent 复杂任务，1024K 上下文'},
+            {'id': 'doubao-seed-2-1-turbo-260628', 'name': 'Doubao Seed 2.1 Turbo', 'desc': '旗舰高速版，兼顾速度与能力'},
+            {'id': 'doubao-seed-evolving', 'name': 'Doubao Seed Evolving', 'desc': 'Coding & Agent 周级迭代模型，1024K 上下文'},
+            {'id': 'doubao-seed-2-0-lite-260215', 'name': 'Doubao Seed 2.0 Lite', 'desc': '均衡成本，高频企业场景'},
             {'id': 'ep-20240101-xxxxx', 'name': '自定义推理接入点', 'desc': '在火山引擎控制台创建接入点后替换'},
-        ], 'doubao-pro-32k'
+        ], 'doubao-seed-2-1-turbo-260628'
 
-    # DeepSeek
+    # DeepSeek（deepseek-chat / deepseek-reasoner 已于 2026-07-24 停用）
     if 'deepseek.com' in base_url_lower:
         return [
-            {'id': 'deepseek-chat', 'name': 'DeepSeek Chat', 'desc': '通用对话模型'},
-            {'id': 'deepseek-reasoner', 'name': 'DeepSeek Reasoner', 'desc': '推理模型，适合复杂逻辑'},
-        ], 'deepseek-chat'
+            {'id': 'deepseek-v4-pro', 'name': 'DeepSeek V4 Pro', 'desc': '旗舰推理，复杂逻辑与 Agent'},
+            {'id': 'deepseek-v4-flash', 'name': 'DeepSeek V4 Flash', 'desc': '主力模型，性能与成本均衡'},
+        ], 'deepseek-v4-flash'
 
-    # 小米 MiMo
-    if 'xiaomi.com' in base_url_lower:
+    # 小米 MiMo（MiMo-V2.5 系列已于 2026-10-21 下线）
+    if 'xiaomi.com' in base_url_lower or 'xiaomimimo.com' in base_url_lower:
         return [
-            {'id': 'MiMo-7B', 'name': 'MiMo 7B', 'desc': '小米开源模型'},
-            {'id': 'MiMo-VL-7B', 'name': 'MiMo VL 7B', 'desc': '多模态模型'},
-        ], 'MiMo-7B'
+            {'id': 'mimo-v2.6-pro', 'name': 'MiMo V2.6 Pro', 'desc': '旗舰全模态，1M 上下文'},
+            {'id': 'mimo-v2.6-flash', 'name': 'MiMo V2.6 Flash', 'desc': '高频调用，均衡成本'},
+            {'id': 'mimo-v2.6-pro-ultraspeed', 'name': 'MiMo V2.6 Pro UltraSpeed', 'desc': '旗舰超高速版，20x 输出速度'},
+        ], 'mimo-v2.6-flash'
 
     # OpenAI
     if 'openai.com' in base_url_lower:
         return [
-            {'id': 'gpt-4o', 'name': 'GPT-4o', 'desc': '旗舰模型，多模态'},
-            {'id': 'gpt-4o-mini', 'name': 'GPT-4o Mini', 'desc': '轻量快速，成本低'},
-            {'id': 'gpt-4-turbo', 'name': 'GPT-4 Turbo', 'desc': '高速推理'},
-        ], 'gpt-4o-mini'
+            {'id': 'gpt-5.4', 'name': 'GPT-5.4', 'desc': '旗舰模型，编程与 Agent'},
+            {'id': 'gpt-5.4-pro', 'name': 'GPT-5.4 Pro', 'desc': '最强推理，复杂任务'},
+            {'id': 'gpt-5.2', 'name': 'GPT-5.2', 'desc': '上一代旗舰，稳定可用'},
+            {'id': 'gpt-5.2-chat-latest', 'name': 'GPT-5.2 Chat', 'desc': '对话快捷别名，即时响应'},
+            {'id': 'gpt-5-mini', 'name': 'GPT-5 Mini', 'desc': '轻量快速，成本低'},
+        ], 'gpt-5.2'
 
     # 通义千问（阿里云）
     if 'dashscope' in base_url_lower or 'aliyuncs.com' in base_url_lower:
         return [
-            {'id': 'qwen-turbo', 'name': '通义千问 Turbo', 'desc': '快速响应，日常使用'},
-            {'id': 'qwen-plus', 'name': '通义千问 Plus', 'desc': '均衡质量与速度'},
-            {'id': 'qwen-max', 'name': '通义千问 Max', 'desc': '最强推理能力'},
-        ], 'qwen-turbo'
+            {'id': 'qwen4-max', 'name': '通义千问 4 Max', 'desc': '新一代旗舰多模态，1M 上下文'},
+            {'id': 'qwen3.8-max', 'name': '通义千问 3.8 Max', 'desc': '旗舰推理，编程与长程 Agent'},
+            {'id': 'qwen3.8-flash', 'name': '通义千问 3.8 Flash', 'desc': '快速响应，1M 上下文'},
+            {'id': 'qwen3.7-plus', 'name': '通义千问 3.7 Plus', 'desc': '均衡质量与速度'},
+        ], 'qwen3.8-flash'
 
     # 智谱清言（GLM）
     if 'bigmodel.cn' in base_url_lower or 'zhipu' in base_url_lower:
         return [
-            {'id': 'glm-4-plus', 'name': 'GLM-4 Plus', 'desc': '旗舰模型，长上下文'},
-            {'id': 'glm-4-flash', 'name': 'GLM-4 Flash', 'desc': '轻量快速，免费额度'},
-            {'id': 'glm-4-air', 'name': 'GLM-4 Air', 'desc': '均衡性能'},
-            {'id': 'glm-4-long', 'name': 'GLM-4 Long', 'desc': '超长上下文'},
-        ], 'glm-4-flash'
+            {'id': 'glm-5.3', 'name': 'GLM-5.3', 'desc': '最新旗舰，编程提升 50%，超长上下文'},
+            {'id': 'glm-4.7', 'name': 'GLM-4.7', 'desc': '上一代旗舰，200K 上下文，限时免费'},
+            {'id': 'glm-4.7-flash', 'name': 'GLM-4.7 Flash', 'desc': '免费主力，30B 级 SOTA，200K 上下文'},
+            {'id': 'glm-4.7-flashx', 'name': 'GLM-4.7 FlashX', 'desc': '高速版，低价快速'},
+            {'id': 'glm-4.5-air', 'name': 'GLM-4.5 Air', 'desc': '轻量均衡，低成本'},
+        ], 'glm-4.7-flash'
 
     # 月之暗面（Kimi）
-    if 'moonshot.cn' in base_url_lower:
+    if 'moonshot' in base_url_lower:
         return [
-            {'id': 'moonshot-v1-8k', 'name': 'Moonshot V1 8K', 'desc': '标准上下文'},
-            {'id': 'moonshot-v1-32k', 'name': 'Moonshot V1 32K', 'desc': '长上下文，适合长文档'},
-            {'id': 'moonshot-v1-128k', 'name': 'Moonshot V1 128K', 'desc': '超长上下文'},
-        ], 'moonshot-v1-8k'
+            {'id': 'kimi-k3.1-pro', 'name': 'Kimi K3.1 Pro', 'desc': '最新旗舰，1M 上下文，原生多模态'},
+            {'id': 'kimi-k3', 'name': 'Kimi K3', 'desc': '旗舰模型，长程编程与知识工作'},
+            {'id': 'kimi-k2.7-code-highspeed', 'name': 'Kimi K2.7 Code Highspeed', 'desc': '编程专用高速版'},
+            {'id': 'kimi-k2.6', 'name': 'Kimi K2.6', 'desc': '通用模型，思考/非思考双模式'},
+        ], 'kimi-k3.1-pro'
 
-    # 腾讯混元
+    # 腾讯混元（已迁移至 TokenHub）
     if 'hunyuan' in base_url_lower or 'tencent' in base_url_lower:
         return [
-            {'id': 'hunyuan-lite', 'name': 'Hunyuan Lite', 'desc': '轻量快速'},
-            {'id': 'hunyuan-pro', 'name': 'Hunyuan Pro', 'desc': '专业版，更强能力'},
-        ], 'hunyuan-lite'
+            {'id': 'hy4', 'name': 'Hunyuan Hy4', 'desc': '旗舰模型，1M 上下文，视觉理解'},
+            {'id': 'hy4-flash', 'name': 'Hunyuan Hy4 Flash', 'desc': '日常主力，极致性价比（2026-11 发布）'},
+            {'id': 'hy3', 'name': 'Hunyuan Hy3', 'desc': '上一代，256K 上下文'},
+        ], 'hy4-flash'
 
     # 默认：OpenAI 兼容格式，返回通用模型
     return [
@@ -251,9 +259,9 @@ def api_ai_test():
     try:
         reply = ai_utils.call_ai(
             [{'role': 'user', 'content': '请回复"连接成功"四个字'}],
-            max_tokens=20,
+            max_tokens=1024,
             temperature=0.1,
-            timeout=15
+            timeout=45
         )
         return jsonify({
             'status': 'success',
@@ -267,6 +275,12 @@ def api_ai_test():
         if '401' in err_msg or '403' in err_msg:
             return jsonify({'error': 'API Key 认证失败（401），请检查 API Key 是否正确，或重新配置'}), 401
         elif '429' in err_msg:
+            if '1302' in err_msg or '速率限制' in err_msg:
+                return jsonify({'error': '账户请求频率超限（智谱 1302），请等 1 分钟再点“测试连接”'}), 429
+            if '1305' in err_msg or '访问量过大' in err_msg:
+                return jsonify({'error': '所选模型当前访问量过大（智谱 1305），稍等片刻再点“测试连接”即可；也可先把默认模型切成其它型号再试'}), 429
+            if '余额不足' in err_msg or '资源包' in err_msg:
+                return jsonify({'error': '账户余额不足（智谱）：该模型需要付费资源包，请充值，或先用免费模型 GLM-4.7 Flash'}), 429
             return jsonify({'error': 'API 限流（429），请稍后重试'}), 429
         elif 'timeout' in err_msg.lower() or '超时' in err_msg:
             return jsonify({'error': '连接超时，请检查网络或 base_url 配置'}), 504

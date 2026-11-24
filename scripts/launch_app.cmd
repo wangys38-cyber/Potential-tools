@@ -1,6 +1,10 @@
 @echo off
 setlocal
 set "DB_DIR=D:\app\data"
+rem 本地已缓存 bge 模型，禁用联网校验可显著缩短冷启动加载时间
+set "HF_HUB_OFFLINE=1"
+set "TRANSFORMERS_OFFLINE=1"
+set "HF_HUB_DISABLE_TELEMETRY=1"
 cd /d "D:\Potential-tools"
 if not exist "logs" mkdir "logs"
 

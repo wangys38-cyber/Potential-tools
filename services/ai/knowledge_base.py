@@ -26,6 +26,7 @@ import hashlib
 import math
 import re
 import time
+import threading
 from collections import Counter
 from typing import List, Dict, Any, Optional
 
@@ -33,6 +34,9 @@ logger = logging.getLogger(__name__)
 
 KB_DIR = os.path.join(os.environ.get('DB_DIR', r'D:\app\data'), 'knowledge_base')
 os.makedirs(KB_DIR, exist_ok=True)
+
+# 检索相关性下限：低于该分数视为「知识库里没有相关内容」，避免模型拿无关片段硬编
+RELEVANCE_FLOOR = 0.10
 
 # 全局缓存
 _embedding_model = None
@@ -44,6 +48,23 @@ _embedding_cache = {}  # query->embedding缓存
 
 CACHE_TTL = 24 * 3600
 MAX_HISTORY_TURNS = 5
+
+# 回答生成后的数字核验（services.kb_verify）
+from services.kb_verify import verify_note  # noqa: E402
+
+
+def _live_asof(live_block):
+    """实时数据块的数据时间，用作答案缓存键的一部分：快照更新后旧答案不再命中。"""
+    m = re.search(r'数据时间 (\d{4}-\d{2}-\d{2} \d{2}:\d{2})', live_block or '')
+    return m.group(1) if m else ''
+
+
+def _live_context(live_block):
+    """把实时数据块包装成一条「来源」，供前端来源面板展示（不占 [来源N] 编号）。"""
+    m = re.search(r'【实时数据】(.+?)（', live_block or '')
+    return {'title': '项目助手实时快照 · %s' % (m.group(1) if m else '项目数据'),
+            'category': '实时数据', 'content': (live_block or '')[:600], 'doc_id': '',
+            'live': True}
 
 # 项目关键词 -> eDart 项目Key（用于按项目范围过滤检索上下文，防止跨项目文档混入）
 # 长关键词在前，避免 'pasha row' 被 'pasha' 抢先命中
@@ -68,6 +89,83 @@ def _match_project(text):
         if kw in low:
             return key
     return None
+
+
+def is_noise_title(title):
+    """自测 / 临时 / CSV 行片段类文档不值得当来源。"""
+    t = str(title or '').strip().lower()
+    return bool(t) and (t.startswith('_') or '__' in t or 'selftest' in t)
+
+
+def build_suggestions(question, contexts=None, limit=3):
+    """规则生成推荐追问：不调 LLM，零延迟、零成本。
+
+    思路同 Copilot Chat 的 suggested follow-ups：围绕「同一个项目 + 换一个维度」，
+    让用户从一次问答自然滑到下一次，而不是每次都从零想问题。
+    """
+    q = (question or '').strip()
+    low = q.lower()
+    _display = {
+        'EKSANTOS': 'Santos', 'EKATLAS': 'Atlas', 'EKANDES': 'Andes',
+        'EKHARMONY': 'Harmony', 'EKARCEAULT': 'Arceau', 'EKPASHA': 'Pasha',
+        'EKPASHALOC': 'Pasha Row',
+    }
+    key = _match_project(q)
+    if key is None:
+        for c in (contexts or []):
+            key = _match_project((c.get('metadata') or {}).get('title', ''))
+            if key:
+                break
+    subject = _display.get(key, 'Santos')
+
+    metric_kw = ('性能', '功耗', '续航', 'ebl', 'thermal', '温度', '发热', '内存', 'cpu', 'fps', '跑分', '待机')
+    cr_kw = ('cr', 'bug', 'blocker', '未解决', '严重', '解决率', '缺陷', '工单', 'critical')
+    sched_kw = ('排期', '计划', '节点', '进度', '时间表', 'cwv', '什么时候', 'milestone', 'mr')
+    roster_kw = ('成员', '分工', '名单', 'roster', '负责人', '团队')
+
+    if any(k in low for k in metric_kw):
+        cand = [f'{subject} 的 EBL 续航数据怎么样？',
+                f'{subject} 的功耗趋势如何？',
+                f'{subject} 相比上周性能有什么变化？',
+                f'{subject} 的 Thermal 表现怎么样？']
+    elif any(k in low for k in cr_kw):
+        cand = [f'{subject} 当前有哪些 Blocker？',
+                f'{subject} 本周新增了多少 CR？',
+                f'{subject} 未解决 CR 的趋势怎么样？',
+                f'{subject} 的 Critical 问题主要在哪些模块？']
+    elif any(k in low for k in sched_kw):
+        cand = [f'{subject} 下一个节点是什么时候？',
+                f'{subject} 的排期相比上周有什么变化？',
+                f'{subject} 目前有哪些风险？',
+                f'{subject} 的 MR 节点完成情况如何？']
+    elif any(k in low for k in roster_kw):
+        cand = [f'{subject} 的模块负责人是谁？',
+                f'{subject} 的分工表最新版本是哪个？',
+                f'{subject} 项目成员有多少人？',
+                f'{subject} 的 RACI 是怎么分的？']
+    else:
+        cand = [f'{subject} 当前项目状态如何？',
+                f'{subject} 有哪些未解决 Blocker？',
+                f'{subject} 的性能数据如何？',
+                f'{subject} 的排期节点有哪些？']
+
+    def _norm(s):
+        return re.sub(r'[\s，。？?！!、：:；;（）()【】\[\]]+', '', s or '')
+
+    out = []
+    nq = _norm(q)
+    for s in cand:
+        if not s:
+            continue
+        ns = _norm(s)
+        # 与原问题高度重合的追问没有价值，跳过
+        if ns == nq or (len(ns) >= 6 and (ns in nq or nq in ns)):
+            continue
+        if s not in out:
+            out.append(s)
+        if len(out) >= limit:
+            break
+    return out
 
 
 def _filter_contexts_by_project(contexts, question):
@@ -150,7 +248,26 @@ def classify_document(title: str, content: str) -> str:
     return '其他'
 
 
-def get_llm_response(prompt: str, system: str = None, temperature: float = 0.3) -> str:
+def _friendly_llm_error(e):
+    """把底层模型报错翻译成用户能看懂的提示。"""
+    msg = str(e)
+    if '401' in msg or 'Unauthorized' in msg:
+        return ('模型 API Key 无效或已过期（401）。数据类问题可以直接问我，'
+                '例如「所有项目状态」「Santos 未解决 CR」；'
+                '文档问答请先到「AI 助手」页更新 API Key。')
+    if '429' in msg or 'quota' in msg.lower():
+        if '1302' in msg or '速率限制' in msg:
+            return '模型账户请求频率超限（429 速率限制），请等 1 分钟后再试。'
+        if '1305' in msg or '访问量过大' in msg:
+            return '所选模型当前访问量过大（429 过载），请稍后再试，或在「AI 助手」页临时切换其它模型。'
+        if '余额不足' in msg or '资源包' in msg:
+            return '模型账户余额不足（429）：该模型需付费资源包，请充值，或切换到免费模型（如 GLM-4.7 Flash）。'
+        return '模型调用超限（429），请稍后再试或检查 API 额度。'
+    return f"AI 回答失败: {msg}"
+
+
+def get_llm_response(prompt: str, system: str = None, temperature: float = 0.3,
+                     max_tokens: int = 2000) -> str:
     from services.ai.factory import get_ai_service
     from services.ai.base import ChatMessage
     ai = get_ai_service()
@@ -162,14 +279,14 @@ def get_llm_response(prompt: str, system: str = None, temperature: float = 0.3) 
             ChatMessage(role="system", content=sys_msg),
             ChatMessage(role="user", content=prompt)
         ]
-        resp = ai.chat(messages, temperature=temperature, max_tokens=2000)
+        resp = ai.chat(messages, temperature=temperature, max_tokens=max_tokens)
         return resp.content
     except Exception as e:
         logger.error(f"AI 调用失败: {e}")
-        return f"AI 回答失败: {str(e)}"
+        return _friendly_llm_error(e)
 
 
-def get_llm_stream(prompt, system=None, temperature=0.3):
+def get_llm_stream(prompt, system=None, temperature=0.3, max_tokens=2000):
     # 流式LLM生成，逐token yield字符串
     from services.ai.factory import get_ai_service
     from services.ai.base import ChatMessage
@@ -183,12 +300,12 @@ def get_llm_stream(prompt, system=None, temperature=0.3):
         ChatMessage(role="user", content=prompt)
     ]
     try:
-        for chunk in ai.chat_stream(messages, temperature=temperature, max_tokens=2000):
+        for chunk in ai.chat_stream(messages, temperature=temperature, max_tokens=max_tokens):
             if chunk:
                 yield chunk
     except Exception as e:
         logger.error(f"AI 流式调用失败: {e}")
-        yield f"AI 回答失败: {str(e)}"
+        yield _friendly_llm_error(e)
 
 
 def get_ai_config():
@@ -202,7 +319,7 @@ def get_ai_config():
                 "SELECT api_key, base_url, model FROM ai_configs WHERE is_active=1 LIMIT 1"
             )).fetchone()
             if row and row[0]:
-                return {'api_key': row[0], 'base_url': row[1] or 'https://open.bigmodel.cn/api/paas/v4', 'model': row[2] or 'glm-4-plus'}
+                return {'api_key': row[0], 'base_url': row[1] or 'https://open.bigmodel.cn/api/paas/v4', 'model': row[2] or 'glm-4.7-flash'}
     except Exception as e:
         logger.error(f"获取AI配置失败: {e}")
     # 兜底：ai_configs 表为空时，复用全局 AI 服务配置（user_preferences 旧格式 / 环境变量）
@@ -213,7 +330,7 @@ def get_ai_config():
             return {
                 'api_key': svc.api_key,
                 'base_url': getattr(svc, 'base_url', '') or 'https://open.bigmodel.cn/api/paas/v4',
-                'model': getattr(svc, 'model', 'glm-4v-plus'),
+                'model': getattr(svc, 'model', 'glm-4.6v'),
             }
     except Exception as e:
         logger.error(f"获取AI配置(兜底)失败: {e}")
@@ -360,9 +477,11 @@ def rewrite_query(question: str) -> str:
     return question
 
 
+_CHROMA_INIT_LOCK = threading.RLock()
+
+
 class KnowledgeBase:
     """智能知识库 v3.0"""
-
     def __init__(self, user_id: int = 1):
         self.user_id = user_id
         self.db_path = os.path.join(KB_DIR, f'user_{user_id}')
@@ -374,17 +493,21 @@ class KnowledgeBase:
     @property
     def client(self):
         if self._client is None:
-            import chromadb
-            self._client = chromadb.PersistentClient(path=self.db_path)
+            with _CHROMA_INIT_LOCK:
+                if self._client is None:
+                    import chromadb
+                    self._client = chromadb.PersistentClient(path=self.db_path)
         return self._client
 
     @property
     def collection(self):
         if self._collection is None:
-            self._collection = self.client.get_or_create_collection(
-                name="knowledge_docs_v2",
-                metadata={"hnsw:space": "cosine"}
-            )
+            with _CHROMA_INIT_LOCK:
+                if self._collection is None:
+                    self._collection = self.client.get_or_create_collection(
+                        name="knowledge_docs_v2",
+                        metadata={"hnsw:space": "cosine"}
+                    )
         return self._collection
 
     def _rebuild_bm25(self):
@@ -397,19 +520,31 @@ class KnowledgeBase:
         except Exception as e:
             logger.error(f"BM25重建失败: {e}")
 
-    def add_document(self, doc_id: str, title: str, content: str, metadata: Dict = None) -> bool:
+    def add_document(self, doc_id: str, title: str, content: str, metadata: Dict = None,
+                     replace_same_title: bool = True) -> bool:
         try:
+            # 解析失败占位文本不入库：否则知识库里会出现"有文档但内容是报错"的垃圾条目，
+            # 检索命中后既回答不了问题，还会挤掉真正有用的内容
+            _probe = (content or '').strip()
+            if (not _probe) or len(_probe) < 20 \
+                    or _probe.startswith(('Excel 解析失败', 'PDF 解析失败', 'Word 解析失败', '解析失败')) \
+                    or '云文件提供程序未运行' in _probe[:200] \
+                    or 'Invalid argument' in _probe[:120]:
+                logger.warning(f"跳过无效内容入库: {title} ({_probe[:60]})")
+                return False
+
             # 同名替换：如果已有同名文档，先删旧版本
-            existing = self.list_documents()
-            for doc in existing:
-                if doc.get('title') == title and doc.get('doc_id') != doc_id:
-                    old_id = doc.get('doc_id')
-                    if old_id:
-                        try:
-                            self.delete_document(old_id)
-                            logger.info(f"替换旧版本: {old_id} -> {doc_id}")
-                        except Exception as e:
-                            logger.warning(f"删除旧版本失败: {e}")
+            if replace_same_title:
+                existing = self.list_documents()
+                for doc in existing:
+                    if doc.get('title') == title and doc.get('doc_id') != doc_id:
+                        old_id = doc.get('doc_id')
+                        if old_id:
+                            try:
+                                self.delete_document(old_id)
+                                logger.info(f"替换旧版本: {old_id} -> {doc_id}")
+                            except Exception as e:
+                                logger.warning(f"删除旧版本失败: {e}")
             
             chunks = self._split_text(content, chunk_size=800, overlap=150)
             if not chunks:
@@ -439,7 +574,8 @@ class KnowledgeBase:
             logger.error(f"添加文档失败: {e}")
             return False
 
-    def query(self, question: str, top_k: int = 8, category: str = None) -> List[Dict]:
+    def query(self, question: str, top_k: int = 8, category: str = None,
+              doc_filter: List[str] = None) -> List[Dict]:
         """混合检索：向量 + BM25 + 语义触发"""
         try:
             all_data = self.collection.get()
@@ -470,8 +606,12 @@ class KnowledgeBase:
                 else:
                     ve = get_embedding_func()([v])
                     _embedding_cache[v] = ve
-                vr = self.collection.query(query_embeddings=ve, n_results=15,
-                    where={"category": category} if category else None)
+                # @ 引用指定文档时，向量检索直接按 doc_id 收窄，减少后续过滤量
+                _where = {"category": category} if category else None
+                if doc_filter:
+                    _df = {"doc_id": {"$in": list(doc_filter)}}
+                    _where = {"$and": [_where, _df]} if _where else _df
+                vr = self.collection.query(query_embeddings=ve, n_results=15, where=_where)
                 if vr and vr['documents'] and vr['documents'][0]:
                     all_vec_docs.extend(vr['documents'][0])
                     all_vec_metas.extend(vr['metadatas'][0])
@@ -527,10 +667,38 @@ class KnowledgeBase:
                         })
 
             # 3.5 语义触发：CR/bug类查询强制拉cr_analysis_latest的概览chunk
+            # 注意：'性能/功耗/续航/数据' 属于指标类问题，不能被当成 CR 问题处理，
+            # 否则「Santos 的性能数据如何」会被 CR 概览（Bug 数）抢答。
+            metric_triggers = ['性能', '功耗', '续航', '待机', '发热', '温度', 'thermal', 'power',
+                               'battery', 'ebl', '电流', '耗电', '内存', 'cpu', 'fps', '卡顿',
+                               '流畅度', 'benchmark', '跑分']
+            is_metric_q = any(kw in q_lower for kw in metric_triggers)
             cr_triggers = ['cr', 'bug', '问题状态', '未解决', '严重', '阻塞', 'blocker', 'critical',
-                          '解决率', '新增问题', '本周', '趋势', 'mttr', 'mttf', '性能', 'summary',
-                          '概览', '总数', '还有多少', '剩多少']
-            if any(kw in q_lower for kw in cr_triggers):
+                          '解决率', '新增问题', '趋势', 'mttr', 'mttf', '缺陷', '工单', '闭环率']
+            if is_metric_q:
+                # 指标类问题：优先把真正的数据文档（报表/Workbook/功耗/Thermal）送进候选
+                # 点名了项目时，明确属于其它项目的指标文档不参与（避免 AIW 的功耗文档回答 Santos）
+                asked_key = _match_project(question)
+                for idx, doc in enumerate(all_data['documents']):
+                    meta = all_data['metadatas'][idx] or {}
+                    title = (meta.get('title') or '').lower()
+                    if any(k in title for k in ('数据报表', 'workbook', 'thermal', '功耗', '性能', 'ebl', '续航')) \
+                            and any(k in doc for k in ('功耗', '续航', '性能', 'Thermal', 'EBL', '电流', 'mAh', 'mA')):
+                        doc_key = _match_project(meta.get('title') or '')
+                        if asked_key and doc_key and doc_key != asked_key:
+                            continue
+                        did = all_data['ids'][idx]
+                        if did not in seen_ids:
+                            seen_ids.add(did)
+                        candidates.append({
+                            "content": doc,
+                            "metadata": meta,
+                            # 同项目的数据文档优先于别的项目/通用模板
+                            "score": 1.9 if (asked_key and doc_key == asked_key) else 1.5,
+                            "source": "metric_boost",
+                            "_did": did
+                        })
+            elif any(kw in q_lower for kw in cr_triggers):
                 for idx, doc in enumerate(all_data['documents']):
                     meta = all_data['metadatas'][idx] or {}
                     if meta.get('doc_id') == 'cr_analysis_latest' and ('总问题数' in doc or '未解决' in doc or '解决率' in doc):
@@ -545,26 +713,63 @@ class KnowledgeBase:
 
             # 4. Rerank
             # 4.0 先按项目范围收敛，避免其它项目的当日快照把名额占满
+            # @ 引用：只在用户点名的文档里找，BM25/语义触发拉进来的其它文档一律剔除
+            if doc_filter:
+                _dfs = set(doc_filter)
+                candidates = [c for c in candidates
+                              if (c.get('metadata') or {}).get('doc_id') in _dfs]
             candidates = _filter_contexts_by_project(candidates, question)
             # 4.1 时效优先：带 48h 内数据时间的文档（如当日项目快照）直接进入 boosted 池，
             # 保证不被历史文档（"Santos的状态"之类）在语义精排里压过去。
             now_epoch = time.time()
+            metric_intent = any(kw in q_lower for kw in ('性能', '功耗', '续航', '待机', '发热', '温度',
+                                                         'thermal', 'power', 'battery', 'ebl', '电流', '耗电'))
+            cr_intent = any(kw in q_lower for kw in ('cr', 'bug', '问题', '未解决', '阻塞', 'blocker',
+                                                     'critical', '缺陷', '工单', '解决率'))
+            if metric_intent and not cr_intent:
+                # 纯指标问题：CR 状态快照完全不参与，避免"性能=303个Bug"这类答非所问
+                def _is_snapshot(c):
+                    m = c.get('metadata') or {}
+                    return (m.get('doc_id') == 'cr_analysis_latest'
+                            or m.get('category') == 'CR数据'
+                            or '项目状态' in (m.get('title') or ''))
+                candidates = [c for c in candidates if not _is_snapshot(c)]
             for c in candidates:
                 t = _context_epoch(c.get('metadata') or {})
+                meta = c.get('metadata') or {}
+                is_snapshot = (meta.get('doc_id') == 'cr_analysis_latest'
+                               or meta.get('category') == 'CR数据'
+                               or '项目状态' in (meta.get('title') or ''))
+                # 指标类问题不吃"当日快照"时效加成，否则 CR 快照会挤掉真正的性能/功耗数据
+                if metric_intent and is_snapshot:
+                    continue
                 if t and (now_epoch - t) <= 48 * 3600 and c.get('score', 0) < 2.0:
                     c['score'] = 2.2
                     c['source'] = c.get('source', '') + '+fresh_boost'
             boosted = [c for c in candidates if c.get('score', 0) >= 2.0]
             normal = [c for c in candidates if c.get('score', 0) < 2.0]
 
-            # 先用向量粗排截断到15段，再送reranker精排，控制CPU耗时
+            # 先用向量粗排截断，再送reranker精排，控制CPU耗时
             normal.sort(key=lambda x: x["score"], reverse=True)
             rerank_budget = max(top_k - len(boosted), 6)
-            normal_for_rerank = normal[:15]
+            # 同一文档最多进 2 个 chunk：否则一份模板文档能把精排名额全占满，把真正的项目文档挤掉
+            _seen_doc = {}
+            _short = []
+            for c in normal:
+                _m = c.get('metadata') or {}
+                _k = _m.get('doc_id') or _m.get('title') or c.get('_did')
+                if _seen_doc.get(_k, 0) >= 2:
+                    continue
+                _seen_doc[_k] = _seen_doc.get(_k, 0) + 1
+                _short.append(c)
+                if len(_short) >= 8:
+                    break
+            normal_for_rerank = _short
             if len(normal) > top_k - len(boosted):
                 reranker = get_rerank_model()
                 if reranker:
-                    pairs = [(question, c["content"]) for c in normal_for_rerank]
+                    # 只截前 600 字送精排：rerank 看的是相关性，长表格全文进模型纯浪费 CPU
+                    pairs = [(question, (c["content"] or "")[:600]) for c in normal_for_rerank]
                     scores = reranker.predict(pairs)
                     for i, c in enumerate(normal_for_rerank):
                         c["rerank_score"] = float(scores[i])
@@ -605,6 +810,17 @@ class KnowledgeBase:
                 base = c.get('rerank_score', c.get('score', 0))
                 if fb and fb < 0:
                     base = base + fb * 0.1
+                # 5.0 归一化相关性(0~1)：rerank 输出是 logits（可正可负），
+                # 不能直接和余弦相似度、触发分混在一起比阈值，否则相关问题会被全判成"低相关"
+                if 'rerank_score' in c:
+                    rel = 1.0 / (1.0 + math.exp(-max(-20.0, min(20.0, c['rerank_score']))))
+                elif c.get('source', '').startswith(('vector',)):
+                    rel = max(0.0, min(1.0, c.get('score', 0)))
+                elif 'boost' in c.get('source', '') or c.get('score', 0) >= 1.5:
+                    rel = 0.9
+                else:
+                    rel = max(0.0, min(1.0, c.get('score', 0)))
+                c['_rel'] = rel
                 # 5.1 数据新鲜度：带近期数据时间的文档小幅加分，长期未更新的降权，
                 # 避免旧文档压过当日快照（引用块的"数据时间"与核心数值才一致）
                 t = _context_epoch(c.get('metadata') or {})
@@ -619,20 +835,28 @@ class KnowledgeBase:
             # 按文档聚合：同一文档的多个chunk合并，保留最高分chunk的分数
             by_doc = {}
             for c in all_results:
-                did = c.get('metadata', {}).get('doc_id', c.get('_did', ''))
+                meta = c.get('metadata') or {}
+                # 没有 doc_id 时用标题兜底，避免所有无 id 的 chunk 被合并成一条
+                did = meta.get('doc_id') or meta.get('title') or c.get('_did') or (c.get('content') or '')[:40]
                 if did not in by_doc:
                     by_doc[did] = c
                 else:
                     # 合并内容
                     by_doc[did]['content'] += '\n' + c['content']
             merged = sorted(by_doc.values(), key=lambda x: x.get('_adjusted_score', 0), reverse=True)
+            # 相关性下限：全都接近 0 说明知识库里确实没有相关内容，
+            # 宁可回答"没有资料"，也不要让模型拿无关片段编答案。
+            best_score = max((m.get('_rel', 0) for m in merged), default=0)
+            if merged and best_score < RELEVANCE_FLOOR:
+                logger.info(f"检索相关性过低(best_rel={best_score:.2f})，视为无相关内容: {question!r}")
+                return []
             return merged[:top_k]
         except Exception as e:
             logger.error(f"查询失败: {e}")
             return []
 
-    def _cache_lookup(self, question, extra_facts, use_cache):
-        facts_str = '|'.join(extra_facts) if extra_facts else ''
+    def _cache_lookup(self, question, extra_facts, use_cache, salt=''):
+        facts_str = ('|'.join(extra_facts) if extra_facts else '') + (salt or '')
         cache_key = hashlib.md5((question + facts_str).encode()).hexdigest()
         if use_cache and cache_key in _answer_cache:
             cached = _answer_cache[cache_key]
@@ -661,12 +885,16 @@ class KnowledgeBase:
                 pass
         return cache_key, None
 
-    def _retrieve(self, question, history=None):
+    def _retrieve(self, question, history=None, doc_filter=None):
         """检索管线：路由/改写/multihop/联系上文/HyDE/混合检索，返回contexts"""
         has_specific_entity = any(kw in question for kw in ['andes', 'arceau', 'santos', 'harmony', 'madison', 'qira', 'cwv', 'spm', '负责人', '成员', '名单', '分工', 'roster', '计划', '排期'])
         is_simple = len(question) < 15 and has_specific_entity
+        metric_q = any(kw in question for kw in ('性能', '功耗', '续航', '待机', '发热', '温度', '电流',
+                                                 '耗电', 'thermal', 'power', 'battery', 'EBL', '内存', 'CPU'))
 
-        rewrite_needed = not is_simple and len(question) > 12 and any(kw in question for kw in ['怎么', '为什么', '如何', '区别', '对比', '分析', '多少', '哪些', '怎么修', '状态'])
+        # 指标类问题不做改写/HyDE：改写容易把它带上"CR/状态"的语义，反而检索到无关快照
+        rewrite_needed = (not is_simple and not metric_q and len(question) > 12
+                          and any(kw in question for kw in ['怎么', '为什么', '如何', '区别', '对比', '分析', '多少', '哪些', '怎么修', '状态']))
         rewritten = rewrite_query(question) if rewrite_needed else question
         logger.info(f"查询改写: '{question}' -> '{rewritten}'")
 
@@ -679,7 +907,7 @@ class KnowledgeBase:
                 sub = get_llm_response(split_prompt, system="只输出子问题，每行一个，不要解释。", temperature=0.1)
                 sub_questions = [l.strip() for l in sub.strip().split('\n') if l.strip() and len(l.strip()) > 3]
                 for sq in sub_questions[:3]:
-                    extra_contexts.extend(self.query(sq, top_k=4))
+                    extra_contexts.extend(self.query(sq, top_k=4, doc_filter=doc_filter))
                 logger.info(f"Multi-hop: {len(sub_questions)}个子问题，{len(extra_contexts)}个额外chunk")
             except Exception as e:
                 logger.warning(f"Multi-hop失败: {e}")
@@ -698,7 +926,8 @@ class KnowledgeBase:
                 logger.info(f"短问题联系上文: '{question}' -> '{search_query}'")
 
         hyde_query = search_query
-        if not is_simple and len(question) > 10 and any(kw in question for kw in ['是什么', '有什么', '怎么', '如何', '为什么', '哪些', '多少', '状态', '趋势']):
+        if (not metric_q and not is_simple and len(question) > 10
+                and any(kw in question for kw in ['是什么', '有什么', '怎么', '如何', '为什么', '哪些', '多少', '状态', '趋势'])):
             try:
                 hyde_prompt = f"请用2-3句话假设性回答这个问题，用于知识库检索增强。问题：{question}"
                 hyde_doc = get_llm_response(hyde_prompt, system="你是检索增强专家，生成假设性回答帮助检索。", temperature=0.3)
@@ -707,9 +936,9 @@ class KnowledgeBase:
             except Exception:
                 pass
 
-        contexts = self.query(hyde_query, top_k=5)
+        contexts = self.query(hyde_query, top_k=5, doc_filter=doc_filter)
         if not contexts:
-            contexts = self.query(question, top_k=5)
+            contexts = self.query(question, top_k=5, doc_filter=doc_filter)
         if extra_contexts:
             seen = set()
             for c in contexts:
@@ -723,7 +952,7 @@ class KnowledgeBase:
         contexts = _filter_contexts_by_project(contexts, question)
         return contexts
 
-    def _build_prompt(self, question, contexts, extra_facts, history):
+    def _build_prompt(self, question, contexts, extra_facts, history, live_block=None):
         history_context = ""
         recent = history if history else (_chat_history.get(self.user_id, [])[-MAX_HISTORY_TURNS:])
         if recent:
@@ -735,12 +964,45 @@ class KnowledgeBase:
         facts_context = ""
         if extra_facts:
             facts_context = "\n## 用户自定义事实（必须优先参考）：\n" + "\n".join([f"- {f}" for f in extra_facts]) + "\n"
+        # 实时数据（项目助手快照）：数值以它为准，引用时标注 [实时数据]
+        live_section = ""
+        if live_block:
+            live_section = ("\n## 实时数据（项目助手快照，引用时标注 [实时数据]；与知识库内容冲突时以它为准）：\n"
+                            + live_block + "\n")
         context_text = "\n\n---\n\n".join([
             f"[来源{i+1}: {c['metadata'].get('title', '未知')} | {c['metadata'].get('category', '其他')}]\n{c['content']}"
             for i, c in enumerate(contexts)
         ])
-        prompt = f"""请根据以下知识库内容回答用户的问题。
+        q_lower = (question or '').lower()
+        metric_q = any(k in question for k in ('性能', '功耗', '续航', '待机', '发热', '温度', '电流',
+                                              '耗电', 'thermal', 'power', 'battery', 'EBL', '内存', 'CPU'))
+        cr_q = any(k in q_lower for k in ('cr', 'bug', '问题', '风险', '状态', '阻塞', 'blocker',
+                                          'critical', '缺陷', '工单', '解决率'))
+        if metric_q:
+            special_rules = """13. **指标类问题专用格式（强制）**：用户要的是可量化指标（性能/功耗/续航/内存/温度等），不是 CR 问题清单。
+    回答必须：
+    - 直接给指标数值 + 单位 + 数据时间 + 来源（如 [来源2]）；有多组数值就列表格。
+    - 严禁用 Bug 数、CR 状态、健康度分数代替指标回答。
+    - 如果知识库内容里没有这项指标的数据，直接回复"知识库中没有该指标的数据（现有资料仅包含…）"，不要推测、不要拿其它指标凑数。
+    - 上面若有「实时数据」：其中专项测试类 CR 的标题带实测值与标准值（如"亮屏时延 623ms，标准 300ms"），这属于指标数据，应当引用并标注 [实时数据]，不能因为"知识库文档里没有"就说没有数据。"""
+        elif cr_q:
+            special_rules = """13. **项目问题 / 状态类问题的回答方式**（用户问"有什么问题""现在怎么样""风险""CR 情况"等）：
 
+    **核心结论**：1–2 句说清整体状态（最严重的问题是什么、集中在哪），并写明数据截止时间。
+
+    **按严重程度分组**：Blocker / Critical / Major，只列资料里确实有的，每条格式：[CR单号] 问题标题（模块）[来源N]。
+
+    **根因与共性**：只有当资料里多条问题指向同一原因时才写，并说明是哪几条支撑了这个判断；资料不足以判断时写"资料不足以判断根因"，不要推测。
+
+    **趋势**：只有资料里有前后两个时间点的数字时才写，格式"从 X（日期）到 Y（日期）"；没有就不写这一节。
+
+    **建议**：只给资料里能支撑的方向（已有结论、负责人、计划节点）；属于你自己推断的，句末标"（推断）"。
+
+    以上各节按需出现，没有依据的小节直接省略，不要为了凑结构写空话。不要用 emoji 色块。"""
+        else:
+            special_rules = """13. **通用格式**：先给结论（含数据截止时间），再分点给支撑事实，每点标来源；结论不清楚时直接说明资料不足。"""
+        prompt = f"""请根据以下知识库内容回答用户的问题。
+{live_section}
 ## 知识库内容：
 {context_text}
 {facts_context}{history_context}
@@ -749,63 +1011,33 @@ class KnowledgeBase:
 
 ## 要求：
 1. 语言一致：中文问用中文答，英文问用英文答
-2. 专业术语保留原文（CP1, DVT, TR, EVB, OTA等不翻译）
-3. 优先使用知识库中的具体数字和日期，不要说"无法确定"
-4. 主动从数据中统计计算
-5. 基于知识库内容回答，不要编造
-6. **不要轻易说"找不到"**：如果知识库内容里有表格、人员列表、分工表、花名册等数据，即使格式是表格形式，也必须从中提取信息回答。只有当知识库内容完全不涉及问题主题时，才说明找不到。
-7. 回答简洁，重点突出
-8. 引用来源用[来源1][来源2]标注
-9. **如果问项目整体里程碑/Schedule日期，优先使用Device HW或Device SW的Plan行数据，不要用Strap/Companion APP/Moto Fit等子模块的日期代替主项目日期**
-10. **答案自检**：如果某个结论在知识库中没有直接支撑，标注"(未验证)"；如果有支撑，正常回答
-11. 用户说"生成excel/表格"时，直接输出Markdown表格即可，不要说"无法生成Excel"，前端有导出按钮。
-12. **冲突检测**：如果不同来源对同一问题给出不同答案（如不同文档对同一角色/日期/人员说法不同），必须列出所有说法并标注来源。
-15. **时效优先（强制）**：同一指标在不同来源给出不同数值时（例如不同日期的项目状态文档），必须以数据时间最新的来源为准作为核心结论，并把旧数值标注为"（历史：来源N，数据时间…）"；数据时间缺失的来源不得压过带明确时间来源的数值。
-16. **严重度口径不许混用（强制）**：项目状态文档里"未解决 BC（Blocker+Critical）"是合计数，"未解决 Blocker"是单一口径。用户问 Blocker/阻塞问题时只取"未解决 Blocker"那一行的数值，禁止用 BC 合计数或"Top 30 未解决 BC 清单"的条数代替；问 Critical 同理，只有明确问"BC/Blocker+Critical"时才用合计值。
-14. **证据链（强制）**：回答里每个关键结论都要用 [来源N] 标注；如果知识库内容不足以支撑结论，直接回复"知识库中没有足够依据回答这个问题。"，不要猜测、不要用常识补全。
-13. **问题查询类问题专用格式**：当用户询问某模块/项目的"有什么问题"、"现在怎么样"、"状态如何"、"风险"、"CR情况"等问题时，必须严格按照以下五维结构回答：
-
-    ### 一、核心总结
-    用1-2句话概括当前整体状态，包括：模块PASS/FAIL判定、问题总数、最严重问题的一句话描述。
-
-    ### 二、根因分析
-    从所有问题中提炼共性，分析根本原因：
-    - 是硬件问题、软件问题、算法问题还是测试环境问题？
-    - 问题是否集中在某个特定场景/版本/设备？
-    - 是否存在系统性缺陷（如某个底层模块导致多个上层问题）？
-
-    ### 三、按严重程度分类
-    按 Blocker / Critical / Major 三级分类，每级列出TOP问题（不超过5个）：
-    - **🔴 Blocker（阻塞级）**：影响核心功能、无法绕过、必须立即修复
-    - **🟠 Critical（严重级）**：严重影响体验、有临时方案、需优先修复
-    - **🟡 Major（一般级）**：影响较小、可延后修复
-    每个问题格式：[CR单号] 问题标题（负责人）
-
-    ### 四、趋势对比
-    与之前状态对比（如果知识库中有历史数据）：
-    - 新增问题：列出本周/本次新增的关键问题
-    - 已解决问题：列出已关闭/已修复的问题
-    - 变化趋势：问题数量是上升/下降/稳定？哪些模块在改善/恶化？
-
-    ### 五、解决方案建议
-    针对TOP问题给出具体建议：
-    - 每个关键问题的建议修复方向或排查思路
-    - 修复优先级排序（P0/P1/P2）
-    - 是否需要跨团队协作？建议指派给谁？
-
-    **注意**：以上五个部分必须全部包含，即使某些部分数据不足也要说明"暂无相关数据"。不要只罗列问题单，必须有分析和总结。"""
+2. 专业术语保留原文（CP1, DVT, TR, EVB, OTA 等不翻译）
+3. **结论先行**：第一段直接回答问题并写明数据的截止时间，再给支撑事实；内容多时用 **小标题** 分节
+4. **只用资料里的事实**：数字、日期、结论必须来自上面的知识库内容，不要用常识或记忆补全；资料与问题无关时直接说明"知识库中没有相关资料"，不要用无关内容强行拼凑答案
+5. **每个关键结论都要有出处**：句末标 [来源N]；由证据推理出来、资料里没有原话的判断，句末标"（推断）"
+6. **数字纪律**：数字照抄原文（保留单位与千分位）；需要你自己计算（求和、差值、占比）时，在结果后紧跟"（推算）"
+7. **时效优先**：同一指标多个来源数值不同时，以数据时间最新的为准作为结论，旧值注明"（历史：来源N，数据时间…）"；没有标注时间的来源不能压过带明确时间的来源
+8. **冲突要摆出来**：不同来源对同一事实说法不同、又无法判断新旧时，列出各说法并标来源
+9. **严重度口径不混用**："未解决 BC（Blocker+Critical）"是合计数，"未解决 Blocker"是单一口径；问 Blocker 只取 Blocker 那一行的数值，禁止用 BC 合计数代替
+10. **里程碑日期**：问项目整体 Schedule 时优先用 Device HW / Device SW 的 Plan 行，不用子模块（Strap / Companion APP / Moto Fit）的日期代替
+11. 多指标对比用 Markdown 表格；用户要"表格 / Excel"时直接输出 Markdown 表格（前端有导出按钮）
+12. 回答简洁，重点突出；不用 emoji
+13. **依据不足时直说**：知识库内容不足以回答时，回复"知识库中没有足够依据回答这个问题。"并说明缺哪类资料，不要猜测
+{special_rules}"""
         return prompt
 
     def _dedup_contexts(self, contexts):
         seen_titles, unique_contexts = set(), []
         for c in contexts:
             t = c['metadata'].get('title', '')
+            if t and is_noise_title(t):
+                continue                      # 自测/临时文档不进入来源
             if t and t not in seen_titles:
                 seen_titles.add(t)
                 unique_contexts.append({
                     "title": t,
                     "category": c['metadata'].get('category', '其他'),
-                    "content": c['content'][:200],
+                    "content": c['content'][:600],
                     "doc_id": c['metadata'].get('doc_id', '')
                 })
         return unique_contexts
@@ -815,20 +1047,28 @@ class KnowledgeBase:
         if self.user_id in _chat_history and len(_chat_history[self.user_id]) > MAX_HISTORY_TURNS * 2:
             _chat_history[self.user_id] = _chat_history[self.user_id][-MAX_HISTORY_TURNS*2:]
 
-    def ask(self, question, use_cache=True, extra_facts=None, history=None):
-        cache_key, cached = self._cache_lookup(question, extra_facts, use_cache)
+    def ask(self, question, use_cache=True, extra_facts=None, history=None, live_block=None):
+        cache_key, cached = self._cache_lookup(question, extra_facts, use_cache,
+                                               salt='live:' + _live_asof(live_block))
         if cached:
             return cached
         contexts = self._retrieve(question, history)
-        if not contexts:
+        if not contexts and not live_block:
             return {"answer": "知识库中没有找到相关信息，请先上传文档。", "contexts": [],
                     "citations": [], "insufficient": True}
-        prompt = self._build_prompt(question, contexts, extra_facts, history)
+        prompt = self._build_prompt(question, contexts, extra_facts, history, live_block)
         answer = get_llm_response(prompt)
         self._save_turn(question, answer)
         unique_contexts = self._dedup_contexts(contexts)
+        if live_block:
+            unique_contexts.append(_live_context(live_block))
         from services.kb_citation import append_citations, build_citations, is_insufficient
         insufficient = is_insufficient(answer)
+        # 数字核验：回答里的数字/日期逐个到证据里找出处，没出处的附在末尾提示复核
+        evidence = [live_block or ''] + [c.get('content', '') for c in contexts]
+        note = '' if insufficient else verify_note(answer, evidence)
+        if note:
+            answer += note
         citations = [] if insufficient else build_citations(contexts)
         answer = append_citations(answer, citations)
         try:
@@ -843,20 +1083,54 @@ class KnowledgeBase:
         return {"answer": answer, "contexts": unique_contexts,
                 "citations": citations, "insufficient": insufficient, "cached": False}
 
-    def ask_stream(self, question, extra_facts=None, history=None):
-        """流式问答生成器：yield dict事件 {type: token/done/empty}"""
-        cache_key, cached = self._cache_lookup(question, extra_facts, True)
+    def ask_stream(self, question, extra_facts=None, history=None, doc_filter=None, live_block=None):
+        """流式问答生成器：yield dict 事件
+
+        事件类型：
+          status : stage=retrieve/read/generate，用于前端展示真实检索过程
+          token  : 增量正文
+          empty  : 没检索到相关内容
+          done   : 结束，带 contexts / citations / suggestions
+
+        live_block：项目助手快照的实时数据文本（指标类问题用），会并入证据并参与数字核验。
+        """
+        # @ 引用了具体文档时不复用全局缓存：否则「限定某篇文档」会命中「不限文档」的旧答案
+        if doc_filter:
+            cache_key = 'df:' + hashlib.md5(
+                (question + '|' + '|'.join(sorted(doc_filter))).encode()).hexdigest()
+            cached = None
+        else:
+            cache_key, cached = self._cache_lookup(question, extra_facts, True,
+                                                   salt='live:' + _live_asof(live_block))
         if cached:
+            yield {"type": "status", "stage": "read", "cached": True,
+                   "text": "命中缓存，直接回答",
+                   "titles": [c.get("title") for c in (cached.get("contexts") or [])][:3]}
             yield {"type": "token", "token": cached["answer"]}
             yield {"type": "done", "contexts": cached["contexts"],
                    "citations": cached.get("citations", []),
-                   "insufficient": cached.get("insufficient", False), "cached": True}
+                   "insufficient": cached.get("insufficient", False), "cached": True,
+                   "suggestions": build_suggestions(question, cached.get("contexts"))}
             return
-        contexts = self._retrieve(question, history)
-        if not contexts:
+        yield {"type": "status", "stage": "retrieve", "text": "正在检索知识库…"}
+        contexts = self._retrieve(question, history, doc_filter=doc_filter)
+        if not contexts and not live_block:
+            yield {"type": "status", "stage": "read", "text": "没有命中相关片段"}
             yield {"type": "empty"}
             return
-        prompt = self._build_prompt(question, contexts, extra_facts, history)
+        # 检索完立刻把「读了哪几篇」推给前端：这几秒等待因此变成可见的工作过程
+        _titles = []
+        for c in contexts:
+            t = (c.get("metadata") or {}).get("title") or c.get("title")
+            if t and t not in _titles:
+                _titles.append(t)
+        if live_block:
+            _titles.append('项目助手实时快照')
+        yield {"type": "status", "stage": "read",
+               "text": "正在阅读 " + "、".join(_titles[:3]) + ("…" if len(_titles) > 3 else ""),
+               "titles": _titles[:5], "count": len(_titles)}
+        yield {"type": "status", "stage": "generate", "text": "正在生成回答…"}
+        prompt = self._build_prompt(question, contexts, extra_facts, history, live_block)
         parts = []
         for token in get_llm_stream(prompt):
             parts.append(token)
@@ -864,8 +1138,15 @@ class KnowledgeBase:
         answer = "".join(parts)
         self._save_turn(question, answer)
         unique_contexts = self._dedup_contexts(contexts)
+        if live_block:
+            unique_contexts.append(_live_context(live_block))
         from services.kb_citation import append_citations, build_citations, is_insufficient
         insufficient = is_insufficient(answer)
+        evidence = [live_block or ''] + [c.get('content', '') for c in contexts]
+        note = '' if insufficient else verify_note(answer, evidence)
+        if note:
+            yield {"type": "token", "token": note}
+            answer += note
         citations = [] if insufficient else build_citations(contexts)
         if citations:
             block = append_citations('', citations)
@@ -882,26 +1163,37 @@ class KnowledgeBase:
             entry['q_emb'] = q_emb
         _answer_cache[cache_key] = entry
         yield {"type": "done", "contexts": unique_contexts,
-               "citations": citations, "insufficient": insufficient, "cached": False}
+               "citations": citations, "insufficient": insufficient, "cached": False,
+               "suggestions": build_suggestions(question, unique_contexts)}
 
     def list_documents(self) -> List[Dict]:
-        try:
-            data = self.collection.get()
-            docs_map = {}
-            if data and data['metadatas']:
-                for meta in data['metadatas']:
-                    did = meta.get('doc_id')
-                    if did and did not in docs_map:
-                        docs_map[did] = {
-                            "doc_id": did, "title": meta.get('title', '未命名'),
-                            "category": meta.get('category', '其他'), "chunk_count": 0
-                        }
-                    if did:
-                        docs_map[did]['chunk_count'] += 1
-            return list(docs_map.values())
-        except Exception as e:
-            logger.error(f"列出文档失败: {e}")
-            return []
+        for attempt in range(2):
+            try:
+                data = self.collection.get()
+                docs_map = {}
+                if data and data['metadatas']:
+                    for meta in data['metadatas']:
+                        did = meta.get('doc_id')
+                        if did and did not in docs_map:
+                            docs_map[did] = {
+                                "doc_id": did, "title": meta.get('title', '未命名'),
+                                "category": meta.get('category', '其他'), "chunk_count": 0,
+                                "source_id": meta.get('source_id'),
+                                "source_type": meta.get('source_type'),
+                            }
+                        if did:
+                            docs_map[did]['chunk_count'] += 1
+                return list(docs_map.values())
+            except Exception as e:
+                logger.error(f"列出文档失败(第{attempt + 1}次): {e}")
+                # 进程内首次连接偶发 tenant 未就绪，重建客户端后重试一次
+                if attempt == 0:
+                    import time as _t
+                    self._client = None
+                    self._collection = None
+                    _t.sleep(1)
+                    continue
+                return []
 
     def delete_document(self, doc_id: str) -> bool:
         try:

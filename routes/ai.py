@@ -49,6 +49,22 @@ def _get_user_ai_config(user_id):
     """获取用户的 AI 配置并创建服务"""
     config = ai_db.get_ai_config(user_id)
     if not config or not config.get('api_key'):
+        # 兼容旧版设置页：配置写在 user_preferences.ai_config（或环境变量）
+        try:
+            import ai_utils
+            legacy = ai_utils.get_ai_config(user_id) or {}
+            if legacy.get('enabled'):
+                config = {
+                    'provider': legacy.get('provider') or 'openai',
+                    'api_key': legacy.get('api_key', ''),
+                    'base_url': legacy.get('base_url', ''),
+                    'model': legacy.get('model', ''),
+                    'temperature': legacy.get('temperature', 0.7),
+                    'max_tokens': legacy.get('max_tokens', 2000),
+                }
+        except Exception as e:
+            logger.error(f'读取旧版 AI 配置失败: {e}')
+    if not config or not config.get('api_key'):
         return None, (jsonify({'status': 'error', 'error': 'AI 未配置，请先在设置中配置 API Key'}), 400)
 
     service_config = {
@@ -74,6 +90,22 @@ def get_config():
 
     configs = ai_db.list_ai_configs(user_id)
     active = ai_db.get_ai_config(user_id)
+    source = 'ai_configs'
+    if not active:
+        # 旧版设置页写入的配置也应当被视为「已配置」
+        try:
+            import ai_utils
+            legacy = ai_utils.get_ai_config(user_id) or {}
+            if legacy.get('enabled'):
+                active = {
+                    'provider': legacy.get('provider') or 'openai',
+                    'base_url': legacy.get('base_url', ''),
+                    'model': legacy.get('model', ''),
+                    'is_active': 1,
+                }
+                source = 'user_preferences'
+        except Exception:
+            pass
     # 不返回 api_key
     for c in configs:
         c.pop('api_key', None)
@@ -84,6 +116,7 @@ def get_config():
         'status': 'success',
         'configs': configs,
         'active': active,
+        'config_source': source,
         'is_configured': active is not None,
     })
 

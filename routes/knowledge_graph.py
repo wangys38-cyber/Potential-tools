@@ -749,7 +749,7 @@ def extract_knowledge():
         err_msg = str(e)
         logger.error(f'知识抽取失败: {e}')
         if 'timeout' in err_msg.lower() or '超时' in err_msg or 'Read timed out' in err_msg:
-            return jsonify({'error': 'AI 服务响应超时（180秒），建议：1.更换响应更快的模型（如 glm-4-flash）2.更换服务商（如 DeepSeek/豆包）3.减少抽取文本量'}), 504
+            return jsonify({'error': 'AI 服务响应超时（180秒），建议：1.更换响应更快的模型（如 glm-4.7-flash）2.更换服务商（如 DeepSeek/豆包）3.减少抽取文本量'}), 504
         return jsonify({'error': f'知识抽取失败: {err_msg}'}), 500
 
 

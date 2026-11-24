@@ -4,6 +4,7 @@ AI 工具函数共享模块
 """
 import os
 import json
+import time
 import logging
 import requests
 import crypto_utils
@@ -59,7 +60,7 @@ def get_ai_config(user_id=None):
     if not config.get('base_url'):
         config['base_url'] = 'https://dashscope.aliyuncs.com/api/v1'
     if not config.get('model'):
-        config['model'] = 'qwen-turbo'
+        config['model'] = 'qwen3.8-flash'
     config['enabled'] = bool(config.get('api_key', '').strip())
     return config
 
@@ -68,10 +69,10 @@ def get_ai_config(user_id=None):
 # 也不该写死某一家的模型 id —— 换服务商时会直接报「模型不存在」。
 VISION_MODELS_BY_PROVIDER = {
     'dashscope': 'qwen-vl-plus',
-    'bigmodel': 'glm-4v-flash',
-    'zhipu': 'glm-4v-flash',
-    'volces': 'doubao-seed-1-6-vision-250815',
-    'ark.cn': 'doubao-seed-1-6-vision-250815',
+    'bigmodel': 'glm-4.6v-flash',
+    'zhipu': 'glm-4.6v-flash',
+    'volces': 'doubao-seed-2-1-turbo-260628',
+    'ark.cn': 'doubao-seed-2-1-turbo-260628',
 }
 
 
@@ -125,29 +126,46 @@ def call_ai(messages, model=None, max_tokens=2000, temperature=0.7, timeout=60):
 
     base_url = ai_config.get('base_url', 'https://dashscope.aliyuncs.com/api/v1')
     api_key = ai_config.get('api_key', '')
-    use_model = model or ai_config.get('model', 'qwen-turbo')
+    use_model = model or ai_config.get('model', 'qwen3.8-flash')
     is_openai = 'dashscope' not in base_url
 
     if is_openai:
         # OpenAI 兼容格式（火山引擎/豆包等）
-        response = requests.post(
-            f"{base_url.rstrip('/')}/chat/completions",
-            headers={
-                'Authorization': f'Bearer {api_key}',
-                'Content-Type': 'application/json'
-            },
-            json={
-                'model': use_model,
-                'messages': messages,
-                'max_tokens': max_tokens,
-                'temperature': temperature
-            },
-            timeout=timeout
-        )
-        if response.status_code == 200:
-            result = response.json()
-            return result.get('choices', [{}])[0].get('message', {}).get('content', '')
-        else:
+        # 免费模型高峰期会返回 1305（访问量过大），退避重试几次再放弃
+        for attempt in range(3):
+            response = requests.post(
+                f"{base_url.rstrip('/')}/chat/completions",
+                headers={
+                    'Authorization': f'Bearer {api_key}',
+                    'Content-Type': 'application/json'
+                },
+                json={
+                    'model': use_model,
+                    'messages': messages,
+                    'max_tokens': max_tokens,
+                    'temperature': temperature
+                },
+                timeout=timeout
+            )
+            if response.status_code == 200:
+                result = response.json()
+                choice = (result.get('choices') or [{}])[0]
+                msg = choice.get('message', {}) or {}
+                content = (msg.get('content') or '').strip()
+                if not content:
+                    # 思考型模型（如 glm-4.7-flash）会先输出 reasoning_content，
+                    # max_tokens 太小时正文还没开始就被截断 —— 自动放大预算重试一次。
+                    if choice.get('finish_reason') == 'length' and msg.get('reasoning_content'):
+                        if attempt < 2 and max_tokens < 1024:
+                            max_tokens = 1024
+                            time.sleep(0.5)
+                            continue
+                        raise RuntimeError('模型思考内容已占满 max_tokens，未产出正文；请调大 max_tokens 或换用非思考型模型')
+                    content = (msg.get('reasoning_content') or '').strip()
+                return content
+            if response.status_code == 429 and '1305' in response.text and attempt < 2:
+                time.sleep(3 if attempt == 0 else 6)
+                continue
             raise RuntimeError(f'AI服务返回错误({response.status_code}): {response.text[:300]}')
     else:
         # DashScope 格式（阿里云百炼）
@@ -190,7 +208,7 @@ def call_ai_stream(messages, model=None, max_tokens=2000, temperature=0.7):
 
     base_url = ai_config.get('base_url', 'https://dashscope.aliyuncs.com/api/v1')
     api_key = ai_config.get('api_key', '')
-    use_model = model or ai_config.get('model', 'qwen-turbo')
+    use_model = model or ai_config.get('model', 'qwen3.8-flash')
     is_openai = 'dashscope' not in base_url
 
     if is_openai:

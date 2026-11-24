@@ -332,7 +332,7 @@ def _ai_organize_excel(data_summary, user_request, ai_config):
         response = req.post(
             f"{ai_config.get('base_url', 'https://dashscope.aliyuncs.com/api/v1')}/services/aigc/text-generation/generation",
             headers={'Authorization': f'Bearer {ai_config.get("api_key", "")}', 'Content-Type': 'application/json'},
-            json={'model': ai_config.get('model', 'qwen-turbo'), 'input': {'messages': [{'role': 'system', 'content': '你是一个专业的数据分析师。'}, {'role': 'user', 'content': prompt}]}, 'parameters': {'result_format': 'message', 'max_tokens': 2000}},
+            json={'model': ai_config.get('model', 'qwen3.8-flash'), 'input': {'messages': [{'role': 'system', 'content': '你是一个专业的数据分析师。'}, {'role': 'user', 'content': prompt}]}, 'parameters': {'result_format': 'message', 'max_tokens': 2000}},
             timeout=30
         )
         if response.status_code == 200:
