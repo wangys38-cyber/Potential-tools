@@ -14,12 +14,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-          cache: pip
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install pytest
       - name: Python syntax gate
         run: python -m compileall -q -x '(^|/)(\.venv|node_modules|data)(/|$)'
       - name: Secret scan (keys / internal domains)
@@ -64,7 +58,13 @@ jobs:
         run: npm install -g @railway/cli
 
       - name: Deploy to Railway
+        if: ${{ env.RAILWAY_TOKEN != '' }}
         run: railway up --ci
+
+      - name: Skip notice (missing token)
+        if: ${{ env.RAILWAY_TOKEN == '' }}
+        run: |
+          echo "::notice::未配置 RAILWAY_TOKEN，已跳过 Railway 部署。在仓库 Settings → Secrets and variables → Actions 添加后自动生效。"
 
       - name: Deployment Summary
         if: always()
