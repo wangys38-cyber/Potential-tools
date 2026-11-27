@@ -1399,7 +1399,10 @@ def save_feedback():
 # 系统麦克风录音（不依赖浏览器权限）
 import threading as _threading
 import numpy as _np
-import sounddevice as _sd
+try:
+    import sounddevice as _sd
+except Exception:  # Linux/CI 无 PortAudio，麦克风能力降级，不影响其它路由
+    _sd = None
 import tempfile as _tempfile
 import os as _os
 
@@ -1420,6 +1423,8 @@ def _audio_callback(indata, frames, time, status):
 def mic_start():
     """开始系统麦克风录音"""
     try:
+        if _sd is None:
+            return jsonify({"status": "unavailable", "error": "当前环境缺少 PortAudio，无法使用系统麦克风"}), 503
         if _mic_state["recording"]:
             return jsonify({"status": "already"})
         _mic_state["recording"] = True

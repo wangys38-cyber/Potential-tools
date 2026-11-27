@@ -57,7 +57,12 @@ else:
         """
         env = os.environ.get('DB_DIR', '').strip()
         if env:
-            return env
+            try:
+                os.makedirs(env, exist_ok=True)
+                return env
+            except OSError:
+                # 显式目录不可写时落到下面的兜底逻辑，避免 sqlite "unable to open database file"
+                pass
         project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         candidates = [
             os.path.join(project_root, 'data'),
