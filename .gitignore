@@ -121,3 +121,6 @@ data/ebl_sync_state.json
 data/knowledge_base/
 data/cr_reminder.json
 data/cr_reminder_contacts.json
+
+# 本地调试截图（不入库）
+/_*.png

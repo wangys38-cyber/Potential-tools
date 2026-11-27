@@ -24,6 +24,8 @@ from flask import Blueprint, request, jsonify, make_response, send_file, send_fr
 
 import auth
 
+from version import APP_VERSION
+
 import db
 
 import feishu_push
@@ -230,7 +232,7 @@ def create_api_blueprint(base_dir, static_version):
 
             'status': 'ok',
 
-            'version': '3.0',
+            'version': APP_VERSION,
 
             'python': sys.version.split()[0],
 
