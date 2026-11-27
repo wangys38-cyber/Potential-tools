@@ -43,6 +43,8 @@ CREATE TABLE IF NOT EXISTS knowledge_docs (
     chunk_count INTEGER DEFAULT 0,
     file_path TEXT DEFAULT '',
     file_name TEXT DEFAULT '',
+    file_mtime INTEGER DEFAULT 0,
+    file_size INTEGER DEFAULT 0,
     version INTEGER DEFAULT 1,
     created_at DATETIME,
     updated_at DATETIME
@@ -81,6 +83,11 @@ def _ensure_kb_tables(conn):
     if _KB_TABLES_READY:
         return
     conn.executescript(_KB_SCHEMA)
+    # 老库补列：目录源靠入库时的 mtime/size 判断文件是否被外部更新过
+    cols = {row[1] for row in conn.execute('PRAGMA table_info(knowledge_docs)').fetchall()}
+    for name, ddl in (('file_mtime', 'INTEGER DEFAULT 0'), ('file_size', 'INTEGER DEFAULT 0')):
+        if name not in cols:
+            conn.execute('ALTER TABLE knowledge_docs ADD COLUMN %s %s' % (name, ddl))
     conn.commit()
     _KB_TABLES_READY = True
 
@@ -1958,6 +1965,21 @@ def _indexed_chunks_by_doc(user_id):
             logger.warning('读取 Chroma 元数据统计失败，回退 list_documents: %s', e)
     return {d.get('doc_id'): int(d.get('chunk_count') or 0)
             for d in get_knowledge_base(user_id).list_documents()}
+
+
+def _indexed_file_meta(user_id):
+    """每个已入库文件入库时的 mtime / size，用于判断目录源里的文件是否被改过。"""
+    conn = _get_db()
+    try:
+        rows = conn.execute(
+            'SELECT doc_id, file_mtime, file_size FROM knowledge_docs WHERE user_id=?',
+            (user_id,)).fetchall()
+        return {r['doc_id']: (int(r['file_mtime'] or 0), int(r['file_size'] or 0)) for r in rows}
+    except Exception as e:
+        logger.warning('读取文件指纹失败: %s', e)
+        return {}
+    finally:
+        conn.close()
 
 
 def _cloud_file_rows(user_id):

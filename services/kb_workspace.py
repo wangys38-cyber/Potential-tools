@@ -324,13 +324,41 @@ def _collect(sources):
 
 
 def _annotate(rows):
-    """附加索引状态并按版本归并，同一份文档只保留最新一版。"""
-    from routes.knowledge_base import _indexed_chunks_by_doc
+    """附加索引状态并按版本归并，同一份文档只保留最新一版。
+
+    目录源里的文件会被外部更新（OneDrive 同步、同事改周报），doc_id 由路径生成
+    不会变，只靠 chunks>0 判断会把旧内容一直留在库里。这里用入库时的 mtime/size
+    对比当前文件，标记 stale，交给导入流程重建。
+    """
+    from routes.knowledge_base import (_indexed_chunks_by_doc, _indexed_file_meta,
+                                       _get_db)
     indexed = _indexed_chunks_by_doc(1)
+    meta = _indexed_file_meta(1)
+    backfill = []
     for row in rows:
         chunks = int(indexed.get(row['doc_id'], 0))
         row['chunks'] = chunks
         row['indexed'] = chunks > 0
+        row['stale'] = False
+        if chunks <= 0:
+            continue
+        saved_mtime, saved_size = meta.get(row['doc_id'], (0, 0))
+        if not saved_mtime and not saved_size:
+            # 老库没有指纹：先回填当前值，避免升级后第一次扫描就全量重建
+            backfill.append((row['mtime'], row['size'], row['doc_id']))
+        elif saved_mtime != row['mtime'] or saved_size != row['size']:
+            row['stale'] = True
+    if backfill:
+        try:
+            conn = _get_db()
+            try:
+                conn.executemany('UPDATE knowledge_docs SET file_mtime=?, file_size=? '
+                                 'WHERE doc_id=?', backfill)
+                conn.commit()
+            finally:
+                conn.close()
+        except Exception as exc:
+            logger.warning('回填文件指纹失败: %s', exc)
     superseded = _prefer_newest(rows)
     rows.sort(key=lambda r: (r['folder'], r['sub_folder'].lower(), r['file_name'].lower()))
     return superseded
@@ -396,6 +424,7 @@ def summary(rows):
         'supported': len(supported),
         'indexed': sum(1 for r in supported if r['indexed']),
         'missing': sum(1 for r in supported if not r['indexed']),
+        'stale': sum(1 for r in supported if r.get('stale')),
         'total_size': sum(r['size'] for r in supported),
         'superseded': sum(1 for r in rows if not r.get('selected', True)),
         'folders': sorted(folders.values(), key=lambda x: -x['total']),
@@ -449,7 +478,8 @@ def _source_id_for(root, source_id=0):
 
 def _worker(source_id, rows, folder_filter):
     targets = [r for r in rows
-               if r['supported'] and r.get('selected', True) and not r['indexed']
+               if r['supported'] and r.get('selected', True)
+               and (not r['indexed'] or r.get('stale'))
                and (not folder_filter or folder_filter in r['folder'] + '/' + r['sub_folder'])]
     if not targets:
         _set(source_id, status='finished', total=0, done=0, current='',
@@ -506,6 +536,14 @@ def _worker(source_id, rows, folder_filter):
             content = _extract_local_file(path)
             if not content or not content.strip():
                 raise ValueError('内容为空')
+            if row.get('stale'):
+                # 文件被外部更新过：先清掉旧 chunks，再写新内容，避免残留旧片段
+                try:
+                    kb.delete_document(doc_id)
+                    row['chunks'] = 0
+                    logger.info('文件已更新，重建索引: %s', row['relative_path'])
+                except Exception as exc:
+                    logger.warning('清理旧索引失败 %s: %s', row['relative_path'], exc)
             title = os.path.splitext(row['file_name'])[0]
             archived = path
             if source_id:
@@ -526,11 +564,15 @@ def _worker(source_id, rows, folder_filter):
                 cur.execute('SELECT 1 FROM knowledge_docs WHERE doc_id=?', (doc_id,))
                 if cur.fetchone():
                     cur.execute('UPDATE knowledge_docs SET title=?, file_path=?, file_name=?, '
-                                'updated_at=? WHERE doc_id=?', (title, archived, row['file_name'],
-                                                                datetime.now(), doc_id))
+                                'file_mtime=?, file_size=?, updated_at=? WHERE doc_id=?',
+                                (title, archived, row['file_name'], row.get('mtime') or 0,
+                                 row.get('size') or 0, datetime.now(), doc_id))
                 else:
-                    cur.execute('INSERT INTO knowledge_docs (doc_id, user_id, title, file_path, file_name) '
-                                'VALUES (?,?,?,?,?)', (doc_id, 1, title, archived, row['file_name']))
+                    cur.execute('INSERT INTO knowledge_docs (doc_id, user_id, title, file_path, file_name, '
+                                'file_mtime, file_size) '
+                                'VALUES (?,?,?,?,?,?,?)',
+                                (doc_id, 1, title, archived, row['file_name'],
+                                 row.get('mtime') or 0, row.get('size') or 0))
                 conn.commit()
             finally:
                 conn.close()

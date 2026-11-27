@@ -614,7 +614,8 @@ def sync_source(source_id, user_id=1):
         if started.get('status') != 'success':
             return started
         return {'status': 'success', 'type': 'dir',
-                'scan': {k: scan.get(k) for k in ('supported', 'indexed', 'missing', 'superseded')},
+                'scan': {k: scan.get(k) for k in ('supported', 'indexed', 'missing',
+                                                  'superseded', 'stale')},
                 'started': started.get('started', False), 'job': started.get('job', {})}
     if source['type'] == NOTE_TYPE:
         return {'status': 'success', 'type': 'note', 'message': '手动输入无需同步'}
@@ -954,10 +955,10 @@ def scheduler_state():
 
 
 def run_daily_pull(user_id=1):
-    """对链接源与 CR 源做一次拉取，目录源只做扫描统计。"""
+    """链接源 / CR 源拉取，目录源扫描后把新增与改动过的文件自动重建索引。"""
     init_db()
     started = _now()
-    summary = {'checked': 0, 'changed': 0, 'failed': 0, 'dir_new': 0}
+    summary = {'checked': 0, 'changed': 0, 'failed': 0, 'dir_new': 0, 'dir_stale': 0}
     sources = [s for s in list_sources(user_id) if s['enabled']]
     for source in sources:
         if source['type'] in (NOTE_TYPE, LEGACY_TYPE):
@@ -970,9 +971,23 @@ def run_daily_pull(user_id=1):
                 path = _clean_dir((source.get('config') or {}).get('path'))
                 rows, _ = kb_workspace.scan_path(path, label=source['name'], force=True)
                 stats = kb_workspace.summary(rows)
-                summary['dir_new'] += stats.get('missing', 0)
+                new_count = int(stats.get('missing') or 0)
+                stale_count = int(stats.get('stale') or 0)
+                summary['dir_new'] += new_count
+                summary['dir_stale'] += stale_count
                 _mark(source['id'], 'ok', item_count=stats.get('indexed', 0))
-                _log(source, 'ok', '扫描完成，待导入 %d 个' % stats.get('missing', 0))
+                if new_count or stale_count:
+                    # 文件被外部更新时只扫描不重建，知识库里会一直是旧内容，
+                    # 这里直接排一个后台导入：没索引的建，改过的删旧重建。
+                    started_job = dir_import(source['id'], user_id)
+                    if started_job.get('status') == 'error':
+                        summary['failed'] += 1
+                        _log(source, 'error', started_job.get('error') or '自动导入启动失败')
+                    else:
+                        _log(source, 'ok', '扫描完成：新增 %d，已更新 %d，已启动自动重建'
+                             % (new_count, stale_count))
+                else:
+                    _log(source, 'ok', '扫描完成，没有变更')
             except Exception as exc:
                 summary['failed'] += 1
                 _mark(source['id'], 'error', error=str(exc))
@@ -984,8 +999,9 @@ def run_daily_pull(user_id=1):
             summary['failed'] += 1
         elif result.get('changed'):
             summary['changed'] += 1
-    text = ('检查 %d 个源，更新 %d 个，失败 %d 个' %
-            (summary['checked'], summary['changed'], summary['failed']))
+    text = ('检查 %d 个源，更新 %d 个，失败 %d 个，目录新增 %d / 已更新 %d' %
+            (summary['checked'], summary['changed'], summary['failed'],
+             summary['dir_new'], summary['dir_stale']))
     _meta_set('last_run', started)
     _meta_set('last_result', text)
     _meta_set('next_run', _next_run_at().strftime('%Y-%m-%d %H:%M'))

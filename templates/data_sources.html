@@ -109,6 +109,7 @@
         .ds-cover { display: flex; gap: 2px; height: 4px; border-radius: 2px; background: rgba(238,240,245,.06); overflow: hidden; }
         .ds-cover i { display: block; height: 100%; min-width: 3px; border-radius: 1px; background: rgba(238,240,245,.62); }
         .ds-cover i.pend { background: var(--warn); }
+.ds-cover i.upd { background: rgba(139,124,246,.9); }
         .ds-kvs { display: flex; flex-wrap: wrap; gap: 0 16px; font-size: 12px; line-height: 18px; color: var(--text2); font-variant-numeric: tabular-nums; }
         .ds-kv { white-space: nowrap; }
         .ds-kv span { color: var(--muted); }
@@ -299,7 +300,7 @@
         <div class="ds-flow-head">
             <h2>取数链路</h2>
             <span class="ds-hint">每个问题都从这条链路里取片段</span>
-            <span class="ds-pull" id="pullInfo">每天 07:00 自动拉取</span>
+            <span class="ds-pull" id="pullInfo">每天 07:00 自动拉取 / 重建</span>
         </div>
         <div class="ds-flow-body">
             <div class="ds-stations">
@@ -434,6 +435,7 @@
         <div data-kind="dir" class="hidden">
             <div class="ds-field"><label for="kDirPath">目录绝对路径</label><input id="kDirPath" placeholder="D:\工作资料\Santos"></div>
             <div class="ds-field"><label for="kDirName">名称（可选）</label><input id="kDirName" placeholder="不填则用目录名"></div>
+            <div class="ds-note">每天 07:00 扫描一次；新增文件自动入库，改动过的文件按 mtime / 大小识别后删旧重建，同名多版本只留最新一版</div>
         </div>
         <div class="ds-err" id="kbErr"></div>
         <div class="ds-modal-acts">
@@ -610,7 +612,8 @@ function renderStats() {
     document.getElementById('stDocs').textContent = fmtNum(kbDocs.length);
     document.getElementById('stChunks').textContent =
         fmtNum(kbDocs.reduce((s, d) => s + (d.chunk_count || 0), 0));
-    const pending = Object.values(dirStats).reduce((s, d) => s + (d.missing || 0), 0);
+    const pending = Object.values(dirStats).reduce(
+        (s, d) => s + (d.missing || 0) + (d.stale || 0), 0);
     const pendingEl = document.getElementById('stPending');
     pendingEl.textContent = fmtNum(pending);
     pendingEl.classList.toggle('is-pending', pending > 0);
@@ -638,12 +641,16 @@ function renderSources() {
             else if (job.status === 'queued') dot = 'run';
             if (d.error) { dot = 'err'; kvs.push(kv('', d.error, 'err')); }
             else {
-                const indexed = d.indexed || 0, missing = d.missing || 0;
+                const indexed = d.indexed || 0, missing = d.missing || 0, stale = d.stale || 0;
                 kvs.push(kv('', (d.supported || 0) + ' 个文件'), kv('已索引', indexed),
-                         kv('待导入', missing, missing ? 'warn' : ''), kv('旧版略过', d.superseded || 0));
-                if (indexed + missing) {
-                    cover = '<div class="ds-cover" title="已索引 ' + indexed + ' · 待导入 ' + missing + '">'
+                         kv('待导入', missing, missing ? 'warn' : ''),
+                         kv('待更新', stale, stale ? 'warn' : ''),
+                         kv('旧版略过', d.superseded || 0));
+                if (indexed + missing + stale) {
+                    cover = '<div class="ds-cover" title="已索引 ' + indexed + ' · 待导入 ' + missing +
+                        ' · 已更新待重建 ' + stale + '">'
                         + '<i style="flex:' + indexed + ' 0 0"></i>'
+                        + '<i class="upd" style="flex:' + stale + ' 0 0"></i>'
                         + '<i class="pend" style="flex:' + missing + ' 0 0"></i></div>';
                 }
             }
@@ -759,7 +766,7 @@ async function syncDirSource(id) {
         if (j.status !== 'success') throw new Error(j.error || '同步失败');
         const sc = j.scan || {};
         showSyncBar(src ? src.name : '目录', j.job || {});
-        toast(`已扫描：待导入 ${sc.missing || 0}`, true);
+        toast(`已扫描：待导入 ${sc.missing || 0}，待重建 ${sc.stale || 0}`, true);
         if (j.started) pollSync(id);
         else setTimeout(loadKb, 800);
     } catch (e) { toast('同步失败: ' + e.message, false); }
