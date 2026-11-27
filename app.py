@@ -1601,4 +1601,7 @@ if __name__ == '__main__':
 
     # Windows 虚拟环境下 Werkzeug reloader 子进程会丢失 venv 的 site-packages（导致 playwright 等依赖找不到），
     # 因此本地开发保留 debug 错误页但关闭自动重载；生产环境用 WSGI 服务器
-    app.run(host='0.0.0.0', port=port, debug=not _is_production, use_reloader=False)
+    # 局域网共享：默认关闭 Werkzeug 调试器（debug 模式下调试控制台对同网段可见，
+    # 属于明显攻击面）。需要排查问题时显式设置 PT_DEBUG=1。
+    _debug = os.environ.get('PT_DEBUG') == '1' and not _is_production
+    app.run(host='0.0.0.0', port=port, debug=_debug, use_reloader=False)
