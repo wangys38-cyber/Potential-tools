@@ -1,0 +1,84 @@
+{
+  "project_key": "EKSANTOS",
+  "project_name": "Santos",
+  "metric": {
+    "key": "ebl75_days",
+    "label": "EBL 75th",
+    "unit": "天",
+    "description": "EBL 75th percentile，按固件对比图取数"
+  },
+  "source": {
+    "label": "Looker Studio · Santos",
+    "url": "https://datastudio.google.com/reporting/5f1d526c-52f9-4f22-8cae-28e420b5b9dc/page/p_eeno230x5d",
+    "report": "IoT SW Dev › Santos",
+    "chart": "The improvement comparison of each firmware of EBL75th compared to the previous firmware",
+    "timezone": "Asia/Shanghai",
+    "as_of": "2026-11-25 17:45"
+  },
+  "latest_limit": 3,
+  "selection_note": "按图表横轴由旧到新，取最后 3 个固件；样本数来自 Firmware 控件 Record Count",
+  "captured_at": "2026-11-25 17:45:19",
+  "series": [
+    {
+      "firmware": "v1.71",
+      "ebl75_days": 13.85,
+      "record_count": null
+    },
+    {
+      "firmware": "v1.75",
+      "ebl75_days": 10.06,
+      "record_count": null
+    },
+    {
+      "firmware": "v1.82",
+      "ebl75_days": 6.0,
+      "record_count": null
+    },
+    {
+      "firmware": "v1.87",
+      "ebl75_days": 11.2,
+      "record_count": null
+    },
+    {
+      "firmware": "v1.97",
+      "ebl75_days": 11.97,
+      "record_count": null
+    },
+    {
+      "firmware": "v1.101.3",
+      "ebl75_days": 10.27,
+      "record_count": null
+    },
+    {
+      "firmware": "v1.101.7",
+      "ebl75_days": 10.83,
+      "record_count": null
+    },
+    {
+      "firmware": "v1.101.16",
+      "ebl75_days": 10.37,
+      "record_count": null
+    },
+    {
+      "firmware": "v1.101.17.3",
+      "ebl75_days": 8.79,
+      "record_count": null
+    },
+    {
+      "firmware": "v1.101.17.5",
+      "ebl75_days": 9.4,
+      "record_count": null
+    },
+    {
+      "firmware": "v1.101.17.7",
+      "ebl75_days": 8.08,
+      "record_count": null
+    }
+  ],
+  "last_pull": {
+    "status": "ok",
+    "data_updated": "2026-11-25 17:45",
+    "duration_sec": 14.8,
+    "chart_title": "The improvement comparison of each firmware of EBL75th compared to the previous firmware"
+  }
+}

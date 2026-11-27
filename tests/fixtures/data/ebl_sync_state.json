@@ -1,0 +1,35 @@
+{
+  "EKSANTOS": {
+    "status": "ok",
+    "message": "已同步 11 个固件",
+    "error_type": "",
+    "project_key": "EKSANTOS",
+    "updated_at": "2026-11-25 17:45:19",
+    "started_at": "2026-11-25 17:45:04",
+    "last_attempt_at": "2026-11-25 17:45:04",
+    "duration_sec": 14.8,
+    "last_success_at": "2026-11-25 17:45:19",
+    "source_as_of": "2026-11-25 17:45",
+    "series_count": 11
+  },
+  "EKANDES": {
+    "status": "not_configured",
+    "message": "尚未配置 EBL 报表页",
+    "error_type": "not_configured",
+    "project_key": "EKANDES",
+    "updated_at": "2026-11-25 17:02"
+  },
+  "EKATLAS": {
+    "status": "ok",
+    "message": "已同步 5 个固件",
+    "error_type": "",
+    "project_key": "EKATLAS",
+    "updated_at": "2026-11-25 17:45:39",
+    "started_at": "2026-11-25 17:45:19",
+    "last_attempt_at": "2026-11-25 17:45:19",
+    "duration_sec": 19.4,
+    "last_success_at": "2026-11-25 17:45:39",
+    "source_as_of": "2026-11-25 17:35",
+    "series_count": 5
+  }
+}

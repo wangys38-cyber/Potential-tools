@@ -1,0 +1,162 @@
+[
+  {
+    "project_key": "EKSANTOS",
+    "captured_at": "2026-11-25 13:23:49",
+    "source_as_of": "2026-11-25 13:23",
+    "series_count": 11,
+    "latest": [
+      {
+        "firmware": "v1.101.17.3",
+        "value": 8.79
+      },
+      {
+        "firmware": "v1.101.17.5",
+        "value": 9.4
+      },
+      {
+        "firmware": "v1.101.17.7",
+        "value": 8.12
+      }
+    ]
+  },
+  {
+    "project_key": "EKSANTOS",
+    "captured_at": "2026-11-25 16:59:22",
+    "source_as_of": "11/25/2026 4:51:50 PM (Some items on the page have not been updated)",
+    "series_count": 11,
+    "latest": [
+      {
+        "firmware": "v1.101.17.3",
+        "value": 8.79
+      },
+      {
+        "firmware": "v1.101.17.5",
+        "value": 9.4
+      },
+      {
+        "firmware": "v1.101.17.7",
+        "value": 8.08
+      }
+    ]
+  },
+  {
+    "project_key": "EKSANTOS",
+    "captured_at": "2026-11-25 17:01:54",
+    "source_as_of": "2026-11-25 17:01",
+    "series_count": 11,
+    "latest": [
+      {
+        "firmware": "v1.101.17.3",
+        "value": 8.79
+      },
+      {
+        "firmware": "v1.101.17.5",
+        "value": 9.4
+      },
+      {
+        "firmware": "v1.101.17.7",
+        "value": 8.08
+      }
+    ]
+  },
+  {
+    "project_key": "EKATLAS",
+    "captured_at": "2026-11-25 17:35:48",
+    "source_as_of": "2026-11-25 17:14",
+    "series_count": 5,
+    "latest": [
+      {
+        "firmware": "bw2aa.100-54-5",
+        "value": 12.46
+      },
+      {
+        "firmware": "bw2aa.100-72",
+        "value": 38.61
+      },
+      {
+        "firmware": "bw2aa.100-76",
+        "value": 35.79
+      }
+    ]
+  },
+  {
+    "project_key": "EKATLAS",
+    "captured_at": "2026-11-25 17:38:57",
+    "source_as_of": "2026-11-25 17:14",
+    "series_count": 6,
+    "latest": [
+      {
+        "firmware": "bw2aa.100-39-8",
+        "value": 44.62
+      },
+      {
+        "firmware": "bw2aa.100-39-9",
+        "value": 40.69
+      },
+      {
+        "firmware": "bw2aa.100-39-11",
+        "value": 43.55
+      }
+    ]
+  },
+  {
+    "project_key": "EKATLAS",
+    "captured_at": "2026-11-25 17:40:29",
+    "source_as_of": "2026-11-25 17:14",
+    "series_count": 5,
+    "latest": [
+      {
+        "firmware": "bw2aa.100-54-5",
+        "value": 12.46
+      },
+      {
+        "firmware": "bw2aa.100-72",
+        "value": 38.61
+      },
+      {
+        "firmware": "bw2aa.100-76",
+        "value": 35.79
+      }
+    ]
+  },
+  {
+    "project_key": "EKSANTOS",
+    "captured_at": "2026-11-25 17:45:19",
+    "source_as_of": "2026-11-25 17:45",
+    "series_count": 11,
+    "latest": [
+      {
+        "firmware": "v1.101.17.3",
+        "value": 8.79
+      },
+      {
+        "firmware": "v1.101.17.5",
+        "value": 9.4
+      },
+      {
+        "firmware": "v1.101.17.7",
+        "value": 8.08
+      }
+    ]
+  },
+  {
+    "project_key": "EKATLAS",
+    "captured_at": "2026-11-25 17:45:39",
+    "source_as_of": "2026-11-25 17:35",
+    "series_count": 5,
+    "latest": [
+      {
+        "firmware": "bw2aa.100-54-5",
+        "value": 12.46
+      },
+      {
+        "firmware": "bw2aa.100-72",
+        "value": 38.61
+      },
+      {
+        "firmware": "bw2aa.100-76",
+        "value": 35.79
+      }
+    ]
+  }
+]
