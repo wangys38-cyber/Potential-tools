@@ -468,7 +468,14 @@
       closeSourceModal();
       await load();
       if (overview) initProjects(overview);
-      if (url) showBanner('数据源已保存，可以点「立即同步」拉取该项目 EBL 数据。', '', null);
+      var warning = (json.data && json.data.warning) || '';
+      if (!url) {
+        showBanner('已清除数据源。', '', null);
+      } else if (warning) {
+        showBanner('数据源已保存。' + warning, 'warn', null);
+      } else {
+        showBanner('数据源已保存，可以点「立即同步」拉取该项目 EBL 数据。', '', null);
+      }
     } catch (err) {
       msg.textContent = '保存失败：' + err.message;
     }

@@ -394,18 +394,38 @@ def summary_for(project_key):
     }
 
 
+def _normalize_source_url(raw):
+    """清理粘贴来的链接：去空白与引号；缺协议时补 https。"""
+    url = str(raw or "").strip().strip('"').strip("'").strip()
+    if url and not re.match(r"^https?://", url, re.I):
+        if re.match(r"^(?:www\.)?(?:lookerstudio|datastudio)\.google\.com/", url, re.I):
+            url = "https://" + url
+    return url
+
+
+_LOOKER_HOSTS = ("lookerstudio.google.com", "datastudio.google.com")
+
+
 def set_project_source(project_key, report_url):
-    """给项目补一个 Looker 报表页链接；写入 data/ebl_projects.json，重启后仍生效。"""
+    """保存用户提交的报表链接。
+
+    以用户提交的链接为准：只要求是 http(s) 地址，页面 ID 缺失或不是常见 p_… 形式
+    都照原样保存，仅返回 warning 供界面提示；抓取时直接打开这个地址。
+    """
     project = get_project(project_key)
     if not project:
         return {"ok": False, "error": "未知项目"}
-    url = str(report_url or "").strip()
+    url = _normalize_source_url(report_url)
+    warning = ""
     if url:
-        if not re.match(r"^https?://", url, re.I) or not (
-                "datastudio.google.com" in url or "lookerstudio.google.com" in url):
-            return {"ok": False, "error": "请填写 Looker Studio / Data Studio 的报表页链接"}
-        if not re.search(r"/page/p_[A-Za-z0-9]+", url):
-            return {"ok": False, "error": "链接里缺少页面 ID（/page/p_…），请在 Looker 里复制当前页链接"}
+        if not re.match(r"^https?://", url, re.I):
+            return {"ok": False, "error": "链接需要以 http:// 或 https:// 开头"}
+        if not any(host in url.lower() for host in _LOOKER_HOSTS):
+            warning = "该地址不是 Looker Studio 域名，已按提交内容保存；同步时会直接打开这个地址。"
+        elif not re.search(r"/page/", url, re.I):
+            warning = "链接未带 /page/… 页面 ID，同步会从报表首页开始找图；若图表不在首页会提示未找到图表。"
+        elif not re.search(r"/page/p_[A-Za-z0-9]+", url, re.I):
+            warning = "页面 ID 不是常见的 p_… 形式，仍按提交的链接同步。"
     project["report_url"] = url
     project["configured"] = bool(url)
     project["report"] = f"IoT SW Dev › {project['name']}" if url else ""
@@ -420,8 +440,12 @@ def set_project_source(project_key, report_url):
     if not url:
         _save_sync_state(project_key, status="not_configured",
                          message="已清除数据源，尚未配置 EBL 报表页")
-    return {"ok": True, "project": {"key": project_key, "name": project["name"],
-                                    "report_url": url, "configured": bool(url)}}
+    elif (load_sync_state(project_key) or {}).get("status") == "not_configured":
+        _save_sync_state(project_key, status="never",
+                         message="已配置数据源，尚未同步")
+    return {"ok": True, "warning": warning,
+            "project": {"key": project_key, "name": project["name"],
+                        "report_url": url, "configured": bool(url)}}
 
 
 def start_sync_all():

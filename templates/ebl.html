@@ -168,9 +168,9 @@
         <div class="ebl-modal-card" role="dialog" aria-modal="true" aria-labelledby="eblSourceTitle">
             <p class="ebl-kicker">Data source</p>
             <h2 id="eblSourceTitle">数据源</h2>
-            <p class="ebl-modal-text">每个项目对应 Looker Studio 里的一页报表。打开该项目的 EBL 页，复制浏览器地址栏里带 <b>/page/p_…</b> 的链接粘贴到这里。</p>
+            <p class="ebl-modal-text">每个项目对应 Looker Studio 里的一页报表。粘贴该项目的完整报表链接即可，保存后以这条链接为准。带 <b>/page/…</b> 的页面地址能直接定位到图表所在页；没带也能保存，同步会从报表首页开始找。</p>
             <label class="ebl-source-label" for="eblSourceInput">Looker 报表页链接</label>
-            <input class="ebl-source-input" id="eblSourceInput" type="text" spellcheck="false" autocomplete="off" placeholder="https://datastudio.google.com/reporting/…/page/p_…">
+            <input class="ebl-source-input" id="eblSourceInput" type="text" spellcheck="false" autocomplete="off" placeholder="https://lookerstudio.google.com/reporting/…/page/p_…">
             <p class="ebl-source-msg" id="eblSourceMsg"></p>
             <div class="ebl-modal-actions">
                 <button class="ebl-btn ebl-btn-primary" id="eblSourceSave" type="button">保存</button>
