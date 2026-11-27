@@ -125,6 +125,45 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+_SINGLE_INSTANCE_HANDLE = None
+
+
+def _acquire_single_instance(retries=6, delay=1.0):
+    """Windows 单实例锁：防止 watchdog 与启动脚本并发拉起多个进程。
+
+    多进程会各自启动调度器，导致日报重复推送、日志重复写入（历史上出现过同一秒
+    三份启动日志）。只在 `python app.py` 直接启动时启用，gunicorn 多 worker 不受影响。
+
+    返回：mutex handle（已获得）/ False（已被占用）/ None（非 Windows 或无法判断）。
+    """
+    global _SINGLE_INSTANCE_HANDLE
+    if os.name != 'nt':
+        return None
+    try:
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        handle = kernel32.CreateMutexW(None, False, 'Local\\PotentialToolsApp')
+        if not handle:
+            return None
+        for attempt in range(retries):
+            rc = kernel32.WaitForSingleObject(handle, 0)
+            if rc in (0x00000000, 0x00000080):   # WAIT_OBJECT_0 / WAIT_ABANDONED
+                _SINGLE_INSTANCE_HANDLE = handle
+                return handle
+            # 旧进程可能仍在退出，短暂等待后重试
+            if attempt < retries - 1:
+                time.sleep(delay)
+        kernel32.CloseHandle(handle)
+        return False
+    except Exception:
+        logger.warning('单实例锁获取失败，按无锁模式启动', exc_info=True)
+        return None
+
+
+# 是否为本机唯一实例：决定后台线程（调度器/告警/备份/预热）是否启动。
+# gunicorn 多 worker 时只有第一个 worker 会启动后台服务，其余 worker 只提供 HTTP。
+_IS_SOLE_INSTANCE = _acquire_single_instance() is not False
+
 if getattr(sys, 'frozen', False):
     base_dir = sys._MEIPASS
 else:
@@ -1394,33 +1433,37 @@ logger.info(f"静态资源版本: {_STATIC_VERSION}, 生产环境: {_is_producti
 
 
 # ==================== 启动后台服务（系统指标采集 + 告警巡检） ====================
-try:
-    system_metrics.start_collector()
-    alerting.start_alerting()
-    backup_scheduler.start_scheduler()
-    # 插电时阻止 Windows 空闲待机，避免定时任务在睡眠期间错过触发窗口
+# 只有唯一实例才启动后台线程：多进程/多 worker 各自启动会让定时任务重复执行
+if _IS_SOLE_INSTANCE:
     try:
-        from services.keep_awake import start_keep_awake
-        start_keep_awake()
+        system_metrics.start_collector()
+        alerting.start_alerting()
+        backup_scheduler.start_scheduler()
+        # 插电时阻止 Windows 空闲待机，避免定时任务在睡眠期间错过触发窗口
+        try:
+            from services.keep_awake import start_keep_awake
+            start_keep_awake()
+        except Exception as e:
+            logger.warning(f'防待机守护启动失败: {e}')
+        # v8.0: 启动 AI Agent 调度器
+        try:
+            from services.ai.agent import start_agent_scheduler
+            start_agent_scheduler()
+            logger.info('AI Agent 调度器已启动')
+        except Exception as e:
+            logger.warning(f'AI Agent 调度器启动失败: {e}')
+        # v8.0: 启动报告推送调度器
+        try:
+            from services.ai.report_pusher import start_report_scheduler
+            start_report_scheduler()
+            logger.info('报告推送调度器已启动')
+        except Exception as e:
+            logger.warning(f'报告推送调度器启动失败: {e}')
+        logger.info('系统指标采集、告警巡检和自动备份服务已启动')
     except Exception as e:
-        logger.warning(f'防待机守护启动失败: {e}')
-    # v8.0: 启动 AI Agent 调度器
-    try:
-        from services.ai.agent import start_agent_scheduler
-        start_agent_scheduler()
-        logger.info('AI Agent 调度器已启动')
-    except Exception as e:
-        logger.warning(f'AI Agent 调度器启动失败: {e}')
-    # v8.0: 启动报告推送调度器
-    try:
-        from services.ai.report_pusher import start_report_scheduler
-        start_report_scheduler()
-        logger.info('报告推送调度器已启动')
-    except Exception as e:
-        logger.warning(f'报告推送调度器启动失败: {e}')
-    logger.info('系统指标采集、告警巡检和自动备份服务已启动')
-except Exception as e:
-    logger.warning(f'后台服务启动失败: {e}')
+        logger.warning(f'后台服务启动失败: {e}')
+else:
+    logger.info('已有实例持有后台服务，本进程跳过后台线程（避免定时任务重复执行）')
 
 
 # ==================== 插件初始化 ====================
@@ -1428,9 +1471,8 @@ try:
     from core.plugin import get_plugin_loader
     loader = get_plugin_loader()
     loader.init_app(app)
-    plugin_count = loader.load_all_plugins()
+    loader.load_all_plugins()   # 插件数量由 loader 内部记录，避免启动日志重复
     loader.register_routes(app)
-    logger.info(f"已加载 {plugin_count} 个插件")
 except Exception as e:
     logger.warning(f"插件加载失败: {e}")
 
@@ -1503,6 +1545,9 @@ def excel_weekly_page():
     return render_template('excel_weekly.html', nav_title='Excel 周报自动生成')
 
 if __name__ == '__main__':
+    if not _IS_SOLE_INSTANCE:
+        logger.warning('检测到已有运行中的 Potential-tools 实例，本次启动退出（避免定时任务重复执行）')
+        raise SystemExit(0)
     port = int(os.environ.get('PORT', 5000))
     async_tasks.init_workers(count=4)
     logger.info(f"异步任务框架已启动，4个工作线程")

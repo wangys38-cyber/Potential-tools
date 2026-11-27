@@ -153,8 +153,8 @@ def save_plan(user_id, payload, plan_id=None):
     try:
         from services.plan_schedule import invalidate_plan_cache
         invalidate_plan_cache(user_id)
-    except Exception:
-        pass
+    except Exception as e:
+        logger.debug('忽略异常: %s', e)
     return get_plan(user_id, pid)
 
 
@@ -165,8 +165,8 @@ def delete_plan(user_id, plan_id):
     try:
         from services.plan_schedule import invalidate_plan_cache
         invalidate_plan_cache(user_id)
-    except Exception:
-        pass
+    except Exception as e:
+        logger.debug('忽略异常: %s', e)
     return res.rowcount
 
 
@@ -1193,9 +1193,25 @@ def create_plans_blueprint():
         if len(raw) > 10 * 1024 * 1024:
             return jsonify({'status': 'error', 'error': '图片不能超过 10MB'}), 400
         ext = (f.filename.rsplit('.', 1)[-1] if '.' in f.filename else 'png').lower()
+        # 超大截图先压缩：视觉模型耗时随像素增长，原图直传是 parse-image 慢的主因之一
+        try:
+            import io
+            from PIL import Image
+            im = Image.open(io.BytesIO(raw))
+            if len(raw) > 2_000_000 or max(im.size) > 2400:
+                im = im.convert('RGB')
+                im.thumbnail((2000, 2000))
+                buf = io.BytesIO()
+                im.save(buf, format='JPEG', quality=88, optimize=True)
+                raw = buf.getvalue()
+                ext = 'jpg'
+        except Exception as e:
+            logger.debug('计划截图压缩失败，按原图送模型: %s', e)
         start_date = _parse_any_date(request.form.get('startDate') or '')
+        _t0 = time.time()
         try:
             name, nodes = extract_plan_board(raw, ext, start_date)
+            logger.info('parse-image 耗时 %.2fs | %s', time.time() - _t0, f.filename)
         except ValueError as e:
             return jsonify({'status': 'error', 'error': str(e), 'fallback': 'ocr'}), 422
         except Exception as e:

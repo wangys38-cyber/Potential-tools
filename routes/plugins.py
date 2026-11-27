@@ -353,7 +353,7 @@ def _compare_versions(v1, v2):
             if a < b:
                 return -1
         return 0
-    except:
+    except Exception:
         return 0
 
 
@@ -712,7 +712,7 @@ def security_audit():
                             warnings.append(f'{fname}: 检测到 innerHTML/document.write，可能存在 XSS 风险')
                         if 'eval(' in content:
                             findings.append(f'{fname}: 检测到 eval() 调用')
-                    except:
+                    except Exception:
                         pass
 
     # 评级

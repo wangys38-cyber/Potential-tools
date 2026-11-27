@@ -696,6 +696,17 @@ def generate_bug_trend_png(project_key):
 
 
 def generate_daily_report(project_key, reporter="", chart_format="svg", snap=None):
+    """基于项目状态快照生成项目日报，返回 Markdown 正文与错误信息。
+
+    拆成「数据准备 _daily_prepare」+「正文渲染 _render_daily」两段，输出与结构契约保持不变。
+    """
+    ctx, err = _daily_prepare(project_key, reporter, chart_format, snap)
+    if err:
+        return None, err
+    return _render_daily(ctx), None
+
+
+def _daily_prepare(project_key, reporter="", chart_format="svg", snap=None):
     """基于项目状态快照生成项目日报，返回Markdown格式的日报内容。
 
     日报正文不放折线图；chart_format 保留仅为兼容既有调用方
@@ -1115,6 +1126,79 @@ def generate_daily_report(project_key, reporter="", chart_format="svg", snap=Non
     else:
         assessment = (f"{project_name} 状态正常，剩余 {blocker_count} 个 Blocker "
                       f"处于 {dev_milestone} 的正常关闭节奏内。")
+    return locals(), None
+
+
+def _render_daily(ctx):
+    """渲染日报正文（数据上下文由 _daily_prepare 提供）。"""
+    NA = ctx["NA"]
+    _added7 = ctx["_added7"]
+    _better = ctx["_better"]
+    _bringup = ctx["_bringup"]
+    _bringup_done = ctx["_bringup_done"]
+    _bringup_due_dates = ctx["_bringup_due_dates"]
+    _bringup_enabled = ctx["_bringup_enabled"]
+    _bringup_finish_txt = ctx["_bringup_finish_txt"]
+    _bringup_inprog = ctx["_bringup_inprog"]
+    _bringup_nodes = ctx["_bringup_nodes"]
+    _bringup_window = ctx["_bringup_window"]
+    _capped_due = ctx["_capped_due"]
+    _cell = ctx["_cell"]
+    _ebl_enabled = ctx["_ebl_enabled"]
+    _ebl_missing = ctx["_ebl_missing"]
+    _ebl_sum = ctx["_ebl_sum"]
+    _milestone_for_due = ctx["_milestone_for_due"]
+    _net7 = ctx["_net7"]
+    _one_line = ctx["_one_line"]
+    _resolved7 = ctx["_resolved7"]
+    _short_name = ctx["_short_name"]
+    _trend_cn = ctx["_trend_cn"]
+    _worse = ctx["_worse"]
+    _zh_status = ctx["_zh_status"]
+    assessment = ctx["assessment"]
+    baseline = ctx["baseline"]
+    bc_count = ctx["bc_count"]
+    blocker_count = ctx["blocker_count"]
+    blocker_list = ctx["blocker_list"]
+    critical_count = ctx["critical_count"]
+    daily_stats = ctx["daily_stats"]
+    dev_milestone = ctx["dev_milestone"]
+    dev_stage = ctx["dev_stage"]
+    fail_by_bc = ctx["fail_by_bc"]
+    fail_modules = ctx["fail_modules"]
+    fail_rate = ctx["fail_rate"]
+    functional_blockers = ctx["functional_blockers"]
+    gate_burndown = ctx["gate_burndown"]
+    health_status = ctx["health_status"]
+    metrics = ctx["metrics"]
+    mgmt_actions = ctx["mgmt_actions"]
+    mods_with_blockers = ctx["mods_with_blockers"]
+    modules = ctx["modules"]
+    open_rate = ctx["open_rate"]
+    overall_trend = ctx["overall_trend"]
+    pass_rate = ctx["pass_rate"]
+    plan_schedule = ctx["plan_schedule"]
+    prev = ctx["prev"]
+    project_key = ctx["project_key"]
+    project_name = ctx["project_name"]
+    quality_impact = ctx["quality_impact"]
+    reporter = ctx["reporter"]
+    resolve_rate = ctx["resolve_rate"]
+    risk_trend = ctx["risk_trend"]
+    sample_bugs = ctx["sample_bugs"]
+    schedule_impact = ctx["schedule_impact"]
+    score = ctx["score"]
+    small_sample = ctx["small_sample"]
+    snap_data_time = ctx["snap_data_time"]
+    stats = ctx["stats"]
+    today = ctx["today"]
+    today_new = ctx["today_new"]
+    today_resolved = ctx["today_resolved"]
+    total = ctx["total"]
+    total_modules = ctx["total_modules"]
+    trend_detail = ctx["trend_detail"]
+    unresolved = ctx["unresolved"]
+    unresolved_bc = ctx["unresolved_bc"]
 
     lines = []
     # 固定骨架：1 摘要 / 2 关键问题 / 3 行动与决策 / 4 里程碑 /
@@ -1167,12 +1251,12 @@ def generate_daily_report(project_key, reporter="", chart_format="svg", snap=Non
         if _better:
             _risk_extra += "；改善项：" + "、".join(_better[:2])
         _net_txt = (f"近 7 天未解决净变化 {_net7:+d}（同期新增 {_added7}、解决 {_resolved7}）")
+        # 主判定与「整体质量趋势」保持同一口径，结构性说明放括号里作补充
+        _trend_head = _trend_cn.get(overall_trend, overall_trend)
         if overall_trend == "Worsening" and _net7 < 0:
-            _trend_head = "存量下降，但结构恶化"
+            _trend_head += "（存量下降，但结构恶化）"
         elif overall_trend == "Improving" and _net7 > 0:
-            _trend_head = "存量上升，但结构改善"
-        else:
-            _trend_head = _trend_cn.get(overall_trend, overall_trend)
+            _trend_head += "（存量上升，但结构改善）"
         lines.append(f"**风险趋势：** {_trend_head} — {_net_txt}{_risk_extra}。")
     else:
         lines.append(f"**风险趋势：** {_trend_cn.get(overall_trend, overall_trend)}。")
@@ -1481,8 +1565,8 @@ def generate_daily_report(project_key, reporter="", chart_format="svg", snap=Non
             _gate_cut = _business_day_before(_gate_day, 2)
             if _dec_due > _gate_cut:
                 _dec_due = max(_sv_date(today) or _gate_cut, _gate_cut)
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
     if blocker_count > 5:
         dec_rows.append(dict(dec="升级资源，清空 Blocker 积压。",
                              why=f"{blocker_count} 个未关闭 Blocker 分布在 {mods_with_blockers} 个模块，超过当前关闭能力。",
@@ -1626,8 +1710,8 @@ def generate_daily_report(project_key, reporter="", chart_format="svg", snap=Non
                         _ad = _datetime_str_to_date(_m["actual"])
                         if _pd and _ad:
                             _gap = f"{(_ad - _pd).days:+d} 天"
-                except Exception:
-                    pass
+                except Exception as e:
+                    logger.debug('忽略异常: %s', e)
                 _st_upper = _st.upper()
                 _is_current = (_st_upper in dev_upper or dev_upper.startswith(_st_upper)
                                or (_st_upper.split('/')[0] in dev_upper))
@@ -1936,13 +2020,13 @@ def generate_daily_report(project_key, reporter="", chart_format="svg", snap=Non
     if blocker_count == 0:
         _acc = "当前没有未关闭 Blocker。"
     elif len(blocker_ids) >= blocker_count:
-        _acc = f"全部 {blocker_count} 个未关闭 Blocker 已对上（{', '.join(blocker_ids)}）。"
+        _acc = f"全部 {blocker_count} 个未关闭 Blocker 已在模块明细中对上（{', '.join(blocker_ids)}）。"
     elif blocker_ids:
-        _acc = (f"{blocker_count} 个未关闭 Blocker 中有 {len(blocker_ids)} 个已定位；"
-                f"仍有 {blocker_count - len(blocker_ids)} 个未匹配到 CR，需在 Jira 核对"
+        _acc = (f"{blocker_count} 个未关闭 Blocker 中有 {len(blocker_ids)} 个已在模块明细中对上；"
+                f"仍有 {blocker_count - len(blocker_ids)} 个未匹配到 CR（覆盖缺口），需在 Jira 核对"
                 f"（已定位：{', '.join(blocker_ids)}）。")
     else:
-        _acc = f"快照报告 {blocker_count} 个未关闭 Blocker，但未能取得 CR 明细，需在 Jira 核对。"
+        _acc = f"快照报告 {blocker_count} 个未关闭 Blocker，但未能取得 CR 明细（覆盖缺口），需在 Jira 核对。"
     lines.append(f"**Blocker 与 Critical 对账。** {_acc} 当前 {critical_count} 个未解决 Critical 问题（按问题去重）。")
     lines.append("")
     if metrics["reopen"]:
@@ -1975,7 +2059,9 @@ def generate_daily_report(project_key, reporter="", chart_format="svg", snap=Non
     else:
         _sections = DAILY_REPORT_SECTIONS
     assert_report_structure(_md, _sections, target='日报 %s' % project_key)
-    return _md, None
+    return _md
+
+
 
 
 def save_daily_report_to_notes(project_key, reporter="", user_id=1, report=None, snap=None):
@@ -2440,8 +2526,8 @@ def generate_weekly_report(project_key, reporter="", snap=None):
             _gate_cut = _business_day_before(_gate_day, 2)
             if _dec_due > _gate_cut:
                 _dec_due = max(_sv_date(today) or _gate_cut, _gate_cut)
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
     if blocker_count > 5:
         dec_rows.append(dict(dec="升级资源，清空 Blocker 积压。",
                              why=f"{blocker_count} 个未关闭 Blocker 分布在 {mods_with_blockers} 个模块，超过当前关闭能力。",

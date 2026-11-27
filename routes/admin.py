@@ -484,7 +484,7 @@ def _cleanup_old_backups(backup_dir):
             if filepath not in keep:
                 try:
                     _os.remove(filepath)
-                except Exception:
-                    pass
+                except Exception as e:
+                    logger.debug('忽略异常: %s', e)
     except Exception as e:
         logger.debug(f"清理旧备份失败: {e}")

@@ -82,8 +82,8 @@ def list_projects(force=False):
                 obj = json.load(f)
             if time.time() - obj.get('ts', 0) < PROJECTS_TTL and obj.get('projects'):
                 return obj['projects']
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
     client, _ = _client()
     projects = client.list_projects()
     _ensure_dirs()
@@ -634,8 +634,8 @@ def build_project_snapshot(project_text, on_progress=None, force=False):
         if on_progress:
             try:
                 on_progress(pct, msg)
-            except Exception:
-                pass
+            except Exception as e:
+                logger.debug('忽略异常: %s', e)
 
     client, cfg = _client()
 

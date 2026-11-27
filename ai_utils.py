@@ -26,8 +26,8 @@ def get_ai_config(user_id=None):
             user = auth.get_current_user()
             if user and user.get('id'):
                 user_id = user['id']
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
     # 1. 优先读取用户级配置
     if user_id:
         user_config = db.get_user_ai_config(user_id)

@@ -109,8 +109,8 @@ class ExcelReader:
                             return self
                     except Exception:
                         continue
-            except Exception:
-                pass
+            except Exception as e:
+                logger.debug('忽略异常: %s', e)
 
             raise ValueError('无法解析CSV文件，请检查文件格式和编码')
 
@@ -195,8 +195,8 @@ class ExcelReader:
             if self._read_only and len(rows) <= 2:
                 try:
                     self._wb.close()
-                except Exception:
-                    pass
+                except Exception as e:
+                    logger.debug('忽略异常: %s', e)
                 from openpyxl import load_workbook
                 self._wb = load_workbook(self.file_path, data_only=True, read_only=False)
                 self._read_only = False
@@ -270,8 +270,8 @@ class ExcelReader:
                 with open(self.file_path, 'r', encoding='utf-8', errors='ignore') as f:
                     for piece in iter(lambda: f.read(1024 * 1024), ''):
                         data_row_count += piece.count('<tr')
-            except Exception:
-                pass
+            except Exception as e:
+                logger.debug('忽略异常: %s', e)
             data_row_count = max(0, data_row_count - 1)
 
             del chunk
@@ -654,8 +654,8 @@ def _pw_worker_loop():
             try:
                 if browser is not None:
                     browser.close()
-            except Exception:
-                pass
+            except Exception as e:
+                logger.debug('忽略异常: %s', e)
             browser = None
             result_box['error'] = e
         finally:
@@ -690,8 +690,8 @@ def _render_on_browser(browser, html_path, pdf_path, margin, extra_wait_ms, wait
         if wait_selector:
             try:
                 page.wait_for_selector(wait_selector, timeout=5000)
-            except Exception:
-                pass
+            except Exception as e:
+                logger.debug('忽略异常: %s', e)
         if extra_wait_ms > 0:
             page.wait_for_timeout(extra_wait_ms)
         page.pdf(

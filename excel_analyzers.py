@@ -60,8 +60,8 @@ def _log_mem(label):
         p = psutil.Process()
         mb = p.memory_info().rss / 1024 / 1024
         logger.info(f"[MEM] {label}: RSS={mb:.1f}MB")
-    except Exception:
-        pass
+    except Exception as e:
+        logger.debug('忽略异常: %s', e)
 
 
 def _analyze_issue_sheet(file_path, sheet_name):
@@ -1432,8 +1432,8 @@ def _analyze_issue_sheet_fast(file_path, sheet_name, progress_cb=None):
     # 存入 LRU 缓存
     try:
         _cache_set(cache_key, result)
-    except Exception:
-        pass
+    except Exception as e:
+        logger.debug('忽略异常: %s', e)
 
     return result
 

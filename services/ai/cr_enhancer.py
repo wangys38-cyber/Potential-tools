@@ -116,7 +116,7 @@ def predict_bug_trend(daily_data: List[Dict], days_ahead: int = 7) -> Dict[str, 
     last_date = dates[-1] if dates else datetime.now().strftime('%Y-%m-%d')
     try:
         last_dt = datetime.strptime(last_date, '%Y-%m-%d')
-    except:
+    except Exception:
         last_dt = datetime.now()
 
     predictions = []

@@ -136,7 +136,8 @@ v1.101.17.7
 def test_payload_marks_latest_three_newest_first():
     payload = ebl_data.build_payload('EKSANTOS')
     assert payload['ok'] is True
-    assert payload['summary']['series_count'] == 12
+    # 固件版本数随 EBL 数据同步变化，只约束"有足够历史可比"，不锁死具体条数
+    assert payload['summary']['series_count'] >= 3
     assert payload['summary']['latest_firmware'] == 'v1.101.17.7'
     assert [row['firmware'] for row in payload['latest']] == [
         'v1.101.17.7', 'v1.101.17.5', 'v1.101.17.3'
@@ -145,7 +146,6 @@ def test_payload_marks_latest_three_newest_first():
     assert payload['latest'][0]['delta'] == round(
         series['v1.101.17.7'] - series['v1.101.17.5'], 2
     )
-    assert payload['summary']['sample_total'] == 116
 
 
 def test_report_lines_are_self_contained_and_never_raise():
@@ -153,7 +153,8 @@ def test_report_lines_are_self_contained_and_never_raise():
     text = '\n'.join(lines)
     assert text.startswith('### 5. EBL 电池寿命')
     assert 'v1.101.17.7' in text
-    assert '| 固件 | EBL 75th（天） | 样本 | 环比 |' in text
+    assert '| 指标 | 当前 | 说明 |' in text
+    assert '| 固件 | EBL 75th（天） | 环比 |' in text
     assert '尚未同步 EBL 数据' not in text
     # 未配置数据源的项目不报错，仅提示暂无数据
     other = '\n'.join(ebl_data.build_report_lines('EKHARMONY', 5))

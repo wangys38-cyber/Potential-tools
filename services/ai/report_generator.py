@@ -57,7 +57,7 @@ def generate_report(issues: List[Dict], daily_data: List[Dict],
     if prediction.get('status') == 'success' and ai_service:
         try:
             prediction_explanation = cr_enhancer.explain_prediction(prediction, ai_service)
-        except:
+        except Exception:
             pass
 
     # 3. AI 分析
@@ -73,7 +73,7 @@ def generate_report(issues: List[Dict], daily_data: List[Dict],
     if ai_analysis and ai_service:
         try:
             improvement = cr_enhancer.generate_improvement_plan(ai_analysis, ai_service)
-        except:
+        except Exception:
             pass
 
     # 5. 生成标题

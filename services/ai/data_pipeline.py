@@ -248,7 +248,7 @@ def transform_cr_to_email(cr_data: Dict, trend_image: str = None) -> Dict:
             for fmt in formats:
                 try:
                     return dt.strptime(date_str, fmt)
-                except:
+                except Exception:
                     continue
             return None
         

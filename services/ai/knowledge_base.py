@@ -9,6 +9,10 @@
 - 对话历史 + 回答缓存
 """
 import os
+import logging
+
+logger = logging.getLogger(__name__)
+
 os.environ['HF_ENDPOINT'] = 'https://hf-mirror.com'
 os.environ['HF_HUB_DISABLE_SYMLINKS_WARNING'] = '1'
 os.environ['HF_HUB_DISABLE_XET'] = '1'
@@ -18,8 +22,8 @@ os.environ['TOKENIZERS_PARALLELISM'] = 'false'
 try:
     import torch as _torch
     _torch.set_num_threads(max(4, (os.cpu_count() or 8) - 2))
-except Exception:
-    pass
+except Exception as e:
+    logger.debug('忽略异常: %s', e)
 
 import logging
 import hashlib
@@ -29,8 +33,6 @@ import time
 import threading
 from collections import Counter
 from typing import List, Dict, Any, Optional
-
-logger = logging.getLogger(__name__)
 
 KB_DIR = os.path.join(os.environ.get('DB_DIR', r'D:\app\data'), 'knowledge_base')
 os.makedirs(KB_DIR, exist_ok=True)
@@ -48,6 +50,12 @@ _embedding_cache = {}  # query->embedding缓存
 
 CACHE_TTL = 24 * 3600
 MAX_HISTORY_TURNS = 5
+
+# HyDE（假设性回答）要多一次 LLM 往返，实测每次 2~6s；默认关闭，需要时设 PT_KB_HYDE=1 打开
+_ENABLE_HYDE = os.environ.get('PT_KB_HYDE', '').strip().lower() in ('1', 'true', 'yes')
+_rewrite_cache: Dict[str, str] = {}
+_hyde_cache: Dict[str, str] = {}
+_AUX_CACHE_MAX = 200
 
 # 回答生成后的数字核验（services.kb_verify）
 from services.kb_verify import verify_note  # noqa: E402
@@ -279,8 +287,8 @@ def get_embedding_func():
             _cpu = _os.cpu_count() or 4
             torch.set_num_threads(max(1, min(4, _cpu - 2)))
             _os.environ.setdefault('OMP_NUM_THREADS', '4')
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
         model = SentenceTransformer('BAAI/bge-large-zh-v1.5')
         logger.info("加载Embedding模型: bge-large-zh-v1.5")
         _embedding_model = lambda texts: model.encode(texts, normalize_embeddings=True).tolist()
@@ -539,6 +547,18 @@ class SimpleBM25:
             self.idf[term] = math.log(1 + (N - df + 0.5) / (df + 0.5))
         self.k1 = 1.5
         self.b = 0.75
+        # 预算每个文档的词频：search 里逐文档 Counter 会让 4800+ chunk 的检索变成秒级
+        self.doc_tf = [Counter(tokens) for tokens in self.corpus]
+
+    def __getstate__(self):
+        # doc_tf 可从 corpus 重建，不进 pickle，避免缓存文件膨胀
+        state = self.__dict__.copy()
+        state.pop('doc_tf', None)
+        return state
+
+    def __setstate__(self, state):
+        self.__dict__.update(state)
+        self.doc_tf = [Counter(tokens) for tokens in self.corpus]
 
     def _tokenize(self, text: str) -> List[str]:
         # 中文按字+英文按词
@@ -556,7 +576,7 @@ class SimpleBM25:
         for i, doc_tokens in enumerate(self.corpus):
             if not doc_tokens:
                 continue
-            tf = Counter(doc_tokens)
+            tf = self.doc_tf[i]
             score = 0.0
             dl = self.doc_len[i]
             for t in q_tokens:
@@ -572,8 +592,32 @@ class SimpleBM25:
 
 
 # ========== 查询改写 ==========
+_ENABLE_LLM_REWRITE = os.environ.get('PT_KB_REWRITE', '').strip().lower() in ('1', 'true', 'yes')
+
+# 零成本术语扩展：中英缩写互相补全，替代一次 LLM 往返（实测 LLM 改写占检索耗时的 60%+）
+_TERM_EXPANSIONS = {
+    'nfc': ('NFC', '近场通信'),
+    'ota': ('OTA', '升级'),
+    'ebl': ('EBL', '电池寿命', '续航'),
+    'cr': ('CR', '缺陷', '未解决'),
+    'bug': ('Bug', '缺陷'),
+    'bring up': ('bring up', '启动'),
+    'gate': ('Gate', '节点'),
+    'rrr': ('RRR', '就绪'),
+    'hld': ('HLD', '设计'),
+    'spm': ('SPM', '项目管理'),
+}
+
+
 def rewrite_query(question: str) -> str:
-    """用LLM改写查询，扩展同义词和专业术语"""
+    """检索查询扩展：默认零成本规则扩展；设 PT_KB_REWRITE=1 才启用 LLM 改写。"""
+    if not _ENABLE_LLM_REWRITE:
+        low = question.lower()
+        extra = []
+        for key, words in _TERM_EXPANSIONS.items():
+            if key in low:
+                extra.extend(w for w in words if w not in question)
+        return (question + ' ' + ' '.join(extra)).strip() if extra else question
     try:
         prompt = f"""请将以下用户问题改写为更适合知识库检索的查询。
 要求：
@@ -625,13 +669,40 @@ class KnowledgeBase:
                     )
         return self._collection
 
+    def _bm25_sig(self, data):
+        ids = data.get('ids') or []
+        return '%d:%s' % (len(ids), hashlib.md5('|'.join(ids).encode()).hexdigest()[:16])
+
     def _rebuild_bm25(self):
-        """重建BM25索引"""
+        """重建 BM25 索引；命中磁盘缓存时直接加载（冷启动可省 10 秒以上）。"""
         try:
             data = self.collection.get()
-            if data and data['documents']:
-                self._bm25 = SimpleBM25(data['documents'])
-                logger.info(f"BM25索引重建: {len(data['documents'])} 个chunk")
+            if not data or not data['documents']:
+                self._bm25 = None
+                return
+            cache_path = os.path.join(self.db_path, 'bm25_cache.pkl')
+            sig = self._bm25_sig(data)
+            if os.path.exists(cache_path):
+                try:
+                    import pickle
+                    with open(cache_path, 'rb') as f:
+                        payload = pickle.load(f)
+                    if payload.get('sig') == sig and payload.get('index') is not None:
+                        self._bm25 = payload['index']
+                        logger.info(f"BM25索引从缓存加载: {len(data['documents'])} 个chunk")
+                        return
+                except Exception as e:
+                    logger.debug('BM25缓存读取失败: %s', e)
+            self._bm25 = SimpleBM25(data['documents'])
+            try:
+                import pickle
+                tmp = cache_path + '.tmp'
+                with open(tmp, 'wb') as f:
+                    pickle.dump({'sig': sig, 'index': self._bm25}, f, protocol=4)
+                os.replace(tmp, cache_path)
+            except Exception as e:
+                logger.debug('BM25缓存写入失败: %s', e)
+            logger.info(f"BM25索引重建: {len(data['documents'])} 个chunk")
         except Exception as e:
             logger.error(f"BM25重建失败: {e}")
 
@@ -693,8 +764,10 @@ class KnowledgeBase:
     def query(self, question: str, top_k: int = 8, category: str = None,
               doc_filter: List[str] = None) -> List[Dict]:
         """混合检索：向量 + BM25 + 语义触发"""
+        _qt0 = time.time()
         try:
             all_data = self.collection.get()
+            _t_get = time.time() - _qt0
             if not all_data or not all_data['documents']:
                 return []
 
@@ -751,7 +824,11 @@ class KnowledgeBase:
 
             # 2. BM25关键词检索
             if self._bm25 is None:
+                _t_b0 = time.time()
                 self._rebuild_bm25()
+                _t_bm25 = time.time() - _t_b0
+            else:
+                _t_bm25 = 0.0
             if self._bm25:
                 bm25_hits = self._bm25.search(question, top_k=20)
                 for rank, (score, idx) in enumerate(bm25_hits):
@@ -1003,6 +1080,8 @@ class KnowledgeBase:
             if merged and best_score < RELEVANCE_FLOOR:
                 logger.info(f"检索相关性过低(best_rel={best_score:.2f})，视为无相关内容: {question!r}")
                 return []
+            logger.info('query 细分 get=%.2fs bm25=%.2fs total=%.2fs | %s',
+                        _t_get, _t_bm25, time.time() - _qt0, question[:30])
             return merged[:top_k]
         except Exception as e:
             logger.error(f"查询失败: {e}")
@@ -1034,12 +1113,13 @@ class KnowledgeBase:
                                        "citations": best_cache.get('citations', []),
                                        "insufficient": best_cache.get('insufficient', False),
                                        "cached": True}
-            except Exception:
-                pass
+            except Exception as e:
+                logger.debug('忽略异常: %s', e)
         return cache_key, None
 
     def _retrieve(self, question, history=None, doc_filter=None):
         """检索管线：路由/改写/multihop/联系上文/HyDE/混合检索，返回contexts"""
+        _t0 = time.time()
         has_specific_entity = any(kw in question for kw in ['andes', 'arceau', 'santos', 'harmony', 'madison', 'qira', 'cwv', 'spm', '负责人', '成员', '名单', '分工', 'roster', '计划', '排期'])
         is_simple = len(question) < 15 and has_specific_entity
         metric_q = any(kw in question for kw in ('性能', '功耗', '续航', '待机', '发热', '温度', '电流',
@@ -1048,7 +1128,17 @@ class KnowledgeBase:
         # 指标类问题不做改写/HyDE：改写容易把它带上"CR/状态"的语义，反而检索到无关快照
         rewrite_needed = (not is_simple and not metric_q and len(question) > 12
                           and any(kw in question for kw in ['怎么', '为什么', '如何', '区别', '对比', '分析', '多少', '哪些', '怎么修', '状态']))
-        rewritten = rewrite_query(question) if rewrite_needed else question
+        _t_rewrite = 0.0
+        if rewrite_needed:
+            rewritten = _rewrite_cache.get(question)
+            if rewritten is None:
+                _tic = time.time()
+                rewritten = rewrite_query(question)
+                _t_rewrite = time.time() - _tic
+                if len(_rewrite_cache) < _AUX_CACHE_MAX:
+                    _rewrite_cache[question] = rewritten
+        else:
+            rewritten = question
         logger.info(f"查询改写: '{question}' -> '{rewritten}'")
 
         hop_keywords = ['对比', '比较', '和上周', '和本周', '和昨天', '对得上', '跨']
@@ -1079,19 +1169,28 @@ class KnowledgeBase:
                 logger.info(f"短问题联系上文: '{question}' -> '{search_query}'")
 
         hyde_query = search_query
-        if (not metric_q and not is_simple and len(question) > 10
+        _t_hyde = 0.0
+        if (_ENABLE_HYDE and not metric_q and not is_simple and len(question) > 10
                 and any(kw in question for kw in ['是什么', '有什么', '怎么', '如何', '为什么', '哪些', '多少', '状态', '趋势'])):
-            try:
-                hyde_prompt = f"请用2-3句话假设性回答这个问题，用于知识库检索增强。问题：{question}"
-                hyde_doc = get_llm_response(hyde_prompt, system="你是检索增强专家，生成假设性回答帮助检索。", temperature=0.3)
-                if hyde_doc and len(hyde_doc) > 20:
-                    hyde_query = search_query + " " + hyde_doc[:300]
-            except Exception:
-                pass
+            hyde_doc = _hyde_cache.get(question)
+            if hyde_doc is None:
+                try:
+                    hyde_prompt = f"请用2-3句话假设性回答这个问题，用于知识库检索增强。问题：{question}"
+                    _tic = time.time()
+                    hyde_doc = get_llm_response(hyde_prompt, system="你是检索增强专家，生成假设性回答帮助检索。", temperature=0.3)
+                    _t_hyde = time.time() - _tic
+                    if hyde_doc and len(hyde_doc) > 20 and len(_hyde_cache) < _AUX_CACHE_MAX:
+                        _hyde_cache[question] = hyde_doc[:300]
+                except Exception as e:
+                    logger.debug('忽略异常: %s', e)
+            if hyde_doc and len(hyde_doc) > 20:
+                hyde_query = search_query + " " + hyde_doc[:300]
 
+        _t_query0 = time.time()
         contexts = self.query(hyde_query, top_k=5, doc_filter=doc_filter)
         if not contexts:
             contexts = self.query(question, top_k=5, doc_filter=doc_filter)
+        _t_query = time.time() - _t_query0
         if extra_contexts:
             seen = set()
             for c in contexts:
@@ -1103,6 +1202,8 @@ class KnowledgeBase:
                     seen.add(key)
         # 按项目范围过滤，防止跨项目文档（如 Harmony 工单）混入其他项目（如 Santos）的回答
         contexts = _filter_contexts_by_project(contexts, question)
+        logger.info('检索耗时 rewrite=%.2fs hyde=%.2fs query=%.2fs total=%.2fs | %s',
+                    _t_rewrite, _t_hyde, _t_query, time.time() - _t0, question[:40])
         return contexts
 
     def _build_prompt(self, question, contexts, extra_facts, history, live_block=None):
@@ -1201,6 +1302,7 @@ class KnowledgeBase:
             _chat_history[self.user_id] = _chat_history[self.user_id][-MAX_HISTORY_TURNS*2:]
 
     def ask(self, question, use_cache=True, extra_facts=None, history=None, live_block=None):
+        _t0 = time.time()
         cache_key, cached = self._cache_lookup(question, extra_facts, use_cache,
                                                salt='live:' + _live_asof(live_block))
         if cached:
@@ -1233,6 +1335,7 @@ class KnowledgeBase:
         if q_emb:
             entry['q_emb'] = q_emb
         _answer_cache[cache_key] = entry
+        logger.info('ask 总耗时 %.2fs | %s', time.time() - _t0, question[:40])
         return {"answer": answer, "contexts": unique_contexts,
                 "citations": citations, "insufficient": insufficient, "cached": False}
 
@@ -1247,6 +1350,9 @@ class KnowledgeBase:
 
         live_block：项目助手快照的实时数据文本（指标类问题用），会并入证据并参与数字核验。
         """
+        t0 = time.time()
+        t_retrieve = None
+        t_first_token = None
         # @ 引用了具体文档时不复用全局缓存：否则「限定某篇文档」会命中「不限文档」的旧答案
         if doc_filter:
             cache_key = 'df:' + hashlib.md5(
@@ -1267,6 +1373,7 @@ class KnowledgeBase:
             return
         yield {"type": "status", "stage": "retrieve", "text": "正在检索知识库…"}
         contexts = self._retrieve(question, history, doc_filter=doc_filter)
+        t_retrieve = time.time() - t0
         if not contexts and not live_block:
             yield {"type": "status", "stage": "read", "text": "没有命中相关片段"}
             yield {"type": "empty"}
@@ -1286,6 +1393,8 @@ class KnowledgeBase:
         prompt = self._build_prompt(question, contexts, extra_facts, history, live_block)
         parts = []
         for token in get_llm_stream(prompt, system=_ANSWER_SYSTEM):
+            if t_first_token is None:
+                t_first_token = time.time() - t0
             parts.append(token)
             yield {"type": "token", "token": token}
         answer = "".join(parts)
@@ -1323,9 +1432,14 @@ class KnowledgeBase:
         if q_emb:
             entry['q_emb'] = q_emb
         _answer_cache[cache_key] = entry
+        _timing = {"retrieve": round(t_retrieve or 0, 2),
+                   "first_token": round(t_first_token or 0, 2),
+                   "total": round(time.time() - t0, 2)}
+        logger.info('ask-stream 首字 %.2fs 检索 %.2fs 总 %.2fs | %s',
+                    t_first_token or 0, t_retrieve or 0, time.time() - t0, question[:40])
         yield {"type": "done", "contexts": unique_contexts,
                "citations": citations, "insufficient": insufficient, "cached": False,
-               "answer": answer,
+               "answer": answer, "timing": _timing,
                "suggestions": build_suggestions(question, unique_contexts)}
 
     def list_documents(self) -> List[Dict]:

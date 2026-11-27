@@ -394,7 +394,7 @@ def parse_csv_file(file_obj) -> str:
             try:
                 text = raw.decode(encoding)
                 break
-            except:
+            except Exception:
                 continue
         
         # 用 csv 模块解析
@@ -800,7 +800,7 @@ def ask():
                 if 'remember' in intent_raw:
                     intent = 'remember'
                     fact_extracted = question
-            except:
+            except Exception:
                 pass
         
         if 'remember' in intent:
@@ -979,8 +979,8 @@ def ask_stream_route():
                     raw = get_llm_response("判断意图：question/remember/forget/list。用户这句话：" + question + "。只回复一个词", system="只回复一个英文词", temperature=0.1).strip().lower()
                     if 'remember' in raw:
                         intent, fact_extracted = 'remember', question
-                except Exception:
-                    pass
+                except Exception as e:
+                    logger.debug('忽略异常: %s', e)
 
             if 'remember' in intent:
                 fact = (fact_extracted or question).strip().rstrip('。.！!')
@@ -1177,8 +1177,8 @@ def upload_file():
                         except Exception as _exc:
                             logger.warning('自动备份到 OneDrive 失败: %s', _exc)
                     _th.Thread(target=_sync_onedrive, daemon=True).start()
-                except Exception:
-                    pass
+                except Exception as e:
+                    logger.debug('忽略异常: %s', e)
 
             return jsonify({
                 "status": "success",
@@ -1546,7 +1546,7 @@ def kb_health():
                         'title': d.get('title', ''),
                         'days_old': int((now - ct) / 86400)
                     })
-            except:
+            except Exception:
                 pass
         
         return jsonify({
@@ -1649,8 +1649,8 @@ def knowledge_graph():
                             frm = e.get('from', '')
                             if frm in node_set:
                                 edges.append({"source": frm, "target": name})
-                except Exception:
-                    pass
+                except Exception as e:
+                    logger.debug('忽略异常: %s', e)
 
             return {"nodes": nodes, "edges": edges}
 
@@ -1693,7 +1693,7 @@ def cr_summary():
         import json as j
         try:
             data = j.loads(result)
-        except:
+        except Exception:
             data = {"raw": result}
         return jsonify({"status": "success", "summary": data})
     except Exception as e:

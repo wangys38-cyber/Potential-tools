@@ -123,8 +123,8 @@ def archive_snapshot(snap, root=None):
         try:
             if os.path.exists(tmp):
                 os.remove(tmp)
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
         return ''
 
     _prune(dir_path)

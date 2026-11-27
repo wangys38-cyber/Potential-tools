@@ -29,7 +29,7 @@ def list_report_templates(user_id: int) -> list:
             if t.get(field):
                 try:
                     t[field] = json.loads(t[field])
-                except:
+                except Exception:
                     t[field] = []
         templates.append(t)
     return templates
@@ -44,7 +44,7 @@ def get_report_template(template_id: int) -> dict:
         if t.get('include_metrics'):
             try:
                 t['include_metrics'] = json.loads(t['include_metrics'])
-            except:
+            except Exception:
                 t['include_metrics'] = []
         return t
     return None
@@ -132,7 +132,7 @@ def list_report_schedules(user_id: int) -> list:
             if s.get(field):
                 try:
                     s[field] = json.loads(s[field])
-                except:
+                except Exception:
                     s[field] = []
         schedules.append(s)
     return schedules
@@ -147,7 +147,7 @@ def get_report_schedule(schedule_id: int) -> dict:
         if s.get('recipients'):
             try:
                 s['recipients'] = json.loads(s['recipients'])
-            except:
+            except Exception:
                 s['recipients'] = []
         return s
     return None
@@ -295,7 +295,7 @@ def list_push_logs(user_id: int, limit: int = 20) -> list:
         if log.get('recipients'):
             try:
                 log['recipients'] = json.loads(log['recipients'])
-            except:
+            except Exception:
                 log['recipients'] = []
         logs.append(log)
     return logs

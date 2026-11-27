@@ -28,7 +28,7 @@ def get_agent_config(user_id: int, name: str = 'default') -> dict:
             if config.get(field):
                 try:
                     config[field] = json.loads(config[field])
-                except:
+                except Exception:
                     config[field] = {} if field == 'alert_threshold' else []
         return config
     return None
@@ -48,7 +48,7 @@ def list_agent_configs(user_id: int) -> list:
             if config.get(field):
                 try:
                     config[field] = json.loads(config[field])
-                except:
+                except Exception:
                     config[field] = {} if field == 'alert_threshold' else []
         configs.append(config)
     return configs
@@ -209,7 +209,7 @@ def list_agent_runs(user_id: int, limit: int = 20) -> list:
             if run.get(field):
                 try:
                     run[field] = json.loads(run[field])
-                except:
+                except Exception:
                     run[field] = {} if field == 'metrics_summary' else []
         runs.append(run)
     return runs

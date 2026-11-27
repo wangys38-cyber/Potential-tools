@@ -301,8 +301,8 @@ class WorkspaceManager:
                 import db
                 db.add_audit_log(user_id, 'comment_create', target_type=target_type, target_id=target_id,
                                   details=f'在{target_type}中添加评论: {content[:50]}')
-            except Exception:
-                pass
+            except Exception as e:
+                logger.debug('忽略异常: %s', e)
 
             return comment
 

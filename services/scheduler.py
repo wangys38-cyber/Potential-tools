@@ -1434,7 +1434,7 @@ def get_execution_stats(days=30):
                         daily_stats[log_date]["daily_report"] += 1
                     elif task_type == "weekly_report":
                         daily_stats[log_date]["weekly_report"] += 1
-            except:
+            except Exception:
                 pass
     
     # 按日期排序

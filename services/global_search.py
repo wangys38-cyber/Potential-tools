@@ -139,8 +139,8 @@ class GlobalSearchEngine:
                                     'score': score,
                                     'snippet': content[:150]
                                 })
-                        except Exception:
-                            pass
+                        except Exception as e:
+                            logger.debug('忽略异常: %s', e)
         except Exception as e:
             logger.warning(f"搜索笔记失败: {e}")
         return results[:limit]
@@ -187,8 +187,8 @@ class GlobalSearchEngine:
                                     'score': score,
                                     'snippet': f'CR分析历史记录: {project}'
                                 })
-                        except Exception:
-                            pass
+                        except Exception as e:
+                            logger.debug('忽略异常: %s', e)
         except Exception as e:
             logger.warning(f"搜索CR失败: {e}")
         return results[:limit]

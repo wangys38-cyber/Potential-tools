@@ -136,8 +136,8 @@ def cleanup_old_backups(backup_dir=None):
                 try:
                     os.remove(filepath)
                     removed += 1
-                except Exception:
-                    pass
+                except Exception as e:
+                    logger.debug('忽略异常: %s', e)
 
         if removed > 0:
             logger.info(f"清理旧备份: 删除 {removed} 个文件")
@@ -162,8 +162,8 @@ def list_backups():
                     'created_at': stat.st_mtime,
                     'created_at_str': time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(stat.st_mtime)),
                 })
-            except Exception:
-                pass
+            except Exception as e:
+                logger.debug('忽略异常: %s', e)
     result.sort(key=lambda x: x['created_at'], reverse=True)
     return result
 

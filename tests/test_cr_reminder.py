@@ -23,6 +23,9 @@ def test_overview_counts_match_snapshot():
 
 
 def test_directory_replaces_temp_account_with_real_email():
+    contacts = Path(__file__).resolve().parents[1] / 'data' / 'cr_reminder_contacts.json'
+    if not contacts.exists():
+        pytest.skip('缺少 data/cr_reminder_contacts.json（EDART 通讯录导出），跳过真实目录映射校验')
     overview = cr_reminder.build_overview('EKSANTOS')
     lizhe = next(owner for owner in overview['owners'] if owner['email'] == 'lizhe@zhouhaismart.com')
     assert lizhe['bound'] is True
@@ -58,6 +61,10 @@ def test_binding_override_is_used_by_owner(monkeypatch, tmp_path):
     data = _raw()
     first = (data.get('unresolved_bc') or [])[0]
     owner_key = (first.get('developer') or '').strip()
+    # 自包含：给该临时账号一条"目录邮箱"，验证人工绑定与之不同时以绑定为准
+    monkeypatch.setattr(cr_reminder, '_load_account_directory', lambda: {
+        owner_key.strip().lower(): {'email': 'dir@example.com', 'name': 'Dir Owner', 'source_sheet': ''},
+    })
     binding = cr_reminder.save_bindings('EKSANTOS', {
         'owners': {owner_key: {'email': 'override@example.com', 'name': 'Override Owner'}},
         'cc': ['pm@example.com'],

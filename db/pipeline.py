@@ -81,12 +81,12 @@ def get_pipeline_data(user_id: int, pipeline_key: str = None,
         if item.get('data_content'):
             try:
                 item['data_content'] = json.loads(item['data_content'])
-            except:
+            except Exception:
                 pass
         if item.get('metadata'):
             try:
                 item['metadata'] = json.loads(item['metadata'])
-            except:
+            except Exception:
                 pass
         data.append(item)
     return data
@@ -102,12 +102,12 @@ def get_pipeline_by_id(pipeline_id: int) -> dict:
         if item.get('data_content'):
             try:
                 item['data_content'] = json.loads(item['data_content'])
-            except:
+            except Exception:
                 pass
         if item.get('metadata'):
             try:
                 item['metadata'] = json.loads(item['metadata'])
-            except:
+            except Exception:
                 pass
         return item
     return None

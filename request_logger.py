@@ -98,7 +98,7 @@ def after_request_log(response):
                     duration_ms=duration_ms,
                     ip=ip,
                 )
-        except Exception:
-            pass  # 活动记录失败不影响请求
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
 
     return response

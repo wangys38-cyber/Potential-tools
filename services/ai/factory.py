@@ -87,7 +87,7 @@ def _load_config_from_db() -> Optional[Dict[str, Any]]:
                         try:
                             import crypto_utils
                             d['api_key'] = crypto_utils.decrypt(d['api_key'])
-                        except:
+                        except Exception:
                             pass
                         return {
                             'provider': d.get('provider', 'openai'),
@@ -114,7 +114,7 @@ def _load_config_from_db() -> Optional[Dict[str, Any]]:
                         try:
                             import crypto_utils
                             old_config['api_key'] = crypto_utils.decrypt(old_config['api_key'])
-                        except:
+                        except Exception:
                             pass
                         base_url = old_config.get('base_url', '')
                         if 'dashscope' in base_url or 'aliyuncs' in base_url:

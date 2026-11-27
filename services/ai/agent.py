@@ -141,7 +141,7 @@ def calculate_metrics(issues: List[Dict], daily_data: List[Dict]) -> Dict:
                         days = (r - c).total_seconds() / 86400
                     if 0 < days < 365:
                         resolution_days.append(days)
-                except:
+                except Exception:
                     pass
 
     if resolution_days:
@@ -267,7 +267,7 @@ def _collect_user_data(user_id: int, config: Dict) -> Tuple[List, List]:
                     daily = data.get('dailyTrend') or data.get('daily_data') or []
                     if issues:
                         return issues, daily
-                except:
+                except Exception:
                     continue
     except Exception as e:
         logger.warning(f'收集用户数据失败: {e}')
@@ -435,7 +435,7 @@ class AgentScheduler:
             ai_service = None
             try:
                 ai_service = get_ai_service()
-            except:
+            except Exception:
                 pass
 
             result = run_agent_analysis(user_id, config, ai_service)
@@ -467,7 +467,7 @@ class AgentScheduler:
 
         try:
             hour, minute = map(int, schedule_time.split(':'))
-        except:
+        except Exception:
             hour, minute = 9, 0
 
         if schedule_type == 'daily':

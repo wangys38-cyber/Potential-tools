@@ -104,8 +104,8 @@ def get_config():
                     'is_active': 1,
                 }
                 source = 'user_preferences'
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
     # 不返回 api_key
     for c in configs:
         c.pop('api_key', None)
@@ -549,7 +549,7 @@ def run_agent_manually():
         service = None
         try:
             service, _ = _get_user_ai_config(user_id)
-        except:
+        except Exception:
             pass
 
         # 执行分析
@@ -729,7 +729,7 @@ def generate_report():
     service = None
     try:
         service, _ = _get_user_ai_config(user_id)
-    except:
+    except Exception:
         pass
 
     report = report_generator.generate_report(issues, daily_data, template, service)
@@ -805,9 +805,9 @@ def run_report_schedule(schedule_id):
                     daily_data = data.get('dailyTrend') or data.get('daily_data') or []
                     if issues:
                         break
-                except:
+                except Exception:
                     continue
-    except:
+    except Exception:
         pass
 
     if not issues:
@@ -822,7 +822,7 @@ def run_report_schedule(schedule_id):
     service = None
     try:
         service, _ = _get_user_ai_config(user_id)
-    except:
+    except Exception:
         pass
 
     # 获取 SMTP 配置

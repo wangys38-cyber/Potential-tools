@@ -193,8 +193,8 @@ class JiraClient:
         if not self.verify_ssl:
             try:
                 requests.packages.urllib3.disable_warnings()  # type: ignore[attr-defined]
-            except Exception:
-                pass
+            except Exception as e:
+                logger.debug('忽略异常: %s', e)
         return s
 
     @property
@@ -772,8 +772,8 @@ class JiraClient:
                 if d > 0:
                     since = (_dt.date.today() - _dt.timedelta(days=d)).strftime("%Y-%m-%d")
                     conds.append(f'updated >= "{since}"')
-            except Exception:
-                pass
+            except Exception as e:
+                logger.debug('忽略异常: %s', e)
         if not conds:
             # 没有任何过滤条件时给一个安全兜底（按更新时间倒序）
             return "ORDER BY updated DESC"

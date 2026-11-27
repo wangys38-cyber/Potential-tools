@@ -269,8 +269,8 @@ def _restore(kb, doc_id, title, old_text, metadata):
     try:
         try:
             kb.delete_document(doc_id)
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
         ok = kb.add_document(doc_id, title, old_text, metadata=metadata)
         if ok:
             logger.warning('已回滚知识库文档到覆盖前的内容: %s', doc_id)
@@ -380,8 +380,8 @@ def sync_to_knowledge_base(snap, user_id=1):
 
         try:
             kb.delete_document(doc_id)
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
         success = kb.add_document(doc_id, title, content, metadata=metadata)
         if not success:
             logger.error('知识库写入失败：%s', doc_id)

@@ -69,9 +69,12 @@ def test_daily_report_has_overall_status_without_chart():
     assert '<svg' not in md and '<polyline' not in md, '日报不应再有内联折线图'
     assert '<svg' not in html, '日报 HTML 中不应再出现折线图'
 
-    # 一行总状态：必须在执行摘要内，且是最后一行的内容
+    # 总体状态行：AIW 模板用引用块承载，必须在执行摘要内且包含完整口径字段
     es = md.split('### 1. 执行摘要', 1)[1].split('### 2. 关键问题', 1)[0]
-    bullets = [l for l in es.splitlines() if l.startswith('- **')]
-    assert bullets[-1].startswith('- **CR 总状态（仅 Bug）：**'), bullets[-1][:80]
-    for token in ('条 Bug 跟踪', '条未解决 BC', '模块通过', '健康', '条非 Bug 单不计入'):
-        assert token in bullets[-1], f'CR 总状态缺少字段: {token}'
+    status = [l for l in es.splitlines() if l.startswith('> **')]
+    assert status, '执行摘要缺少总体状态行'
+    head = status[0]
+    for token in ('条未解决', '个 Blocker', '个 Critical', '条未解决 BC'):
+        assert token in head, f'总体状态行缺少字段: {token} -> {head[:120]}'
+    for token in ('健康', '条非 Bug 单不计入评分'):
+        assert token in es, f'执行摘要缺少数据口径: {token}'

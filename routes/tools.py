@@ -75,8 +75,8 @@ def create_tools_blueprint(sock=None):
                     m = re.search(r'filter[=/](\d+)', jira_url)
                     if m:
                         jql = f"filter={m.group(1)}"
-            except Exception:
-                pass
+            except Exception as e:
+                logger.debug('忽略异常: %s', e)
 
         if not jql:
             return jsonify({'error': '请提供 JQL 或 Jira 搜索链接'}), 400
@@ -286,6 +286,23 @@ def create_tools_blueprint(sock=None):
 
     _vision_model_candidates = ai_utils.resolve_vision_models
 
+    def _shrink_image(img_bytes, mime, max_side=1600, max_bytes=1_500_000):
+        """大图先本地等比压缩再上传：视觉模型按像素耗时，原图直传是 OCR 慢的主因之一。"""
+        try:
+            import io
+            from PIL import Image
+            im = Image.open(io.BytesIO(img_bytes))
+            if len(img_bytes) <= max_bytes and max(im.size) <= max_side:
+                return img_bytes, mime
+            im = im.convert('RGB')
+            im.thumbnail((max_side, max_side))
+            buf = io.BytesIO()
+            im.save(buf, format='JPEG', quality=85, optimize=True)
+            return buf.getvalue(), 'image/jpeg'
+        except Exception as e:
+            logger.debug('图片压缩失败，按原图上传: %s', e)
+            return img_bytes, mime
+
     def _ocr_error_message(status, body, model):
         """把服务商的机器错误翻成人话，原始响应只进日志。"""
         body_text = (body or '').lower()
@@ -314,8 +331,9 @@ def create_tools_blueprint(sock=None):
             img_bytes = file.read()
             if len(img_bytes) > 10 * 1024 * 1024:
                 return jsonify({'error': '图片不能超过 10MB'}), 400
-            b64 = base64.b64encode(img_bytes).decode('utf-8')
             mime = file.content_type or 'image/png'
+            img_bytes, mime = _shrink_image(img_bytes, mime)
+            b64 = base64.b64encode(img_bytes).decode('utf-8')
             image_data_url = f'data:{mime};base64,{b64}'
         elif request.is_json:
             data = request.get_json(silent=True) or {}
@@ -334,8 +352,9 @@ def create_tools_blueprint(sock=None):
             is_openai = 'dashscope' not in ai_config.get('base_url', '')
             if is_openai:
                 last_status, last_body, last_model = None, '', ''
-                for model in _vision_model_candidates(ai_config):
-                    for attempt in range(5):
+                # 只试 2 个候选模型、每个最多重试 1 次：原来 5 次长退避会把单次 OCR 拖到 70s+
+                for model in _vision_model_candidates(ai_config)[:2]:
+                    for attempt in range(2):
                         response = requests.post(
                             f"{ai_config.get('base_url', '').rstrip('/')}/chat/completions",
                             headers={'Authorization': f'Bearer {ai_config.get("api_key", "")}', 'Content-Type': 'application/json'},
@@ -347,7 +366,7 @@ def create_tools_blueprint(sock=None):
                                 ]}],
                                 'max_tokens': 1024 if 'glm-4v' in model else 2000
                             },
-                            timeout=60
+                            timeout=45
                         )
                         if response.status_code == 200:
                             result = response.json()
@@ -355,10 +374,10 @@ def create_tools_blueprint(sock=None):
                             return jsonify({'status': 'success', 'text': (text or '').strip()})
                         last_status, last_body, last_model = response.status_code, response.text[:500], model
                         logger.error(f"OCR失败({model}): {response.status_code} - {response.text[:200]}")
-                        # 免费视觉模型是瞬时限额（1113 与 429 同义），实测 10~25s 内恢复，长退避重试
+                        # 免费视觉模型是瞬时限额（1113 与 429 同义），只做一次短退避
                         if (ai_utils.is_quota_limited(response.status_code, response.text)
-                                or response.status_code >= 500) and attempt < 4:
-                            time.sleep(4 + 5 * attempt)
+                                or response.status_code >= 500) and attempt < 1:
+                            time.sleep(4)
                             continue
                         break
                 return jsonify({'error': _ocr_error_message(last_status, last_body, last_model)}), 502
@@ -372,7 +391,7 @@ def create_tools_blueprint(sock=None):
                             {'image': image_data_url}, {'text': prompt}
                         ]}]}
                     },
-                    timeout=60
+                    timeout=45
                 )
                 if response.status_code == 200:
                     result = response.json()
@@ -968,8 +987,8 @@ Please write the reply:"""
                     try:
                         if os.path.exists(saved_path):
                             os.remove(saved_path)
-                    except Exception:
-                        pass
+                    except Exception as e:
+                        logger.debug('忽略异常: %s', e)
 
             thread = threading.Thread(target=_background_process, daemon=True)
             thread.start()
@@ -1073,16 +1092,16 @@ Please write the reply:"""
             if not user:
                 try:
                     ws.send(json.dumps({'type': 'error', 'message': '请先登录'}))
-                except Exception:
-                    pass
+                except Exception as e:
+                    logger.debug('忽略异常: %s', e)
                 ws.close()
                 return
             ai_config = get_ai_config()
             if not ai_config.get('enabled'):
                 try:
                     ws.send(json.dumps({'type': 'error', 'message': 'AI功能未配置，请联系管理员'}))
-                except Exception:
-                    pass
+                except Exception as e:
+                    logger.debug('忽略异常: %s', e)
                 ws.close()
                 return
             api_key = ai_config.get('api_key', '')
@@ -1097,8 +1116,8 @@ Please write the reply:"""
                 logger.error(f"连接DashScope WebSocket失败: {e}")
                 try:
                     ws.send(json.dumps({'type': 'error', 'message': f'连接AI服务失败: {str(e)}'}))
-                except Exception:
-                    pass
+                except Exception as e:
+                    logger.debug('忽略异常: %s', e)
                 ws.close()
                 return
             run_task_msg = {
@@ -1120,8 +1139,8 @@ Please write the reply:"""
                 logger.error(f"发送run-task失败: {e}")
                 try:
                     ws.send(json.dumps({'type': 'error', 'message': '启动识别任务失败'}))
-                except Exception:
-                    pass
+                except Exception as e:
+                    logger.debug('忽略异常: %s', e)
                 ds_ws.close()
                 ws.close()
                 return
@@ -1134,8 +1153,8 @@ Please write the reply:"""
                     logger.error(f"DashScope task-started 异常: {resp_data}")
                     try:
                         ws.send(json.dumps({'type': 'error', 'message': err_msg}))
-                    except Exception:
-                        pass
+                    except Exception as e:
+                        logger.debug('忽略异常: %s', e)
                     ds_ws.close()
                     ws.close()
                     return
@@ -1143,8 +1162,8 @@ Please write the reply:"""
                 logger.error(f"等待task-started失败: {e}")
                 try:
                     ws.send(json.dumps({'type': 'error', 'message': '等待AI服务响应超时'}))
-                except Exception:
-                    pass
+                except Exception as e:
+                    logger.debug('忽略异常: %s', e)
                 ds_ws.close()
                 ws.close()
                 return
@@ -1191,16 +1210,16 @@ Please write the reply:"""
                         elif event == 'task-finished':
                             try:
                                 ws.send(json.dumps({'type': 'finished'}))
-                            except Exception:
-                                pass
+                            except Exception as e:
+                                logger.debug('忽略异常: %s', e)
                             break
                         elif event == 'task-failed':
                             err_msg = data.get('header', {}).get('error_message', '识别失败')
                             logger.error(f"[实时ASR] 任务失败: {err_msg}")
                             try:
                                 ws.send(json.dumps({'type': 'error', 'message': err_msg}))
-                            except Exception:
-                                pass
+                            except Exception as e:
+                                logger.debug('忽略异常: %s', e)
                             break
                 except Exception as e:
                     logger.error(f"[实时ASR] 接收线程异常: {e}")
@@ -1244,8 +1263,8 @@ Please write the reply:"""
                 ws_closed.set()
                 try:
                     ds_ws.close()
-                except Exception:
-                    pass
+                except Exception as e:
+                    logger.debug('忽略异常: %s', e)
                 logger.info(f"[实时ASR] 任务结束: {task_id}")
 
     return bp

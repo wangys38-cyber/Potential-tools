@@ -157,12 +157,16 @@ def test_history_lists_newest_first(monkeypatch, tmp_path):
 
 
 def test_compare_with_last_week_delta(monkeypatch, tmp_path):
+    from datetime import date, timedelta
     from services import snapshot_history as sh
-    _archive(monkeypatch, tmp_path, '2026-10-25', score_bc=1)
-    _archive(monkeypatch, tmp_path, '2026-11-01', score_bc=3)
-    result = sh.compare_with_last_week('TEST', today='2026-11-01')
+    # 用相对“今天”的日期，避免归档保留策略按真实日期把基线删掉
+    cur = date.today()
+    base = cur - timedelta(days=7)
+    _archive(monkeypatch, tmp_path, base.isoformat(), score_bc=1)
+    _archive(monkeypatch, tmp_path, cur.isoformat(), score_bc=3)
+    result = sh.compare_with_last_week('TEST', today=cur.isoformat())
     assert result['available'] is True
-    assert result['baseline_day'] == '2026-10-25'
+    assert result['baseline_day'] == base.isoformat()
     assert result['delta']['bc_unresolved'] == 2
     assert result['delta']['score'] < 0
 

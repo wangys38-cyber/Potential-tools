@@ -43,8 +43,8 @@ def _load_config():
             try:
                 with open(path, 'r', encoding='utf-8') as f:
                     return json.load(f)
-            except Exception:
-                pass
+            except Exception as e:
+                logger.debug('忽略异常: %s', e)
     return {}
 
 
@@ -641,8 +641,8 @@ def login():
                 db.text("UPDATE users SET last_login = :last_login WHERE id = :id"),
                 {'last_login': time.time(), 'id': user['id']}
             )
-    except Exception:
-        pass
+    except Exception as e:
+        logger.debug('忽略异常: %s', e)
 
     _set_session_user(
         user_id=user['id'],

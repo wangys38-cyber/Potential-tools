@@ -57,8 +57,8 @@ def _collect_once():
         load_avg = [0, 0, 0]
         try:
             load_avg = list(psutil.getloadavg())
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
 
         # 进程数
         try:
@@ -110,8 +110,8 @@ def _collector_loop():
     try:
         import psutil
         psutil.cpu_percent(interval=None)
-    except Exception:
-        pass
+    except Exception as e:
+        logger.debug('忽略异常: %s', e)
 
     while not _stop_event.is_set():
         _collect_once()

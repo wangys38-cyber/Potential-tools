@@ -142,8 +142,8 @@ def get_status():
                     'name': job.name,
                     'next_run': nxt.strftime('%Y-%m-%d %H:%M:%S') if nxt else None,
                 })
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
     return {
         'enabled': _scheduler is not None,
         'schedule': [f'{h:02d}:00' for h in SCHEDULE_HOURS],

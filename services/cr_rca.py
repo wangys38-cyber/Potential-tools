@@ -142,8 +142,8 @@ def fetch_issue_bundle(issue_key, on_progress=None, force=False):
         if on_progress:
             try:
                 on_progress(stage, msg)
-            except Exception:
-                pass
+            except Exception as e:
+                logger.debug('忽略异常: %s', e)
 
     key = (issue_key or '').strip().upper()
     if not key:
@@ -160,8 +160,8 @@ def fetch_issue_bundle(issue_key, on_progress=None, force=False):
                 old['_cached'] = True
                 _p('done', '已复用该单的日志证据缓存')
                 return old
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
 
     client, cfg = _client()
     base_url = (cfg.get('base_url') or '').rstrip('/')

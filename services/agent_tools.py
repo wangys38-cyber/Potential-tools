@@ -365,8 +365,8 @@ def register_builtin_tools():
             try:
                 with open(r'D:\Potential-tools\data\agent_error.log', 'a', encoding='utf-8') as f:
                     f.write(f'=== generate_report 错误 ===\n{err_detail}\n\n')
-            except Exception:
-                pass
+            except Exception as e:
+                logger.debug('忽略异常: %s', e)
             return {'error': f'生成报告失败: {e}', 'detail': err_detail}
 
     tool_registry.register(Tool(
@@ -394,8 +394,8 @@ def register_builtin_tools():
             from services.pa_snapshot import resolve_project_context
             resolved = resolve_project_context(project_key, explicit_key=project_key)
             project_key = resolved.get('key') or project_key
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
         client, _cfg = _client()
         _normalize_cr_params(project_key, params)
 
@@ -831,8 +831,8 @@ def register_builtin_tools():
                 if server:
                     try:
                         server.quit()
-                    except Exception:
-                        pass
+                    except Exception as e:
+                        logger.debug('忽略异常: %s', e)
         except Exception as e:
             err_msg = str(e)
             # 友好的错误提示
@@ -1239,7 +1239,7 @@ def register_builtin_tools():
                 from services.project_assistant import list_snapshots
                 projects = list_snapshots()
                 status['synced_projects'] = len(projects)
-            except:
+            except Exception:
                 pass
             return status
         except Exception as e:

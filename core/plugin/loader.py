@@ -225,11 +225,15 @@ class PluginLoader:
             # 注册 API 路由
             for route in api._routes:
                 try:
+                    # 同一路径可能按不同 method 注册多个 handler（如 GET/POST），
+                    # endpoint 必须带方法后缀，否则 Flask 会报 endpoint 重名覆盖
+                    methods = route['methods'] or ['GET']
+                    method_key = '_'.join(sorted(m.upper() for m in methods))
                     app.add_url_rule(
                         route['path'],
-                        f"plugin_{plugin_id}_{route['path']}",
+                        f"plugin_{plugin_id}_{route['path']}_{method_key}",
                         route['handler'],
-                        methods=route['methods']
+                        methods=methods
                     )
                     count += 1
                 except Exception as e:

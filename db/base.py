@@ -14,6 +14,7 @@ import os
 import json
 import time
 import logging
+import tempfile
 from sqlalchemy import create_engine, text
 from contextlib import contextmanager
 
@@ -48,8 +49,33 @@ if USE_POSTGRES and DATABASE_URL:
     logger.info(f"数据库: PostgreSQL (生产模式) pool_size={PG_POOL_SIZE} max_overflow={PG_MAX_OVERFLOW}")
 else:
     # SQLite（默认，本地存储）
-    _RUNTIME_DIR = os.environ.get('DB_DIR', '/app/data')
-    os.makedirs(_RUNTIME_DIR, exist_ok=True)
+    def _resolve_runtime_dir():
+        """运行时数据目录：环境变量 > 项目 data/ > 系统临时目录。
+
+        原实现硬编码 /app/data，在 CI（github runner 非 root）或任意非容器环境
+        导入 db 时会 PermissionError，导致所有依赖 db 的测试在 collection 阶段失败。
+        """
+        env = os.environ.get('DB_DIR', '').strip()
+        if env:
+            return env
+        project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        candidates = [
+            os.path.join(project_root, 'data'),
+            os.path.join(tempfile.gettempdir(), 'potential-tools-data'),
+        ]
+        for path in candidates:
+            try:
+                os.makedirs(path, exist_ok=True)
+                probe = os.path.join(path, '.write_probe')
+                with open(probe, 'w', encoding='utf-8') as fh:
+                    fh.write('ok')
+                os.remove(probe)
+                return path
+            except OSError:
+                continue
+        return tempfile.gettempdir()
+
+    _RUNTIME_DIR = _resolve_runtime_dir()
     _SQLITE_PATH = os.path.join(_RUNTIME_DIR, 'users.db')
     engine = create_engine(
         f'sqlite:///{_SQLITE_PATH}',
@@ -150,36 +176,36 @@ def init_db():
         # v9.0: 账号密码登录 — 为旧表迁移新增 username / password_hash 列
         try:
             conn.execute(text("ALTER TABLE users ADD COLUMN username TEXT DEFAULT ''"))
-        except Exception:
-            pass  # 列已存在
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
         try:
             conn.execute(text("ALTER TABLE users ADD COLUMN password_hash TEXT DEFAULT ''"))
-        except Exception:
-            pass  # 列已存在
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
 
         # v9.1: 添加 is_admin 字段（管理员权限）
         try:
             conn.execute(text("ALTER TABLE users ADD COLUMN is_admin INTEGER DEFAULT 0"))
-        except Exception:
-            pass  # 列已存在
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
 
         # v10.0: 用户系统增强 — 新增昵称、部门、角色、技能标签
         try:
             conn.execute(text("ALTER TABLE users ADD COLUMN nickname TEXT DEFAULT ''"))
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
         try:
             conn.execute(text("ALTER TABLE users ADD COLUMN department TEXT DEFAULT ''"))
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
         try:
             conn.execute(text("ALTER TABLE users ADD COLUMN role TEXT DEFAULT 'member'"))
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
         try:
             conn.execute(text("ALTER TABLE users ADD COLUMN skills TEXT DEFAULT '[]'"))
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
 
         # ==================== 用户数据表 ====================
         conn.execute(text(f"""
@@ -257,26 +283,26 @@ def init_db():
         # v3.0: 确保 accent_color 列存在（兼容旧表）
         try:
             conn.execute(text("ALTER TABLE user_preferences ADD COLUMN accent_color TEXT DEFAULT ''"))
-        except Exception:
-            pass  # 列已存在
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
 
         # v3.1: 添加 ai_config 列用于存储用户级 AI 配置
         try:
             conn.execute(text("ALTER TABLE user_preferences ADD COLUMN ai_config TEXT DEFAULT ''"))
-        except Exception:
-            pass  # 列已存在
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
 
         # v5.0: 添加 feishu_webhook 列用于飞书推送
         try:
             conn.execute(text("ALTER TABLE user_preferences ADD COLUMN feishu_webhook TEXT DEFAULT ''"))
-        except Exception:
-            pass  # 列已存在
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
 
         # v5.1: 添加 feishu_secret 列用于飞书签名校验
         try:
             conn.execute(text("ALTER TABLE user_preferences ADD COLUMN feishu_secret TEXT DEFAULT ''"))
-        except Exception:
-            pass  # 列已存在
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
 
         # ==================== 索引 ====================
         conn.execute(text("CREATE INDEX IF NOT EXISTS idx_user_data ON user_data(user_id, data_type)"))
@@ -335,16 +361,16 @@ def init_db():
         # v7.0: 为 shared_workspaces 添加密码保护和访问次数限制列
         try:
             conn.execute(text("ALTER TABLE shared_workspaces ADD COLUMN password TEXT DEFAULT ''"))
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
         try:
             conn.execute(text("ALTER TABLE shared_workspaces ADD COLUMN access_limit INTEGER DEFAULT 0"))
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
         try:
             conn.execute(text("ALTER TABLE shared_workspaces ADD COLUMN access_count INTEGER DEFAULT 0"))
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
 
         # ==================== v7.0 协作深化：增强协作者状态表 ====================
         conn.execute(text(f"""
@@ -435,8 +461,8 @@ def init_db():
         # v11.0: 团队设置列（兼容旧表）
         try:
             conn.execute(text("ALTER TABLE team_spaces ADD COLUMN settings TEXT DEFAULT '{}'"))
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
 
         # ==================== v11.0 团队数据共享表 ====================
         conn.execute(text(f"""
@@ -481,8 +507,8 @@ def init_db():
         # 迁移：添加 completed 字段（兼容已有数据）
         try:
             conn.execute(text("ALTER TABLE notes ADD COLUMN completed INTEGER DEFAULT 0"))
-        except Exception:
-            pass  # 字段已存在
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
 
         # ==================== v8.0 数据可视化：图表模板表 ====================
         conn.execute(text(f"""
@@ -613,8 +639,8 @@ def init_db():
         # v13.0: 软删除字段（用户数据删除后30天可恢复）
         try:
             conn.execute(text("ALTER TABLE users ADD COLUMN deleted_at REAL DEFAULT 0"))
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
 
         # ==================== v8.0 AI 原生：AI 配置表 ====================
         conn.execute(text(f"""
@@ -900,8 +926,8 @@ def init_db():
         # v10.0 P3: 工具调用留痕（工具名/入参摘要/出参摘要/耗时/成败）
         try:
             conn.execute(text("ALTER TABLE agent_execution_steps ADD COLUMN trace TEXT DEFAULT ''"))
-        except Exception:
-            pass  # 列已存在
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
 
         # 工作流定义
         conn.execute(text("""

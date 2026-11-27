@@ -122,8 +122,8 @@ def register_performance_middleware(app):
                     f"load={pl.get('pageLoad', 0)}ms "
                     f"resources={pl.get('resources', {}).get('total', 0)}"
                 )
-        except Exception:
-            pass  # 静默失败
+        except Exception as e:
+            logger.debug('忽略异常: %s', e)
         return jsonify({'status': 'ok'}), 204
 
 

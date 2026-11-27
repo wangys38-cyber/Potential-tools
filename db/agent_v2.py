@@ -168,7 +168,7 @@ def get_steps(execution_id: int) -> list:
             if step.get(field):
                 try:
                     step[field] = json.loads(step[field])
-                except:
+                except Exception:
                     pass
         steps.append(step)
     return steps
@@ -232,7 +232,7 @@ def get_workflow(workflow_id: int) -> dict:
             if wf.get(field):
                 try:
                     wf[field] = json.loads(wf[field])
-                except:
+                except Exception:
                     wf[field] = []
         return wf
     return None
@@ -255,7 +255,7 @@ def list_workflows(user_id: int, is_template: int = None, limit: int = 50) -> li
             if wf.get(field):
                 try:
                     wf[field] = json.loads(wf[field])
-                except:
+                except Exception:
                     wf[field] = []
         workflows.append(wf)
     return workflows
@@ -330,7 +330,7 @@ def get_workflow_runs(workflow_id: int, limit: int = 20) -> list:
             if run.get(field):
                 try:
                     run[field] = json.loads(run[field])
-                except:
+                except Exception:
                     pass
         runs.append(run)
     return runs
@@ -378,7 +378,7 @@ def list_memories(user_id: int, memory_type: str = None, limit: int = 100) -> li
         if mem.get('metadata'):
             try:
                 mem['metadata'] = json.loads(mem['metadata'])
-            except:
+            except Exception:
                 mem['metadata'] = {}
         memories.append(mem)
     return memories

@@ -114,7 +114,7 @@ def generate_and_push_report(user_id: int, schedule: Dict,
     if isinstance(recipients, str):
         try:
             recipients = json.loads(recipients)
-        except:
+        except Exception:
             recipients = [r.strip() for r in recipients.split(',') if r.strip()]
 
     # 4. 创建推送日志
@@ -168,7 +168,7 @@ def calculate_next_send_time(schedule: Dict) -> float:
 
     try:
         hour, minute = map(int, schedule_time.split(':'))
-    except:
+    except Exception:
         hour, minute = 9, 0
 
     if schedule_type == 'daily':
@@ -240,7 +240,7 @@ class ReportPushScheduler(AgentScheduler):
             ai_service = None
             try:
                 ai_service = get_ai_service()
-            except:
+            except Exception:
                 pass
 
             # 获取 SMTP 配置
@@ -281,7 +281,7 @@ class ReportPushScheduler(AgentScheduler):
                         daily = data.get('dailyTrend') or data.get('daily_data') or []
                         if issues:
                             return issues, daily
-                    except:
+                    except Exception:
                         continue
         except Exception as e:
             logger.warning(f'收集报告数据失败: {e}')
