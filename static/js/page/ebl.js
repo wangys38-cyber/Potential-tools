@@ -8,12 +8,17 @@
   var pollTimer = null;
   var authPollTimer = null;
   var modalShown = false;
+  var metricUnit = '天';
 
   function $(id) { return document.getElementById(id); }
   function esc(value) {
     return String(value == null ? '' : value)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+  function shortVer(value) {
+    var v = String(value == null ? '' : value);
+    return /^bw[^.]*\./i.test(v) ? v.slice(v.indexOf('.') + 1) : v;
   }
   function num(value, digits) {
     var n = Number(value);
@@ -32,11 +37,12 @@
   function deltaText(value) {
     var n = Number(value);
     if (!isFinite(n)) return '—';
-    return signed(n) + ' 天';
+    return signed(n) + ' ' + metricUnit;
   }
   function statusText(status) {
     return ({
-      running: '同步中', ok: '正常', auth_required: '需登录', error: '失败', never: '未同步'
+      running: '同步中', ok: '正常', auth_required: '需登录', error: '失败',
+      never: '未同步', not_configured: '未配置'
     })[status] || (status || '未同步');
   }
   function statusClass(status) {
@@ -109,7 +115,7 @@
     }
     labelIndexes.forEach(function (idx) {
       var lx = xAt(idx);
-      parts.push('<text x="' + lx + '" y="' + (H - 24) + '" text-anchor="end" transform="rotate(-32 ' + lx + ' ' + (H - 24) + ')" fill="#7a8296" font-size="16" font-family="\'Cascadia Mono\',Consolas,monospace">' + esc(series[idx].firmware) + '</text>');
+      parts.push('<text x="' + lx + '" y="' + (H - 24) + '" text-anchor="end" transform="rotate(-32 ' + lx + ' ' + (H - 24) + ')" fill="#7a8296" font-size="15" font-family="\'Cascadia Mono\',Consolas,monospace">' + esc(shortVer(series[idx].firmware)) + '</text>');
     });
 
     var allPoints = series.map(function (row, idx) { return xAt(idx) + ',' + yAt(values[idx]); }).join(' ');
@@ -130,7 +136,7 @@
     });
     var lastX = xAt(series.length - 1);
     var lastY = yAt(values[series.length - 1]);
-    parts.push('<text x="' + lastX + '" y="' + (lastY - 16) + '" text-anchor="end" fill="#a8c8dc" font-size="17" font-weight="500" font-family="\'Cascadia Mono\',Consolas,monospace">' + num(values[series.length - 1]) + ' 天</text>');
+    parts.push('<text x="' + lastX + '" y="' + (lastY - 16) + '" text-anchor="end" fill="#a8c8dc" font-size="17" font-weight="500" font-family="\'Cascadia Mono\',Consolas,monospace">' + num(values[series.length - 1]) + ' ' + metricUnit + '</text>');
     parts.push('</svg>');
     host.innerHTML = parts.join('');
   }
@@ -148,7 +154,7 @@
       var delta = row.delta == null ? '—' : signed(row.delta);
       return '<div class="ebl-latest-row' + (row.is_latest ? ' is-latest' : '') + '">' +
         '<span class="ebl-latest-ver">' + esc(row.firmware) + (row.is_latest ? '<em>最新</em>' : '') + '</span>' +
-        '<span class="ebl-latest-value">' + num(row.value) + ' <small>天</small></span>' +
+        '<span class="ebl-latest-value">' + num(row.value) + ' <small>' + esc(metricUnit) + '</small></span>' +
         '<span class="ebl-latest-count">' + esc(count) + '</span>' +
         '<span class="ebl-latest-delta ' + deltaClass(row.delta) + '">' + esc(delta) + '</span>' +
         '</div>';
@@ -221,6 +227,9 @@
     $('eblSourceState').textContent = (payload.source && payload.source.label) || 'Looker Studio';
     $('eblLoginBtn').classList.toggle('ebl-hidden', !(status === 'auth_required' || auth.required));
 
+    if (status === 'not_configured') {
+      return;
+    }
     if (sync.status === 'auth_required' || auth.required) {
       showBanner('Looker Studio 登录失效，无法拉取最新 EBL 数据。请打开登录窗口完成 Google 登录。',
         'warn', '打开登录窗口');
@@ -238,12 +247,26 @@
 
   function render(payload) {
     overview = payload;
+    metricUnit = (payload.metric && payload.metric.unit) || '天';
+    var unitNodes = ['eblLatestUnit', 'eblAvg3Unit'];
+    unitNodes.forEach(function (id) { if ($(id)) $(id).textContent = metricUnit; });
+    if ($('eblSeriesValueHead')) $('eblSeriesValueHead').textContent = 'EBL 75th（' + metricUnit + '）';
     var project = payload.project || {};
     projectKey = (project.key || projectKey).toUpperCase();
+    var configured = payload.configured !== false;
     $('eblProjectBadge').textContent = project.key || projectKey;
     $('eblProjectCrumb').textContent = project.name || project.key || projectKey;
     $('eblProjectCrumb').href = '/project/' + encodeURIComponent(projectKey);
     $('eblScheduleLink').href = '/scheduler?type=ebl_sync&project=' + encodeURIComponent(projectKey);
+    $('eblSyncBtn').disabled = !configured;
+    $('eblSourceBtn').textContent = configured ? '数据源' : '配置数据源';
+
+    if (!configured) {
+      showBanner('「' + (project.name || projectKey) + '」还没有绑定 EBL 报表页。点右上角「配置数据源」粘贴 Looker 当前页链接，保存后即可同步。',
+        'warn', null);
+    }
+    $('eblChartEmpty').textContent = configured ? '暂无 EBL 数据' : '尚未配置数据源';
+    document.body.classList.toggle('ebl-is-unconfigured', !configured);
 
     var summary = payload.summary || {};
     var latestValue = summary.latest_value;
@@ -269,7 +292,7 @@
     renderHistory(payload.history);
     renderSync(payload);
     setChart(payload.series || [], payload.latest_limit || 3, payload.latest || []);
-    $('eblChartNote').textContent = '横轴由旧到新；纵轴单位天';
+    $('eblChartNote').textContent = '横轴由旧到新；纵轴单位' + metricUnit;
     var source = payload.source || {};
     var note = '来源：' + (source.label || 'Looker Studio') + ' · 数据时间 ' + (source.as_of || payload.captured_at || '—');
     if (payload.selection_note) note += ' · ' + payload.selection_note;
@@ -410,8 +433,112 @@
     }, 2200);
   }
 
+  function openSourceModal() {
+    var project = (overview && overview.project) || {};
+    $('eblSourceTitle').textContent = (project.name || projectKey) + ' · 数据源';
+    $('eblSourceInput').value = project.report_url || '';
+    $('eblSourceMsg').textContent = '';
+    $('eblSourceModal').hidden = false;
+    document.body.style.overflow = 'hidden';
+    setTimeout(function () { $('eblSourceInput').focus(); }, 60);
+  }
+  function closeSourceModal() {
+    $('eblSourceModal').hidden = true;
+    document.body.style.overflow = '';
+  }
+
+  async function saveSource() {
+    var input = $('eblSourceInput');
+    var msg = $('eblSourceMsg');
+    var save = $('eblSourceSave');
+    var url = (input.value || '').trim();
+    save.disabled = true;
+    msg.textContent = '正在保存…';
+    try {
+      var res = await fetch(API + '/source', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ project: projectKey, report_url: url })
+      });
+      var json = await res.json();
+      if (!json || json.status !== 'success') {
+        msg.textContent = (json && json.error) || '保存失败';
+        save.disabled = false;
+        return;
+      }
+      closeSourceModal();
+      await load();
+      if (overview) initProjects(overview);
+      if (url) showBanner('数据源已保存，可以点「立即同步」拉取该项目 EBL 数据。', '', null);
+    } catch (err) {
+      msg.textContent = '保存失败：' + err.message;
+    }
+    save.disabled = false;
+  }
+
+  function pollAll() {
+    setTimeout(async function () {
+      try {
+        var res = await fetch(API + '/sync-all/status', { cache: 'no-store' });
+        var json = await res.json();
+        var data = (json && json.data) || {};
+        if (data.running) {
+          var current = '';
+          (data.projects || []).forEach(function (p) {
+            if (p.key === data.current) current = p.name || p.key;
+          });
+          var configured = (data.projects || []).filter(function (p) { return p.configured; });
+          var finished = configured.filter(function (p) { return p.status !== 'running'; }).length;
+          showBanner('全部同步进行中 ' + finished + '/' + configured.length +
+            (current ? ' · 正在同步 ' + current : ''), '', null);
+          pollAll();
+          return;
+        }
+        var ok = (data.projects || []).filter(function (p) { return p.status === 'ok'; }).length;
+        var failed = (data.projects || []).filter(function (p) {
+          return p.status === 'error' || p.status === 'auth_required';
+        }).length;
+        showBanner('全部同步已结束：成功 ' + ok + ' 个' + (failed ? '，失败 ' + failed + ' 个' : '') +
+          '。多项目监控已更新。', failed ? 'warn' : '', null);
+        $('eblSyncAllBtn').disabled = false;
+        await load();
+      } catch (err) {
+        $('eblSyncAllBtn').disabled = false;
+        showError('查询批量同步状态失败：' + err.message);
+      }
+    }, 2500);
+  }
+
+  async function syncAll() {
+    var btn = $('eblSyncAllBtn');
+    btn.disabled = true;
+    showBanner('正在启动全部项目同步…', '', null);
+    try {
+      var res = await fetch(API + '/sync-all', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}'
+      });
+      var json = await res.json();
+      if (!json || json.status !== 'success') {
+        btn.disabled = false;
+        showError((json && json.error) || '批量同步启动失败');
+        return;
+      }
+      showBanner((json.data && json.data.message) || '批量同步已启动', '', null);
+      pollAll();
+    } catch (err) {
+      btn.disabled = false;
+      showError('批量同步启动失败：' + err.message);
+    }
+  }
+
   function bind() {
     $('eblSyncBtn').addEventListener('click', syncNow);
+    $('eblSyncAllBtn').addEventListener('click', syncAll);
+    $('eblSourceBtn').addEventListener('click', openSourceModal);
+    $('eblSourceSave').addEventListener('click', saveSource);
+    $('eblSourceCancel').addEventListener('click', closeSourceModal);
+    $('eblSourceModal').addEventListener('click', function (event) {
+      if (event.target && event.target.hasAttribute('data-ebl-source-close')) closeSourceModal();
+    });
     $('eblLoginBtn').addEventListener('click', function () {
       sessionStorage.removeItem('ebl-auth-dismissed');
       modalShown = false;
@@ -428,7 +555,9 @@
       if (event.target && event.target.hasAttribute('data-ebl-close')) closeAuthModal();
     });
     document.addEventListener('keydown', function (event) {
-      if (event.key === 'Escape' && !$('eblAuthModal').hidden) closeAuthModal();
+      if (event.key !== 'Escape') return;
+      if (!$('eblSourceModal').hidden) { closeSourceModal(); return; }
+      if (!$('eblAuthModal').hidden) closeAuthModal();
     });
     $('eblProjectSelect').addEventListener('change', function () {
       projectKey = this.value || 'EKSANTOS';
@@ -441,10 +570,11 @@
 
   function initProjects(payload) {
     var select = $('eblProjectSelect');
-    if (select.options.length) return;
+    if (!select) return;
     var projects = payload.projects || [];
     select.innerHTML = projects.map(function (item) {
-      return '<option value="' + esc(item.key) + '">' + esc(item.name) + ' · ' + esc(item.key) + '</option>';
+      var suffix = item.configured === false ? '（未配置）' : '';
+      return '<option value="' + esc(item.key) + '">' + esc(item.name) + ' · ' + esc(item.key) + suffix + '</option>';
     }).join('');
     select.value = projectKey;
   }

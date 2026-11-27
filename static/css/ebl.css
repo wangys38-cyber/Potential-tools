@@ -251,6 +251,7 @@
   height: 338px;
   margin: 14px 16px 0;
 }
+.ebl-body.ebl-is-unconfigured .ebl-chart-wrap { height: 180px; }
 .ebl-chart-svg { width: 100%; height: 100%; }
 .ebl-chart-svg svg { width: 100%; height: 100%; display: block; overflow: visible; }
 .ebl-chart-card .ebl-card-head { padding-bottom: 2px; }
@@ -506,6 +507,45 @@
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.ebl-sync-all {
+  width: 100%;
+  margin-top: 12px;
+}
+
+.ebl-source-label {
+  display: block;
+  margin: 0 0 6px;
+  color: var(--mmp-t3);
+  font-size: 11px;
+  letter-spacing: .02em;
+}
+
+.ebl-source-input {
+  box-sizing: border-box;
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--mmp-hair);
+  border-radius: 8px;
+  background: var(--mmp-raised);
+  color: var(--mmp-t1);
+  font-family: var(--mmp-mono);
+  font-size: 12px;
+}
+
+.ebl-source-input:focus {
+  outline: none;
+  border-color: rgba(111, 155, 181, .55);
+}
+
+.ebl-source-msg {
+  min-height: 16px;
+  margin: 8px 0 14px;
+  color: var(--mmp-t3);
+  font-size: 11px;
+  line-height: 1.5;
 }
 .ebl-modal-actions .ebl-btn-primary { flex: 1 1 150px; }
 

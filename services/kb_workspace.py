@@ -544,6 +544,7 @@ def _worker(source_id, rows, folder_filter):
             if len(failed) > 40:
                 failed = failed[-40:]
         _set(source_id, done=done, failed=failed, duration=round(time.time() - started, 1))
+        time.sleep(0.2)  # 让出 CPU，避免批量导入把在线问答饿死
     invalidate(next((r['root'] for r in rows if r.get('root')), None))
     _set(source_id, status='finished', done=done, failed=failed, current='',
          finished_at=time.time(), duration=round(time.time() - started, 1))

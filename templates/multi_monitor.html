@@ -109,6 +109,47 @@
             </aside>
         </section>
 
+        <section class="mmp-ebl" aria-labelledby="mmpEblTitle">
+            <div class="mmp-section-head">
+                <div>
+                    <h2 id="mmpEblTitle">EBL 续航</h2>
+                </div>
+                <p class="mmp-section-meta" id="mmpEblMeta">读取中</p>
+            </div>
+            <div class="mmp-ebl-head" aria-hidden="true">
+                <span>项目</span><span>EBL 75th</span><span>环比</span><span>近 8 版</span><span>数据时间</span><span></span>
+            </div>
+            <div class="mmp-ebl-list" id="mmpEbl">
+                <div class="mmp-loading">正在读取 EBL 数据</div>
+            </div>
+            <div class="mmp-plan-foot">
+                <p>EBL 75th 取自 Looker Studio 固件对比，按固件由旧到新取最新版本；环比为与上一版的差值，正值为续航变长。未配置的项目在 EBL 数据页点「数据源」补报表页链接。</p>
+            </div>
+        </section>
+
+        <section class="mmp-compare" aria-labelledby="mmpCompareTitle">
+            <div class="mmp-section-head">
+                <div>
+                    <h2 id="mmpCompareTitle">项目对比</h2>
+                </div>
+                <div class="mmp-head-actions" style="padding-top:0;">
+                    <p class="mmp-section-meta" id="mmpCompareMeta">读取中</p>
+                    <a class="mmp-btn mmp-btn-quiet" href="/project-info">批量维护</a>
+                </div>
+            </div>
+            <div class="mmp-compare-wrap">
+                <table class="mmp-compare" id="mmpCompare">
+                    <thead id="mmpCompareHead"></thead>
+                    <tbody id="mmpCompareBody">
+                        <tr><td class="mmp-loading">正在读取项目信息</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="mmp-plan-foot">
+                <p>点击任意单元格可直接输入数值，保存后写入「项目信息收集」的数据。抬腕亮屏时长单位为小时/天，DOU 为万，项目周期为周；项目周期也可由立项日期到计划上市日期自动折算。需要统一维护时点右上角「批量维护」。</p>
+            </div>
+        </section>
+
         <section class="mmp-plans" aria-labelledby="mmpPlansTitle">
             <div class="mmp-section-head">
                 <div>

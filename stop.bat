@@ -1,6 +1,9 @@
 @echo off
-echo Stopping Potential-tools...
-taskkill /F /IM pythonw.exe 2>nul
-taskkill /F /IM python.exe 2>nul
-echo Potential-tools stopped.
+chcp 936 >nul 2>&1
+echo ?????? Potential Tools??????????? 5000 ????????...
+for /f "tokens=5" %%a in ('netstat -ano ^| findstr /r /c:"TCP.*:5000 .*LISTENING"') do (
+    taskkill /PID %%a /F >nul 2>&1
+    echo ????? PID %%a
+)
+echo [???]
 timeout /t 2 >nul

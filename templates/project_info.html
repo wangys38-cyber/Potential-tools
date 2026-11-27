@@ -256,6 +256,14 @@
                                 <input type="text" id="usageTime" placeholder="如: 7天(GPS关)">
                             </div>
                             <div class="form-group">
+                                <label>抬腕亮屏时长</label>
+                                <input type="number" id="screenHours" placeholder="小时/天，如 2.12" min="0" step="0.01">
+                            </div>
+                            <div class="form-group">
+                                <label>DOU</label>
+                                <input type="number" id="dou" placeholder="万，如 12.5" min="0" step="0.1">
+                            </div>
+                            <div class="form-group">
                                 <label>防水等级</label>
                                 <select id="waterproof">
                                     <option value="">请选择</option>
@@ -314,6 +322,14 @@
                             <div class="form-group">
                                 <label>RRR时间</label>
                                 <input type="date" id="rrrTime">
+                            </div>
+                            <div class="form-group">
+                                <label>立项日期</label>
+                                <input type="date" id="kickoffDate">
+                            </div>
+                            <div class="form-group">
+                                <label>计划上市日期</label>
+                                <input type="date" id="launchDate">
                             </div>
                         </div>
                     </div>
@@ -489,12 +505,20 @@
             ).join('');
 
             const p = project;
-            const fields = [
+            const cycleFromDates = (p.kickoffDate && p.launchDate)
+                ? (new Date(p.launchDate + 'T00:00:00') - new Date(p.kickoffDate + 'T00:00:00')) / 604800000
+                : null;
+            const cycleWeeks = (p.cycleWeeks !== '' && p.cycleWeeks != null && isFinite(Number(p.cycleWeeks)))
+                ? Number(p.cycleWeeks)
+                : cycleFromDates;
+            const basicFields = [
                 { label: '项目名称', value: p.name },
                 { label: '项目代号', value: p.code },
                 { label: '项目类型', value: p.type },
                 { label: '负责人', value: p.owner },
                 { label: '规格描述', value: p.spec, full: true },
+            ];
+            const hardwareFields = [
                 { label: '主控芯片型号', value: p.mainChip },
                 { label: '主控芯片厂家', value: p.mainChipVendor },
                 { label: 'PPG芯片型号', value: p.ppgChip },
@@ -509,6 +533,8 @@
                 { label: 'MIC厂家', value: p.micVendor },
                 { label: '电池容量', value: p.batteryCapacity },
                 { label: '充电方式', value: p.chargeType },
+            ];
+            const performanceFields = [
                 { label: 'GPS定位时长', value: p.gpsTime },
                 { label: 'GPS定位精度', value: p.gpsAccuracy },
                 { label: '蓝牙版本', value: p.bluetoothVersion },
@@ -516,23 +542,26 @@
                 { label: '功耗指标', value: p.powerConsumption },
                 { label: '待机时间', value: p.standbyTime },
                 { label: '连续使用时间', value: p.usageTime },
+                { label: '抬腕亮屏时长', value: p.screenHours ? p.screenHours + ' 小时/天' : '' },
+                { label: 'DOU', value: p.dou ? p.dou + ' 万' : '' },
                 { label: '防水等级', value: p.waterproof },
+            ];
+            const softwareFields = [
                 { label: '表盘数量', value: p.watchFaceCount ? p.watchFaceCount + '个' : '' },
                 { label: 'Feature数量', value: p.featureCount ? p.featureCount + '个' : '' },
                 { label: '表带类型', value: p.strapType },
                 { label: '摄像头型号', value: p.cameraModel },
                 { label: '摄像头厂家', value: p.cameraVendor },
+            ];
+            const versionFields = [
                 { label: 'CF版本', value: p.cfVersion },
                 { label: 'RRR版本', value: p.rrrVersion },
                 { label: 'RRR时间', value: p.rrrTime },
+                { label: '立项日期', value: p.kickoffDate },
+                { label: '计划上市日期', value: p.launchDate },
+                { label: '项目周期', value: (cycleWeeks != null && isFinite(cycleWeeks) && cycleWeeks >= 0) ? cycleWeeks.toFixed(1) + ' 周' : '' },
                 { label: 'APP支持平台', value: [p.supportIOS ? 'iOS' : '', p.supportAndroid ? 'Android' : ''].filter(Boolean).join(', ') },
             ];
-
-            const basicFields = fields.filter((_, i) => i < 5);
-            const hardwareFields = fields.filter((_, i) => i >= 5 && i < 19);
-            const performanceFields = fields.filter((_, i) => i >= 19 && i < 27);
-            const softwareFields = fields.filter((_, i) => i >= 27 && i < 31);
-            const versionFields = fields.filter((_, i) => i >= 31);
 
             const renderFields = (items) => items.map(f => `
                 <div class="detail-item ${f.full ? 'full-width' : ''}">
@@ -681,6 +710,8 @@
             document.getElementById('powerConsumption').value = project.powerConsumption || '';
             document.getElementById('standbyTime').value = project.standbyTime || '';
             document.getElementById('usageTime').value = project.usageTime || '';
+            document.getElementById('screenHours').value = project.screenHours || '';
+            document.getElementById('dou').value = project.dou || '';
             document.getElementById('waterproof').value = project.waterproof || '';
             document.getElementById('featureCount').value = project.featureCount || '';
             document.getElementById('supportIOS').checked = project.supportIOS || false;
@@ -688,6 +719,8 @@
             document.getElementById('cfVersion').value = project.cfVersion || '';
             document.getElementById('rrrVersion').value = project.rrrVersion || '';
             document.getElementById('rrrTime').value = project.rrrTime || '';
+            document.getElementById('kickoffDate').value = project.kickoffDate || '';
+            document.getElementById('launchDate').value = project.launchDate || '';
             document.getElementById('projectNotes').value = project.notes || '';
 
             selectedColors = [...(project.colors || [])];
@@ -735,6 +768,8 @@
                 powerConsumption: '',
                 standbyTime: '',
                 usageTime: '',
+                screenHours: '',
+                dou: '',
                 waterproof: '',
                 featureCount: '',
                 supportIOS: false,
@@ -744,6 +779,8 @@
                 cfVersion: '',
                 rrrVersion: '',
                 rrrTime: '',
+                kickoffDate: '',
+                launchDate: '',
                 notes: '',
                 createdAt: new Date().toISOString(),
                 updatedAt: new Date().toISOString()
@@ -812,6 +849,8 @@
                 powerConsumption: document.getElementById('powerConsumption').value.trim(),
                 standbyTime: document.getElementById('standbyTime').value.trim(),
                 usageTime: document.getElementById('usageTime').value.trim(),
+                screenHours: document.getElementById('screenHours').value,
+                dou: document.getElementById('dou').value,
                 waterproof: document.getElementById('waterproof').value,
                 featureCount: document.getElementById('featureCount').value,
                 supportIOS: document.getElementById('supportIOS').checked,
@@ -821,6 +860,8 @@
                 cfVersion: document.getElementById('cfVersion').value.trim(),
                 rrrVersion: document.getElementById('rrrVersion').value.trim(),
                 rrrTime: document.getElementById('rrrTime').value,
+                kickoffDate: document.getElementById('kickoffDate').value,
+                launchDate: document.getElementById('launchDate').value,
                 notes: document.getElementById('projectNotes').value.trim(),
                 updatedAt: new Date().toISOString()
             };
@@ -1122,3 +1163,4 @@
 <script src="/static/js/ux-enhancements.js?v={{ STATIC_VERSION }}"></script>
 </body>
 </html>
+

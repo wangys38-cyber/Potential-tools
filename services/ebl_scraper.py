@@ -68,11 +68,17 @@ def _normalize_update_time(raw):
     text = str(raw or "").strip()
     if not text:
         return ""
+    # 页面常在时间后附带 "(Some items on the page have not been updated)" 之类的说明，先剥离
+    text = re.sub(r"\s*\(.*$", "", text).strip()
     for fmt in ("%m/%d/%Y %I:%M:%S %p", "%m/%d/%Y %H:%M:%S", "%m/%d/%Y %I:%M %p", "%m/%d/%Y %H:%M"):
         try:
             return datetime.strptime(text, fmt).strftime("%Y-%m-%d %H:%M")
         except Exception:
             continue
+    # 兜底：从任意前后缀里抠出 11/25/2026 4:51:50 PM
+    match = re.search(r"(\d{1,2}/\d{1,2}/\d{4})\s+(\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM|am|pm)?)", text)
+    if match:
+        return _normalize_update_time(f"{match.group(1)} {match.group(2)}")
     return text
 
 
@@ -141,12 +147,120 @@ def _looks_like_login(page):
     return any(marker in text for marker in login_markers)
 
 
-def _chart_in_page(page):
+def _report_ready(page):
+    """报表页是否已经加载出来（用于判断登录是否完成）。
+
+    Atlas 等项目的报表里没有 EBL75th 对比图，之前把“图表解析成功”当作登录成功判据，
+    会导致登录窗口一直挂着不关；这里改为“已登录且报表导航/图表标题已渲染”。
+    """
+    if _looks_like_login(page):
+        return False
+    text = _page_text(page)
+    if not text:
+        return False
+    markers = ("Share", "主页", "Data Last Updated", "The improvement comparison")
+    return sum(1 for marker in markers if marker in text) >= 2
+
+
+VEGA_LINE_JS = r"""
+() => {
+  const out = {axis: null, labels: [], lines: []};
+  const axisG = [...document.querySelectorAll('g')].find(g => (g.getAttribute('aria-label')||'').startsWith('Y-axis titled'));
+  if (axisG) {
+    const ticks = [...axisG.querySelectorAll('line')].map(l => {
+      const m = (l.getAttribute('transform')||'').match(/translate\([^,]+,\s*([-\d.]+)\)/);
+      return m ? parseFloat(m[1]) : null;
+    }).filter(v => v !== null);
+    out.axis = {label: axisG.getAttribute('aria-label') || '', ticks};
+  }
+  const xG = [...document.querySelectorAll('g')].find(g => (g.getAttribute('aria-label')||'').startsWith('X-axis for a discrete scale'));
+  if (xG) {
+    const label = xG.getAttribute('aria-label') || '';
+    const i = label.indexOf('values:');
+    if (i >= 0) out.labels = label.slice(i + 7).split(',').map(s => s.trim()).filter(Boolean);
+  }
+  document.querySelectorAll('g').forEach(g => {
+    const cls = g.getAttribute('class') || '';
+    if (!/^mark-line role-mark line\d+$/.test(cls)) return;
+    const p = g.querySelector('path');
+    if (!p) return;
+    const d = p.getAttribute('d') || '';
+    const pts = [...d.matchAll(/[ML]([-\d.]+),([-\d.]+)/g)].map(m => [parseFloat(m[1]), parseFloat(m[2])]);
+    out.lines.push({cls, stroke: (p.getAttribute('stroke') || '').toLowerCase(), points: pts});
+  });
+  return out;
+}
+"""
+
+
+def _scroll_report(page, step=600):
+    """Looker 图表是懒加载的，逐步下滚能触发下面的图渲染。"""
+    try:
+        page.evaluate(
+            "(step) => { const m = document.querySelector('.mainBlock');"
+            " if (m) { m.scrollTop = Math.min(m.scrollHeight, m.scrollTop + step); } }",
+            step,
+        )
+    except Exception:
+        pass
+
+
+def _vega_line_chart(page, project):
+    """按纵轴刻度反算折线图数值，支持同一个图里有多条系列时只取指定颜色。"""
+    hint = (project.get("firmware_hint") or "").lower()
+    want_color = (project.get("series_color") or "").lower()
+    page_text = _page_text(page)
+    for frame in page.frames:
+        try:
+            info = frame.evaluate(VEGA_LINE_JS)
+        except Exception:
+            continue
+        if not isinstance(info, dict):
+            continue
+        labels = [str(x) for x in (info.get("labels") or [])]
+        lines = [x for x in (info.get("lines") or []) if x.get("points")]
+        axis = info.get("axis") or {}
+        if len(labels) < 2 or not lines:
+            continue
+        if hint and not all(hint in label.lower() for label in labels):
+            continue
+        match = re.search(r"values from (-?[\d.]+) to (-?[\d.]+)", axis.get("label") or "")
+        # 同一页还有 EBL50th 的同类折线，纵轴标题不含 75th 的直接跳过
+        if "75th" not in (axis.get("label") or ""):
+            continue
+        ticks = sorted(set(axis.get("ticks") or []))
+        if not match or len(ticks) < 2 or ticks[-1] == ticks[0]:
+            continue
+        low, high = float(match.group(1)), float(match.group(2))
+        span = ticks[-1] - ticks[0]
+        chosen = next((ln for ln in lines if want_color and ln.get("stroke") == want_color), None)
+        if chosen is None:
+            chosen = max(lines, key=lambda ln: len(ln["points"]))
+        points = chosen.get("points") or []
+        if len(points) != len(labels):
+            continue
+        values = [round(high - ((y - ticks[0]) / span) * (high - low), 2) for _x, y in points]
+        return {
+            "series": [
+                {"firmware": label, "ebl75_days": value, "record_count": None}
+                for label, value in zip(labels, values)
+            ],
+            "chart_title": project.get("chart") or CHART_TITLE,
+            "data_updated": _extract_update_time(page_text),
+        }
+    return None
+
+
+def _chart_in_page(page, project=None):
     """从报表页读取 EBL 图表。
 
     2026-11 起 Looker Studio 把图表标题留在主页面、固件标签和数值放进子 iframe，
     两者不在同一帧；因此先按同帧旧结构匹配，再把主页面标题与子帧数据拼接解析。
     """
+    if project and project.get("extract") == "vega_line":
+        parsed = _vega_line_chart(page, project)
+        if parsed:
+            return parsed, "vega"
     page_text = _page_text(page)
     chart_frame_texts = []
     for frame in page.frames:
@@ -176,19 +290,21 @@ def _chart_in_page(page):
     return None, ""
 
 
-def _wait_for_chart(page, timeout=45):
+def _wait_for_chart(page, timeout=45, project=None):
     deadline = time.time() + timeout
     while time.time() < deadline:
         if _looks_like_login(page):
             return None, "auth_required", ""
-        parsed, text = _chart_in_page(page)
+        parsed, text = _chart_in_page(page, project)
         if parsed:
             return parsed, "ok", text
+        _scroll_report(page)
         try:
             page.wait_for_timeout(1000)
         except Exception:
             break
-    return None, "parse_failed", ""
+    # 超时也要把页面文本带回，上层据此区分“空页/未登录”和“报表结构不符”
+    return None, "parse_failed", _page_text(page)
 
 
 def _launch_browser(playwright, headless=True):
@@ -255,7 +371,7 @@ def fetch_project(project_key, headless=True, timeout=50):
                         "message": "Looker Studio 需要 Google 登录，或登录会话已失效",
                         "duration_sec": round(time.time() - started, 1),
                     }
-                parsed, status, text = _wait_for_chart(page, timeout=timeout)
+                parsed, status, text = _wait_for_chart(page, timeout=timeout, project=project)
                 if status == "ok":
                     return {
                         "status": "ok",
@@ -276,7 +392,7 @@ def fetch_project(project_key, headless=True, timeout=50):
                         "message": "Looker Studio 报表页为空，可能需要 Google 登录或登录会话已失效",
                         "duration_sec": round(time.time() - started, 1),
                     }
-                message = "未在报表中找到 EBL 固件对比图"
+                message = "未在报表中找到 EBL75th 逐固件对比图（该报表可能只提供其它 EBL 口径）"
                 return {
                     "status": "parse_failed", "error_type": "parse_failed",
                     "message": message,
@@ -367,14 +483,15 @@ def open_login_window(project_key, timeout_sec=600):
                                 break
                         except Exception:
                             continue
-                    parsed, status, _text = _wait_for_chart(page, timeout=3)
+                    parsed, status, _text = _wait_for_chart(page, timeout=3, project=project)
                     if status == "ok":
                         ok = True
                         message = f"登录成功，已读取 {len(parsed.get('series') or [])} 个固件"
                         break
-                    if status == "parse_failed" and not _looks_like_login(page):
-                        # 页面还没渲染完 / 报表仍在校验登录，继续等
-                        pass
+                    if status == "parse_failed" and _report_ready(page):
+                        ok = True
+                        message = "登录成功，报表页面已加载"
+                        break
                     time.sleep(2)
             finally:
                 try:

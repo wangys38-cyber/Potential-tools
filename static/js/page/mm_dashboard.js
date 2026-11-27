@@ -9,7 +9,9 @@
     loading: false,
     syncing: false,
     insights: { trends: {}, plans: {}, coverage: null, plan_count: 0, project_count: 0 },
-    insightsError: false
+    insightsError: false,
+    projectInfo: null,
+    infoFetched: false
   };
 
   function $(id) { return document.getElementById(id); }
@@ -359,6 +361,353 @@
     '</div>';
   }
 
+  function sparkSvg(values) {
+    if (!values || values.length < 2) return '<span>—</span>';
+    var w = 120, h = 22;
+    var lo = Math.min.apply(null, values);
+    var hi = Math.max.apply(null, values);
+    var range = hi - lo || 1;
+    var points = values.map(function (v, i) {
+      var x = 2 + i * (w - 4) / (values.length - 1);
+      var y = h - 3 - (Number(v) - lo) * (h - 6) / range;
+      return x.toFixed(1) + ',' + y.toFixed(1);
+    }).join(' ');
+    return '<svg viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" aria-hidden="true">' +
+      '<polyline points="' + points + '" fill="none" stroke="rgba(111,155,181,.6)" stroke-width="1.4" vector-effect="non-scaling-stroke"/>' +
+      '</svg>';
+  }
+
+  function eblRow(p) {
+    var ebl = p.ebl || {};
+    var key = p.key || '';
+    var has = ebl.available && ebl.latest_value != null;
+    var unit = ebl.unit || '天';
+    var value = has ? Number(ebl.latest_value).toFixed(2) : '—';
+    var delta = ebl.latest_delta == null ? '—'
+      : (Number(ebl.latest_delta) > 0 ? '+' : '') + Number(ebl.latest_delta).toFixed(2) + ' ' + unit;
+    var deltaClass = ebl.latest_delta == null ? '' : (Number(ebl.latest_delta) > 0 ? 'is-up' : (Number(ebl.latest_delta) < 0 ? 'is-down' : ''));
+    var statusMap = { ok: '正常', running: '同步中', auth_required: '需登录', error: '失败', never: '未同步', not_configured: '未配置' };
+    var status = statusMap[ebl.sync_status] || ebl.sync_status || '未同步';
+    var statusClass = ebl.sync_status === 'ok' ? 'is-ok'
+      : ((ebl.sync_status === 'auth_required' || ebl.sync_status === 'running') ? 'is-warn'
+      : (ebl.sync_status === 'error' ? 'is-error' : ''));
+    var linkText = ebl.configured ? '查看' : '配置';
+    var unset = !ebl.configured && !has;
+    var valueHtml = has
+      ? value + '<small>' + esc(unit) + '</small><small class="mmp-ebl-ver">' + esc(ebl.latest_firmware || '') + '</small>'
+      : (unset ? '未配置' : '—<small class="mmp-ebl-ver">无固件数据</small>');
+    return '<div class="mmp-ebl-row' + (unset ? ' is-unset' : '') + '">' +
+      '<div class="mmp-ebl-project"><b>' + esc(p.name || key) + '</b><small>' + esc(key) + '</small></div>' +
+      '<div class="mmp-ebl-value' + (has ? '' : ' is-empty') + '">' + valueHtml + '</div>' +
+      '<div class="mmp-ebl-delta ' + deltaClass + '">' + esc(delta) + '</div>' +
+      '<div class="mmp-ebl-spark">' + (has ? sparkSvg(ebl.spark || []) : '') + '</div>' +
+      '<div class="mmp-ebl-time">' + esc(ebl.source_as_of || '—') + '</div>' +
+      '<div class="mmp-ebl-side"><span class="mmp-ebl-state ' + statusClass + '" title="' + esc(ebl.sync_message || '') + '">' + esc(status) + '</span>' +
+        '<a class="mmp-ebl-link" href="/ebl?project=' + encodeURIComponent(key) + '">' + linkText + '</a></div>' +
+    '</div>';
+  }
+
+  function renderEbl(projects) {
+    var list = $('mmpEbl');
+    var meta = $('mmpEblMeta');
+    if (!list || !meta) return;
+    if (!projects.length) {
+      list.innerHTML = '<div class="mmp-plans-empty">还没有项目快照，EBL 数据暂不可用。</div>';
+      meta.textContent = '—';
+      return;
+    }
+    var withData = projects.filter(function (p) { return p.ebl && p.ebl.available; }).length;
+    meta.textContent = withData + ' / ' + projects.length + ' 个项目有数据';
+    list.innerHTML = projects.map(eblRow).join('');
+  }
+
+  function readProjectInfo() {
+    var prefix = window._USER_PREFIX || '';
+    var keys = [];
+    if (prefix) keys.push(prefix + 'projectInfoData');
+    keys.push('projectInfoData');
+    var i, raw, arr;
+    for (i = 0; i < keys.length; i++) {
+      try {
+        raw = localStorage.getItem(keys[i]);
+        if (!raw) continue;
+        arr = JSON.parse(raw);
+        if (arr && arr.length) return arr;
+      } catch (e) {}
+    }
+    if (state.projectInfo && state.projectInfo.length) return state.projectInfo;
+    // 兼容前缀不一致（换设备/游客态）时，扫描所有以 projectInfoData 结尾的键
+    try {
+      for (i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (!k || k.slice(-15) !== 'projectInfoData') continue;
+        raw = localStorage.getItem(k);
+        arr = JSON.parse(raw);
+        if (arr && arr.length) return arr;
+      }
+    } catch (e) {}
+    return state.projectInfo || [];
+  }
+
+  function ensureProjectInfo() {
+    if (state.infoFetched || readProjectInfo().length) return;
+    state.infoFetched = true;
+    fetch('/api/sync/pull', { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        var bag = j && j.data && j.data.projects && j.data.projects.data;
+        if (!bag || typeof bag !== 'object') return;
+        var arr = null;
+        Object.keys(bag).forEach(function (k) {
+          if (arr || k.indexOf('projectInfoData') < 0) return;
+          try {
+            var v = typeof bag[k] === 'string' ? JSON.parse(bag[k]) : bag[k];
+            if (v && v.length) arr = v;
+          } catch (e) {}
+        });
+        if (arr && arr.length) {
+          state.projectInfo = arr;
+          renderCompare(state.projects);
+        }
+      })
+      .catch(function () {});
+  }
+
+  function projectInfoStorageKey() {
+    var prefix = window._USER_PREFIX || '';
+    if (prefix) return prefix + 'projectInfoData';
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (k && k.slice(-15) === 'projectInfoData' && localStorage.getItem(k)) return k;
+      }
+    } catch (e) {}
+    return 'projectInfoData';
+  }
+
+  function saveProjectInfo(infos) {
+    state.projectInfo = infos;
+    try {
+      localStorage.setItem(projectInfoStorageKey(), JSON.stringify(infos));
+    } catch (e) {
+      showToast('本地存储写入失败');
+      return false;
+    }
+    // 复用项目信息页的云端同步通道
+    window.dispatchEvent(new CustomEvent('v5-data-changed'));
+    return true;
+  }
+
+  function newProjectInfo(p) {
+    var now = new Date().toISOString();
+    return {
+      id: String(Date.now()),
+      name: p.name || p.key,
+      code: p.key || '',
+      type: '',
+      watchFaceCount: '',
+      screenHours: '',
+      dou: '',
+      featureCount: '',
+      cycleWeeks: '',
+      kickoffDate: '',
+      launchDate: '',
+      features: [],
+      testData: [],
+      supportIOS: false,
+      supportAndroid: false,
+      createdAt: now,
+      updatedAt: now
+    };
+  }
+
+  function normKey(s) {
+    return String(s == null ? '' : s).toUpperCase().replace(/[\s_\-]/g, '');
+  }
+
+  function matchInfo(p, infos) {
+    var key = normKey(p.key);
+    var base = key.replace(/^EK/, '');
+    var aliases = [key, base];
+    var extra = {
+      EKSANTOS: ['SANTOS'], EKANDES: ['ANDES'], EKARCEAULT: ['ARCEAU', 'ARCEAULT'],
+      EKATLAS: ['ATLAS'], EKHARMONY: ['HARMONY'], EKPASHA: ['PASHA']
+    };
+    if (extra[p.key]) aliases = aliases.concat(extra[p.key]);
+    for (var i = 0; i < infos.length; i++) {
+      var it = infos[i] || {};
+      var code = normKey(it.code);
+      var name = normKey(it.name);
+      for (var j = 0; j < aliases.length; j++) {
+        var a = aliases[j];
+        if (a.length < 4) continue;
+        if ((code && (code === a || code.indexOf(a) >= 0)) || (name && name.indexOf(a) >= 0)) return it;
+      }
+    }
+    return null;
+  }
+
+  function cycleWeeks(info) {
+    if (!info || !info.kickoffDate || !info.launchDate) return null;
+    var a = new Date(info.kickoffDate + 'T00:00:00');
+    var b = new Date(info.launchDate + 'T00:00:00');
+    if (isNaN(a.getTime()) || isNaN(b.getTime())) return null;
+    var w = (b - a) / 604800000;
+    return w >= 0 ? w : null;
+  }
+
+  var COMPARE_DEFS = [
+    { key: 'screenHours', label: '抬腕亮屏时长', unit: 'h/天', digits: 2, step: 0.01 },
+    { key: 'dou', label: 'DOU', unit: '万', digits: 1, step: 0.1 },
+    { key: 'watchFaceCount', label: '表盘数量', unit: '个', digits: 0, step: 1 },
+    { key: 'featureCount', label: 'Feature 数量', unit: '个', digits: 0, step: 1 },
+    { key: 'cycleWeeks', label: '项目周期', unit: '周', digits: 1, step: 0.1 }
+  ];
+
+  function compareRaw(info, key) {
+    if (!info) return null;
+    if (key === 'cycleWeeks') {
+      var w = info.cycleWeeks;
+      if (w !== '' && w != null && isFinite(Number(w))) return Number(w);
+      return cycleWeeks(info);
+    }
+    var v = info[key];
+    if (v === '' || v == null) return null;
+    var n = Number(v);
+    return isFinite(n) ? n : null;
+  }
+
+  function compareText(v, def) {
+    if (v == null) return '—';
+    return Number(v).toFixed(def.digits);
+  }
+
+  function compareCellHtml(def, v, max) {
+    if (v == null) return '<span class="mmp-compare-miss">—</span>';
+    var w = max > 0 ? Math.max(6, Math.round(v / max * 100)) : 0;
+    return '<div class="mmp-compare-cell"><span class="mmp-compare-val">' + compareText(v, def) +
+      '<small>' + esc(def.unit) + '</small></span><span class="mmp-compare-bar"><i style="width:' + w + '%"></i></span></div>';
+  }
+
+  function updateCompareMeta(projects, pairs) {
+    var meta = $('mmpCompareMeta');
+    if (!meta) return;
+    var matched = pairs.filter(function (x) { return x.info; }).length;
+    var filled = 0;
+    COMPARE_DEFS.forEach(function (def) {
+      var any = pairs.some(function (x) { return compareRaw(x.info, def.key) != null; });
+      if (any) filled++;
+    });
+    meta.textContent = '已填 ' + filled + ' / ' + COMPARE_DEFS.length + ' 项 · ' +
+      matched + ' / ' + projects.length + ' 个项目有数据 · 点单元格直接填写';
+  }
+
+  function renderCompare(projects) {
+    var head = $('mmpCompareHead');
+    var body = $('mmpCompareBody');
+    var meta = $('mmpCompareMeta');
+    if (!head || !body || !meta) return;
+    if (!projects.length) {
+      head.innerHTML = '';
+      body.innerHTML = '<tr><td class="mmp-loading">还没有项目快照</td></tr>';
+      meta.textContent = '—';
+      return;
+    }
+    var infos = readProjectInfo();
+    var pairs = projects.map(function (p) { return { p: p, info: matchInfo(p, infos) }; });
+    updateCompareMeta(projects, pairs);
+
+    head.innerHTML = '<tr><th class="mmp-compare-label">指标</th>' + pairs.map(function (x) {
+      return '<th><b>' + esc(x.p.name || x.p.key) + '</b><small>' + esc(x.p.key) + '</small></th>';
+    }).join('') + '</tr>';
+
+    body.innerHTML = COMPARE_DEFS.map(function (def) {
+      var vals = pairs.map(function (x) { return compareRaw(x.info, def.key); });
+      var max = 0;
+      vals.forEach(function (v) { if (v != null && v > max) max = v; });
+      var cells = pairs.map(function (x, i) {
+        var attrs = ' class="mmp-compare-edit" data-field="' + esc(def.key) +
+          '" data-pk="' + esc(x.p.key) + '" tabindex="0" role="button" title="点击填写 ' + esc(def.label) + '"';
+        return '<td' + attrs + '>' + compareCellHtml(def, vals[i], max) + '</td>';
+      }).join('');
+      return '<tr><th class="mmp-compare-label">' + esc(def.label) + '<small>' + esc(def.unit) + '</small></th>' + cells + '</tr>';
+    }).join('');
+  }
+
+  function startCompareEdit(td) {
+    if (td.querySelector('input')) return;
+    var field = td.getAttribute('data-field');
+    var pk = td.getAttribute('data-pk');
+    var def = COMPARE_DEFS.filter(function (d) { return d.key === field; })[0];
+    var project = (state.projects || []).filter(function (p) { return p.key === pk; })[0];
+    if (!def || !project) return;
+    var infos = readProjectInfo();
+    var info = matchInfo(project, infos);
+    var raw = compareRaw(info, field);
+    td.innerHTML = '<input type="number" class="mmp-compare-input" min="0" step="' + def.step +
+      '" value="' + (raw == null ? '' : raw) + '" aria-label="' + esc(def.label) + '">' +
+      '<small class="mmp-compare-unit">' + esc(def.unit) + '</small>';
+    var input = td.querySelector('input');
+    var done = false;
+    function commit(fromBlur) {
+      if (done) return;
+      done = true;
+      var text = input.value.trim();
+      var num = text === '' ? null : Number(text);
+      if (text !== '' && (!isFinite(num) || num < 0)) {
+        showToast('请输入不小于 0 的数字');
+        done = false;
+        input.focus();
+        return;
+      }
+      var all = readProjectInfo();
+      var target = matchInfo(project, all);
+      if (!target) {
+        target = newProjectInfo(project);
+        all.push(target);
+      }
+      target[field] = text === '' ? '' : String(num);
+      target.updatedAt = new Date().toISOString();
+      var saved = saveProjectInfo(all);
+      if (saved) {
+        showToast(project.name + ' · ' + def.label + ' 已保存');
+      }
+      if (fromBlur && saved) {
+        // 失焦保存时只刷新当前单元格，不重建表格，避免吞掉用户紧接着的一次点击
+        var pairs = (state.projects || []).map(function (p) { return { p: p, info: matchInfo(p, all) }; });
+        var max = 0;
+        pairs.forEach(function (x) {
+          var v = compareRaw(x.info, field);
+          if (v != null && v > max) max = v;
+        });
+        td.innerHTML = compareCellHtml(def, compareRaw(target, field), max);
+        updateCompareMeta(state.projects || [], pairs);
+      } else {
+        renderCompare(state.projects);
+      }
+    }
+    input.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        commit(false);
+      } else if (e.key === 'Escape') {
+        done = true;
+        renderCompare(state.projects);
+      }
+    });
+    input.addEventListener('blur', function () { commit(true); });
+    input.focus();
+    input.select();
+  }
+
+  function onCompareKeydown(e) {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    var td = e.target;
+    if (!td || !td.getAttribute || !td.getAttribute('data-field')) return;
+    e.preventDefault();
+    startCompareEdit(td);
+  }
+
   function render(projects) {
     var rows = $('mmpRows');
     var watch = $('mmpWatch');
@@ -372,6 +721,8 @@
       $('mmpStamp').textContent = '无快照';
       renderKpis([]);
       renderPlans([]);
+      renderEbl([]);
+      renderCompare([]);
       return;
     }
 
@@ -383,6 +734,8 @@
     watch.innerHTML = sorted.slice(0, 3).map(watchItem).join('');
     table.innerHTML = sorted.map(detailRow).join('');
     renderPlans(sorted);
+    renderEbl(sorted);
+    renderCompare(sorted);
 
     var riskCount = sorted.filter(function (p) { return Number(p.health_score) < 60; }).length;
     $('mmpWatchMeta').textContent = Math.min(3, sorted.length) + ' / ' + sorted.length;
@@ -484,6 +837,7 @@
         var projects = ((json.data || {}).projects || []);
         state.projects = projects.map(attachInsights);
         render(state.projects);
+        ensureProjectInfo();
       })
       .catch(function (err) {
         showBanner('读取本地快照失败：' + (err.message || err));
@@ -494,6 +848,9 @@
         $('mmpPlans').innerHTML = '<div class="mmp-plans-empty">计划数据读取失败</div>';
         $('mmpPlansMeta').textContent = '—';
         $('mmpPlansUnlinked').textContent = '';
+        $('mmpEbl').innerHTML = '<div class="mmp-plans-empty">EBL 数据读取失败</div>';
+        $('mmpEblMeta').textContent = '—';
+        renderCompare([]);
         renderKpis([]);
       })
       .finally(function () {
@@ -695,12 +1052,16 @@
     }
     var text = '# AIW&IOT SW Dashboard\n\n';
     text += '生成时间：' + new Date().toLocaleString('zh-CN') + '\n\n';
-    text += '| 项目 | Key | 健康 | 趋势 | CR 总量 | 未解决 | 未解决 BC | FAIL 模块 | 解决率 | 通过率 | 软件计划 | 快照 |\n';
-    text += '|---|---|---:|---|---:|---:|---:|---:|---:|---:|---|---:|\n';
+    text += '| 项目 | Key | 健康 | 趋势 | CR 总量 | 未解决 | 未解决 BC | FAIL 模块 | 解决率 | 通过率 | 软件计划 | EBL 75th | EBL 数据时间 | 快照 |\n';
+    text += '|---|---|---:|---|---:|---:|---:|---:|---:|---:|---|---:|---|---:|\n';
     state.projects.slice().sort(function (a, b) {
       return Number(a.health_score) - Number(b.health_score);
     }).forEach(function (p) {
       var trend = trendInfo(p);
+      var ebl = p.ebl || {};
+      var eblText = ebl.available
+        ? (ebl.latest_firmware || '') + ' ' + Number(ebl.latest_value).toFixed(2) + ' ' + (ebl.unit || '天')
+        : (ebl.sync_status === 'not_configured' ? '未配置' : '无数据');
       var planText = p.plan
         ? (p.plan.due ? p.plan.on_time + '/' + p.plan.due + ' 按期' : '未到期') +
           (p.plan.overdue ? '，' + p.plan.overdue + ' 逾期' : '') +
@@ -710,8 +1071,26 @@
         trend.label + ' ' + trend.note + ' | ' +
         num(p.total) + ' | ' + num(p.unresolved) + ' | ' + num(p.bc_unresolved) + ' | ' +
         num(p.fail_modules) + '/' + num(p.modules) + ' | ' + pct(p.resolve_rate) + ' | ' +
-        pct(p.pass_rate) + ' | ' + planText + ' | ' + age(p.age_hours) + ' |\n';
+        pct(p.pass_rate) + ' | ' + planText + ' | ' + eblText + ' | ' +
+        (ebl.source_as_of || '—') + ' | ' + age(p.age_hours) + ' |\n';
     });
+    var infos = readProjectInfo();
+    if (infos.length) {
+      text += '\n## 项目横向对比\n\n';
+      text += '| 项目 | 抬腕亮屏时长 (h/天) | DOU (万) | 表盘数量 | Feature 数量 | 项目周期 (周) |\n';
+      text += '|---|---:|---:|---:|---:|---:|\n';
+      state.projects.slice().sort(function (a, b) {
+        return Number(a.health_score) - Number(b.health_score);
+      }).forEach(function (p) {
+        var info = matchInfo(p, infos);
+        var cells = COMPARE_DEFS.map(function (def) {
+          var v = compareRaw(info, def.key);
+          return v == null ? '—' : Number(v).toFixed(def.digits);
+        });
+        text += '| ' + (p.name || p.key) + ' | ' + cells.join(' | ') + ' |\n';
+      });
+      text += '\n数据取自项目信息收集页，项目周期按立项日期到计划上市日期折算。\n';
+    }
     copyText(text);
   }
 
@@ -781,6 +1160,13 @@
       if (row) handleKey(e, function () { openProject(row.getAttribute('data-key')); });
     });
 
+    // 项目对比：点击/回车直接编辑单元格并写入项目信息数据
+    $('mmpCompareBody').addEventListener('click', function (e) {
+      var td = e.target.closest('td[data-field]');
+      if (td) startCompareEdit(td);
+    });
+    $('mmpCompareBody').addEventListener('keydown', onCompareKeydown);
+
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && $('mmpSyncModal').classList.contains('is-open')) closeSync();
     });
@@ -788,6 +1174,16 @@
 
   function boot() {
     bind();
+    window.addEventListener('storage', function (e) {
+      if (e.key && e.key.indexOf('projectInfoData') >= 0) {
+        state.infoFetched = false;
+        renderCompare(state.projects);
+      }
+    });
+    window.addEventListener('v5-synced', function () {
+      state.infoFetched = false;
+      renderCompare(state.projects);
+    });
     load(false);
   }
 

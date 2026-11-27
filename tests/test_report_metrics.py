@@ -50,7 +50,7 @@ def _snap(open_blockers, open_criticals, stale_created="2025-01-01", reopen=0):
 
 
 def _rows(md):
-    section = md.split("### 5. 质量指标与趋势", 1)[1].split("### 6. 附录", 1)[0]
+    section = md.split("### 6. 质量指标与趋势", 1)[1].split("### 7. 附录", 1)[0]
     out = {}
     for line in section.splitlines():
         if line.startswith("| ") and not line.startswith("| 指标") and not line.startswith("|---"):

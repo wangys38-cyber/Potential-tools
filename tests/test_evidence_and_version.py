@@ -347,7 +347,7 @@ def test_trace_json_roundtrip_and_line():
 def _daily_markdown(with_table=True):
     sections = ['### 1. 执行摘要', '### 2. 关键问题',
                 '### 3. 行动项与待决策', '### 4. 里程碑就绪',
-                '### 5. 质量指标与趋势', '### 6. 附录']
+                '### 5. 项目进展', '### 6. 质量指标与趋势', '### 7. 附录']
     body = ['## AIW Daily Executive Report — Demo',
             '汇报人：Wang Yongshuo | 日期：2026-11-05',
             '数据快照：2026-11-05 16:46 | 报告生成：2026-11-05']
@@ -378,7 +378,7 @@ def test_daily_report_structure_rejects_broken_table():
 def test_daily_report_structure_rejects_missing_section():
     from services.project_assistant import DAILY_REPORT_SECTIONS
     from services.snapshot_contract import ContractError, assert_report_structure
-    md = _daily_markdown().replace('### 6. 附录', '')
+    md = _daily_markdown().replace('### 7. 附录', '')
     with pytest.raises(ContractError):
         assert_report_structure(md, DAILY_REPORT_SECTIONS)
 

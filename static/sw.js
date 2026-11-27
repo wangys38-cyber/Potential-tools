@@ -1,1 +1,127 @@
-const VERSION="v7.1-clean",SHELL_CACHE=`app-shell-${VERSION}`,RUNTIME_CACHE=`runtime-${VERSION}`,API_CACHE=`api-${VERSION}`,CORE_PAGES=["/","/excel-analysis","/log-analyzer","/notes","/plan-generator","/meeting-minutes","/settings"],PRECACHE_URLS=["/","/static/css/theme.css","/static/css/polish.css","/static/css/design-system.css","/static/js/components.js","/static/js/v5-sync.js","/static/manifest.json","/static/offline.html"];async function staleWhileRevalidatePage(t){const e=await caches.open(RUNTIME_CACHE),a=await e.match(t),s=fetch(t).then(a=>(a&&a.ok&&e.put(t,a.clone()),a)).catch(()=>a);if(a)return a;try{return await s}catch(t){const e=await caches.match("/static/offline.html");return e||new Response("离线状态，请检查网络连接",{status:503,headers:{"Content-Type":"text/plain"}})}}async function networkFirstWithCache(t,e){const a=await caches.open(e);try{const e=await fetch(t);return e&&e.ok&&a.put(t,e.clone()).catch(()=>{}),e}catch(e){const s=await a.match(t);return s||new Response(JSON.stringify({status:"error",error:"网络不可用",offline:!0}),{status:503,headers:{"Content-Type":"application/json"}})}}async function cacheFirst(t){const e=await caches.open(RUNTIME_CACHE),a=await e.match(t);if(a)return a;try{const a=await fetch(t);return a&&a.ok&&e.put(t,a.clone()).catch(()=>{}),a}catch(t){return a||new Response("",{status:404})}}async function staleWhileRevalidate(t){const e=await caches.open(RUNTIME_CACHE),a=await e.match(t),s=fetch(t).then(a=>(a&&a.ok&&e.put(t,a.clone()).catch(()=>{}),a)).catch(()=>a);return a||s}self.addEventListener("install",t=>{t.waitUntil(caches.open(SHELL_CACHE).then(t=>t.addAll(PRECACHE_URLS).catch(()=>{})).then(()=>self.skipWaiting()))}),self.addEventListener("message",t=>{t.data&&"SKIP_WAITING"===t.data.type&&self.skipWaiting()}),self.addEventListener("activate",t=>{t.waitUntil(caches.keys().then(t=>Promise.all(t.filter(t=>t!==SHELL_CACHE&&t!==RUNTIME_CACHE&&t!==API_CACHE).map(t=>caches.delete(t)))).then(()=>self.clients.claim()))}),self.addEventListener("fetch",t=>{const{request:e}=t;if("GET"!==e.method)return;const a=new URL(e.url);if(a.origin!==self.location.origin)return;const s=e.headers.get("accept")||"",n=e.destination;a.pathname.startsWith("/api/")?t.respondWith(networkFirstWithCache(e,API_CACHE)):"document"===n||s.includes("text/html")?t.respondWith(staleWhileRevalidatePage(e)):"image"===n||s.includes("image/")||"style"===n||"script"===n||s.includes("text/css")||s.includes("javascript")||a.pathname.match(/\.(css|js|woff2?|ttf|eot)$/)?t.respondWith(cacheFirst(e)):t.respondWith(staleWhileRevalidate(e))});
+const VERSION = "v7.4-csrf-fresh";
+const SHELL_CACHE = `app-shell-${VERSION}`;
+const RUNTIME_CACHE = `runtime-${VERSION}`;
+const API_CACHE = `api-${VERSION}`;
+
+const CORE_PAGES = ["/", "/excel-analysis", "/log-analyzer", "/notes", "/plan-generator", "/meeting-minutes", "/settings"];
+const PRECACHE_URLS = [
+  "/static/css/theme.css",
+  "/static/css/polish.css",
+  "/static/css/design-system.css",
+  "/static/js/components.js",
+  "/static/js/v5-sync.js",
+  "/static/manifest.json",
+  "/static/offline.html",
+];
+
+// 页面 HTML 里带着当前会话的 CSRF token，不能先给缓存再后台更新：
+// 那样用户会拿到上一会话的 token，POST 一律 403，前端还会不停刷新重试。
+// 所以文档请求一律「网络优先」，只有断网时才回落到缓存。
+async function networkFirstPage(request) {
+  const cache = await caches.open(RUNTIME_CACHE);
+  try {
+    const fresh = await fetch(request);
+    if (fresh && fresh.ok) {
+      cache.put(request, fresh.clone()).catch(() => {});
+    }
+    return fresh;
+  } catch (err) {
+    const cached = (await cache.match(request)) || (await caches.match(request));
+    if (cached) return cached;
+    const offline = await caches.match("/static/offline.html");
+    return offline || new Response("离线状态，请检查网络连接", {
+      status: 503,
+      headers: { "Content-Type": "text/plain; charset=utf-8" },
+    });
+  }
+}
+
+async function networkFirstWithCache(request, cacheName) {
+  const cache = await caches.open(cacheName);
+  try {
+    const fresh = await fetch(request);
+    if (fresh && fresh.ok) cache.put(request, fresh.clone()).catch(() => {});
+    return fresh;
+  } catch (err) {
+    const cached = await cache.match(request);
+    return cached || new Response(JSON.stringify({ status: "error", error: "网络不可用", offline: true }), {
+      status: 503,
+      headers: { "Content-Type": "application/json" },
+    });
+  }
+}
+
+async function cacheFirst(request) {
+  const cache = await caches.open(RUNTIME_CACHE);
+  const cached = await cache.match(request);
+  if (cached) return cached;
+  try {
+    const fresh = await fetch(request);
+    if (fresh && fresh.ok) cache.put(request, fresh.clone()).catch(() => {});
+    return fresh;
+  } catch (err) {
+    return cached || new Response("", { status: 404 });
+  }
+}
+
+async function staleWhileRevalidate(request) {
+  const cache = await caches.open(RUNTIME_CACHE);
+  const cached = await cache.match(request);
+  const network = fetch(request)
+    .then((fresh) => {
+      if (fresh && fresh.ok) cache.put(request, fresh.clone()).catch(() => {});
+      return fresh;
+    })
+    .catch(() => cached);
+  return cached || network;
+}
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(SHELL_CACHE)
+      .then((cache) => cache.addAll(PRECACHE_URLS).catch(() => {}))
+      .then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(
+        keys.filter((k) => k !== SHELL_CACHE && k !== RUNTIME_CACHE && k !== API_CACHE)
+            .map((k) => caches.delete(k))
+      ))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener("fetch", (event) => {
+  const request = event.request;
+  if (request.method !== "GET") return;
+
+  const url = new URL(request.url);
+  if (url.origin !== self.location.origin) return;
+
+  const accept = request.headers.get("accept") || "";
+  const dest = request.destination;
+
+  if (url.pathname.startsWith("/api/")) {
+    event.respondWith(networkFirstWithCache(request, API_CACHE));
+    return;
+  }
+  if (dest === "document" || accept.includes("text/html")) {
+    event.respondWith(networkFirstPage(request));
+    return;
+  }
+  if (dest === "image" || accept.includes("image/") || dest === "style" || dest === "script"
+      || accept.includes("text/css") || accept.includes("javascript")
+      || url.pathname.match(/\.(css|js|woff2?|ttf|eot)$/)) {
+    event.respondWith(cacheFirst(request));
+    return;
+  }
+  event.respondWith(staleWhileRevalidate(request));
+});

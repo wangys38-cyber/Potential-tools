@@ -1308,7 +1308,8 @@ async function askQuestion(q, refs, opts) {
     btn.textContent = '发送';
     if (!document.getElementById(streamId)) return;
     removeMessage(streamId);
-    lastMsgId = addMessage('ai', (stopped ? '' : finalAnswer) || fullText || '（已停止生成）', finalContexts, {
+    const fallback = stopped ? '（已停止生成）' : '（没有收到回答：模型可能限流或超时，请重试）';
+    lastMsgId = addMessage('ai', (stopped ? fullText : (finalAnswer || fullText)) || fallback, finalContexts, {
         suggestions: stopped ? [] : finalSug,
         question: q, refs: refs, stopped: stopped
     });

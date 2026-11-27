@@ -47,7 +47,10 @@ _LLM_ERROR_MARKERS = ('AI 回答失败', '模型调用超限', '模型账户', '
                       'API Key 无效', '所选模型当前访问量过大')
 
 SYSTEM = ('你是项目经理的研究助理，负责基于证据写项目状态综述。'
-          '你只做推理和组织，不凭记忆补充事实：资料里没有的，就明确说没有。')
+          '你只做推理和组织，不凭记忆补充事实：资料里没有的，就明确说没有。'
+          '【命名对照】文档编号里的 ARL = Arceau Lite（如 ARL-FR-PAY-001 就是 Arceau Lite 的 NFC 文档）；'
+          'EKSANTOS = Santos，EKATLAS = Atlas，EKANDES = Andes，EKPASHA = Pasha，EKHARMONY = Harmony。'
+          '标题或正文出现上述编号，就等同于同一个项目/产品，不要因此声明“知识库中没有提及”。')
 
 STRUCTURE = """**{项目} 当前状态（截至 {日期}）**
 
@@ -55,7 +58,7 @@ STRUCTURE = """**{项目} 当前状态（截至 {日期}）**
 2–3 句：处在什么阶段、整体是否可控、当前最大的风险是什么。每句都要有依据。
 
 **进度与里程碑**
-Markdown 表格：阶段｜日期｜状态，表后一句结论。
+Markdown 表格：阶段｜计划｜CWV（最新预计）｜偏差，必须原样照抄证据三的行，表后一句结论。
 
 **质量数据**
 Markdown 表格：指标｜当前｜趋势。趋势写「近 7 天 vs 前 7 天」的新增/解决，最后给一句总体评价（改善 / 恶化 / 喜忧参半）和理由。
@@ -91,7 +94,10 @@ RULES = """1. 结论先行：第一行就是标题「X 当前状态（截至 日
 5. 冲突处理：【实时数据】与资料不一致时以【实时数据】为准（它更新），并写明"资料（日期）记录为 …"；资料之间不一致时以日期新的为准。
 6. 严重度口径不混用：Blocker、Critical、BC（Blocker+Critical 合计）是三个不同的数，问什么答什么。
 7. 推断必须标注：由证据推理出来的判断（不是资料原话）在句末标"（推断）"。
-8. 不用 emoji；小标题用 **…**；多指标对比用 Markdown 表格；正文控制在 700 字以内（表格不计）。"""
+8. 不用 emoji；小标题用 **…**；多指标对比用 Markdown 表格；正文控制在 700 字以内（表格不计）。
+9. 进度与里程碑：只能原样照抄证据三给出的行（阶段、计划、CWV、偏差），不许新增行、不许改写日期、不许补「当前日期」「实际完成」「状态」这类证据里没有的列；证据三为空时整个小节省略，也不许用资料里的零散日期自己拼一张里程碑表。
+10. 引用证据三的里程碑表时，表下写「数据来源：SWPD 计划表（<文件名>）」，不要编造来源编号。
+11. 阶段判断只引用资料原文（SW Schedule status、Next milestone、CF ETA 等），不要用 CWV 日期自己推断「现在处于哪个阶段」。"""
 
 
 def is_summary_question(question):
@@ -182,8 +188,9 @@ def build_live_block(row):
             dn = tr['new'] - tr['p_new']
             df = tr['fixed'] - (tr['p_fixed'] or 0)
             pct = ('（%+.1f%%）' % (dn * 100.0 / tr['p_new'])) if tr['p_new'] else ''
-            L.append('- 周环比（已算好，可直接引用）：新增 %+d 个%s；解决 %+d 个；净变化 %+d 个'
-                     % (dn, pct, df, tr['new'] - tr['fixed']))
+            pctf = ('（%+.1f%%）' % (df * 100.0 / tr['p_fixed'])) if tr['p_fixed'] else ''
+            L.append('- 周环比（已算好，可直接引用）：新增 %+d 个%s；解决 %+d 个%s；净变化 %+d 个'
+                     % (dn, pct, df, pctf, tr['new'] - tr['fixed']))
 
     mods = [m for m in (snap.get('modules') or []) if m.get('fail')]
     mods.sort(key=lambda m: (int(m.get('b') or 0), int(m.get('bc') or 0),
@@ -254,6 +261,9 @@ def _plan_lines(name):
     for m in sch['milestones'][:8]:
         d = m['date']
         st = m.get('status') or ''
+        if not d:
+            lines.append('%s 计划 待排期（%s）' % (m.get('name') or '', st or '状态未标'))
+            continue
         if st in ('in-progress', 'pending', 'not-started', ''):
             if d < today:
                 tail = '逾期 %d 天' % (today - d).days
@@ -266,6 +276,103 @@ def _plan_lines(name):
         lines.append('%s 计划 %s，%s（%s）' % (m.get('name') or '', d.strftime('%m/%d'), st or '状态未标', tail))
     return lines
 
+
+
+def _parse_sw_schedule(text):
+    """解析 SWPD Executive Summary 里的「SW Dev Schedule & Status Overview」。
+
+    原件是三行并列：里程碑名 / Plan 日期 / CWV 日期。按行位置配对，
+    不做任何日期猜测（此前回答就是把 SR6、CF 两行错位后当成"里程碑"）。
+    """
+    lines = [l.strip().lstrip('●').strip() for l in (text or '').splitlines() if l.strip()]
+    start = None
+    for i, l in enumerate(lines):
+        if 'SW Dev Schedule' in l:
+            start = i
+            break
+    if start is None:
+        return None
+    names, j = [], start + 1
+    while j < len(lines) and lines[j] != 'Plan':
+        names.append(lines[j])
+        j += 1
+    if j >= len(lines):
+        return None
+    plans, j = [], j + 1
+    while j < len(lines) and lines[j] != 'CWV':
+        plans.append(lines[j])
+        j += 1
+    if j >= len(lines):
+        return None
+    cwvs, j = [], j + 1
+    while j < len(lines) and not lines[j].startswith('●'):
+        cwvs.append(lines[j])
+        j += 1
+    md = re.compile(r'^(\d{1,2})-(\d{1,2})$')
+    names = [n for n in names if n and not md.match(n)]
+    plans = [p for p in plans if md.match(p)]
+    cwvs = [c for c in cwvs if md.match(c)]
+    n = min(len(names), len(plans), len(cwvs))
+    if n < 3:
+        return None
+    return names[:n], plans[:n], cwvs[:n]
+
+
+def _swpd_milestone_block(kb, name, key):
+    """取最新一份 SWPD 计划表，整理成可直接照抄的里程碑表；取不到返回 ''。"""
+    try:
+        lname = (name or '').lower().replace('_', ' ')
+        short = (key or '')[2:].lower() if (key or '').upper().startswith('EK') else ''
+        docs = kb.list_documents() or []
+        cands = []
+        for d in docs:
+            t = str(d.get('title') or '').lower()
+            if not ((lname and lname in t) or (short and len(short) >= 5 and short in t)):
+                continue
+            if not any(w in t for w in ('swpd', 'executive', 'workbook', 'plan', 'schedule')):
+                continue
+            cands.append(d)
+        if not cands:
+            return ''
+        cands.sort(key=lambda d: _title_rank(d.get('title') or ''), reverse=True)
+        best = cands[0]
+        data = kb.collection.get(where={"doc_id": best.get('doc_id')})
+        texts = data.get('documents') or []
+        src = next((t for t in texts if 'SW Dev Schedule' in (t or '')), '')
+        parsed = _parse_sw_schedule(src)
+        if not parsed:
+            return ''
+        alltext = '\n'.join(t or '' for t in texts)
+        ym = re.search(r'(20\d{2})', alltext) or re.search(r'(20\d{2})', str(best.get('title') or ''))
+        year = int(ym.group(1)) if ym else datetime.now().year
+        names, plans, cwvs = parsed
+
+        rows = []
+        for nm, p, c in zip(names, plans, cwvs):
+            pd = datetime.strptime('%d-%s' % (year, p), '%Y-%m-%d').date()
+            cd = datetime.strptime('%d-%s' % (year, c), '%Y-%m-%d').date()
+            diff = (cd - pd).days
+            tail = '按期' if diff == 0 else ('延后 %d 天' % diff if diff > 0 else '提前 %d 天' % -diff)
+            rows.append('| %s | %s | %s | %s |' % (nm, pd.isoformat(), cd.isoformat(), tail))
+
+        gen = re.search(r'Generated\s+(\d{4}-\d{2}-\d{2} \d{2}:\d{2})', alltext)
+        nxt = re.search(r'Next milestone\s+([^\n]{2,60})', alltext)
+        approved = re.search(r'SW [A-Za-z ]{0,20}approved by\s*(\d{1,2}/\d{1,2})', alltext)
+        head = '计划来源：%s%s（源文件 Santos_26_SWPD_Workbook.xlsx）' % (
+            best.get('title') or 'SWPD 计划表',
+            ('，生成 %s' % gen.group(1)) if gen else '')
+        out = [head, '| 阶段 | 计划 | CWV（最新预计） | 偏差 |', '|---|---|---|---|'] + rows
+        status_bits = []
+        if approved:
+            status_bits.append('SW RRR approved by %s' % approved.group(1))
+        if nxt:
+            status_bits.append('Next milestone %s' % nxt.group(1).strip())
+        if status_bits:
+            out.append('原文阶段状态：%s' % '；'.join(status_bits))
+        return '\n'.join(out)
+    except Exception as e:
+        logger.warning('读取 SWPD 里程碑失败: %s', e)
+        return ''
 
 
 # ---------------------------------------------------------------- 知识库资料
@@ -414,7 +521,7 @@ def _context_time(c):
     return extract_data_time(m, c.get('content', ''))
 
 
-def build_prompt(question, live, docs, structure=None, name_hint=''):
+def build_prompt(question, live, docs, structure=None, name_hint='', milestones=''):
     head = re.search(r'数据时间 (\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?)', live)
     asof = head.group(1) if head else '未知'
     name = ''
@@ -428,13 +535,15 @@ def build_prompt(question, live, docs, structure=None, name_hint=''):
         blocks.append('[来源%d: %s | %s%s]\n%s' % (
             i + 1, m.get('title', '未知'), m.get('category', '其他'),
             ' | 数据时间 %s' % t if t else '', (c.get('content') or '')[:_DOC_CHARS]))
+    ms_section = ('\n\n## 证据三：里程碑原件（SWPD 计划表，进度表只能照抄这里）\n' + milestones
+                  if milestones else '')
     return """请基于下面两份证据回答用户的问题，并按给定结构组织。
 
 ## 证据一：实时数据（项目助手快照，数值以此为准，引用时标注 [实时数据]）
 {live}
 
 ## 证据二：知识库资料（引用时标注 [来源N]）
-{docs}
+{docs}{ms}
 
 ## 用户问题：
 {q}
@@ -444,6 +553,7 @@ def build_prompt(question, live, docs, structure=None, name_hint=''):
 
 ## 硬性规则：
 {rules}""".format(live=live, docs='\n\n---\n\n'.join(blocks) or '（没有检索到相关资料）',
+                  ms=ms_section,
                   q=question,
                   structure=(structure or STRUCTURE).replace('{项目}', name_hint or name or '项目').replace('{日期}', asof),
                   rules=RULES)
@@ -496,6 +606,88 @@ _METRIC_KEYS = (('性能', 'performance'), ('功耗', 'power'), ('续航', 'batt
                 ('ebl', 'ebl'), ('发热', 'thermal'), ('温度', 'thermal'), ('gps', 'gps'),
                 ('心率', 'heart'), ('血氧', 'oxygen'), ('压力', 'pressure'), ('睡眠', 'sleep'),
                 ('蓝牙', 'bluetooth'), ('内存', 'memory'), ('埋点', 'print log'), ('运动', 'exercise'))
+
+
+# EBL（电池寿命）专门数据：来自 EBL 页同步的 Looker Studio 曲线，按固件给 EBL75 天数
+_EBL_WORDS = ('ebl', '续航', '待机', 'battery', '电池')
+
+
+def ebl_block(question):
+    """问 EBL/续航/待机 时，把 EBL 页的真实曲线数据附给模型；不适用返回 ''。"""
+    q = (question or '').lower()
+    if not any(w in q for w in _EBL_WORDS):
+        return ''
+    try:
+        from services import ebl_data
+        from services.kb_sources import cr_projects
+        from routes.knowledge_base import _match_project_row
+
+        projects = ebl_data.project_options()
+        keys = {p['key'] for p in projects}
+        row = _match_project_row(cr_projects() or [], question)
+        key = (row or {}).get('key') or ''
+        if key not in keys:
+            key = ''
+            for p in projects:
+                if (p.get('name') or '').lower() in q or (p.get('key') or '').lower() in q:
+                    key = p['key']
+                    break
+        if not key:
+            # 没点名项目时，只有唯一一个有数据的项目才直接用它，避免张冠李戴
+            with_data = [p for p in projects if ebl_data.load_raw(p['key'])]
+            if len(with_data) == 1:
+                key = with_data[0]['key']
+            else:
+                return ''
+        if not key:
+            return ''
+        raw = ebl_data.load_raw(key) or {}
+        series = [s for s in (raw.get('series') or []) if s.get('ebl75_days') is not None]
+        if not series:
+            return ''
+        vals = []
+        prev = None
+        for s in series:
+            try:
+                v = round(float(s.get('ebl75_days')), 2)
+            except Exception:
+                continue
+            delta = None if prev is None else round(v - prev, 2)
+            vals.append({'firmware': s.get('firmware') or '', 'value': v, 'delta': delta})
+            prev = v
+        if not vals:
+            return ''
+        metric = raw.get('metric') or {}
+        label = metric.get('label') or 'EBL 75th'
+        unit = metric.get('unit') or '天'
+        asof = str((raw.get('source') or {}).get('as_of') or raw.get('captured_at') or '')[:16]
+        latest = vals[-1]
+        last3 = vals[-3:]
+        avg3 = round(sum(x['value'] for x in last3) / len(last3), 2)
+        best = max(vals, key=lambda x: x['value'])
+        worst = min(vals, key=lambda x: x['value'])
+        L = ['【实时数据】EBL · %s（%s）· 数据时间 %s · 指标 %s（%s，来自 EBL 页同步的 Looker Studio 曲线）'
+             % (raw.get('project_name') or key, key, asof, label, unit)]
+        def _delta_txt(d):
+            if d is None:
+                return ''
+            return '（较上一版 %+.2f，即%s %.2f）' % (d, '上升' if d > 0 else '下降', abs(d))
+        L.append('- 最新固件 %s：%s = %s %s%s' % (
+            latest['firmware'], label, latest['value'], unit, _delta_txt(latest['delta'])))
+        L.append('- 最近 3 个固件均值：%s %s（%s）' % (
+            avg3, unit, '、'.join('%s %s' % (x['firmware'], x['value']) for x in last3)))
+        L.append('- 区间最佳：%s %s（%s）；最差：%s %s（%s）' % (
+            best['value'], unit, best['firmware'], worst['value'], unit, worst['firmware']))
+        L.append('- 最近 5 个固件走势：%s' % '；'.join(
+            '%s %s%s' % (x['firmware'], x['value'], _delta_txt(x['delta']))
+            for x in vals[-5:]))
+        note = raw.get('selection_note') or ''
+        if note:
+            L.append('- 取数口径：%s' % note)
+        return '\n'.join(L)
+    except Exception as e:
+        logger.warning('EBL 实时数据组装失败: %s', e)
+        return ''
 
 
 def metric_block(question):
@@ -561,8 +753,10 @@ def prepare(kb, question, row, live=None, facts=None):
     if not live:
         return None
     docs = collect_docs(kb, facts['name'], facts['key'])
-    return {'live': live, 'docs': docs, 'prompt': build_prompt(question, live, docs),
-            'name': facts['name'], 'asof': facts['asof']}
+    milestones = _swpd_milestone_block(kb, facts['name'], facts['key'])
+    return {'live': live, 'docs': docs,
+            'prompt': build_prompt(question, live, docs, milestones=milestones),
+            'name': facts['name'], 'asof': facts['asof'], 'milestones': milestones}
 
 
 def synthesize(kb, question, row):
@@ -580,7 +774,7 @@ def synthesize(kb, question, row):
         if not answer or _is_llm_error(answer):
             logger.warning('综述模型失败，回退确定性回答: %s', answer[:80])
             return None
-        evidence = [pack['live']] + [(c.get('content') or '') for c in pack['docs']]
+        evidence = [pack['live'], pack.get('milestones') or ''] + [(c.get('content') or '') for c in pack['docs']]
         note = verify_note(answer, evidence)
         result = _finalize(answer, pack['live'], pack['docs'], kb, note)
         _cache_put(question, row.get('key'), pack['asof'], result)
@@ -737,7 +931,7 @@ def synthesize_stream(kb, question, row):
             tail = '\n\n（模型输出中断，以下是实时数据摘要）\n\n' + _fallback(row)
             yield {"type": "token", "token": tail}
             answer += tail
-        evidence = [pack['live']] + [(c.get('content') or '') for c in pack['docs']]
+        evidence = [pack['live'], pack.get('milestones') or ''] + [(c.get('content') or '') for c in pack['docs']]
         note = verify_note(answer, evidence)
         if note:
             yield {"type": "token", "token": note}

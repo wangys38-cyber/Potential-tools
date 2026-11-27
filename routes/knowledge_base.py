@@ -21,7 +21,68 @@ from services import kb_synthesis
 
 logger = logging.getLogger(__name__)
 
-DB_PATH = r'D:\app\data\users.db'
+def _resolve_db_path():
+    """知识库元数据库必须跟主库走同一个 DB_DIR，不能写死旧部署路径。"""
+    base = (os.environ.get('DB_DIR') or '').strip()
+    if not base:
+        base = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data')
+    return os.path.join(os.path.abspath(base), 'users.db')
+
+
+DB_PATH = _resolve_db_path()
+
+# 知识库依赖的元数据表：新部署 / 迁移过的库可能没有，首次连接时补齐
+_KB_SCHEMA = """
+CREATE TABLE IF NOT EXISTS knowledge_docs (
+    doc_id TEXT PRIMARY KEY,
+    user_id INTEGER DEFAULT 1,
+    title TEXT,
+    category TEXT,
+    tags TEXT DEFAULT '',
+    file_hash TEXT DEFAULT '',
+    chunk_count INTEGER DEFAULT 0,
+    file_path TEXT DEFAULT '',
+    file_name TEXT DEFAULT '',
+    version INTEGER DEFAULT 1,
+    created_at DATETIME,
+    updated_at DATETIME
+);
+CREATE TABLE IF NOT EXISTS kb_chat_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER DEFAULT 1,
+    question TEXT,
+    answer TEXT,
+    created_at DATETIME
+);
+CREATE TABLE IF NOT EXISTS kb_feedback (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER DEFAULT 1,
+    question TEXT,
+    feedback TEXT,
+    created_at DATETIME
+);
+CREATE TABLE IF NOT EXISTS user_facts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER DEFAULT 1,
+    fact TEXT,
+    created_at DATETIME
+);
+CREATE INDEX IF NOT EXISTS idx_knowledge_docs_user ON knowledge_docs(user_id);
+CREATE INDEX IF NOT EXISTS idx_kb_chat_user ON kb_chat_history(user_id);
+CREATE INDEX IF NOT EXISTS idx_kb_feedback_user ON kb_feedback(user_id);
+CREATE INDEX IF NOT EXISTS idx_user_facts_user ON user_facts(user_id);
+"""
+
+_KB_TABLES_READY = False
+
+
+def _ensure_kb_tables(conn):
+    global _KB_TABLES_READY
+    if _KB_TABLES_READY:
+        return
+    conn.executescript(_KB_SCHEMA)
+    conn.commit()
+    _KB_TABLES_READY = True
 
 
 # ==================== 跨项目状态 / PPT ====================
@@ -207,9 +268,16 @@ def _clarify_projects(question):
     """状态类问题但没点名项目 → 反问是哪几个项目里的哪一个。"""
     if not kb_synthesis.is_summary_question(question):
         return None
+    # 指标类问题（性能/功耗/续航…）本来就不该走项目状态澄清，直接检索文档
+    q = (question or '').lower()
+    if any(w in q for w in _METRIC_WORDS):
+        return None
     from services.kb_sources import cr_projects
     rows = cr_projects() or []
     if len(rows) < 2:
+        return None
+    # 问题里已经点名了某个项目（显示名 / Key / EKSANTOS 这种），就不该反问「哪个项目」
+    if _match_project_row(rows, question):
         return None
     names = '、'.join('%s（%s）' % (r.get('project') or '', r.get('key') or '') for r in rows[:6])
     return ('你问的是哪个项目？当前有实时数据的项目：%s。\n\n'
@@ -279,8 +347,11 @@ def _cached_llm_payload(kind, user_id, docs, compute):
     return payload, False
 
 def _get_db():
-    conn = sqlite3.connect(DB_PATH)
+    """打开知识库元数据库；表缺失时自动补齐，避免整条入库链路 500。"""
+    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+    conn = sqlite3.connect(DB_PATH, timeout=15)
     conn.row_factory = sqlite3.Row
+    _ensure_kb_tables(conn)
     return conn
 
 def save_doc_meta(doc_id, title, category, tags='', file_hash='', chunk_count=0, user_id=1):
@@ -669,6 +740,8 @@ def ask():
             return jsonify({"status": "error", "error": "问题不能为空"}), 400
         
         user_id = getattr(g, 'user_id', 1) or 1
+        # @ 引用：前端选中的文档 id 列表，检索只在指定文档内进行
+        doc_filter = [d for d in (data.get('doc_filter') or []) if isinstance(d, str) and d.strip()]
         kb = get_knowledge_base(user_id)
 
         if _wants_all_projects(question):
@@ -805,8 +878,10 @@ def ask():
         else:
             # 检索用原始问题，facts只加到LLM prompt
             recent = _get_chat_history_from_db(user_id, limit=10)
+            _lb = [b for b in (kb_synthesis.metric_block(question),
+                               kb_synthesis.ebl_block(question)) if b]
             result = kb.ask(question, extra_facts=facts, history=recent,
-                            live_block=kb_synthesis.metric_block(question))
+                            live_block='\n\n'.join(_lb) or None)
         
         # 保存到历史
         save_chat_history(user_id, question, result['answer'])
@@ -955,9 +1030,17 @@ def ask_stream_route():
             final_answer_parts = []
             final_contexts = []
             final_suggestions = []
+            _live_blocks = []
+            if not doc_filter:
+                # 指标类：项目助手快照里对应模块的未解决 CR；EBL/续航：EBL 页同步的真实曲线
+                for _blk in (kb_synthesis.metric_block(question), kb_synthesis.ebl_block(question)):
+                    if _blk:
+                        _live_blocks.append(_blk)
+            _live_block = '\n\n'.join(_live_blocks) or None
+
             for ev in kb.ask_stream(question, extra_facts=facts, history=recent,
                                     doc_filter=doc_filter,
-                                    live_block=None if doc_filter else kb_synthesis.metric_block(question)):
+                                    live_block=_live_block):
                 et = ev.get("type")
                 if et == "status":
                     yield sse(ev)
@@ -974,6 +1057,7 @@ def ask_stream_route():
                     yield sse({"type": "done", "contexts": final_contexts,
                                "citations": ev.get("citations", []),
                                "insufficient": ev.get("insufficient", False),
+                               "answer": ev.get("answer") or "".join(final_answer_parts),
                                "suggestions": final_suggestions})
             save_chat_history(user_id, question, "".join(final_answer_parts))
         except Exception as e:
@@ -1073,6 +1157,9 @@ def upload_file():
             # 记录文件路径到数据库
             conn = _get_db()
             cur = conn.cursor()
+            # 同名上传会替换旧文档，元数据也要同步清掉旧行，避免文档列表出现重复条目
+            cur.execute('DELETE FROM knowledge_docs WHERE user_id=? AND title=? AND doc_id<>?',
+                        (user_id, title, doc_id))
             cur.execute('INSERT OR IGNORE INTO knowledge_docs (doc_id, user_id, title, file_path, file_name) VALUES (?,?,?,?,?)',
                        (doc_id, user_id, title, saved_path, filename))
             conn.commit()

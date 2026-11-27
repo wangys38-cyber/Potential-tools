@@ -161,7 +161,9 @@ def test_report_lines_are_self_contained_and_never_raise():
 
 
 def test_daily_report_contract_has_seven_sections_for_ebl_project():
-    assert pa_report.DAILY_REPORT_SECTIONS_WITH_EBL[4] == '### 5. EBL 电池寿命'
+    # EBL 作为第 5 节下的 5.x 子节，不再单独占用章节号，便于跨项目横向对比
+    assert pa_report.DAILY_REPORT_SECTIONS_WITH_EBL[4] == '### 5. 项目进展'
     assert pa_report.DAILY_REPORT_SECTIONS_WITH_EBL[5] == '### 6. 质量指标与趋势'
     assert pa_report.DAILY_REPORT_SECTIONS_WITH_EBL[6] == '### 7. 附录'
-    assert pa_report.DAILY_REPORT_SECTIONS[4] == '### 5. 质量指标与趋势'
+    assert pa_report.DAILY_REPORT_SECTIONS[4] == '### 5. 项目进展'
+    assert pa_report.DAILY_REPORT_SECTIONS[5] == '### 6. 质量指标与趋势'

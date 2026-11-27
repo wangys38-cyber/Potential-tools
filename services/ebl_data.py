@@ -9,6 +9,7 @@ Looker Studio 的 EBL 页面需要 Google 登录，抓取本身在 services/ebl_
 import copy
 import json
 import os
+import re
 import threading
 from datetime import datetime
 
@@ -21,20 +22,89 @@ SANTOS_PATH = os.path.join(DATA_DIR, "ebl_santos.json")
 SYNC_STATE_PATH = os.path.join(DATA_DIR, "ebl_sync_state.json")
 AUTH_STATE_PATH = os.path.join(DATA_DIR, "ebl_auth_state.json")
 HISTORY_PATH = os.path.join(DATA_DIR, "ebl_history.json")
+PROJECT_CONFIG_PATH = os.path.join(DATA_DIR, "ebl_projects.json")
 
 DEFAULT_PROJECT = "EKSANTOS"
 LATEST_LIMIT = 3
 
-PROJECTS = {
-    "EKSANTOS": {
-        "key": "EKSANTOS",
-        "name": "Santos",
-        "report_url": "https://datastudio.google.com/reporting/5f1d526c-52f9-4f22-8cae-28e420b5b9dc/page/p_eeno230x5d",
-        "report": "IoT SW Dev › Santos",
-        "chart": "The improvement comparison of each firmware of EBL75th compared to the previous firmware",
-        "data_path": SANTOS_PATH,
-    },
-}
+EBL_CHART_TITLE = "The improvement comparison of each firmware of EBL75th compared to the previous firmware"
+REPORT_BASE = "https://datastudio.google.com/reporting/5f1d526c-52f9-4f22-8cae-28e420b5b9dc"
+
+# 多项目监控里的每个项目都要能在 EBL 页被选中。Looker 报表页已确认的项目直接接上；
+# 其余项目先留空 report_url，在 EBL 页填一次报表页链接即可同步，不需要改代码。
+_PROJECT_DEFS = (
+    ("EKSANTOS", "Santos", "p_eeno230x5d", SANTOS_PATH),
+    ("EKANDES", "Andes", "", ""),
+    ("EKARCEAULT", "Arceau_lite", "", ""),
+    ("EKATLAS", "Atlas", "", ""),
+    ("EKHARMONY", "Harmony", "", ""),
+    ("EKPASHA", "Pasha", "", ""),
+)
+
+
+def _build_projects():
+    items = {}
+    for key, name, page, legacy_path in _PROJECT_DEFS:
+        url = f"{REPORT_BASE}/page/{page}" if page else ""
+        items[key] = {
+            "key": key,
+            "name": name,
+            "report_url": url,
+            "report": f"IoT SW Dev › {name}" if url else "",
+            "chart": EBL_CHART_TITLE,
+            "data_path": legacy_path or os.path.join(EBL_DIR, f"{key}.json"),
+            "configured": bool(url),
+        }
+    # Atlas 的 EBL75th 图是「Atlas_上市」子页上的双系列折线图（all / LTE）。
+    # 文字层拿不到「哪条线是 all」，改用 Vega 图元的坐标反算，并固定取 all 的橙色线。
+    items["EKATLAS"].update({
+        "extract": "vega_line",
+        "series_color": "#f59e52",
+        "firmware_hint": "bw2aa",
+        "metric": {
+            "key": "ebl75_hours",
+            "label": "EBL 75th",
+            "unit": "小时",
+            "description": "Atlas 报表纵轴为 75th，取 all 聚合线；该报表未标 _day，按小时口径",
+        },
+    })
+    return items
+
+
+def _apply_project_overrides(projects):
+    """data/ebl_projects.json 里按 key 覆盖名称 / 报表页链接；新 key 也可直接追加。"""
+    raw = _read_json(PROJECT_CONFIG_PATH, None)
+    rows = []
+    if isinstance(raw, list):
+        rows = raw
+    elif isinstance(raw, dict) and isinstance(raw.get("projects"), list):
+        rows = raw["projects"]
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        key = str(row.get("key") or "").strip()
+        if not key:
+            continue
+        url = str(row.get("report_url") or "").strip()
+        base = projects.get(key) or {
+            "key": key,
+            "name": str(row.get("name") or key),
+            "data_path": os.path.join(EBL_DIR, f"{key}.json"),
+        }
+        if row.get("name"):
+            base["name"] = str(row["name"]).strip()
+        if "report_url" in row:
+            # 显式空值表示"清除数据源"，不能被默认配置覆盖回来
+            base["report_url"] = url
+            base["report"] = (str(row.get("report") or f"IoT SW Dev › {base['name']}")
+                              if url else "")
+            base["chart"] = str(row.get("chart") or base.get("chart") or EBL_CHART_TITLE)
+        base["configured"] = bool(base.get("report_url"))
+        projects[key] = base
+    return projects
+
+
+_BATCH_STATE = {"running": False, "started_at": "", "finished_at": "", "keys": [], "current": ""}
 
 _STATE_LOCK = threading.RLock()
 _SYNC_LOCK = threading.Lock()
@@ -45,7 +115,8 @@ def get_project(project_key):
 
 
 def project_options():
-    return [{"key": p["key"], "name": p["name"]} for p in PROJECTS.values()]
+    return [{"key": p["key"], "name": p["name"], "configured": bool(p.get("configured"))}
+            for p in PROJECTS.values()]
 
 
 def _read_json(path, default):
@@ -63,6 +134,9 @@ def _write_json(path, value):
     with open(tmp, "w", encoding="utf-8") as fh:
         json.dump(value, fh, ensure_ascii=False, indent=2)
     os.replace(tmp, path)
+
+
+PROJECTS = _apply_project_overrides(_build_projects())
 
 
 def _float(value):
@@ -169,6 +243,9 @@ def auth_payload(project_key):
     project = get_project(project_key)
     if not project:
         return {"logged_in": False, "pending": False, "profile_exists": False, "message": "项目未配置 EBL 数据源"}
+    if not project.get("configured"):
+        return {"logged_in": False, "pending": False, "profile_exists": False,
+                "message": "该项目尚未配置 EBL 报表页"}
     state = load_auth_state(project_key)
     from services.ebl_scraper import profile_exists
     return {
@@ -247,20 +324,26 @@ def build_payload(project_key):
 
     schedule = _schedule_payload(project_key)
     auth["required"] = (state.get("status") == "auth_required")
+    configured = bool(project.get("configured"))
+    if not configured:
+        state = {"status": "not_configured",
+                 "message": "该项目尚未配置 EBL 报表页，填写 Looker 链接后即可同步"}
     return {
         "ok": True,
+        "configured": configured,
         "project": {
             "key": project["key"],
             "name": project["name"],
-            "report": project["report"],
-            "report_url": project["report_url"],
-            "chart": project["chart"],
+            "report": project.get("report") or "",
+            "report_url": project.get("report_url") or "",
+            "chart": project.get("chart") or EBL_CHART_TITLE,
         },
         "metric": raw.get("metric") or {
             "key": "ebl75_days", "label": "EBL 75th", "unit": "天",
         },
         "source": raw.get("source") or {
-            "label": f"Looker Studio · {project['name']}", "url": project["report_url"],
+            "label": f"Looker Studio · {project['name']}" if configured else "未配置数据源",
+            "url": project.get("report_url") or "",
         },
         "latest_limit": latest_limit,
         "selection_note": raw.get("selection_note") or "按图表横轴由旧到新，取最后 3 个固件",
@@ -274,6 +357,121 @@ def build_payload(project_key):
         "schedule": schedule,
         "history": sync_history,
         "projects": project_options(),
+    }
+
+
+def summary_for(project_key):
+    """多项目监控用的轻量 EBL 摘要：只读本地快照，不触发浏览器。"""
+    project = get_project(project_key)
+    if not project:
+        return {"key": project_key, "name": project_key, "configured": False,
+                "available": False, "sync_status": "not_configured", "sync_message": "未知项目"}
+    raw = load_raw(project_key) or {}
+    series = _normalize_series(raw.get("series") or [])
+    state = load_sync_state(project_key) or {}
+    source = raw.get("source") or {}
+    latest = series[-1] if series else None
+    configured = bool(project.get("configured"))
+    status = state.get("status") or ("not_configured" if not configured else "never")
+    metric = raw.get("metric") or project.get("metric") or {}
+    return {
+        "key": project["key"],
+        "name": project["name"],
+        "configured": configured,
+        "available": bool(latest),
+        "latest_firmware": latest["firmware"] if latest else "",
+        "latest_value": latest["value"] if latest else None,
+        "latest_delta": latest["delta"] if latest else None,
+        "series_count": len(series),
+        "source_as_of": source.get("as_of") or raw.get("captured_at") or "",
+        "sync_status": status,
+        "sync_message": state.get("message") or ("尚未配置数据源" if not configured else ""),
+        "last_success_at": state.get("last_success_at") or "",
+        "report_url": project.get("report_url") or "",
+        "spark": [r["value"] for r in series[-8:]],
+        "metric_label": metric.get("label") or "EBL 75th",
+        "unit": metric.get("unit") or "天",
+    }
+
+
+def set_project_source(project_key, report_url):
+    """给项目补一个 Looker 报表页链接；写入 data/ebl_projects.json，重启后仍生效。"""
+    project = get_project(project_key)
+    if not project:
+        return {"ok": False, "error": "未知项目"}
+    url = str(report_url or "").strip()
+    if url:
+        if not re.match(r"^https?://", url, re.I) or not (
+                "datastudio.google.com" in url or "lookerstudio.google.com" in url):
+            return {"ok": False, "error": "请填写 Looker Studio / Data Studio 的报表页链接"}
+        if not re.search(r"/page/p_[A-Za-z0-9]+", url):
+            return {"ok": False, "error": "链接里缺少页面 ID（/page/p_…），请在 Looker 里复制当前页链接"}
+    project["report_url"] = url
+    project["configured"] = bool(url)
+    project["report"] = f"IoT SW Dev › {project['name']}" if url else ""
+    with _STATE_LOCK:
+        rows = [{
+            "key": p["key"], "name": p["name"],
+            "report_url": p.get("report_url") or "",
+            "report": p.get("report") or "",
+            "chart": p.get("chart") or EBL_CHART_TITLE,
+        } for p in PROJECTS.values()]
+        _write_json(PROJECT_CONFIG_PATH, {"projects": rows})
+    if not url:
+        _save_sync_state(project_key, status="not_configured",
+                         message="已清除数据源，尚未配置 EBL 报表页")
+    return {"ok": True, "project": {"key": project_key, "name": project["name"],
+                                    "report_url": url, "configured": bool(url)}}
+
+
+def start_sync_all():
+    """依次同步所有已配置数据源的项目；同一时间仍只有一个浏览器实例。"""
+    keys = [k for k, p in PROJECTS.items() if p.get("configured")]
+    if not keys:
+        return {"started": False, "status": "error", "message": "没有已配置数据源的项目"}
+    with _STATE_LOCK:
+        if _BATCH_STATE["running"]:
+            return {"started": False, "status": "running", "message": "批量同步正在进行"}
+        _BATCH_STATE.update(running=True, started_at=_now_text(), finished_at="",
+                            keys=list(keys), current="")
+
+    def _worker():
+        try:
+            for key in keys:
+                _BATCH_STATE["current"] = key
+                try:
+                    sync_project(key)
+                except Exception as exc:
+                    _save_sync_state(key, status="error", message=f"批量同步失败：{exc}"[:500],
+                                     error_type="batch_error", last_attempt_at=_now_text())
+            _BATCH_STATE["current"] = ""
+        finally:
+            _BATCH_STATE.update(running=False, finished_at=_now_text())
+
+    threading.Thread(target=_worker, name="ebl-sync-all", daemon=True).start()
+    return {"started": True, "status": "running", "keys": keys,
+            "message": f"将依次同步 {len(keys)} 个项目"}
+
+
+def sync_all_status():
+    rows = []
+    for key, project in PROJECTS.items():
+        state = load_sync_state(key) or {}
+        configured = bool(project.get("configured"))
+        rows.append({
+            "key": key,
+            "name": project["name"],
+            "configured": configured,
+            "status": state.get("status") or ("not_configured" if not configured else "never"),
+            "message": state.get("message") or "",
+            "last_success_at": state.get("last_success_at") or "",
+        })
+    return {
+        "running": bool(_BATCH_STATE["running"]),
+        "current": _BATCH_STATE["current"],
+        "started_at": _BATCH_STATE["started_at"],
+        "finished_at": _BATCH_STATE["finished_at"],
+        "projects": rows,
     }
 
 
@@ -341,7 +539,7 @@ def save_series(project_key, series, source_patch=None, captured_at=None, pull_m
     payload = {
         "project_key": project["key"],
         "project_name": project["name"],
-        "metric": raw.get("metric") or {
+        "metric": project.get("metric") or raw.get("metric") or {
             "key": "ebl75_days",
             "label": "EBL 75th",
             "unit": "天",
@@ -379,6 +577,10 @@ def _run_sync_locked(project_key):
     project = get_project(project_key)
     if not project:
         return {"status": "error", "error_type": "not_configured", "message": "项目未配置 EBL 数据源"}
+    if not project.get("configured"):
+        message = "该项目尚未配置 EBL 报表页，请在 EBL 数据页填写 Looker 链接后再同步"
+        _save_sync_state(project_key, status="not_configured", message=message, error_type="not_configured")
+        return {"status": "error", "error_type": "not_configured", "message": message}
     started = _now_text()
     _save_sync_state(project_key, status="running", message="正在从 Looker Studio 拉取 EBL 数据", error_type="", started_at=started)
     try:
@@ -471,6 +673,11 @@ def _login_window_open(project_key):
 
 def sync_project(project_key):
     """阻塞式同步，供定时任务和手动同步线程共用。"""
+    project = get_project(project_key)
+    if project and not project.get("configured"):
+        message = "该项目尚未配置 EBL 报表页，请在 EBL 数据页填写 Looker 链接后再同步"
+        _save_sync_state(project_key, status="not_configured", message=message, error_type="not_configured")
+        return {"status": "not_configured", "message": message, "duration_sec": 0}
     if _login_window_open(project_key):
         return {
             "status": "auth_required",
@@ -490,6 +697,10 @@ def start_sync(project_key):
     project = get_project(project_key)
     if not project:
         return {"started": False, "status": "error", "message": "项目未配置 EBL 数据源"}
+    if not project.get("configured"):
+        message = "该项目尚未配置 EBL 报表页，请先填写 Looker 链接"
+        _save_sync_state(project_key, status="not_configured", message=message, error_type="not_configured")
+        return {"started": False, "status": "not_configured", "message": message}
     if _login_window_open(project_key):
         message = "EBL 登录窗口仍打开，请完成 Google 登录并等待窗口自动关闭后再同步"
         _save_sync_state(
@@ -519,6 +730,8 @@ def start_login(project_key):
     project = get_project(project_key)
     if not project:
         return {"started": False, "message": "项目未配置 EBL 数据源"}
+    if not project.get("configured"):
+        return {"started": False, "message": "该项目尚未配置 EBL 报表页，请先填写 Looker 链接"}
     state = load_auth_state(project_key)
     if state.get("pending"):
         return {"started": False, "status": "pending", "message": "登录窗口已打开，请完成 Google 登录"}
@@ -568,12 +781,19 @@ def build_report_lines(project_key, section_no=5):
                      f"{summary.get('series_count')} 个固件中取最新 3 个 |")
         lines.append(f"| 区间最好 / 最差 | {summary.get('best')} / {summary.get('worst')} 天 | "
                      f"{summary.get('best_firmware')} / {summary.get('worst_firmware')} |")
-        lines.append(f"| 数据时间 | {(payload.get('source') or {}).get('as_of') or payload.get('captured_at') or '—'} | {freshness.get('label') or '—'} |")
+        _fresh_txt = (f"距报告生成 {freshness.get('age_hours')}h"
+                      if freshness.get('age_hours') is not None else (freshness.get('label') or '—'))
+        lines.append(f"| 数据时间 | {(payload.get('source') or {}).get('as_of') or payload.get('captured_at') or '—'} | {_fresh_txt} |")
         lines.append("")
         lines.append(f"**最新 {len(latest)} 个固件**")
         lines.append("")
-        lines.append("| 固件 | EBL 75th（天） | 样本 | 环比 |")
-        lines.append("|---|---|---|---|")
+        _has_sample = any(row.get("record_count") is not None for row in latest)
+        if _has_sample:
+            lines.append("| 固件 | EBL 75th（天） | 样本 | 环比 |")
+            lines.append("|---|---|---|---|")
+        else:
+            lines.append("| 固件 | EBL 75th（天） | 环比 |")
+            lines.append("|---|---|---|")
         for row in latest:
             sample = row.get("record_count")
             sample_txt = str(sample) if sample is not None else "—"
@@ -582,8 +802,12 @@ def build_report_lines(project_key, section_no=5):
             flag = ""
             if delta is not None and abs(delta) > 0:
                 flag = "改善" if delta > 0 else "回退"
-            lines.append(f"| {row.get('firmware')} | {row.get('value')} | {sample_txt} | "
-                         f"{delta_txt}{('（' + flag + '）') if flag else ''} |")
+            if _has_sample:
+                lines.append(f"| {row.get('firmware')} | {row.get('value')} | {sample_txt} | "
+                             f"{delta_txt}{('（' + flag + '）') if flag else ''} |")
+            else:
+                lines.append(f"| {row.get('firmware')} | {row.get('value')} | "
+                             f"{delta_txt}{('（' + flag + '）') if flag else ''} |")
         lines.append("")
         if sync.get("status") == "auth_required":
             lines.append("**同步状态：** Looker Studio 登录已失效，需在 EBL 数据页完成 Google 登录后重新同步。")

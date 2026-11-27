@@ -4,6 +4,7 @@ from dotenv import load_dotenv
 load_dotenv()  # 加载 .env 配置
 import sys
 import logging
+import logging.handlers
 import traceback
 import time
 import hashlib
@@ -101,15 +102,26 @@ def _get_static_version():
     return base_ver
 
 _STATIC_VERSION = _get_static_version()
+_BOOT_TS = time.time()   # 进程启动时刻：启动后 10 分钟内页面响应带一次 Clear-Site-Data
 
 # 应用版本号：唯一来源见 version.py（P4 版本治理）
 from version import APP_VERSION
 _app_start_time = __import__('time').time()
 
+_LOG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'logs')
+try:
+    os.makedirs(_LOG_DIR, exist_ok=True)
+    _log_handlers = [logging.StreamHandler(),
+                     logging.handlers.RotatingFileHandler(
+                         os.path.join(_LOG_DIR, 'app.log'), maxBytes=5 * 1024 * 1024,
+                         backupCount=3, encoding='utf-8')]
+except Exception:  # 无写权限时退回仅控制台，不影响启动
+    _log_handlers = [logging.StreamHandler()]
+
 logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(levelname)s - %(message)s',
-    handlers=[logging.StreamHandler()]
+    handlers=_log_handlers
 )
 logger = logging.getLogger(__name__)
 
@@ -399,8 +411,12 @@ def add_cache_headers(response):
     """为静态资源添加缓存头，减少重复下载，并添加安全响应头"""
     path = request.path
     has_version = request.args.get('v') is not None
+    # Service Worker 脚本必须每次导航都回源校验，否则改了逻辑要等 1 小时才生效
+    if path == '/static/sw.js':
+        response.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+        response.headers['Pragma'] = 'no-cache'
     # JS/CSS 文件：带版本号时缓存1年（immutable），否则缓存1小时
-    if path.startswith('/static/') and (path.endswith('.js') or path.endswith('.css')):
+    elif path.startswith('/static/') and (path.endswith('.js') or path.endswith('.css')):
         if has_version:
             response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
         else:
@@ -414,10 +430,18 @@ def add_cache_headers(response):
     # API 响应不缓存
     elif path.startswith('/api/'):
         response.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
-    # HTML页面 — 确保ETag与压缩正确配合，短缓存
+    # HTML 页面 — 页面 HTML 里嵌的是「当前会话」的 CSRF token，
+    # 任何缓存复用（浏览器 max-age、bfcache、Service Worker）都会让 token 变旧，
+    # 表现为 POST 全 403 + 前端反复刷新。这里一律不缓存。
     elif response.headers.get('Content-Type', '').startswith('text/html'):
-        response.headers['Cache-Control'] = 'public, max-age=60'
+        response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, max-age=0'
+        response.headers['Pragma'] = 'no-cache'
         response.headers['Vary'] = 'Accept-Encoding'
+        # 进程启动后的 10 分钟内，每个页面响应都带一次清缓存指令（含 Service Worker 的
+        # Cache Storage）。否则旧 SW 会继续拿旧 HTML（带上一会话的 CSRF token）响应导航，
+        # 造成「403 → 刷新 → 还是旧页面 → 再 403」的死循环。窗口过后自动停止，不影响离线能力。
+        if time.time() - _BOOT_TS < 600:
+            response.headers['Clear-Site-Data'] = '"cache"'
     elif response.headers.get('ETag'):
         response.headers['Vary'] = 'Accept-Encoding'
 
@@ -1235,6 +1259,26 @@ def _tc_set(key, mtime, etag, html):
 # 现统一改为按用户缓存（cache_key 带 uid），两个身份各存一份。
 _STATIC_TEMPLATES = frozenset()
 
+# 页面 HTML 会被缓存复用，但 CSRF token 与当前会话绑定 —— 直接缓存整段 HTML
+# 会把「第一个访问者」的 token 发给所有人，POST 全部 403（前端还会触发刷新循环）。
+# 因此入缓存前把 token 换成占位符，每次响应时再注入当前会话的 token。
+_CSRF_PLACEHOLDER = '__PT_CSRF_TOKEN__'
+
+
+def _cached_render_response(html, etag):
+    """返回缓存页面：把占位符换成当前会话的 CSRF token（同时确保 session 里有 token）。"""
+    if _CSRF_PLACEHOLDER in html:
+        html = html.replace(_CSRF_PLACEHOLDER, security.generate_csrf_token())
+    resp = make_response(html)
+    resp.headers['ETag'] = etag
+    # 页面 HTML 里带的是「当前会话」的 CSRF token，任何形式的复用（浏览器缓存、
+    # bfcache、Service Worker 缓存）都会让 token 变旧 → POST 全 403 → 前端刷新死循环。
+    # 所以 HTML 一律不缓存；服务端已有 ttl_cache，重复渲染并不慢。
+    resp.headers['Cache-Control'] = 'no-store, must-revalidate'
+    resp.headers['Pragma'] = 'no-cache'
+    return resp
+
+
 def _get_template_mtime(template_name):
     """获取模板文件的修改时间，用于缓存失效检测"""
     try:
@@ -1262,29 +1306,20 @@ def cached_render(template_name, **context):
     cached = _tc_get(cache_key)
     if cached is not None:
         cached_mtime, etag, html = cached
-        # 模板文件未修改且缓存存在 — 使用缓存
+        # 模板文件未修改且缓存存在 — 使用缓存（CSRF token 每次现注入）
         if cached_mtime == mtime:
-            # 浏览器发送 If-None-Match — 内容未变，返回304（无body，瞬时响应）
-            if request.headers.get('If-None-Match') == etag:
-                resp = make_response('', 304)
-                resp.headers['ETag'] = etag
-                resp.headers['Cache-Control'] = 'no-cache'  # 必须验证，但304省带宽
-                return resp
-            resp = make_response(html)
-            resp.headers['ETag'] = etag
-            resp.headers['Cache-Control'] = 'no-cache'
-            return resp
+            return _cached_render_response(html, etag)
         # 模板文件已修改 — 清除旧缓存，重新渲染
 
     # 首次渲染或缓存失效后重新渲染
     html = render_template(template_name, **context)
+    token = security.get_csrf_token()
+    if token:
+        html = html.replace(token, _CSRF_PLACEHOLDER)
     etag = hashlib.md5(html.encode('utf-8')).hexdigest()[:16]
     _tc_set(cache_key, mtime, etag, html)
 
-    resp = make_response(html)
-    resp.headers['ETag'] = etag
-    resp.headers['Cache-Control'] = 'no-cache'
-    return resp
+    return _cached_render_response(html, etag)
 
 
 # ==================== v5.0 Blueprint 注册 ====================
@@ -1363,6 +1398,12 @@ try:
     system_metrics.start_collector()
     alerting.start_alerting()
     backup_scheduler.start_scheduler()
+    # 插电时阻止 Windows 空闲待机，避免定时任务在睡眠期间错过触发窗口
+    try:
+        from services.keep_awake import start_keep_awake
+        start_keep_awake()
+    except Exception as e:
+        logger.warning(f'防待机守护启动失败: {e}')
     # v8.0: 启动 AI Agent 调度器
     try:
         from services.ai.agent import start_agent_scheduler

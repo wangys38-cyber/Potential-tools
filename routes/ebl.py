@@ -26,6 +26,39 @@ def overview():
         return jsonify({"status": "error", "error": str(exc)}), 200
 
 
+@bp.route("/source", methods=["POST"])
+def source():
+    """给项目配置 / 清除 Looker 报表页链接。"""
+    try:
+        data = request.get_json(silent=True) or {}
+        project_key = (data.get("project") or ebl_data.DEFAULT_PROJECT).strip()
+        result = ebl_data.set_project_source(project_key, data.get("report_url") or "")
+        return jsonify({"status": "success" if result.get("ok") else "error",
+                        "data": result, "error": result.get("error")})
+    except Exception as exc:
+        return jsonify({"status": "error", "error": str(exc)}), 200
+
+
+@bp.route("/sync-all", methods=["POST"])
+def sync_all():
+    try:
+        result = ebl_data.start_sync_all()
+        status = "success" if result.get("started") else (
+            "error" if result.get("status") == "error" else "pending")
+        return jsonify({"status": status, "data": result,
+                        "error": result.get("message") if status == "error" else None})
+    except Exception as exc:
+        return jsonify({"status": "error", "error": str(exc)}), 200
+
+
+@bp.route("/sync-all/status", methods=["GET"])
+def sync_all_status():
+    try:
+        return jsonify({"status": "success", "data": ebl_data.sync_all_status()})
+    except Exception as exc:
+        return jsonify({"status": "error", "error": str(exc)}), 200
+
+
 @bp.route("/sync", methods=["POST"])
 def sync():
     try:

@@ -67,6 +67,16 @@ def create_project_blueprint():
         # Agent 的 list_projects 工具读同一份，避免两处各算一遍健康分
         projects = pa.list_snapshot_summaries()
 
+        # 多项目监控同时带出 EBL 续航：只读本地快照，未配置数据源的项目也会返回状态
+        try:
+            from services import ebl_data
+            for item in projects:
+                key = str(item.get('key') or '').strip().upper()
+                if key:
+                    item['ebl'] = ebl_data.summary_for(key)
+        except Exception as e:
+            logger.warning('多项目监控附加 EBL 数据失败: %s', e)
+
         payload = {'status': 'success',
                    'data': {'projects': projects, 'count': len(projects)}}
         overview_cache.update({'ts': now, 'payload': payload})
@@ -335,8 +345,7 @@ def create_project_blueprint():
 
                         result = {
                             'project_key': snap['project_key'],
-                            'project_name': snap.get('project_name', ''),
-                            'total': total_count,
+                            'project_name': snap.get('project_name', ''),                            'total': total_count,
                             'unresolved': unresolved,
                             'resolved': total_count - unresolved,
                             'resolve_rate': round((total_count - unresolved) / total_count * 100, 1) if total_count > 0 else 0,
@@ -352,6 +361,11 @@ def create_project_blueprint():
                             'generated_at': snap.get('generated_at'),
                             'cached': bool(snap.get('_cached', False)),
                         }
+                        try:
+                            from services import ebl_data as _ebl
+                            result['ebl'] = _ebl.summary_for(snap['project_key'])
+                        except Exception:
+                            result['ebl'] = {}
                         with lock:
                             results.append(result)
                             completed[0] += 1

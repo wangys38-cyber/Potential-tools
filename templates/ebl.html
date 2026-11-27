@@ -32,6 +32,7 @@
                     <select id="eblProjectSelect" aria-label="切换项目"></select>
                 </label>
                 <button class="ebl-btn ebl-btn-primary" id="eblSyncBtn" type="button">立即同步</button>
+                <button class="ebl-btn ebl-btn-secondary" id="eblSourceBtn" type="button">数据源</button>
                 <button class="ebl-btn ebl-btn-secondary ebl-hidden" id="eblLoginBtn" type="button">登录 Looker</button>
                 <a class="ebl-btn ebl-btn-secondary" id="eblScheduleLink" href="/scheduler?type=ebl_sync&project=EKSANTOS">定时任务</a>
             </div>
@@ -46,12 +47,12 @@
         <section class="ebl-kpis" id="eblKpis" aria-label="EBL 关键指标">
             <article class="ebl-kpi">
                 <p class="ebl-kpi-label">最新版本</p>
-                <div class="ebl-kpi-value"><span id="eblLatestValue">—</span><small>天</small></div>
+                <div class="ebl-kpi-value"><span id="eblLatestValue">—</span><small id="eblLatestUnit">天</small></div>
                 <p class="ebl-kpi-foot"><span id="eblLatestFirmware">—</span><span class="ebl-kpi-delta" id="eblLatestDelta">—</span></p>
             </article>
             <article class="ebl-kpi">
                 <p class="ebl-kpi-label">最新 3 版均值</p>
-                <div class="ebl-kpi-value"><span id="eblAvg3">—</span><small>天</small></div>
+                <div class="ebl-kpi-value"><span id="eblAvg3">—</span><small id="eblAvg3Unit">天</small></div>
                 <p class="ebl-kpi-foot"><span id="eblAvg3Note">—</span></p>
             </article>
             <article class="ebl-kpi">
@@ -115,6 +116,7 @@
                         <div><dt>数据源</dt><dd id="eblSourceState">Looker Studio</dd></div>
                     </dl>
                     <p class="ebl-sync-message" id="eblSyncMessage">—</p>
+                    <button class="ebl-btn ebl-btn-secondary ebl-sync-all" id="eblSyncAllBtn" type="button">同步全部项目</button>
                 </article>
             </aside>
         </section>
@@ -130,7 +132,7 @@
             <div class="ebl-table-wrap">
                 <table class="ebl-table">
                     <thead>
-                        <tr><th scope="col">#</th><th scope="col">固件</th><th scope="col" class="is-num">EBL 75th（天）</th><th scope="col" class="is-num">样本</th><th scope="col" class="is-num">环比</th><th scope="col">状态</th></tr>
+                        <tr><th scope="col">#</th><th scope="col">固件</th><th scope="col" class="is-num" id="eblSeriesValueHead">EBL 75th（天）</th><th scope="col" class="is-num">样本</th><th scope="col" class="is-num">环比</th><th scope="col">状态</th></tr>
                     </thead>
                     <tbody id="eblSeriesBody">
                         <tr><td colspan="6" class="ebl-empty">正在读取</td></tr>
@@ -160,6 +162,22 @@
             </div>
         </section>
     </main>
+
+    <div class="ebl-modal" id="eblSourceModal" hidden>
+        <div class="ebl-modal-backdrop" data-ebl-source-close></div>
+        <div class="ebl-modal-card" role="dialog" aria-modal="true" aria-labelledby="eblSourceTitle">
+            <p class="ebl-kicker">Data source</p>
+            <h2 id="eblSourceTitle">数据源</h2>
+            <p class="ebl-modal-text">每个项目对应 Looker Studio 里的一页报表。打开该项目的 EBL 页，复制浏览器地址栏里带 <b>/page/p_…</b> 的链接粘贴到这里。</p>
+            <label class="ebl-source-label" for="eblSourceInput">Looker 报表页链接</label>
+            <input class="ebl-source-input" id="eblSourceInput" type="text" spellcheck="false" autocomplete="off" placeholder="https://datastudio.google.com/reporting/…/page/p_…">
+            <p class="ebl-source-msg" id="eblSourceMsg"></p>
+            <div class="ebl-modal-actions">
+                <button class="ebl-btn ebl-btn-primary" id="eblSourceSave" type="button">保存</button>
+                <button class="ebl-btn ebl-btn-secondary" id="eblSourceCancel" type="button">取消</button>
+            </div>
+        </div>
+    </div>
 
     <div class="ebl-modal" id="eblAuthModal" hidden>
         <div class="ebl-modal-backdrop" data-ebl-close></div>

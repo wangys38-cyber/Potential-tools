@@ -47,6 +47,14 @@ def _nums(text, evidence_side=False):
     plain = _CITE.sub('', text)
     if evidence_side:
         plain = re.sub(r'(?<=\d)\s*(ms|mAh|mA|mm|dBm|dB|Mbps|fps|MHz|Hz|Day|days|%|％|℃|°C)', '', plain)
+        # 证据里带符号的变化量（-24.1%、+30.2%）：回答常写成「下降 24.1%」，取值比对
+        for raw in re.findall(r'[+\-－]\s*(\d[\d,]*(?:\.\d+)*)', plain):
+            s = _norm(raw)
+            out.add(s)
+            try:
+                out.add(('f', float(s)))
+            except ValueError:
+                pass
     for raw in _NUM.findall(plain):
         s = _norm(raw)
         out.add(s)
@@ -70,6 +78,7 @@ def _dates(text, loose=False):
         y, m, d = int(y), int(m), int(d)
         if 1 <= m <= 12 and 1 <= d <= 31:
             out.add((y, m, d))
+            out.add((None, m, d))   # 回答里常写成「11月25日」，不带年份也要能对上
     for m, d in _DATE_MD.findall(plain):
         m, d = int(m), int(d)
         if 1 <= m <= 12 and 1 <= d <= 31:
@@ -177,6 +186,10 @@ def annotate(answer, blocks, limit=60):
     total = 0
     out_lines = []
     for line in text.split('\n'):
+        # 表格行不逐个数字挂角标：表下已有「数据来源：…」一行，行内角标只会打断阅读
+        if line.lstrip().startswith('|'):
+            out_lines.append(line)
+            continue
         if total >= limit or '数字核验' in line or re.match(r'\s*\|[\s:|-]+\|\s*$', line):
             out_lines.append(line)
             continue

@@ -43,7 +43,7 @@ def _load_plans(user_id):
             return hit[1]
     with engine.connect() as conn:
         rows = conn.execute(text(
-            "SELECT id, name, nodes, updated_at FROM plans "
+            "SELECT id, name, nodes, meta, updated_at FROM plans "
             "WHERE user_id = :uid ORDER BY updated_at DESC"
         ), {"uid": uid}).fetchall()
     plans = []
@@ -53,10 +53,18 @@ def _load_plans(user_id):
             nodes = json.loads(m["nodes"] or "[]")
         except (json.JSONDecodeError, TypeError):
             nodes = []
+        try:
+            meta = json.loads(m["meta"] or "{}")
+        except (json.JSONDecodeError, TypeError):
+            meta = {}
+        if not isinstance(meta, dict):
+            meta = {}
         plans.append({
             "id": m["id"],
             "name": str(m["name"] or ""),
             "nodes": nodes if isinstance(nodes, list) else [],
+            "meta": meta,
+            "project_key": str(meta.get("projectKey") or meta.get("project_key") or "").strip().upper(),
             "updated_at": float(m["updated_at"] or 0),
         })
     with _PLAN_CACHE_LOCK:
@@ -81,9 +89,15 @@ def _match_score(plan_name, project_name):
     return 0
 
 
-def _find_plan(project_name, keyword=None, user_id=1):
+def _find_plan(project_name, keyword=None, user_id=1, project_key=None):
+    """按项目名/项目代号匹配计划。
+
+    计划名不一定包含项目名（如 Arceau lite 的「bring up 计划」），
+    因此额外支持用计划 meta.projectKey 精确匹配 project_key。
+    """
     project = str(project_name or "").strip()
-    if not project:
+    key = str(project_key or "").strip().upper()
+    if not project and not key:
         return None
     kw = _norm_name(keyword) if keyword else ""
     best = None
@@ -91,7 +105,9 @@ def _find_plan(project_name, keyword=None, user_id=1):
     for plan in _load_plans(user_id):
         if kw and kw not in _norm_name(plan["name"]):
             continue
-        score = _match_score(plan["name"], project)
+        score = _match_score(plan["name"], project) if project else 0
+        if key and plan.get("project_key") == key:
+            score = max(score, 100)
         if score > best_score:
             best, best_score = plan, score
     if not best:
@@ -110,21 +126,24 @@ def _to_date(value):
 
 
 def _milestones(nodes):
+    """返回计划中的里程碑节点，保留未填日期的节点（date=None）。
+
+    报告里的里程碑表要完整呈现计划库中的阶段（如 MR0 的 CF / RRR 可能尚未排期），
+    因此这里不再丢弃无日期节点；排期计算只使用有日期的节点。
+    顺序按计划节点 index，保证与「生成计划」中的先后一致。
+    """
     out = []
     for pos, n in enumerate(nodes or []):
         if not isinstance(n, dict) or not n.get("isMilestone"):
             continue
-        d = _to_date(n.get("date") or n.get("planDate"))
-        if not d:
-            continue
         out.append({
             "name": str(n.get("name") or "").strip(),
             "category": str(n.get("category") or "").strip(),
-            "date": d,
+            "date": _to_date(n.get("date") or n.get("planDate")),
             "status": str(n.get("status") or "").strip().lower(),
             "index": int(n.get("index") if n.get("index") is not None else pos),
         })
-    return sorted(out, key=lambda x: x["date"])
+    return sorted(out, key=lambda x: (x["index"], x["date"] or datetime.date.max))
 
 
 def build_schedule(nodes, today=None):
@@ -136,11 +155,12 @@ def build_schedule(nodes, today=None):
     """
     today = today or datetime.date.today()
     ms = _milestones(nodes)
-    if not ms:
+    dated = [m for m in ms if m["date"]]
+    if not dated:
         return None
 
-    active = [m for m in ms if m["status"] == "in-progress"]
-    pending = [m for m in ms if m["date"] >= today and m["status"] in UPCOMING
+    active = [m for m in dated if m["status"] == "in-progress"]
+    pending = [m for m in dated if m["date"] >= today and m["status"] in UPCOMING
                and "start" not in m["name"].lower()]
 
     if pending:
@@ -148,11 +168,11 @@ def build_schedule(nodes, today=None):
     elif active:
         primary = max(active, key=lambda x: x["date"])
     else:
-        primary = ms[-1]
+        primary = dated[-1]
 
     category = primary["category"]
     if category:
-        same = [m for m in ms if m["category"] == category]
+        same = [m for m in ms if m["category"] == category and m["date"]]
         start_index = min(m["index"] for m in same)
     else:
         prior = [m for m in ms if m["index"] <= primary["index"]]
@@ -165,18 +185,19 @@ def build_schedule(nodes, today=None):
         "primary": primary,
         "primary_label": label,
         "gate_date": primary["date"],
-        "phase_start": phase[0]["date"],
+        "phase_start": next((m["date"] for m in phase if m["date"]), None),
         "milestones": phase,
     }
 
 
-def get_plan_schedule(project_name, user_id=1, today=None):
-    """按项目名匹配计划库（如 Santos -> Santos 软件计划），返回 build_schedule 结果。"""
+def get_plan_schedule(project_name, user_id=1, today=None, project_key=None):
+    """按项目名/项目代号匹配计划库（如 Santos -> Santos 软件计划），返回 build_schedule 结果。"""
     name = str(project_name or "").strip()
-    if not name:
+    key = str(project_key or "").strip().upper()
+    if not name and not key:
         return None
     try:
-        plan = _find_plan(name, user_id=user_id)
+        plan = _find_plan(name, user_id=user_id, project_key=key)
         if not plan:
             return None
         schedule = build_schedule(plan["nodes"], today=today)
@@ -189,13 +210,13 @@ def get_plan_schedule(project_name, user_id=1, today=None):
         return None
 
 
-def get_plan_detail(project_name, keyword=None, user_id=1):
+def get_plan_detail(project_name, keyword=None, user_id=1, project_key=None):
     """返回匹配到的计划明细（nodes 原样），用于 bring up 等专题段落。"""
     name = str(project_name or "").strip()
-    if not name:
+    if not name and not project_key:
         return None
     try:
-        plan = _find_plan(name, keyword=keyword, user_id=user_id)
+        plan = _find_plan(name, keyword=keyword, user_id=user_id, project_key=project_key)
         if not plan:
             return None
         plan["plan_name"] = plan["name"]

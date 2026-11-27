@@ -66,6 +66,14 @@ def _live_context(live_block):
             'category': '实时数据', 'content': (live_block or '')[:600], 'doc_id': '',
             'live': True}
 
+_ANSWER_SYSTEM = (
+    '你是项目经理的研究助理，只基于给定的知识库片段作答，不凭记忆补充事实；'
+    '资料里确实没有的，明确说没有。'
+    '【命名对照】文档编号里的 ARL = Arceau Lite（如 ARL-FR-PAY-001 就是 Arceau Lite 的 NFC 文档）；'
+    'EKSANTOS = Santos，EKATLAS = Atlas，EKANDES = Andes，EKPASHA = Pasha，EKHARMONY = Harmony。'
+    '标题、编号或正文出现上述代号，就等同于同一个产品；不要因为它写成缩写就判定“不适用于该产品”'
+    '或者说“知识库中没有提及”。')
+
 # 项目关键词 -> eDart 项目Key（用于按项目范围过滤检索上下文，防止跨项目文档混入）
 # 长关键词在前，避免 'pasha row' 被 'pasha' 抢先命中
 _PROJECT_KEYWORDS = [
@@ -186,12 +194,93 @@ def _filter_contexts_by_project(contexts, question):
     return contexts
 
 
+def _pick_by_docs(items, need, per_doc=2):
+    """按「文档条数」保量截断：保证 need 个不同文档进入最终上下文。
+
+    只按 chunk 数截断（旧逻辑 [ : top_k]）会把多 chunk 的长文档切碎，
+    合并之后最终上下文可能只剩一两条，LLM 拿到的依据太少，就容易答
+    「知识库中没有足够依据」。这里改成按文档保量，同一文档最多留 per_doc 个 chunk。
+    """
+    if need <= 0:
+        return []
+    seen, out = {}, []
+    for c in items:
+        m = c.get('metadata') or {}
+        k = m.get('doc_id') or m.get('title') or c.get('_did') or (c.get('content') or '')[:40]
+        if seen.get(k, 0) >= per_doc:
+            continue
+        seen[k] = seen.get(k, 0) + 1
+        out.append(c)
+        if len(seen) >= need:
+            break
+    return out
+
+
+# (标题特征, 该文档适用的提问意图, 不属于该意图时的权重系数)
+# 这些文档覆盖面广、领域词密集，向量相似度天然偏高，会把真正的 HLD / 规格文档挤到榜外。
+_DOC_TYPE_PRIOR = [
+    ('cross_module_conflicts', ('冲突', '矛盾', '依赖', 'conflict', 'overlap', '重复'), 0.55),
+    ('workbook', ('报表', '统计', 'workbook', '数据表', 'dashboard', 'kpi', '指标', '汇总', '进展'), 0.62),
+    ('数据报表', ('报表', '统计', '数据', '指标', 'kpi', 'dashboard', '进展'), 0.62),
+    ('baseline_feature_checklist', ('checklist', '清单', '功能列表', '基线', 'feature list', 'feature 数量'), 0.70),
+    ('competitive_product', ('竞品', '对比', 'competitive', '竞对'), 0.75),
+]
+
+# 项目名/通用词不参与"标题命中"加权，否则所有 ARL 文档一起加分，等于没加
+_TITLE_BONUS_STOPWORDS = {
+    'arceau', 'lite', 'arl', 'santos', 'atlas', 'andes', 'pasha', 'harmony',
+    'moto', 'qira', 'project', 'hld', 'doc', 'the', 'and', 'for', 'how', 'what',
+}
+
+
+def _title_token_bonus(question, candidates):
+    """问题里的专业英文词/编号（SOS、OTA、NFC、BLE、W47…）出现在文档标题时加权。
+
+    「arceau lite 的 SOS 功能流程」这类提问，真正的 SAFE-001 规格书往往和几十篇
+    文档一起被通用报告压住；标题里带 SOS 的文档才是用户要的那一篇。
+    """
+    tokens = {t for t in re.findall(r'[A-Za-z][A-Za-z0-9\-]{2,}', question or '')
+              if t.lower() not in _TITLE_BONUS_STOPWORDS}
+    if not tokens:
+        return
+    for c in candidates:
+        title = ((c.get('metadata') or {}).get('title') or '').lower()
+        if not title:
+            continue
+        n = sum(1 for t in tokens if t.lower() in title)
+        if n:
+            # 上限压在 2.0 以下：2.0 是 boosted 池的门槛，加权分如果越线会被当成
+            # "语义触发"文档，反过来挤掉普通候选的有效名额。
+            c['score'] = min(1.98, c.get('score', 0) * (1.0 + min(0.6, 0.4 * n)))
+            c['_title_bonus'] = n
+
+
+def _apply_doc_type_prior(question, candidates):
+    """对通用型文档做意图匹配降权（只调排序，不删候选）。"""
+    q = (question or '').lower()
+    for c in candidates:
+        title = ((c.get('metadata') or {}).get('title') or '').lower()
+        for sig, intents, factor in _DOC_TYPE_PRIOR:
+            if sig in title and not any(k in q for k in intents):
+                c['score'] = c.get('score', 0) * factor
+                c['_type_penalized'] = sig
+                break
+
+
 def get_embedding_func():
     global _embedding_model
     if _embedding_model is not None:
         return _embedding_model
     try:
         from sentence_transformers import SentenceTransformer
+        # 限制推理线程数：批量导入时不要吃满所有核心，否则问答请求会被饿到超时
+        try:
+            import torch, os as _os
+            _cpu = _os.cpu_count() or 4
+            torch.set_num_threads(max(1, min(4, _cpu - 2)))
+            _os.environ.setdefault('OMP_NUM_THREADS', '4')
+        except Exception:
+            pass
         model = SentenceTransformer('BAAI/bge-large-zh-v1.5')
         logger.info("加载Embedding模型: bge-large-zh-v1.5")
         _embedding_model = lambda texts: model.encode(texts, normalize_embeddings=True).tolist()
@@ -212,10 +301,35 @@ def get_embedding_func():
         return _embedding_model
 
 
+_RERANK_DISABLED = False      # 加载失败一次后不再重试，避免每次查询都白等一遍
+_INLINE_BINARY = re.compile(r'data:image/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]{200,}')
+
+
+def strip_inline_binary(text):
+    """剔除 Markdown 里内联的 base64 图片数据。
+
+    702KB 的 HLD 里往往有 300KB+ 的 base64 图片，直接切块会产生上百个纯乱码 chunk，
+    既占向量库空间，又会把真正相关的章节挤到后面。
+    """
+    if not text:
+        return text
+    cleaned = _INLINE_BINARY.sub('[图片]', text)
+    # 兜底：任何超过 2000 字符且几乎没有空白的行，基本都是二进制/base64
+    lines = []
+    for line in cleaned.split('\n'):
+        if len(line) > 2000 and line.count(' ') < len(line) * 0.02:
+            lines.append('[图片]')
+        else:
+            lines.append(line)
+    return '\n'.join(lines)
+
+
 def get_rerank_model():
-    global _rerank_model
+    global _rerank_model, _RERANK_DISABLED
     if _rerank_model is not None:
         return _rerank_model
+    if _RERANK_DISABLED:
+        return None
     try:
         from sentence_transformers import CrossEncoder
         import glob
@@ -227,7 +341,8 @@ def get_rerank_model():
         _rerank_model = model
         return _rerank_model
     except Exception as e:
-        logger.warning(f"Rerank模型加载失败: {e}")
+        _RERANK_DISABLED = True
+        logger.warning(f"Rerank模型加载失败（本次启动将不再重试）: {e}")
         return None
 
 
@@ -546,6 +661,7 @@ class KnowledgeBase:
                             except Exception as e:
                                 logger.warning(f"删除旧版本失败: {e}")
             
+            content = strip_inline_binary(content)
             chunks = self._split_text(content, chunk_size=800, overlap=150)
             if not chunks:
                 return False
@@ -571,7 +687,7 @@ class KnowledgeBase:
             self._bm25 = None
             return True
         except Exception as e:
-            logger.error(f"添加文档失败: {e}")
+            logger.exception(f"添加文档失败: {e}")
             return False
 
     def query(self, question: str, top_k: int = 8, category: str = None,
@@ -596,10 +712,10 @@ class KnowledgeBase:
                 q_embedding = get_embedding_func()([question])
                 _embedding_cache[question] = q_embedding
             
-            all_vec_docs = []
-            all_vec_metas = []
-            all_vec_ids = []
-            all_vec_dists = []
+            candidates = []
+            seen_ids = set()
+            by_chunk = {}
+
             for v in variants[:3]:
                 if v in _embedding_cache:
                     ve = _embedding_cache[v]
@@ -612,41 +728,66 @@ class KnowledgeBase:
                     _df = {"doc_id": {"$in": list(doc_filter)}}
                     _where = {"$and": [_where, _df]} if _where else _df
                 vr = self.collection.query(query_embeddings=ve, n_results=15, where=_where)
-                if vr and vr['documents'] and vr['documents'][0]:
-                    all_vec_docs.extend(vr['documents'][0])
-                    all_vec_metas.extend(vr['metadatas'][0])
-                    all_vec_ids.extend(vr['ids'][0])
-                    all_vec_dists.extend(vr['distances'][0] if vr['distances'] else [0]*len(vr['documents'][0]))
-
-            candidates = []
-            seen_ids = set()
-
-            for i, doc in enumerate(all_vec_docs):
-                did = all_vec_ids[i]
-                if did not in seen_ids:
-                    seen_ids.add(did)
-                    candidates.append({
+                if not (vr and vr['documents'] and vr['documents'][0]):
+                    continue
+                _dists = vr['distances'][0] if vr['distances'] else [0] * len(vr['documents'][0])
+                for rank, (doc, meta, did, dist) in enumerate(
+                        zip(vr['documents'][0], vr['metadatas'][0], vr['ids'][0], _dists)):
+                    if did in by_chunk:
+                        # 同一 chunk 被多个变体命中，取最好的名次
+                        by_chunk[did]['_vrank'] = min(by_chunk[did].get('_vrank', 999), rank + 1)
+                        continue
+                    c = {
                         "content": doc,
-                        "metadata": all_vec_metas[i] or {},
-                        "score": 1 - all_vec_dists[i],
-                        "source": "vector"
-                    })
+                        "metadata": meta or {},
+                        "score": 1 - dist,
+                        "source": "vector",
+                        "_did": did,
+                        "_vrank": rank + 1,
+                    }
+                    by_chunk[did] = c
+                    seen_ids.add(did)
+                    candidates.append(c)
 
             # 2. BM25关键词检索
             if self._bm25 is None:
                 self._rebuild_bm25()
             if self._bm25:
                 bm25_hits = self._bm25.search(question, top_k=20)
-                for score, idx in bm25_hits:
+                for rank, (score, idx) in enumerate(bm25_hits):
                     did = all_data['ids'][idx]
-                    if did not in seen_ids:
-                        seen_ids.add(did)
-                        candidates.append({
-                            "content": all_data['documents'][idx],
-                            "metadata": all_data['metadatas'][idx] or {},
-                            "score": score / 10,  # 归一化
-                            "source": "bm25"
-                        })
+                    if did in by_chunk:
+                        by_chunk[did]['_brank'] = rank + 1
+                        continue
+                    c = {
+                        "content": all_data['documents'][idx],
+                        "metadata": all_data['metadatas'][idx] or {},
+                        "score": score / 10,  # 归一化
+                        "source": "bm25",
+                        "_did": did,
+                        "_brank": rank + 1,
+                    }
+                    by_chunk[did] = c
+                    seen_ids.add(did)
+                    candidates.append(c)
+
+            # 2.5 融合排序：RRF（倒数排名融合）
+            # 向量相似度是 0~1 的余弦值，BM25 在中文 2-gram 上轻松到 20+，
+            # 两者直接相加会让"通用词多"的会议记录压过真正相关的专业文档
+            # （例如问 NFC 设计，命中却被项目状态/会议纪要挤到榜外）。
+            # RRF 只看名次不看绝对分，量纲问题一次性解决。
+            K_RRF = 60.0
+            for c in candidates:
+                if c.get('source') in ('vector', 'bm25'):
+                    c['score'] = K_RRF * (
+                        1.0 / (K_RRF + c.get('_vrank', 10 ** 6))
+                        + 1.0 / (K_RRF + c.get('_brank', 10 ** 6)))
+
+            # 2.6 文档类型先验：跨模块冲突报告 / Workbook / 基线清单 / 竞品表
+            # 在非对应意图的提问里降权，避免它们靠"通用词密度高"霸榜
+            _apply_doc_type_prior(question, candidates)
+            # 2.7 标题专业词命中加权：问 SOS/OTA/NFC 时，真正那本规格书顶上来
+            _title_token_bonus(question, candidates)
 
             # 3. 语义触发：排期类查询强制拉甘特图chunk
             q_lower = question.lower()
@@ -726,8 +867,13 @@ class KnowledgeBase:
                                                          'thermal', 'power', 'battery', 'ebl', '电流', '耗电'))
             cr_intent = any(kw in q_lower for kw in ('cr', 'bug', '问题', '未解决', '阻塞', 'blocker',
                                                      'critical', '缺陷', '工单', '解决率'))
-            if metric_intent and not cr_intent:
-                # 纯指标问题：CR 状态快照完全不参与，避免"性能=303个Bug"这类答非所问
+            # 技术方案类提问（怎么设计/架构/原理/流程/协议）：当日项目状态快照毫无价值，
+            # 必须让位给真正的设计文档，否则 224 个 chunk 的 HLD 会被 3 条状态快照挤到榜外
+            tech_intent = any(kw in q_lower for kw in ('设计', '架构', '方案', '原理', '流程', '实现',
+                                                       '机制', '接口', '协议', '拓扑', 'design',
+                                                       'architecture', 'protocol', 'implementation'))
+            if (metric_intent and not cr_intent) or tech_intent:
+                # 纯指标/纯技术问题：CR 状态与项目状态快照完全不参与
                 def _is_snapshot(c):
                     m = c.get('metadata') or {}
                     return (m.get('doc_id') == 'cr_analysis_latest'
@@ -740,8 +886,8 @@ class KnowledgeBase:
                 is_snapshot = (meta.get('doc_id') == 'cr_analysis_latest'
                                or meta.get('category') == 'CR数据'
                                or '项目状态' in (meta.get('title') or ''))
-                # 指标类问题不吃"当日快照"时效加成，否则 CR 快照会挤掉真正的性能/功耗数据
-                if metric_intent and is_snapshot:
+                # 指标/技术类问题不吃"当日快照"时效加成
+                if (metric_intent or tech_intent) and is_snapshot:
                     continue
                 if t and (now_epoch - t) <= 48 * 3600 and c.get('score', 0) < 2.0:
                     c['score'] = 2.2
@@ -749,10 +895,17 @@ class KnowledgeBase:
             boosted = [c for c in candidates if c.get('score', 0) >= 2.0]
             normal = [c for c in candidates if c.get('score', 0) < 2.0]
 
+            # 名额按「文档」算：boosted 里同一文档可能带多条 chunk，
+            # 直接拿 chunk 数扣名额会算出 need=0，最终上下文只剩 1 条（LLM 只能答"没有依据"）。
+            _boosted_docs = len({((c.get('metadata') or {}).get('doc_id')
+                                  or (c.get('metadata') or {}).get('title')
+                                  or c.get('_did')) for c in boosted})
+
             # 先用向量粗排截断，再送reranker精排，控制CPU耗时
             normal.sort(key=lambda x: x["score"], reverse=True)
             rerank_budget = max(top_k - len(boosted), 6)
             # 同一文档最多进 2 个 chunk：否则一份模板文档能把精排名额全占满，把真正的项目文档挤掉
+            # 候选池放宽到 12：没有 reranker 时就是纯向量排序，池子太小会让长文档永远进不了最终答案
             _seen_doc = {}
             _short = []
             for c in normal:
@@ -762,7 +915,7 @@ class KnowledgeBase:
                     continue
                 _seen_doc[_k] = _seen_doc.get(_k, 0) + 1
                 _short.append(c)
-                if len(_short) >= 8:
+                if len(_short) >= max(12, top_k * 3):
                     break
             normal_for_rerank = _short
             if len(normal) > top_k - len(boosted):
@@ -774,9 +927,9 @@ class KnowledgeBase:
                     for i, c in enumerate(normal_for_rerank):
                         c["rerank_score"] = float(scores[i])
                     normal_for_rerank.sort(key=lambda x: x["rerank_score"], reverse=True)
-                    normal = normal_for_rerank[:max(0, top_k - len(boosted))]
+                    normal = _pick_by_docs(normal_for_rerank, max(0, top_k - _boosted_docs))
                 else:
-                    normal = normal_for_rerank[:max(0, top_k - len(boosted))]
+                    normal = _pick_by_docs(normal_for_rerank, max(0, top_k - _boosted_docs))
 
             # 4.5 如果问"所有人/名单/roster/团队"，追加命中文档的所有chunk
             roster_keywords = ['所有人', '名单', 'roster', '团队', 'contact', '人员', '同事', '成员', '分工', '分工表', 'project member', '人员表']
@@ -1057,7 +1210,7 @@ class KnowledgeBase:
             return {"answer": "知识库中没有找到相关信息，请先上传文档。", "contexts": [],
                     "citations": [], "insufficient": True}
         prompt = self._build_prompt(question, contexts, extra_facts, history, live_block)
-        answer = get_llm_response(prompt)
+        answer = get_llm_response(prompt, system=_ANSWER_SYSTEM)
         self._save_turn(question, answer)
         unique_contexts = self._dedup_contexts(contexts)
         if live_block:
@@ -1132,10 +1285,18 @@ class KnowledgeBase:
         yield {"type": "status", "stage": "generate", "text": "正在生成回答…"}
         prompt = self._build_prompt(question, contexts, extra_facts, history, live_block)
         parts = []
-        for token in get_llm_stream(prompt):
+        for token in get_llm_stream(prompt, system=_ANSWER_SYSTEM):
             parts.append(token)
             yield {"type": "token", "token": token}
         answer = "".join(parts)
+        if not answer.strip():
+            # 模型只回了空内容（常见于推理模型把预算烧在 reasoning 上，或被限流截断）
+            msg = "模型没有返回正文内容（可能被限流或推理预算耗尽），请重试；仍失败可在「AI 助手」页切换模型。"
+            yield {"type": "error", "error": msg}
+            yield {"type": "done", "contexts": self._dedup_contexts(contexts),
+                   "citations": [], "insufficient": True, "cached": False,
+                   "suggestions": build_suggestions(question, contexts), "answer": msg}
+            return
         self._save_turn(question, answer)
         unique_contexts = self._dedup_contexts(contexts)
         if live_block:
@@ -1164,6 +1325,7 @@ class KnowledgeBase:
         _answer_cache[cache_key] = entry
         yield {"type": "done", "contexts": unique_contexts,
                "citations": citations, "insufficient": insufficient, "cached": False,
+               "answer": answer,
                "suggestions": build_suggestions(question, unique_contexts)}
 
     def list_documents(self) -> List[Dict]:

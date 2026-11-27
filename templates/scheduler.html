@@ -3,292 +3,779 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>定时任务管理 - {{ APP_VERSION }}</title>
+    <title>定时任务 - {{ APP_VERSION }}</title>
     <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
+        /* ============================================================
+           定时任务页 — unslop 重构
+           Ink ramp / 4px 栅格 / 单一米白 accent / 发丝线 / 无渐变无发光
+           ============================================================ */
+        :root {
+            --bg-page: var(--pt-bg-page, #0b0d14);
+            --bg-card: var(--pt-bg-card, #11141c);
+            --bg-raised: var(--pt-bg-raised, #1a1e28);
+            --bg-hover: var(--pt-bg-hover, #191d26);
+            --text-1: var(--pt-text-1, #eef0f5);
+            --text-2: var(--pt-text-2, #a3a9b8);
+            --text-3: var(--pt-text-3, #7a8296);
+            --hair: var(--pt-hairline, rgba(238, 240, 245, 0.08));
+            --positive: #4cc38a;
+            --negative: #e5484d;
+            --warning: #d9a05b;
+            --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px; --s7: 32px;
+            --r-tag: 5px; --r-control: 9px; --r-card: 14px; --r-panel: 17px;
+            --ease: cubic-bezier(0.22, 1, 0.36, 1);
+            --ui-font: var(--pt-font-ui, 'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif);
+            --num-font: var(--pt-font-mono, ui-monospace, 'SFMono-Regular', Menlo, monospace);
+        }
+
+        * { box-sizing: border-box; }
+
         body {
-            font-family: 'Segoe UI Variable Text','Segoe UI Variable Display','Segoe UI',-apple-system,BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-            background: #0b0d14;
-            color: #eef0f5;
-            min-height: 100vh;
-        }
-        .header {
-            background: rgba(26, 29, 36, 0.95);
-            border-bottom: 1px solid rgba(238,240,245,0.08);
-            padding: 16px 32px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-        .header h1 { font-size: 20px; font-weight: 600; }
-        .header .back-btn {
-            color: #a3a9b8;
-            text-decoration: none;
+            margin: 0;
+            background: var(--bg-page);
+            color: var(--text-1);
+            font-family: var(--ui-font);
             font-size: 14px;
-            padding: 8px 16px;
-            border-radius: 8px;
-            background: rgba(238,240,245,0.05);
-            transition: all 0.2s;
+            line-height: 1.5;
+            -webkit-font-smoothing: antialiased;
         }
-        .header .back-btn:hover { background: rgba(238,240,245,0.1); color: #fff; }
-        .container { max-width: 1400px; margin: 0 auto; padding: 24px 32px; }
-        .stats-bar {
+
+        .sched {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: var(--s6) var(--s7) var(--s9, 48px);
+        }
+
+        /* ---------- 页头 ---------- */
+        .page-head {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: var(--s6);
+            padding-bottom: var(--s5);
+            border-bottom: 1px solid var(--hair);
+        }
+        .page-head h1 {
+            margin: 0;
+            font-size: 24px;
+            font-weight: 500;
+            letter-spacing: -0.3px;
+        }
+        .page-head .sub {
+            margin: 6px 0 0;
+            font-size: 13px;
+            color: var(--text-2);
+        }
+        .head-actions {
+            display: flex;
+            align-items: center;
+            gap: var(--s2);
+            flex-wrap: wrap;
+            justify-content: flex-end;
+        }
+        .state-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            height: 32px;
+            padding: 0 var(--s3);
+            border: 1px solid var(--hair);
+            border-radius: var(--r-control);
+            font-size: 12px;
+            color: var(--text-2);
+            background: transparent;
+            white-space: nowrap;
+        }
+        .state-chip .dot {
+            width: 6px; height: 6px; border-radius: 50%;
+            background: var(--text-3);
+        }
+        .state-chip.is-on .dot { background: var(--positive); }
+        .state-chip.is-off .dot { background: var(--negative); }
+        .state-chip.is-on { color: var(--text-1); }
+
+        /* ---------- 按钮 ---------- */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            height: 32px;
+            padding: 0 var(--s3);
+            border-radius: var(--r-control);
+            border: 1px solid transparent;
+            font-size: 13px;
+            font-family: var(--ui-font);
+            cursor: pointer;
+            transition: background-color 160ms var(--ease), border-color 160ms var(--ease), color 160ms var(--ease);
+        }
+        .btn-primary {
+            background: var(--text-1);
+            color: #1c1c1e;
+            border-color: var(--text-1);
+            font-weight: 500;
+        }
+        .btn-primary:hover { background: #ffffff; border-color: #ffffff; }
+        .btn-ghost {
+            background: transparent;
+            color: var(--text-1);
+            border-color: var(--hair);
+        }
+        .btn-ghost:hover { background: var(--bg-card); border-color: var(--text-3); }
+        .btn-quiet {
+            background: transparent;
+            color: var(--text-2);
+            border-color: transparent;
+            height: 28px;
+            padding: 0 var(--s2);
+        }
+        .btn-quiet:hover { color: var(--text-1); background: var(--bg-raised); }
+        .btn-sm { height: 28px; font-size: 12px; padding: 0 var(--s2); }
+        .btn[disabled] { opacity: .5; cursor: default; }
+
+        .link-btn {
+            background: none;
+            border: 0;
+            padding: 0;
+            font-size: 12px;
+            font-family: var(--ui-font);
+            color: var(--text-2);
+            cursor: pointer;
+        }
+        .link-btn:hover { color: var(--text-1); }
+        .link-btn.danger:hover { color: var(--negative); }
+        .link-btn[disabled] { opacity: .45; cursor: default; }
+
+        /* ---------- 指标带（一行，发丝线分隔，不做卡片墙） ---------- */
+        .metrics {
             display: grid;
             grid-template-columns: repeat(4, 1fr);
-            gap: 16px;
-            margin-bottom: 24px;
+            border-bottom: 1px solid var(--hair);
         }
-        .stat-card {
-            background: #11141c;
-            border: 1px solid rgba(238,240,245,0.08);
-            border-radius: 12px;
-            padding: 20px;
+        .metric {
+            padding: var(--s4) 0 var(--s4) var(--s4);
+            border-left: 1px solid var(--hair);
         }
-        .stat-card .label { font-size: 13px; color: #a3a9b8; margin-bottom: 8px; }
-        .stat-card .value { font-size: 28px; font-weight: 600; }
-        .stat-card .value.running { color: #4cc38a; }
-        .stat-card .value.stopped { color: #e5484d; }
-        .toolbar {
+        .metric:first-child { border-left: 0; padding-left: 0; }
+        .metric .k {
+            display: block;
+            font-size: 12px;
+            color: var(--text-3);
+            margin-bottom: 6px;
+        }
+        .metric .v {
+            font-size: 22px;
+            font-weight: 500;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: -0.2px;
+        }
+        .metric .v.small { font-size: 14px; font-weight: 400; }
+        .metric .v.on { color: var(--positive); }
+        .metric .v.off { color: var(--negative); }
+
+        /* ---------- 视图切换（下划线，不用胶囊） ---------- */
+        .views {
             display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 16px;
+            gap: var(--s5);
+            margin: var(--s3) 0 0;
+            border-bottom: 1px solid var(--hair);
         }
-        .btn {
-            padding: 10px 20px;
-            border-radius: 8px;
-            border: none;
+        .view-tab {
+            position: relative;
+            background: none;
+            border: 0;
+            padding: var(--s3) 0 11px;
+            font-size: 13px;
+            font-family: var(--ui-font);
+            color: var(--text-3);
             cursor: pointer;
+            transition: color 160ms var(--ease);
+        }
+        .view-tab:hover { color: var(--text-2); }
+        .view-tab.on { color: var(--text-1); }
+        .view-tab.on::after {
+            content: "";
+            position: absolute;
+            left: 0; right: 0; bottom: -1px;
+            height: 1px;
+            background: var(--text-1);
+        }
+        .view-tab .n {
+            margin-left: 6px;
+            font-size: 12px;
+            color: var(--text-3);
+            font-variant-numeric: tabular-nums;
+        }
+
+        /* ---------- 面板 ---------- */
+        .panel {
+            background: var(--bg-card);
+            border: 1px solid var(--hair);
+            border-radius: var(--r-card);
+            margin-top: var(--s5);
+            overflow: hidden;
+        }
+        .panel-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: var(--s4);
+            padding: var(--s4) var(--s5);
+            border-bottom: 1px solid var(--hair);
+        }
+        .panel-head h2 {
+            margin: 0;
             font-size: 14px;
             font-weight: 500;
-            transition: all 0.2s;
+            color: var(--text-1);
         }
-        .btn-primary { background: #eef0f5; color: #0b0d14; }
-        .btn-primary:hover { background: #d6dbe4; }
-        .btn-success { background: #1a1e28; color: #4cc38a; border: 1px solid rgba(238,240,245,.10); }
-        .btn-danger { background: #1a1e28; color: #e5484d; border: 1px solid rgba(238,240,245,.10); }
-        .btn-secondary { background: #1a1e28; color: #eef0f5; border: 1px solid rgba(238,240,245,.10); }
-        .btn-sm { padding: 6px 12px; font-size: 12px; }
-        .task-list { display: flex; flex-direction: column; gap: 12px; }
-        .task-card {
-            background: #11141c;
-            border: 1px solid rgba(238,240,245,0.08);
-            border-radius: 12px;
-            padding: 20px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            transition: all 0.2s;
-        }
-        .task-card:hover { border-color: rgba(238,240,245,.16); }
-        .task-card.disabled { opacity: 0.5; }
-        .task-info { flex: 1; }
-        .task-name { font-size: 16px; font-weight: 600; margin-bottom: 8px; }
-        .task-meta { display: flex; gap: 16px; font-size: 13px; color: #a3a9b8; }
-        .task-meta span { display: flex; align-items: center; gap: 4px; }
-        .badge {
-            padding: 2px 8px;
-            border-radius: 4px;
-            font-size: 12px;
-            font-weight: 600;
-        }
-        .badge-daily { background: rgba(238,240,245,.06); color: #8fb3d9; }
-        .badge-weekly { background: rgba(238,240,245,.06); color: #4cc38a; }
-        .badge-hourly { background: rgba(238,240,245,.06); color: #d9a05b; }
-        .badge-interval { background: rgba(238,240,245,.06); color: #e5484d; }
-        .badge-enabled { background: rgba(238,240,245,.06); color: #4cc38a; }
-        .badge-disabled { background: rgba(238,240,245,.06); color: #a3a9b8; }
-        .task-actions { display: flex; gap: 8px; }
-        .modal-overlay {
-            display: none;
-            position: fixed;
-            top: 0; left: 0; right: 0; bottom: 0;
-            background: rgba(0,0,0,0.7);
-            backdrop-filter: blur(4px);
-            z-index: 1000;
-            justify-content: center;
-            align-items: center;
-        }
-        .modal-overlay.active { display: flex; }
-        .modal {
-            background: #11141c;
-            border: 1px solid rgba(238,240,245,0.1);
-            border-radius: 16px;
-            padding: 32px;
-            width: 500px;
-            max-height: 80vh;
-            overflow-y: auto;
-        }
-        .modal h2 { font-size: 20px; margin-bottom: 24px; }
-        .form-group { margin-bottom: 16px; }
-        .form-group label { display: block; font-size: 13px; color: #a3a9b8; margin-bottom: 6px; }
-        .form-group input, .form-group select {
-            width: 100%;
-            padding: 10px 12px;
-            background: #0b0d14;
-            border: 1px solid rgba(238,240,245,0.1);
-            border-radius: 8px;
-            color: #eef0f5;
-            font-size: 14px;
-        }
-        .form-group input:focus, .form-group select:focus {
-            outline: none;
-            border-color: rgba(238,240,245,.24);
-        }
-        /* 全站 input { appearance:none } 会抹掉原生勾选标记，这里补回可见的选中态 */
-        .form-group input[type="checkbox"] {
-            width: 18px;
-            height: 18px;
-            flex: 0 0 18px;
-            padding: 0;
+        .panel-head .meta { font-size: 12px; color: var(--text-3); }
+        .panel-note {
             margin: 0;
-            border: 1px solid rgba(238,240,245,.24);
-            border-radius: 5px;
-            background-color: #0b0d14;
-            background-image: none;
+            padding: var(--s3) var(--s5);
+            font-size: 12px;
+            color: var(--text-3);
+            border-top: 1px solid var(--hair);
+        }
+
+        /* ---------- 任务表 ---------- */
+        .table-wrap { overflow-x: auto; }
+        table.grid {
+            width: 100%;
+            min-width: 1000px;
+            border-collapse: collapse;
+        }
+        table.grid th {
+            position: sticky;
+            top: 0;
+            z-index: 1;
+            text-align: left;
+            padding: 10px var(--s5);
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--text-3);
+            background: var(--bg-card);
+            border-bottom: 1px solid var(--hair);
+            white-space: nowrap;
+        }
+        table.grid td {
+            padding: var(--s4) var(--s5);
+            border-bottom: 1px solid var(--hair);
+            vertical-align: middle;
+            font-size: 13px;
+            color: var(--text-2);
+        }
+        table.grid tr:last-child td { border-bottom: 0; }
+        table.grid tbody tr { transition: background-color 160ms var(--ease); }
+        table.grid tbody tr:hover { background: var(--bg-hover); }
+        body[data-theme="dark"] table.grid tbody tr:hover { background: var(--bg-hover) !important; }
+        table.grid td.name {
+            color: var(--text-1);
+            min-width: 220px;
+        }
+        .task-name {
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--text-1);
+            display: block;
+            max-width: 320px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .task-sub {
+            margin-top: 3px;
+            font-size: 12px;
+            color: var(--text-3);
+        }
+        .num { font-variant-numeric: tabular-nums; }
+        .muted { color: var(--text-3); }
+        .cell-k { display: none; }
+        .nowrap { white-space: nowrap; }
+
+        .freq { color: var(--text-1); }
+        .freq small { display: block; font-size: 12px; color: var(--text-3); margin-top: 2px; }
+
+        .result { display: flex; align-items: center; gap: 6px; }
+        .result .dot { width: 6px; height: 6px; border-radius: 50%; flex: 0 0 6px; }
+        .result.ok .dot { background: var(--positive); }
+        .result.fail .dot { background: var(--negative); }
+        .result.none .dot { background: var(--text-3); }
+        .result .abs { font-size: 12px; color: var(--text-3); }
+
+        /* 开关 */
+        .switch {
+            position: relative;
+            display: inline-block;
+            flex: none;
+            width: 36px;
+            height: 20px;
+            padding: 0;
+            min-width: 0;
+            min-height: 0;
+            line-height: 0;
+            border-radius: 260px;
+            border: 1px solid var(--hair);
+            background: var(--bg-raised);
             cursor: pointer;
+            transition: background-color 160ms var(--ease), border-color 160ms var(--ease);
+            vertical-align: middle;
+        }
+        .switch::after {
+            content: "";
+            position: absolute;
+            top: 2px; left: 2px;
+            width: 14px; height: 14px;
+            border-radius: 50%;
+            background: var(--text-3);
+            transition: transform 160ms var(--ease), background-color 160ms var(--ease);
+        }
+        .switch[aria-checked="true"] { background: rgba(76, 195, 138, .18); border-color: rgba(76, 195, 138, .45); }
+        .switch[aria-checked="true"]::after { transform: translateX(16px); background: var(--positive); }
+        .status-cell { display: flex; align-items: center; gap: var(--s2); white-space: nowrap; }
+        .status-cell span { font-size: 12px; color: var(--text-3); }
+
+        .row-actions { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+        .row-actions .sep { width: 1px; height: 12px; background: var(--hair); }
+        .run-state { font-size: 12px; color: var(--text-3); }
+
+        /* ---------- 空态 ---------- */
+        .empty {
+            padding: var(--s9, 48px) var(--s5);
+            text-align: center;
+            border-top: 1px solid var(--hair);
+        }
+        .empty p { margin: 0; color: var(--text-2); font-size: 13px; }
+        .empty .hint { margin-top: 4px; color: var(--text-3); font-size: 12px; }
+        .empty .btn { margin-top: var(--s4); }
+
+        /* ---------- 图表 ---------- */
+        .chart-wrap { position: relative; height: 300px; padding: var(--s5); }
+        .seg {
+            display: inline-flex;
+            border: 1px solid var(--hair);
+            border-radius: var(--r-control);
+            overflow: hidden;
+        }
+        .seg button {
+            background: transparent;
+            border: 0;
+            padding: 5px 10px;
+            font-size: 12px;
+            font-family: var(--ui-font);
+            color: var(--text-3);
+            cursor: pointer;
+        }
+        .seg button.on { background: var(--bg-raised); color: var(--text-1); }
+
+        .health-summary { display: flex; gap: var(--s4); font-size: 12px; color: var(--text-3); }
+        .health-summary b { color: var(--text-1); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+        /* ---------- 抽屉 ---------- */
+        .overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, .68);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 200ms var(--ease);
+            z-index: 1400;
+        }
+        .overlay.on { opacity: 1; pointer-events: auto; }
+
+        .drawer {
+            position: fixed;
+            top: var(--pt-topbar-h, 60px);
+            right: 0; bottom: 0;
+            width: 440px;
+            max-width: 100vw;
+            background: var(--bg-card);
+            border-left: 1px solid var(--hair);
+            box-shadow: var(--pt-shadow-pop, 0 20px 60px rgba(0,0,0,.55));
+            transform: translateX(100%);
+            transition: transform 240ms var(--ease);
+            z-index: 1401;
+            display: flex;
+            flex-direction: column;
+        }
+        .drawer.on { transform: translateX(0); }
+        .drawer-head {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: var(--s4);
+            padding: var(--s4) var(--s6);
+            border-bottom: 1px solid var(--hair);
+        }
+        .drawer-head h2 { margin: 0; font-size: 16px; font-weight: 500; }
+        .drawer-head p { margin: 4px 0 0; font-size: 12px; color: var(--text-3); }
+        .drawer-body { flex: 1; overflow-y: auto; padding: var(--s4) var(--s6); }
+        .drawer-foot {
+            display: flex;
+            justify-content: flex-end;
+            gap: var(--s2);
+            padding: var(--s4) var(--s6);
+            border-top: 1px solid var(--hair);
+            background: var(--bg-card);
+        }
+
+        .field { margin-bottom: var(--s3); }
+        .field > label {
+            display: block;
+            font-size: 12px;
+            color: var(--text-2);
+            margin-bottom: 6px;
+        }
+        .field input[type="text"],
+        .field input[type="time"],
+        .field input[type="number"],
+        .field input[type="password"],
+        .field select {
+            width: 100%;
+            height: 36px;
+            padding: 0 10px;
+            background: var(--bg-raised);
+            border: 1px solid var(--hair);
+            border-radius: var(--r-control);
+            color: var(--text-1);
+            font-size: 13px;
+            font-family: var(--ui-font);
+            outline: none;
+        }
+        .field input:focus, .field select:focus { border-color: var(--text-3); }
+        .field input::placeholder { color: var(--text-3); }
+        .help { margin-top: 4px; font-size: 12px; line-height: 1.5; color: var(--text-3); }
+        .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
+
+        .section-label {
+            margin: var(--s4) 0 var(--s3);
+            padding-left: 10px;
+            border-left: 1px solid var(--text-3);
+            font-size: 12px;
+            color: var(--text-3);
+        }
+        .section-label:first-child { margin-top: 0; }
+
+        .check {
+            display: flex;
+            align-items: center;
+            gap: var(--s2);
+            font-size: 13px;
+            color: var(--text-1);
+            cursor: pointer;
+            user-select: none;
+        }
+        .field > label.check {
+            display: flex;
+            align-items: center;
+            gap: var(--s2);
+            font-size: 13px;
+            color: var(--text-1);
+            margin-bottom: 0;
+        }
+        .check input {
             appearance: none;
             -webkit-appearance: none;
-            transition: background-color .16s ease, border-color .16s ease;
+            position: relative;
+            flex: none;
+            width: 16px; height: 16px;
+            min-width: 0; min-height: 0;
+            margin: 0;
+            border: 1px solid var(--hair);
+            border-radius: 4px;
+            background: var(--bg-raised);
+            cursor: pointer;
         }
-        .form-group input[type="checkbox"]:hover {
-            border-color: rgba(76,195,138,.6);
+        .check input:checked { border-color: rgba(76, 195, 138, .55); background: rgba(76, 195, 138, .14); }
+        .check input:checked::after {
+            content: "";
+            position: absolute;
+            left: 5px; top: 2px;
+            width: 4px; height: 8px;
+            border-right: 1.5px solid var(--positive);
+            border-bottom: 1.5px solid var(--positive);
+            transform: rotate(40deg);
         }
-        .form-group input[type="checkbox"]:checked {
-            background-color: #4cc38a !important;
-            border-color: #4cc38a !important;
-            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%230b0d14' d='M6.2 11.4 3.1 8.3l1.4-1.4 1.7 1.7 5.3-5.3 1.4 1.4z'/%3E%3C/svg%3E") !important;
-            background-repeat: no-repeat !important;
-            background-position: center !important;
-            background-size: 12px 12px !important;
+
+        .bot-box {
+            margin-top: var(--s3);
+            padding: var(--s3);
+            border: 1px solid var(--hair);
+            border-radius: var(--r-control);
+            background: var(--bg-page);
         }
-        .form-group input[type="checkbox"]:focus-visible {
-            outline: 2px solid rgba(76,195,138,.6);
-            outline-offset: 2px;
+
+        /* ---------- 日志 ---------- */
+        .log-list { display: flex; flex-direction: column; }
+        .log-row {
+            display: grid;
+            grid-template-columns: 132px 52px 1fr;
+            gap: var(--s3);
+            align-items: baseline;
+            padding: 10px 0;
+            border-bottom: 1px solid var(--hair);
+            font-size: 12px;
         }
-        .form-actions { display: flex; gap: 12px; justify-content: flex-end; margin-top: 24px; }
-        .logs-list { max-height: 400px; overflow-y: auto; }
-        .log-item {
-            padding: 12px;
-            border-bottom: 1px solid rgba(238,240,245,0.05);
+        .log-row:last-child { border-bottom: 0; }
+        .log-time { color: var(--text-3); font-variant-numeric: tabular-nums; }
+        .log-status { display: inline-flex; align-items: center; gap: 5px; color: var(--text-2); }
+        .log-status .dot { width: 6px; height: 6px; border-radius: 50%; }
+        .log-status.success .dot { background: var(--positive); }
+        .log-status.failed .dot { background: var(--negative); }
+        .log-msg { color: var(--text-2); word-break: break-word; }
+        .log-msg .err { color: var(--negative); }
+
+        /* ---------- Toast ---------- */
+        .toasts {
+            position: fixed;
+            left: 50%;
+            bottom: 28px;
+            transform: translateX(-50%);
+            display: flex;
+            flex-direction: column;
+            gap: var(--s2);
+            z-index: 1500;
+            pointer-events: none;
+        }
+        .toast {
+            min-width: 240px;
+            max-width: 520px;
+            padding: 10px 14px;
+            border-radius: var(--r-control);
+            border: 1px solid var(--hair);
+            background: var(--bg-raised);
+            color: var(--text-1);
             font-size: 13px;
+            box-shadow: var(--pt-shadow-float, 0 8px 24px rgba(0,0,0,.4));
+            opacity: 0;
+            transform: translateY(6px);
+            transition: opacity 200ms var(--ease), transform 200ms var(--ease);
         }
-        .log-item .log-time { color: #7a8296; font-size: 12px; }
-        .log-item .log-status { font-weight: 600; }
-        .log-item .log-status.success { color: #4cc38a; }
-        .log-item .log-status.failed { color: #e5484d; }
-        .empty-state {
-            text-align: center;
-            padding: 60px 20px;
-            color: #7a8296;
+        .toast.on { opacity: 1; transform: translateY(0); }
+        .toast .t-state { color: var(--positive); margin-right: 6px; }
+        .toast.err .t-state { color: var(--negative); }
+
+        [hidden] { display: none !important; }
+
+        /* ---------- 响应式 ---------- */
+        @media (max-width: 760px) {
+            #view-tasks .table-wrap { overflow: visible; }
+            #view-tasks table.grid { min-width: 0; }
+            #view-tasks table.grid thead { display: none; }
+            #view-tasks table.grid tbody tr {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: var(--s2) var(--s3);
+                padding: var(--s4);
+                border-bottom: 1px solid var(--hair);
+            }
+            #view-tasks table.grid td { border: 0; padding: 0; font-size: 12px; }
+            #view-tasks table.grid td.name { grid-column: 1 / -1; }
+            #view-tasks table.grid td:nth-child(4) { grid-column: 1 / -1; }
+            #view-tasks table.grid td:nth-child(5) { display: flex; align-items: center; }
+            #view-tasks table.grid td:nth-child(6) { grid-column: 1 / -1; }
+            .row-actions { gap: var(--s4); padding-top: 2px; }
+            .task-name { max-width: 100%; }
+
+            #view-health .table-wrap { overflow: visible; }
+            #view-health table.grid { min-width: 0; }
+            #view-health table.grid thead { display: none; }
+            #view-health table.grid tbody tr {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: var(--s3) var(--s4);
+                padding: var(--s4);
+                border-bottom: 1px solid var(--hair);
+            }
+            #view-health table.grid td { border: 0; padding: 0; font-size: 12px; }
+            #view-health table.grid td.name { grid-column: 1 / -1; }
+            .cell-k { display: block; font-size: 11px; color: var(--text-3); margin-bottom: 3px; }
         }
-        .empty-state .icon { font-size: 48px; margin-bottom: 16px; }
+
+        @media (max-width: 860px) {
+            .sched { padding: var(--s5) var(--s4) var(--s8, 40px); }
+            .page-head { flex-direction: column; align-items: stretch; gap: var(--s4); }
+            .head-actions { justify-content: flex-start; }
+            .metrics { grid-template-columns: 1fr 1fr; }
+            .metric { padding: var(--s3) 0 var(--s3) var(--s3); }
+            .metric:nth-child(3) { border-left: 0; padding-left: 0; }
+            .metric:nth-child(-n+2) { border-bottom: 1px solid var(--hair); }
+            .drawer { width: 100vw; }
+        }
     </style>
     <script src="/static/vendor/chart.umd.min.js"></script>
 </head>
 <body>
 {% include '_navbar.html' %}
 
-    <div class="container">
-        <div class="stats-bar" style="grid-template-columns: repeat(4, 1fr);">
-            <div class="stat-card">
-                <div class="label">调度器状态</div>
-                <div class="value" id="schedulerStatus" style="font-size:20px;">检查中...</div>
+<main class="sched">
+    <header class="page-head">
+        <div>
+            <h1>定时任务</h1>
+            <p class="sub">无人值守运行 · 数据拉取、日报周报与超时预警按计划触发</p>
+        </div>
+        <div class="head-actions">
+            <span class="state-chip" id="stateChip"><span class="dot"></span><span id="stateText">检查中</span></span>
+            <button class="btn btn-ghost" id="startBtn" onclick="startScheduler()">启动调度器</button>
+            <button class="btn btn-ghost" id="stopBtn" onclick="stopScheduler()">停止调度器</button>
+            <button class="btn btn-primary" onclick="openTaskDrawer()">新建任务</button>
+        </div>
+    </header>
+
+    <section class="metrics" aria-label="调度概况">
+        <div class="metric">
+            <span class="k">下次执行</span>
+            <span class="v small" id="mNext">—</span>
+        </div>
+        <div class="metric">
+            <span class="k">任务总数</span>
+            <span class="v" id="mTotal">0</span>
+        </div>
+        <div class="metric">
+            <span class="k">已启用</span>
+            <span class="v" id="mEnabled">0</span>
+        </div>
+        <div class="metric">
+            <span class="k">今日执行</span>
+            <span class="v" id="mToday">0</span>
+        </div>
+    </section>
+
+    <nav class="views" role="tablist" aria-label="视图切换">
+        <button class="view-tab on" role="tab" data-view="tasks" aria-selected="true">任务<span class="n" id="tabTaskCount">0</span></button>
+        <button class="view-tab" role="tab" data-view="health" aria-selected="false">运行健康</button>
+        <button class="view-tab" role="tab" data-view="trend" aria-selected="false">执行趋势</button>
+    </nav>
+
+    <!-- 视图 1：任务 -->
+    <section id="view-tasks" role="tabpanel">
+        <div class="panel">
+            <div class="table-wrap">
+                <table class="grid">
+                    <thead>
+                        <tr>
+                            <th style="width:26%">任务</th>
+                            <th style="width:13%">调度</th>
+                            <th style="width:12%">下次执行</th>
+                            <th style="width:18%">最近结果</th>
+                            <th style="width:11%">状态</th>
+                            <th style="width:20%">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="taskRows"></tbody>
+                </table>
             </div>
-            <div class="stat-card">
-                <div class="label">任务总数</div>
-                <div class="value" id="totalTasks" style="font-size:24px;">0</div>
-            </div>
-            <div class="stat-card">
-                <div class="label">已启用任务</div>
-                <div class="value" id="enabledTasks" style="color:#eef0f5;font-size:24px;">0</div>
-            </div>
-            <div class="stat-card">
-                <div class="label">今日执行次数</div>
-                <div class="value" id="todayRuns" style="font-size:24px;">0</div>
+            <div class="empty" id="taskEmpty" hidden>
+                <p>还没有定时任务</p>
+                <p class="hint">先建一个数据拉取任务，让 CR 数据每天自动更新</p>
+                <button class="btn btn-ghost" onclick="openTaskDrawer()">新建任务</button>
             </div>
         </div>
-        
-        <!-- 任务健康看板（S2 无人值守可靠性） -->
-        <div class="chart-card" style="background:#11141c;border:1px solid rgba(238,240,245,0.08);border-radius:12px;padding:20px;margin-bottom:24px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
-                <h3 style="font-size:16px;font-weight:600;color:#eef0f5;">任务健康看板</h3>
-                <div id="healthSummary" style="font-size:12px;color:#a3a9b8;">加载中...</div>
+    </section>
+
+    <!-- 视图 2：健康 -->
+    <section id="view-health" role="tabpanel" hidden>
+        <div class="panel">
+            <div class="panel-head">
+                <h2>任务明细</h2>
+                <div class="health-summary" id="healthSummary"><span>加载中…</span></div>
             </div>
-            <div id="healthPanel">
-                <div class="empty-state"><div>加载中...</div></div>
+            <div class="table-wrap">
+                <table class="grid">
+                    <thead>
+                        <tr>
+                            <th style="width:28%">任务</th>
+                            <th style="width:12%">成功率</th>
+                            <th style="width:12%">连续失败</th>
+                            <th style="width:16%">最近成功</th>
+                            <th style="width:16%">下次执行</th>
+                            <th style="width:16%">数据新鲜度</th>
+                        </tr>
+                    </thead>
+                    <tbody id="healthRows"></tbody>
+                </table>
             </div>
+            <div class="empty" id="healthEmpty" hidden>
+                <p>暂无任务，健康数据为空</p>
+            </div>
+            <p class="panel-note">成功率为最近执行窗口内的比例；连续失败 ≥ 1 时建议先看日志再排查数据源。</p>
         </div>
-        
-        <!-- 执行趋势折线图 -->
-        <div class="chart-card" style="background:#11141c;border:1px solid rgba(238,240,245,0.08);border-radius:12px;padding:20px;margin-bottom:24px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
-                <h3 style="font-size:16px;font-weight:600;color:#eef0f5;">执行趋势（日报/周报）</h3>
-                <div style="display:flex;gap:8px;">
-                    <button class="btn btn-sm btn-secondary" onclick="loadChart(7)">近7天</button>
-                    <button class="btn btn-sm btn-secondary" onclick="loadChart(30)">近30天</button>
+    </section>
+
+    <!-- 视图 3：趋势 -->
+    <section id="view-trend" role="tabpanel" hidden>
+        <div class="panel">
+            <div class="panel-head">
+                <h2>每日执行</h2>
+                <div class="seg" id="trendSeg">
+                    <button data-days="7" onclick="loadChart(7, this)">近 7 天</button>
+                    <button data-days="30" class="on" onclick="loadChart(30, this)">近 30 天</button>
                 </div>
             </div>
-            <div style="position:relative;height:300px;"><canvas id="trendChart"></canvas></div>
-        </div>
-        
-        <div class="toolbar">
-            <div>
-                <button class="btn btn-success btn-sm" onclick="startScheduler()" id="startBtn"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4l14 8-14 8z"/></svg> 启动调度器</button>
-                <button class="btn btn-danger btn-sm" onclick="stopScheduler()" id="stopBtn"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="1"/></svg> 停止调度器</button>
+            <div class="chart-wrap"><canvas id="trendChart"></canvas></div>
+            <div class="empty" id="trendEmpty" hidden>
+                <p>这段时间没有执行记录</p>
+                <p class="hint">任务触发后会自动记录，也可先在任务里点「立即执行」</p>
             </div>
-            <button class="btn btn-primary" onclick="openCreateModal()">新建定时任务</button>
+            <p class="panel-note">折线为每日执行总次数与失败次数；数字来自任务日志，按本地日期聚合。</p>
         </div>
-        
-        <div class="task-list" id="taskList">
-            <div class="empty-state">
-                <div class="icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#5b6373" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></div>
-                <div>暂无定时任务，点击上方按钮创建</div>
-            </div>
+    </section>
+</main>
+
+<!-- 任务表单抽屉 -->
+<div class="overlay" id="formOverlay" onclick="closeTaskDrawer()"></div>
+<aside class="drawer" id="taskDrawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" aria-hidden="true">
+    <div class="drawer-head">
+        <div>
+            <h2 id="drawerTitle">新建任务</h2>
+            <p>任务保存后按调度规则自动执行</p>
         </div>
+        <button class="btn btn-quiet" onclick="closeTaskDrawer()" aria-label="关闭">关闭</button>
     </div>
-    
-    <!-- 创建/编辑任务弹窗 -->
-    <div class="modal-overlay" id="taskModal">
-        <div class="modal">
-            <h2 id="modalTitle">新建定时任务</h2>
-            <input type="hidden" id="taskId">
-            <div class="form-group">
-                <label>任务名称</label>
-                <input type="text" id="taskName" placeholder="如：EKSANTOS每日日报">
-            </div>
-            <div class="form-group">
-                <label>任务类型</label>
+    <div class="drawer-body">
+        <input type="hidden" id="taskId">
+        <div class="section-label">基本信息</div>
+        <div class="field">
+            <label for="taskName">任务名称</label>
+            <input type="text" id="taskName" placeholder="如：EKSANTOS 每日 CR 日报">
+        </div>
+        <div class="field-row">
+            <div class="field">
+                <label for="taskType">任务类型</label>
                 <select id="taskType">
-                    <optgroup label="--- 数据拉取 ---">
-                        <option value="data_refresh">拉取最新CR数据</option>
+                    <optgroup label="数据拉取">
+                        <option value="data_refresh">拉取最新 CR 数据</option>
                         <option value="ebl_sync">拉取 EBL 数据</option>
                     </optgroup>
-                    <optgroup label="--- 报告生成 ---">
+                    <optgroup label="报告生成">
                         <option value="daily_report">生成日报</option>
                         <option value="weekly_report">生成周报</option>
                         <option value="aging_report">老化预警报告</option>
                     </optgroup>
-                    <optgroup label="--- 自动检查 ---">
+                    <optgroup label="自动检查">
                         <option value="alert_check">智能预警检查</option>
                     </optgroup>
-                    <optgroup label="--- 提醒类 ---">
-                        <option value="cr_timeout_alert">CR超时提醒</option>
-                        <option value="blocker_alert">Blocker预警</option>
-                        <option value="fail_module_check">FAIL模块巡检</option>
+                    <optgroup label="提醒类">
+                        <option value="cr_timeout_alert">CR 超时提醒</option>
+                        <option value="blocker_alert">Blocker 预警</option>
+                        <option value="fail_module_check">FAIL 模块巡检</option>
                         <option value="milestone_tracking">里程碑跟踪</option>
                     </optgroup>
-                    <optgroup label="--- 分析类 ---">
+                    <optgroup label="分析类">
                         <option value="competitor_analysis">竞品分析周报</option>
                     </optgroup>
                 </select>
             </div>
-            <div class="form-group">
-                <label>项目Key</label>
+            <div class="field">
+                <label for="projectKey">项目 Key</label>
                 <input type="text" id="projectKey" placeholder="如：EKSANTOS">
             </div>
-            <div class="form-group">
-                <label>执行频率</label>
+        </div>
+
+        <div class="section-label">调度</div>
+        <div class="field-row">
+            <div class="field">
+                <label for="taskFreq">执行频率</label>
                 <select id="taskFreq" onchange="toggleFreqFields()">
                     <option value="daily">每天</option>
                     <option value="weekly">每周</option>
@@ -296,12 +783,12 @@
                     <option value="interval">自定义间隔</option>
                 </select>
             </div>
-            <div class="form-group" id="timeGroup">
-                <label>执行时间</label>
+            <div class="field" id="timeGroup">
+                <label for="taskTime">执行时间</label>
                 <input type="time" id="taskTime" value="18:00">
             </div>
-            <div class="form-group" id="weekdayGroup" style="display:none;">
-                <label>星期几</label>
+            <div class="field" id="weekdayGroup" hidden>
+                <label for="taskWeekday">星期几</label>
                 <select id="taskWeekday">
                     <option value="0">周一</option>
                     <option value="1">周二</option>
@@ -312,529 +799,634 @@
                     <option value="6">周日</option>
                 </select>
             </div>
-            <div class="form-group" id="intervalGroup" style="display:none;">
-                <label>间隔（分钟）</label>
+            <div class="field" id="intervalGroup" hidden>
+                <label for="taskInterval">间隔（分钟）</label>
                 <input type="number" id="taskInterval" value="60" min="1">
             </div>
-            <div class="form-group">
-                <label>邮件收件人（多个用逗号分隔，可选）</label>
-                <input type="text" id="emailRecipients" placeholder="如：user1@example.com,user2@example.com">
-            </div>
-            <div class="form-group">
-                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-                    <input type="checkbox" id="feishuNotify" checked onchange="toggleFeishuFields()">
-                    同时发送飞书通知
-                </label>
-                <div style="font-size:12px;color:#a3a9b8;margin-top:4px;">
-                    不填专属机器人时，使用定时任务默认机器人
+        </div>
+
+        <div class="section-label">通知</div>
+        <div class="field">
+            <label for="emailRecipients">邮件收件人</label>
+            <input type="text" id="emailRecipients" placeholder="多个邮箱用逗号分隔，可留空">
+        </div>
+        <div class="field">
+            <label class="check"><input type="checkbox" id="feishuNotify" checked onchange="toggleFeishuFields()"> 同时发送飞书通知</label>
+            <div class="help">不填专属机器人时，走定时任务默认机器人</div>
+        </div>
+        <div id="feishuBotFields">
+            <div class="bot-box">
+                <div class="field" style="margin-bottom:10px">
+                    <label for="feishuWebhook">专属机器人 Webhook（可选）</label>
+                    <input type="text" id="feishuWebhook" placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/…">
                 </div>
-            </div>
-            <div id="feishuBotFields" style="margin-top:-6px;margin-bottom:16px;padding:12px;background:#0b0d14;border:1px solid rgba(238,240,245,.08);border-radius:8px;">
-                <div class="form-group" style="margin-bottom:12px;">
-                    <label>专属飞书机器人 Webhook（可选）</label>
-                    <input type="text" id="feishuWebhook" placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/xxxxxxxx">
-                </div>
-                <div class="form-group" style="margin-bottom:4px;">
-                    <label>签名密钥（可选）</label>
+                <div class="field" style="margin-bottom:0">
+                    <label for="feishuSecret">签名密钥（可选）</label>
                     <input type="password" id="feishuSecret" placeholder="机器人开启签名校验时填写">
                 </div>
-                <div style="font-size:12px;color:#7a8296;margin-top:8px;">
-                    只对当前定时任务生效，不会影响其他任务或系统设置里的飞书推送
-                </div>
             </div>
-            <div class="form-actions">
-                <button class="btn btn-secondary" onclick="closeModal()">取消</button>
-                <button class="btn btn-primary" onclick="saveTask()">保存</button>
-            </div>
+            <div class="help" style="margin-top:6px">只对当前任务生效，不影响其他任务或全局飞书配置</div>
         </div>
     </div>
-    
-    <!-- 日志弹窗 -->
-    <div class="modal-overlay" id="logsModal">
-        <div class="modal" style="width:600px;">
-            <h2>执行日志</h2>
-            <div class="logs-list" id="logsList"></div>
-            <div class="form-actions">
-                <button class="btn btn-secondary" onclick="closeLogsModal()">关闭</button>
-            </div>
-        </div>
+    <div class="drawer-foot">
+        <button class="btn btn-ghost" onclick="closeTaskDrawer()">取消</button>
+        <button class="btn btn-primary" id="saveBtn" onclick="saveTask()">保存</button>
     </div>
-    
-    <script>
-        const API_BASE = '/api/scheduler';
-        
-        // 加载状态和任务列表
-        async function loadData() {
-            try {
-                const [statusRes, tasksRes] = await Promise.all([
-                    fetch(API_BASE + '/status'),
-                    fetch(API_BASE + '/tasks')
-                ]);
-                const statusData = await statusRes.json();
-                const tasksData = await tasksRes.json();
-                
-                // 更新状态
-                const statusEl = document.getElementById('schedulerStatus');
-                if (statusData.data.running) {
-                    statusEl.textContent = '运行中';
-                    statusEl.className = 'value running';
-                    document.getElementById('startBtn').style.display = 'none';
-                    document.getElementById('stopBtn').style.display = 'inline-block';
-                } else {
-                    statusEl.textContent = '已停止';
-                    statusEl.className = 'value stopped';
-                    document.getElementById('startBtn').style.display = 'inline-block';
-                    document.getElementById('stopBtn').style.display = 'none';
-                }
-                
-                document.getElementById('totalTasks').textContent = statusData.data.total_tasks;
-                document.getElementById('enabledTasks').textContent = statusData.data.enabled_tasks;
-                document.getElementById('todayRuns').textContent = statusData.data.today_runs || 0;
-                
-                // 渲染任务列表
-                renderTasks(tasksData.data.tasks);
-                loadHealth();
-            } catch (e) {
-                console.error('加载失败:', e);
-            }
-        }
-        
-        function esc(s) {
-            return String(s == null ? '' : s)
-                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-                .replace(/"/g, '&quot;');
-        }
-        
-        function rateColor(rate) {
-            if (rate == null) return '#7a8296';
-            if (rate >= 90) return '#4cc38a';
-            if (rate >= 70) return '#d9a05b';
-            return '#e5484d';
-        }
-        
-        function freshnessCell(age, stale) {
-            if (age == null) return '<span style="color:#7a8296;">无快照</span>';
-            const txt = Number(age).toFixed(1) + 'h';
-            if (stale) return '<span style="color:#d9a05b;">' + txt + '（超阈值）</span>';
-            return '<span style="color:#4cc38a;">' + txt + '</span>';
-        }
-        
-        async function loadHealth() {
-            const panel = document.getElementById('healthPanel');
-            const summary = document.getElementById('healthSummary');
-            try {
-                const res = await fetch(API_BASE + '/health');
-                const data = await res.json();
-                if (data.status !== 'success') throw new Error(data.error || '加载失败');
-                const d = data.data || {};
-                const tasks = d.tasks || [];
-                summary.textContent = `${d.enabled || 0}/${d.total || 0} 已启用 · ${d.unhealthy || 0} 项异常`;
-                summary.style.color = (d.unhealthy || 0) > 0 ? '#d9a05b' : '#a3a9b8';
-                if (!tasks.length) {
-                    panel.innerHTML = '<div class="empty-state"><div>暂无定时任务</div></div>';
-                    return;
-                }
-                const th = 'padding:10px 12px;text-align:left;color:#a3a9b8;font-weight:500;white-space:nowrap;';
-                const td = 'padding:10px 12px;border-top:1px solid rgba(238,240,245,0.05);';
-                panel.innerHTML = `
-                    <table style="width:100%;border-collapse:collapse;font-size:13px;">
-                        <thead><tr>
-                            <th style="${th}">任务</th>
-                            <th style="${th}">成功率</th>
-                            <th style="${th}">连续失败</th>
-                            <th style="${th}">最近产物</th>
-                            <th style="${th}">下次执行</th>
-                            <th style="${th}">数据新鲜度</th>
-                        </tr></thead>
-                        <tbody>
-                        ${tasks.map(t => `
-                            <tr>
-                                <td style="${td}color:#eef0f5;">${esc(t.name)}
-                                    <div style="font-size:12px;color:#7a8296;">${esc(t.project_key)} · ${esc(t.type)}</div>
-                                </td>
-                                <td style="${td}color:${rateColor(t.success_rate)};font-weight:600;">${t.success_rate == null ? '—' : t.success_rate + '%'}
-                                    <div style="font-size:12px;color:#7a8296;font-weight:400;">${t.success_count || 0}/${t.run_count || 0}</div>
-                                </td>
-                                <td style="${td}">${t.consecutive_failures > 0
-                                    ? `<span style="background:rgba(239,68,68,0.15);color:#e5484d;padding:2px 8px;border-radius:999px;font-size:12px;">${t.consecutive_failures} 次</span>`
-                                    : '<span style="color:#4cc38a;">正常</span>'}</td>
-                                <td style="${td}color:#a3a9b8;">${esc(t.last_success || '—')}</td>
-                                <td style="${td}color:${t.overdue ? '#d9a05b' : '#a3a9b8'};">${esc(t.next_run || '—')}${t.overdue ? '（逾期）' : ''}</td>
-                                <td style="${td}">${freshnessCell(t.snapshot_age_hours, t.data_stale)}</td>
-                            </tr>
-                        `).join('')}
-                        </tbody>
-                    </table>`;
-            } catch (e) {
-                console.error('健康看板加载失败:', e);
-                panel.innerHTML = '<div class="empty-state"><div>健康数据加载失败</div></div>';
-            }
-        }
-        
-        function renderTasks(tasks) {
-            const list = document.getElementById('taskList');
-            if (!tasks || tasks.length === 0) {
-                list.innerHTML = '<div class="empty-state"><div class="icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#5b6373" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></div><div>暂无定时任务，点击上方按钮创建</div></div>';
-                return;
-            }
-            
-            const typeNames = {
-                daily_report: '生成日报',
-                weekly_report: '生成周报',
-                aging_report: '老化报告',
-                alert_check: '预警检查',
-                data_refresh: '数据刷新',
-                ebl_sync: 'EBL 数据同步'
-            };
-            const freqNames = {
-                daily: '每天',
-                weekly: '每周',
-                hourly: '每小时',
-                interval: '间隔'
-            };
-            
-            list.innerHTML = tasks.map(task => `
-                <div class="task-card ${task.enabled ? '' : 'disabled'}">
-                    <div class="task-info">
-                        <div class="task-name">
-                            ${task.name}
-                            <span class="badge badge-${task.freq}">${freqNames[task.freq] || task.freq}</span>
-                            <span class="badge ${task.enabled ? 'badge-enabled' : 'badge-disabled'}">${task.enabled ? '已启用' : '已禁用'}</span>
-                        </div>
-                        <div class="task-meta">
-                            <span>${typeNames[task.type] || task.type}</span>
-                            <span>${task.project_key}</span>
-                            <span>⏰ ${task.freq === 'daily' || task.freq === 'weekly' ? task.time : (task.freq === 'interval' ? task.interval_minutes + '分钟' : '每小时')}</span>
-                            <span>▶ 执行${task.run_count || 0}次</span>
-                            <span>成功${task.success_count || 0}次</span>
-                            <span>失败${task.fail_count || 0}次</span>
-                            ${task.feishu_notify ? `<span>飞书: ${task.feishu_webhook ? '专属机器人' : '默认机器人'}</span>` : ''}
-                            <span>下次: ${task.next_run || '-'}</span>
-                        </div>
-                    </div>
-                    <div class="task-actions">
-                        <button class="btn btn-sm btn-primary" onclick="runTask('${task.id}', this)">立即执行</button>
-                        <button class="btn btn-sm btn-secondary" onclick="toggleTask('${task.id}')">${task.enabled ? '禁用' : '启用'}</button>
-                        <button class="btn btn-sm btn-secondary" onclick="viewLogs('${task.id}')">日志</button>
-                        <button class="btn btn-sm btn-secondary" onclick="editTask('${task.id}')">编辑</button>
-                        <button class="btn btn-sm btn-danger" onclick="deleteTask('${task.id}')">删除</button>
-                    </div>
-                </div>
-            `).join('');
-        }
-        
-        // 启动/停止调度器
-        async function startScheduler() {
-            await fetch(API_BASE + '/start', { method: 'POST' });
-            loadData();
-        }
-        async function stopScheduler() {
-            await fetch(API_BASE + '/stop', { method: 'POST' });
-            loadData();
-        }
-        
-        // 弹窗控制
-        function openCreateModal() {
-            document.getElementById('modalTitle').textContent = '新建定时任务';
-            document.getElementById('taskId').value = '';
-            document.getElementById('taskName').value = '';
-            document.getElementById('taskType').value = 'daily_report';
-            document.getElementById('projectKey').value = '';
-            document.getElementById('taskFreq').value = 'daily';
-            document.getElementById('taskTime').value = '18:00';
-            document.getElementById('taskWeekday').value = '4';
-            document.getElementById('taskInterval').value = '60';
-            document.getElementById('emailRecipients').value = '';
-            document.getElementById('feishuNotify').checked = true;
-            document.getElementById('feishuWebhook').value = '';
-            document.getElementById('feishuSecret').value = '';
-            toggleFeishuFields();
-            toggleFreqFields();
-            document.getElementById('taskModal').classList.add('active');
-        }
-        
-        async function editTask(taskId) {
-            // 加载任务数据并填充表单
-            try {
-                const response = await fetch(API_BASE + '/tasks');
-                const result = await response.json();
-                const tasks = result.data.tasks;
-                const task = tasks.find(t => t.id === taskId);
-                
-                if (!task) {
-                    alert('任务不存在');
-                    return;
-                }
-                
-                document.getElementById('modalTitle').textContent = '编辑定时任务';
-                document.getElementById('taskId').value = task.id;
-                document.getElementById('taskName').value = task.name || '';
-                document.getElementById('taskType').value = task.type || '';
-                document.getElementById('projectKey').value = task.project_key || '';
-                document.getElementById('taskFreq').value = task.freq || 'daily';
-                document.getElementById('taskTime').value = task.time || '18:00';
-                document.getElementById('taskWeekday').value = task.weekday || 4;
-                document.getElementById('taskInterval').value = task.interval_minutes || 60;
-                document.getElementById('emailRecipients').value = (task.email_recipients || []).join(', ');
-                document.getElementById('feishuNotify').checked = task.feishu_notify !== false;
-                document.getElementById('feishuWebhook').value = task.feishu_webhook || '';
-                document.getElementById('feishuSecret').value = task.feishu_secret || '';
-                
-                toggleFeishuFields();
-                toggleFreqFields();
-                
-                document.getElementById('taskModal').classList.add('active');
-            } catch (err) {
-                alert('加载任务数据失败: ' + err.message);
-            }
-        }
-        
-        function closeModal() {
-            document.getElementById('taskModal').classList.remove('active');
-        }
-        
-        function toggleFeishuFields() {
-            const notify = document.getElementById('feishuNotify').checked;
-            document.getElementById('feishuBotFields').style.display = notify ? 'block' : 'none';
-        }
+</aside>
 
-        function toggleFreqFields() {
-            const freq = document.getElementById('taskFreq').value;
-            document.getElementById('timeGroup').style.display = (freq === 'daily' || freq === 'weekly') ? 'block' : 'none';
-            document.getElementById('weekdayGroup').style.display = (freq === 'weekly') ? 'block' : 'none';
-            document.getElementById('intervalGroup').style.display = (freq === 'interval') ? 'block' : 'none';
+<!-- 日志抽屉 -->
+<div class="overlay" id="logsOverlay" onclick="closeLogsDrawer()"></div>
+<aside class="drawer" id="logsDrawer" role="dialog" aria-modal="true" aria-labelledby="logsTitle" aria-hidden="true">
+    <div class="drawer-head">
+        <div>
+            <h2 id="logsTitle">执行日志</h2>
+            <p id="logsSub">最近 30 次执行</p>
+        </div>
+        <button class="btn btn-quiet" onclick="closeLogsDrawer()" aria-label="关闭">关闭</button>
+    </div>
+    <div class="drawer-body">
+        <div class="log-list" id="logList"></div>
+    </div>
+</aside>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<script>
+    const API_BASE = '/api/scheduler';
+
+    const TYPE_NAMES = {
+        daily_report: '生成日报',
+        weekly_report: '生成周报',
+        aging_report: '老化预警报告',
+        alert_check: '智能预警检查',
+        data_refresh: '拉取 CR 数据',
+        ebl_sync: '拉取 EBL 数据',
+        cr_timeout_alert: 'CR 超时提醒',
+        blocker_alert: 'Blocker 预警',
+        fail_module_check: 'FAIL 模块巡检',
+        milestone_tracking: '里程碑跟踪',
+        competitor_analysis: '竞品分析周报'
+    };
+    const FREQ_NAMES = { daily: '每天', weekly: '每周', hourly: '每小时', interval: '自定义间隔' };
+    const WEEKDAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+
+    let allTasks = [];
+    let latestLogByTask = {};
+    let trendChart = null;
+    let refreshTimer = null;
+
+    function esc(s) {
+        return String(s == null ? '' : s)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function toast(msg, isError) {
+        const box = document.getElementById('toasts');
+        const el = document.createElement('div');
+        el.className = 'toast' + (isError ? ' err' : '');
+        el.innerHTML = '<span class="t-state">' + (isError ? '失败' : '完成') + '</span>' + esc(msg);
+        box.appendChild(el);
+        requestAnimationFrame(() => el.classList.add('on'));
+        setTimeout(() => {
+            el.classList.remove('on');
+            setTimeout(() => el.remove(), 220);
+        }, 4200);
+    }
+
+    function fmtFreq(task) {
+        if (task.freq === 'weekly') {
+            return '每周' + (WEEKDAYS[task.weekday] || '') + ' ' + (task.time || '');
         }
-        
-        async function saveTask() {
-            const taskId = document.getElementById('taskId').value;
-            const data = {
-                name: document.getElementById('taskName').value,
-                type: document.getElementById('taskType').value,
-                project_key: document.getElementById('projectKey').value,
-                freq: document.getElementById('taskFreq').value,
-                time: document.getElementById('taskTime').value,
-                weekday: parseInt(document.getElementById('taskWeekday').value),
-                interval_minutes: parseInt(document.getElementById('taskInterval').value),
-                email_recipients: document.getElementById('emailRecipients').value.split(',').map(s => s.trim()).filter(s => s),
-                feishu_notify: document.getElementById('feishuNotify').checked,
-                feishu_webhook: document.getElementById('feishuWebhook').value.trim(),
-                feishu_secret: document.getElementById('feishuSecret').value.trim()
-            };
-            
-            if (!data.project_key) {
-                alert('请输入项目Key');
+        if (task.freq === 'daily') return '每天 ' + (task.time || '');
+        if (task.freq === 'hourly') return '每小时整点';
+        if (task.freq === 'interval') return '每 ' + (task.interval_minutes || 60) + ' 分钟';
+        return FREQ_NAMES[task.freq] || task.freq;
+    }
+
+    function shortTime(s) {
+        if (!s) return '—';
+        const str = String(s);
+        return str.length >= 16 ? str.slice(5, 16) : str;
+    }
+
+    async function loadData() {
+        try {
+            const [statusRes, tasksRes, logsRes] = await Promise.all([
+                fetch(API_BASE + '/status'),
+                fetch(API_BASE + '/tasks'),
+                fetch(API_BASE + '/logs?limit=40')
+            ]);
+            const status = (await statusRes.json()).data || {};
+            const tasks = ((await tasksRes.json()).data || {}).tasks || [];
+            const logs = ((await logsRes.json()).data || {}).logs || [];
+
+            allTasks = tasks;
+            latestLogByTask = {};
+            logs.forEach(log => {
+                if (log.task_id && !latestLogByTask[log.task_id]) latestLogByTask[log.task_id] = log;
+            });
+
+            renderStatus(status);
+            renderTasks(tasks);
+            loadHealth();
+        } catch (e) {
+            toast('加载任务失败：' + e.message, true);
+        }
+    }
+
+    function renderStatus(status) {
+        const running = !!status.running;
+        const chip = document.getElementById('stateChip');
+        chip.className = 'state-chip ' + (running ? 'is-on' : 'is-off');
+        document.getElementById('stateText').textContent = running ? '运行中' : '已停止';
+
+        document.getElementById('mTotal').textContent = status.total_tasks || 0;
+        document.getElementById('mEnabled').textContent = status.enabled_tasks || 0;
+        document.getElementById('mToday').textContent = status.today_runs || 0;
+        document.getElementById('tabTaskCount').textContent = status.total_tasks || 0;
+
+        document.getElementById('startBtn').hidden = running;
+        document.getElementById('stopBtn').hidden = !running;
+    }
+
+    function renderTasks(tasks) {
+        const rows = document.getElementById('taskRows');
+        const empty = document.getElementById('taskEmpty');
+        const nextEl = document.getElementById('mNext');
+        const upcoming = tasks.filter(t => t.enabled && t.next_run).map(t => t.next_run).sort();
+        nextEl.textContent = upcoming.length ? shortTime(upcoming[0]) : '—';
+        if (!tasks.length) {
+            rows.innerHTML = '';
+            empty.hidden = false;
+            return;
+        }
+        empty.hidden = true;
+        rows.innerHTML = tasks.map(task => {
+            const last = latestLogByTask[task.id];
+            const resultClass = !last ? 'none' : (last.status === 'success' ? 'ok' : 'fail');
+            const resultText = !last ? '尚未执行' : (last.status === 'success' ? '成功' : '失败');
+            const resultTime = last ? esc(shortTime(last.started_at)) : (task.last_run ? esc(shortTime(task.last_run)) : '');
+            const sub = (task.run_count || 0) + ' 次运行 · ' + (task.success_count || 0) + ' 成功 · ' + (task.fail_count || 0) + ' 失败';
+            return `
+                <tr>
+                    <td class="name">
+                        <span class="task-name" title="${esc(task.name)}">${esc(task.name)}</span>
+                        <div class="task-sub">${esc(TYPE_NAMES[task.type] || task.type)} · ${esc(task.project_key || '—')}</div>
+                    </td>
+                    <td>
+                        <div class="freq">${esc(fmtFreq(task))}</div>
+                    </td>
+                    <td class="nowrap num">${esc(shortTime(task.next_run))}</td>
+                    <td>
+                        <div class="result ${resultClass}">
+                            <span class="dot"></span>
+                            <span>${resultText}</span>
+                            ${resultTime ? `<span class="abs num">${resultTime}</span>` : ''}
+                        </div>
+                        <div class="task-sub">${sub}</div>
+                    </td>
+                    <td>
+                        <div class="status-cell">
+                            <button class="switch" role="switch" aria-checked="${task.enabled ? 'true' : 'false'}"
+                                    aria-label="启用或停用 ${esc(task.name)}"
+                                    onclick="toggleTask('${task.id}', this)"></button>
+                            <span>${task.enabled ? '已启用' : '已停用'}</span>
+                        </div>
+                    </td>
+                    <td>
+                        <div class="row-actions">
+                            <button class="link-btn" onclick="runTask('${task.id}', this)">立即执行</button>
+                            <span class="sep"></span>
+                            <button class="link-btn" onclick="viewLogs('${task.id}')">日志</button>
+                            <span class="sep"></span>
+                            <button class="link-btn" onclick="editTask('${task.id}')">编辑</button>
+                            <span class="sep"></span>
+                            <button class="link-btn danger" onclick="deleteTask('${task.id}')">删除</button>
+                        </div>
+                    </td>
+                </tr>`;
+        }).join('');
+    }
+
+    async function startScheduler() {
+        try {
+            await fetch(API_BASE + '/start', { method: 'POST' });
+            toast('调度器已启动');
+            loadData();
+        } catch (e) { toast('启动失败：' + e.message, true); }
+    }
+
+    async function stopScheduler() {
+        try {
+            await fetch(API_BASE + '/stop', { method: 'POST' });
+            toast('调度器已停止');
+            loadData();
+        } catch (e) { toast('停止失败：' + e.message, true); }
+    }
+
+    /* ---------- 健康 ---------- */
+    async function loadHealth() {
+        const rows = document.getElementById('healthRows');
+        const summary = document.getElementById('healthSummary');
+        const empty = document.getElementById('healthEmpty');
+        try {
+            const res = await fetch(API_BASE + '/health');
+            const body = await res.json();
+            if (body.status !== 'success') throw new Error(body.error || '加载失败');
+            const d = body.data || {};
+            const list = d.tasks || [];
+            summary.innerHTML = `<span><b>${d.enabled || 0}</b>/${d.total || 0} 已启用</span>` +
+                `<span><b>${d.unhealthy || 0}</b> 项异常</span>`;
+            if (!list.length) {
+                rows.innerHTML = '';
+                empty.hidden = false;
                 return;
             }
-            
-            const url = taskId ? API_BASE + '/tasks/' + taskId : API_BASE + '/tasks';
-            const method = taskId ? 'PUT' : 'POST';
-            
-            await fetch(url, {
-                method,
+            empty.hidden = true;
+            rows.innerHTML = list.map(t => {
+                const rate = t.success_rate == null ? '—' : t.success_rate + '%';
+                const rateColor = t.success_rate == null ? 'var(--text-3)'
+                    : (t.success_rate >= 90 ? 'var(--positive)' : (t.success_rate >= 70 ? 'var(--warning)' : 'var(--negative)'));
+                const failCell = t.consecutive_failures > 0
+                    ? `<span style="color:var(--negative)">${t.consecutive_failures} 次</span>`
+                    : '<span class="muted">正常</span>';
+                let fresh = '<span class="muted">无快照</span>';
+                if (t.snapshot_age_hours != null) {
+                    const txt = Number(t.snapshot_age_hours).toFixed(1) + 'h';
+                    fresh = t.data_stale
+                        ? `<span style="color:var(--warning)">${txt} 超阈值</span>`
+                        : `<span class="muted">${txt}</span>`;
+                }
+                const next = t.overdue
+                    ? `<span style="color:var(--warning)">${esc(shortTime(t.next_run))} 逾期</span>`
+                    : `<span class="num">${esc(shortTime(t.next_run))}</span>`;
+                return `
+                    <tr>
+                        <td class="name">
+                            <span class="task-name" title="${esc(t.name)}">${esc(t.name)}</span>
+                            <div class="task-sub">${esc(t.project_key || '—')} · ${esc(TYPE_NAMES[t.type] || t.type)}</div>
+                        </td>
+                        <td class="num" style="color:${rateColor}"><span class="cell-k">成功率</span>${rate}<div class="task-sub">${t.success_count || 0}/${t.run_count || 0}</div></td>
+                        <td><span class="cell-k">连续失败</span>${failCell}</td>
+                        <td class="num"><span class="cell-k">最近成功</span>${esc(shortTime(t.last_success))}</td>
+                        <td><span class="cell-k">下次执行</span>${next}</td>
+                        <td><span class="cell-k">数据新鲜度</span>${fresh}</td>
+                    </tr>`;
+            }).join('');
+        } catch (e) {
+            summary.innerHTML = '<span>健康数据不可用</span>';
+            rows.innerHTML = '';
+            empty.hidden = false;
+        }
+    }
+
+    /* ---------- 抽屉 ---------- */
+    function openTaskDrawer() {
+        document.getElementById('drawerTitle').textContent = '新建任务';
+        document.getElementById('saveBtn').textContent = '保存';
+        document.getElementById('taskId').value = '';
+        document.getElementById('taskName').value = '';
+        document.getElementById('taskType').value = 'daily_report';
+        document.getElementById('projectKey').value = '';
+        document.getElementById('taskFreq').value = 'daily';
+        document.getElementById('taskTime').value = '18:00';
+        document.getElementById('taskWeekday').value = '4';
+        document.getElementById('taskInterval').value = '60';
+        document.getElementById('emailRecipients').value = '';
+        document.getElementById('feishuNotify').checked = true;
+        document.getElementById('feishuWebhook').value = '';
+        document.getElementById('feishuSecret').value = '';
+        toggleFeishuFields();
+        toggleFreqFields();
+        showDrawer('taskDrawer', 'formOverlay');
+        document.getElementById('taskName').focus();
+    }
+
+    function showDrawer(drawerId, overlayId) {
+        document.getElementById(drawerId).classList.add('on');
+        document.getElementById(drawerId).setAttribute('aria-hidden', 'false');
+        document.getElementById(overlayId).classList.add('on');
+        document.body.style.overflow = 'hidden';
+    }
+
+    function hideDrawer(drawerId, overlayId) {
+        document.getElementById(drawerId).classList.remove('on');
+        document.getElementById(drawerId).setAttribute('aria-hidden', 'true');
+        document.getElementById(overlayId).classList.remove('on');
+        if (!document.querySelector('.drawer.on')) document.body.style.overflow = '';
+    }
+
+    function closeTaskDrawer() { hideDrawer('taskDrawer', 'formOverlay'); }
+    function closeLogsDrawer() { hideDrawer('logsDrawer', 'logsOverlay'); }
+
+    function editTask(taskId) {
+        const task = allTasks.find(t => t.id === taskId);
+        if (!task) { toast('任务不存在', true); return; }
+        document.getElementById('drawerTitle').textContent = '编辑任务';
+        document.getElementById('saveBtn').textContent = '保存修改';
+        document.getElementById('taskId').value = task.id;
+        document.getElementById('taskName').value = task.name || '';
+        document.getElementById('taskType').value = task.type || 'daily_report';
+        document.getElementById('projectKey').value = task.project_key || '';
+        document.getElementById('taskFreq').value = task.freq || 'daily';
+        document.getElementById('taskTime').value = task.time || '18:00';
+        document.getElementById('taskWeekday').value = task.weekday != null ? task.weekday : 4;
+        document.getElementById('taskInterval').value = task.interval_minutes || 60;
+        document.getElementById('emailRecipients').value = (task.email_recipients || []).join(', ');
+        document.getElementById('feishuNotify').checked = task.feishu_notify !== false;
+        document.getElementById('feishuWebhook').value = task.feishu_webhook || '';
+        document.getElementById('feishuSecret').value = task.feishu_secret || '';
+        toggleFeishuFields();
+        toggleFreqFields();
+        showDrawer('taskDrawer', 'formOverlay');
+    }
+
+    function toggleFeishuFields() {
+        const on = document.getElementById('feishuNotify').checked;
+        document.getElementById('feishuBotFields').hidden = !on;
+    }
+
+    function toggleFreqFields() {
+        const freq = document.getElementById('taskFreq').value;
+        const timed = freq === 'daily' || freq === 'weekly';
+        document.getElementById('timeGroup').hidden = !timed;
+        document.getElementById('weekdayGroup').hidden = freq !== 'weekly';
+        document.getElementById('intervalGroup').hidden = freq !== 'interval';
+    }
+
+    async function saveTask() {
+        const taskId = document.getElementById('taskId').value;
+        const data = {
+            name: document.getElementById('taskName').value.trim(),
+            type: document.getElementById('taskType').value,
+            project_key: document.getElementById('projectKey').value.trim(),
+            freq: document.getElementById('taskFreq').value,
+            time: document.getElementById('taskTime').value,
+            weekday: parseInt(document.getElementById('taskWeekday').value, 10),
+            interval_minutes: parseInt(document.getElementById('taskInterval').value, 10),
+            email_recipients: document.getElementById('emailRecipients').value.split(',').map(s => s.trim()).filter(Boolean),
+            feishu_notify: document.getElementById('feishuNotify').checked,
+            feishu_webhook: document.getElementById('feishuWebhook').value.trim(),
+            feishu_secret: document.getElementById('feishuSecret').value.trim()
+        };
+        if (!data.project_key) { toast('请填写项目 Key', true); document.getElementById('projectKey').focus(); return; }
+
+        const btn = document.getElementById('saveBtn');
+        btn.disabled = true;
+        try {
+            const res = await fetch(taskId ? API_BASE + '/tasks/' + taskId : API_BASE + '/tasks', {
+                method: taskId ? 'PUT' : 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(data)
             });
-            
-            closeModal();
+            const body = await res.json().catch(() => ({}));
+            if (!res.ok || body.status !== 'success') throw new Error(body.error || ('HTTP ' + res.status));
+            closeTaskDrawer();
+            toast(taskId ? '任务已更新' : '任务已创建');
+            loadData();
+        } catch (e) {
+            toast('保存失败：' + e.message, true);
+        } finally {
+            btn.disabled = false;
+        }
+    }
+
+    /* ---------- 任务操作 ---------- */
+    const RUN_POLL_MS = 8000;
+    const RUN_TIMEOUT_MS = 15 * 60 * 1000;
+
+    function tsNow() {
+        const d = new Date();
+        const p = n => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+    }
+
+    async function runTask(taskId, btn) {
+        if (!confirm('立即执行这个任务？日报类任务需要先刷新数据，通常 5 到 10 分钟。')) return;
+        const startedAt = tsNow();
+        const label = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = '执行中…';
+        try {
+            const res = await fetch(API_BASE + '/tasks/' + taskId + '/run', { method: 'POST' });
+            const body = await res.json().catch(() => ({}));
+            if (res.status === 409) { toast(body.message || '该任务正在执行中', true); return; }
+            if (!res.ok || body.status !== 'success') throw new Error(body.error || ('HTTP ' + res.status));
+
+            const started = Date.now();
+            let done = false;
+            while (Date.now() - started < RUN_TIMEOUT_MS) {
+                await new Promise(r => setTimeout(r, RUN_POLL_MS));
+                const r2 = await fetch(API_BASE + '/logs?task_id=' + taskId + '&limit=1');
+                const b2 = await r2.json();
+                const log = ((b2.data || {}).logs || [])[0];
+                if (log && log.started_at >= startedAt) {
+                    toast(log.status === 'success'
+                        ? '执行完成：' + (log.message || '（无详情）')
+                        : '执行失败：' + (log.error || log.message || '（无详情）'), log.status !== 'success');
+                    done = true;
+                    break;
+                }
+            }
+            if (!done) toast('执行仍在进行，稍后可在日志里查看结果');
+        } catch (e) {
+            toast('触发失败：' + e.message, true);
+        } finally {
+            btn.disabled = false;
+            btn.textContent = label;
             loadData();
         }
-        
-        // 立即执行是异步的：日报要先刷新数据，常在 5 到 10 分钟之间。
-        // 点完只弹一句"已触发"，用户拿不到结果只能干等，所以这里改成
-        // 按钮进入执行态 + 轮询日志，拿到这次执行的结果后再报给用户。
-        const RUN_POLL_MS = 8000;
-        const RUN_TIMEOUT_MS = 15 * 60 * 1000;
+    }
 
-        function _tsNow() {
-            const d = new Date();
-            const p = n => String(n).padStart(2, '0');
-            return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
-        }
-
-        async function runTask(taskId, btn) {
-            if (!confirm('确定立即执行此任务？')) return;
-            const t0 = _tsNow();
-            const label = btn ? btn.textContent : '立即执行';
-            if (btn) {
-                btn.disabled = true;
-                btn.textContent = '执行中';
-            }
-            let got = false;
-            try {
-                const res = await fetch(API_BASE + '/tasks/' + taskId + '/run', { method: 'POST' });
-                const body = await res.json();
-                if (res.status === 409) {
-                    alert(body.message || '该任务正在执行中');
-                    return;
-                }
-                if (!res.ok || body.status !== 'success') {
-                    alert('未触发：' + (body.error || ('HTTP ' + res.status)));
-                    return;
-                }
-                if (btn) btn.title = '需要先刷新项目数据，通常 5 到 10 分钟，结束后自动提示结果';
-                const started = Date.now();
-                while (Date.now() - started < RUN_TIMEOUT_MS) {
-                    await new Promise(r => setTimeout(r, RUN_POLL_MS));
-                    const r2 = await fetch(API_BASE + '/logs?task_id=' + taskId + '&limit=1');
-                    const b2 = await r2.json();
-                    const log = (b2.data && b2.data.logs && b2.data.logs[0]) || null;
-                    if (log && log.started_at >= t0) {
-                        const head = log.status === 'success' ? '执行完成' : '执行失败';
-                        alert(head + '\n' + (log.message || log.error || '（无详情）'));
-                        got = true;
-                        break;
-                    }
-                }
-                if (!got) {
-                    alert('执行仍在进行或未产生日志，可稍后在「日志」里查看本次结果。');
-                }
-            } catch (e) {
-                alert('触发出错：' + e);
-            } finally {
-                if (btn) {
-                    btn.disabled = false;
-                    btn.textContent = label;
-                    btn.title = '';
-                }
-                loadData();
-            }
-        }
-        
-        async function toggleTask(taskId) {
-            await fetch(API_BASE + '/tasks/' + taskId + '/toggle', { method: 'POST' });
+    async function toggleTask(taskId, el) {
+        const next = el.getAttribute('aria-checked') !== 'true';
+        el.setAttribute('aria-checked', next ? 'true' : 'false');
+        try {
+            const res = await fetch(API_BASE + '/tasks/' + taskId + '/toggle', { method: 'POST' });
+            const body = await res.json().catch(() => ({}));
+            if (!res.ok || body.status !== 'success') throw new Error(body.error || ('HTTP ' + res.status));
             loadData();
+        } catch (e) {
+            el.setAttribute('aria-checked', next ? 'false' : 'true');
+            toast('切换失败：' + e.message, true);
         }
-        
-        async function deleteTask(taskId) {
-            if (!confirm('确定删除此任务？')) return;
-            try {
-                const res = await fetch(API_BASE + '/tasks/' + taskId, { method: 'DELETE' });
-                const data = await res.json().catch(() => ({}));
-                if (!res.ok || data.status !== 'success') {
-                    alert('删除失败: ' + (data.error || ('HTTP ' + res.status)));
-                    return;
-                }
-                loadData();
-            } catch (err) {
-                alert('删除失败: ' + err.message);
+    }
+
+    async function deleteTask(taskId) {
+        if (!confirm('删除后该任务的执行日志不再可查，确定删除？')) return;
+        try {
+            const res = await fetch(API_BASE + '/tasks/' + taskId, { method: 'DELETE' });
+            const body = await res.json().catch(() => ({}));
+            if (!res.ok || body.status !== 'success') throw new Error(body.error || ('HTTP ' + res.status));
+            toast('任务已删除');
+            loadData();
+        } catch (e) {
+            toast('删除失败：' + e.message, true);
+        }
+    }
+
+    async function viewLogs(taskId) {
+        const task = allTasks.find(t => t.id === taskId);
+        document.getElementById('logsTitle').textContent = task ? task.name : '执行日志';
+        document.getElementById('logsSub').textContent = '最近 30 次执行';
+        const list = document.getElementById('logList');
+        list.innerHTML = '<div class="muted" style="padding:12px 0">加载中…</div>';
+        showDrawer('logsDrawer', 'logsOverlay');
+        try {
+            const res = await fetch(API_BASE + '/logs?task_id=' + taskId + '&limit=30');
+            const body = await res.json();
+            const logs = ((body.data || {}).logs || []);
+            if (!logs.length) {
+                list.innerHTML = '<div class="muted" style="padding:12px 0">还没有执行记录</div>';
+                return;
             }
+            list.innerHTML = logs.map(log => {
+                const ok = log.status === 'success';
+                const msg = log.message || (ok ? '执行完成' : (log.error || '执行失败'));
+                return `
+                    <div class="log-row">
+                        <span class="log-time">${esc(log.started_at || '—')}</span>
+                        <span class="log-status ${ok ? 'success' : 'failed'}"><span class="dot"></span>${ok ? '成功' : '失败'}</span>
+                        <span class="log-msg">${esc(msg)}</span>
+                    </div>`;
+            }).join('');
+        } catch (e) {
+            list.innerHTML = '<div class="muted" style="padding:12px 0">日志加载失败：' + esc(e.message) + '</div>';
         }
-        
-        async function viewLogs(taskId) {
-            const res = await fetch(API_BASE + '/logs?task_id=' + taskId + '&limit=20');
-            const data = await res.json();
-            const logs = data.data.logs || [];
-            
-            const list = document.getElementById('logsList');
-            if (logs.length === 0) {
-                list.innerHTML = '<div class="empty-state">暂无执行日志</div>';
-            } else {
-                list.innerHTML = logs.map(log => `
-                    <div class="log-item">
-                        <div class="log-time">${log.started_at || '-'}</div>
-                        <div><span class="log-status ${log.status}">${log.status === 'success' ? '成功' : '失败'}</span> ${log.message || ''}</div>
-                    </div>
-                `).join('');
-            }
-            
-            document.getElementById('logsModal').classList.add('active');
-        }
-        
-        function closeLogsModal() {
-            document.getElementById('logsModal').classList.remove('active');
-        }
-        
-        // 点击遮罩关闭弹窗
-        document.getElementById('taskModal').addEventListener('click', function(e) {
-            if (e.target === this) closeModal();
+    }
+
+    /* ---------- 视图切换 ---------- */
+    document.querySelectorAll('.view-tab').forEach(tab => {
+        tab.addEventListener('click', () => switchView(tab.dataset.view));
+    });
+
+    function switchView(view) {
+        document.querySelectorAll('.view-tab').forEach(t => {
+            const on = t.dataset.view === view;
+            t.classList.toggle('on', on);
+            t.setAttribute('aria-selected', on ? 'true' : 'false');
         });
-        document.getElementById('logsModal').addEventListener('click', function(e) {
-            if (e.target === this) closeLogsModal();
+        ['tasks', 'health', 'trend'].forEach(v => {
+            document.getElementById('view-' + v).hidden = v !== view;
         });
-        
-        // 初始加载
-        loadData();
-        (function prefillEblTask() {
-            const params = new URLSearchParams(window.location.search);
-            if (params.get('type') !== 'ebl_sync') return;
-            openCreateModal();
-            document.getElementById('taskType').value = 'ebl_sync';
-            document.getElementById('projectKey').value = params.get('project') || 'EKSANTOS';
-            document.getElementById('taskName').value = 'EBL 每日同步 · ' + (params.get('project') || 'EKSANTOS');
-            document.getElementById('taskFreq').value = 'daily';
-            document.getElementById('taskTime').value = '09:00';
-            toggleFreqFields();
-        })();
-        // 加载折线图
-        var trendChart = null;
-        async function loadChart(days) {
-            try {
-                const res = await fetch(API_BASE + '/stats?days=' + days);
-                const data = await res.json();
-                if (data.status !== 'success' || !data.data) return;
-                const canvas = document.getElementById('trendChart');
-                if (!trendChart) {
-                    Chart.defaults.font.family = "'Segoe UI Variable Text','Segoe UI',-apple-system,'PingFang SC','Microsoft YaHei',sans-serif";
-                    Chart.defaults.font.size = 11;
-                    Chart.defaults.color = '#7a8296';
-                    const ctx = canvas.getContext('2d');
-                    trendChart = new Chart(ctx, {
-                        type: 'line',
-                        data: {
-                            labels: data.data.dates,
-                            datasets: [
-                                { label: '日报', data: data.data.daily_report, borderColor: '#8b7cf6', backgroundColor: 'rgba(139,124,246,.10)', borderWidth: 2, tension: 0.3, pointRadius: 0, fill: true },
-                                { label: '周报', data: data.data.weekly_report, borderColor: '#8fb3d9', backgroundColor: 'transparent', borderWidth: 1.5, tension: 0.3, pointRadius: 0, fill: false },
-                                { label: '成功', data: data.data.success, borderColor: '#4cc38a', backgroundColor: 'transparent', borderWidth: 1.5, borderDash: [4, 4], tension: 0.3, pointRadius: 0, fill: false },
-                                { label: '失败', data: data.data.failed, borderColor: '#e5484d', backgroundColor: 'transparent', borderWidth: 1.5, borderDash: [4, 4], tension: 0.3, pointRadius: 0, fill: false }
-                            ]
-                        },
-                        options: {
-                            responsive: true,
-                            maintainAspectRatio: false,
-                            interaction: { mode: 'index', intersect: false },
-                            plugins: {
-                                legend: { position: 'top', align: 'start', labels: { boxWidth: 8, boxHeight: 8, usePointStyle: true, padding: 16 } },
-                                tooltip: {
-                                    backgroundColor: '#11141c',
-                                    borderColor: 'rgba(238,240,245,.10)',
-                                    borderWidth: 1,
-                                    titleColor: '#eef0f5',
-                                    bodyColor: '#a3a9b8',
-                                    padding: 10,
-                                    displayColors: true
-                                }
+        if (view === 'health') loadHealth();
+        if (view === 'trend') loadChart(30);
+    }
+
+    /* ---------- 趋势图 ---------- */
+    async function loadChart(days, btn) {
+        document.querySelectorAll('#trendSeg button').forEach(b => b.classList.toggle('on', b === btn || (!btn && b.dataset.days === String(days))));
+        try {
+            const res = await fetch(API_BASE + '/stats?days=' + days);
+            const body = await res.json();
+            if (body.status !== 'success' || !body.data) return;
+            const d = body.data;
+            const canvas = document.getElementById('trendChart');
+            if (!canvas) return;
+            const totals = d.total || (d.daily_report || []).map((v, i) => v + ((d.weekly_report || [])[i] || 0));
+            const hasData = totals.some(v => v > 0) || (d.failed || []).some(v => v > 0);
+            document.getElementById('trendEmpty').hidden = hasData;
+            canvas.closest('.chart-wrap').hidden = !hasData;
+            if (!hasData) return;
+            if (!trendChart) {
+                Chart.defaults.font.family = "'Inter','Segoe UI',-apple-system,'PingFang SC','Microsoft YaHei',sans-serif";
+                Chart.defaults.font.size = 11;
+                Chart.defaults.color = '#7a8296';
+                trendChart = new Chart(canvas.getContext('2d'), {
+                    type: 'line',
+                    data: {
+                        labels: d.dates || [],
+                        datasets: [
+                            {
+                                label: '执行次数',
+                                data: d.total || (d.daily_report || []).map((v, i) => v + ((d.weekly_report || [])[i] || 0)),
+                                borderColor: '#eef0f5',
+                                backgroundColor: 'transparent',
+                                borderWidth: 1.5,
+                                pointRadius: 0,
+                                tension: 0.25,
+                                fill: false
                             },
-                            scales: {
-                                x: { grid: { color: 'rgba(238,240,245,.05)' }, border: { color: 'rgba(238,240,245,.10)' }, ticks: { color: '#7a8296' } },
-                                y: { grid: { color: 'rgba(238,240,245,.05)' }, border: { color: 'rgba(238,240,245,.10)' }, ticks: { color: '#7a8296' } }
+                            {
+                                label: '失败',
+                                data: d.failed || [],
+                                borderColor: '#e5484d',
+                                backgroundColor: 'transparent',
+                                borderWidth: 1.5,
+                                pointRadius: 0,
+                                tension: 0.25,
+                                fill: false,
+                                borderDash: [4, 4]
                             }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        interaction: { mode: 'index', intersect: false },
+                        plugins: {
+                            legend: { position: 'top', align: 'end', labels: { boxWidth: 18, boxHeight: 2, usePointStyle: false, padding: 14 } },
+                            tooltip: {
+                                backgroundColor: '#11141c',
+                                borderColor: 'rgba(238,240,245,.12)',
+                                borderWidth: 1,
+                                titleColor: '#eef0f5',
+                                bodyColor: '#a3a9b8',
+                                padding: 10
+                            }
+                        },
+                        scales: {
+                            x: { grid: { color: 'rgba(238,240,245,.05)' }, border: { color: 'rgba(238,240,245,.10)' }, ticks: { color: '#7a8296' } },
+                            y: { beginAtZero: true, grid: { color: 'rgba(238,240,245,.05)' }, border: { color: 'rgba(238,240,245,.10)' }, ticks: { color: '#7a8296', precision: 0 } }
                         }
-                    });
-                } else {
-                    trendChart.data.labels = data.data.dates;
-                    trendChart.data.datasets[0].data = data.data.daily_report;
-                    trendChart.data.datasets[1].data = data.data.weekly_report;
-                    trendChart.data.datasets[2].data = data.data.success;
-                    trendChart.data.datasets[3].data = data.data.failed;
-                    trendChart.update();
-                }
-            } catch (e) {
-                console.error('加载图表失败:', e);
+                    }
+                });
+            } else {
+                trendChart.data.labels = d.dates || [];
+                trendChart.data.datasets[0].data = d.total || (d.daily_report || []).map((v, i) => v + ((d.weekly_report || [])[i] || 0));
+                trendChart.data.datasets[1].data = d.failed || [];
+                trendChart.update();
             }
+        } catch (e) {
+            console.error('趋势图加载失败', e);
         }
+    }
 
-        // 初始加载图表
-        loadChart(30);
+    /* ---------- 键盘 ---------- */
+    document.addEventListener('keydown', e => {
+        if (e.key === 'Escape') {
+            if (document.getElementById('logsDrawer').classList.contains('on')) closeLogsDrawer();
+            else if (document.getElementById('taskDrawer').classList.contains('on')) closeTaskDrawer();
+        }
+    });
 
-        // 窗口大小变化时重绘图表
-        window.addEventListener('resize', function() {
-            if (trendChart) trendChart.resize();
-        });
-        
-        // 每30秒刷新一次
-        setInterval(loadData, 30000);
-        setInterval(function() { loadChart(30); }, 60000);
-    </script>
+    /* ---------- 自动刷新（抽屉打开时暂停，避免覆盖输入） ---------- */
+    function scheduleRefresh() {
+        clearInterval(refreshTimer);
+        refreshTimer = setInterval(() => {
+            if (document.querySelector('.drawer.on')) return;
+            loadData();
+        }, 30000);
+    }
+
+    loadData();
+    loadChart(30);
+    scheduleRefresh();
+
+    /* EBL 任务预填 */
+    (function prefillEblTask() {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get('type') !== 'ebl_sync') return;
+        openTaskDrawer();
+        const project = params.get('project') || 'EKSANTOS';
+        document.getElementById('taskType').value = 'ebl_sync';
+        document.getElementById('projectKey').value = project;
+        document.getElementById('taskName').value = 'EBL 每日同步 · ' + project;
+        document.getElementById('taskFreq').value = 'daily';
+        document.getElementById('taskTime').value = '09:00';
+        toggleFreqFields();
+    })();
+</script>
 </body>
 </html>
+

@@ -1,14 +1,19 @@
 {
+  "id": "/",
   "name": "工具集 — Potential Tools",
   "short_name": "工具集",
-  "description": "研发效率工具集合：CR分析、项目计划、日志分析、邮件助手、AI助手等",
+  "description": "研发效率工具集合：CR 分析、项目计划、日志分析、日报、AI 助手等",
+  "lang": "zh-CN",
+  "dir": "ltr",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "background_color": "#0b0d14",
   "theme_color": "#0b0d14",
   "orientation": "any",
   "categories": ["productivity", "utilities", "developer-tools"],
+  "prefer_related_applications": false,
   "icons": [
     {
       "src": "/static/icons/icon-192.png",
@@ -27,7 +32,7 @@
     {
       "name": "CR 分析",
       "short_name": "CR分析",
-      "description": "上传Excel分析问题清单",
+      "description": "上传 Excel 分析问题清单",
       "url": "/excel-analysis"
     },
     {
@@ -45,7 +50,7 @@
     {
       "name": "每日站会",
       "short_name": "站会",
-      "description": "AI生成每日站会内容",
+      "description": "AI 生成每日站会内容",
       "url": "/daily-standup"
     }
   ]
