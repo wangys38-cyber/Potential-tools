@@ -357,7 +357,9 @@
             .then(result => {
                 btnText.textContent = '生成并写入 Excel';
                 if (result.success) {
-                    showToast(`成功！已创建 sheet ${result.week_label}`);
+                    showToast(result.notice
+                        ? `已创建 sheet ${result.week_label}；${result.notice}`
+                        : `成功！已创建 sheet ${result.week_label}`);
                     // 更新数据状态
                     if (result.cr_data) {
                         updateDataStatus(result.cr_data);

@@ -571,8 +571,30 @@ def _summarize_issues(issues: List[Dict], category: str) -> str:
 
 
 # ============================ Excel 操作（本地文件） ============================
+def _file_locked(path: str) -> bool:
+    """Windows 上文件被 Excel 独占时无法以写方式打开。"""
+    if not os.path.exists(path):
+        return False
+    try:
+        with open(path, 'r+b'):
+            return False
+    except OSError:
+        return True
+
+
+def _fallback_path(path: str, week_label: str) -> str:
+    """原文件被占用时的备用输出名，避开正在被打开的文件。"""
+    base, ext = os.path.splitext(path)
+    for i in range(1, 10):
+        suffix = f'_{week_label}' if i == 1 else f'_{week_label}_{i}'
+        cand = f'{base}{suffix}{ext}'
+        if not os.path.exists(cand) or not _file_locked(cand):
+            return cand
+    return f'{base}_{week_label}_new{ext}'
+
+
 def create_weekly_sheet_local(excel_path: str, week_label: str, rows: List[Tuple[str, str]], 
-                               template_sheet: str = "2026W40") -> bool:
+                               template_sheet: str = "2026W40") -> Dict:
     """
     在本地 Excel 文件中创建新的 sheet 并填入数据
     使用复制模板的方式，保持模板的格式和合并单元格
@@ -597,7 +619,7 @@ def create_weekly_sheet_local(excel_path: str, week_label: str, rows: List[Tuple
         # 检查模板是否存在
         if template_sheet not in wb.sheetnames:
             logger.error(f"模板 sheet {template_sheet} 不存在")
-            return False
+            return {'ok': False, 'error': f'模板 sheet {template_sheet} 不存在，请在 Excel 里保留该模板页'}
 
         # 如果目标 sheet 已存在，先删除
         if week_label in wb.sheetnames:
@@ -635,16 +657,26 @@ def create_weekly_sheet_local(excel_path: str, week_label: str, rows: List[Tuple
             except Exception as e:
                 logger.warning(f"设置单元格 {cell_ref} 失败: {e}")
 
-        # 保存
-        wb.save(excel_path)
-        logger.info(f"成功创建 sheet {week_label}（基于模板 {template_sheet}）")
-        return True
+        # 保存：原文件被 Excel/OneDrive 占用时改写到同目录副本，避免整个操作白做
+        target = excel_path
+        note = ''
+        if _file_locked(excel_path):
+            target = _fallback_path(excel_path, week_label)
+            note = f'原文件正被占用（Excel 打开或同步锁定），已另存为 {os.path.basename(target)}'
+            logger.warning(note)
+        wb.save(target)
+        logger.info(f"成功创建 sheet {week_label}（基于模板 {template_sheet}）-> {target}")
+        return {'ok': True, 'path': target, 'note': note}
 
     except Exception as e:
         logger.error(f"创建 sheet 失败: {e}")
         import traceback
         traceback.print_exc()
-        return False
+        if isinstance(e, PermissionError):
+            msg = f'无法写入 {excel_path}：文件被占用或无写入权限，请关闭 Excel 后重试'
+        else:
+            msg = f'创建 sheet 失败: {e}'
+        return {'ok': False, 'error': msg}
 
 
 # ============================ 主入口 ============================
@@ -686,18 +718,21 @@ def generate_weekly_report(project_key: str = None, excel_path: str = None, week
     rows = generate_weekly_content(cr_data, config)
 
     # 3. 如果提供了 Excel 路径，创建 sheet
-    if excel_path and os.path.exists(excel_path):
-        success = create_weekly_sheet_local(excel_path, week_label, rows)
-        if success:
+    if excel_path:
+        if not os.path.exists(excel_path):
+            # 以前这里静默落回预览分支，前端会提示"成功"但实际没写文件
+            return {'success': False, 'error': f'Excel 文件不存在：{excel_path}'}
+        result = create_weekly_sheet_local(excel_path, week_label, rows)
+        if result.get('ok'):
             return {
                 'success': True,
                 'week_label': week_label,
-                'excel_path': excel_path,
+                'excel_path': result.get('path', excel_path),
+                'notice': result.get('note', ''),
                 'rows_count': len(rows),
                 'cr_data': cr_data,
             }
-        else:
-            return {'success': False, 'error': '创建 sheet 失败'}
+        return {'success': False, 'error': result.get('error', '创建 sheet 失败')}
 
     # 4. 没有 Excel 路径，返回内容预览
     return {
