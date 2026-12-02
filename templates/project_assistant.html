@@ -1,0 +1,4823 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>项目状态助手 · CR 根因分析</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230a84ff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M3 3v18h18'/><path d='M7 14l4-4 4 4 5-5'/></svg>">
+    <link rel="stylesheet" href="/static/css/theme.css?v={{ STATIC_VERSION }}">
+    <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="stylesheet" href="/static/css/design-system.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/components.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/ux-enhancements.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/de-ai.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/mobile.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/project_assistant.css?v={{ STATIC_VERSION }}">
+<link rel="stylesheet" href="/static/css/project_assistant_dashboard.css?v={{ STATIC_VERSION }}">
+    <!-- 暗黑科技风 UI 优化 v2 -->
+    <style>
+    /* ========== 1. 强制暗黑模式 ========== */
+    .pa-page {
+      --pa-bg: #0b0d14 !important;
+      --pa-text: #F5F5F7 !important;
+      --pa-text-2: rgba(255,255,255,0.6) !important;
+      --pa-text-3: rgba(255,255,255,0.4) !important;
+      --pa-glass: rgba(26, 29, 36, 0.85) !important;
+      --pa-glass-strong: rgba(30, 33, 42, 0.92) !important;
+      --pa-stroke: rgba(255, 255, 255, 0.08) !important;
+      --pa-shadow: 0 8px 32px rgba(0, 0, 0, 0.4) !important;
+      --pa-shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.3) !important;
+      --pa-accent: #6f9bb5 !important;
+      --pa-red: #ef4444 !important;
+      --pa-orange: #d9a05b !important;
+      --pa-green: #22c55e !important;
+      --pa-yellow: #eab308 !important;
+      background: #0b0d14 !important;
+    }
+    body { background: #0b0d14 !important; }
+
+    /* ========== 2. KPI 卡片语义化色彩增强 ========== */
+    .pa-stat {
+      background: linear-gradient(180deg, rgba(30,33,42,0.9) 0%, rgba(24,27,34,0.9) 100%) !important;
+      border: 1px solid rgba(255,255,255,0.08) !important;
+      border-radius: 16px !important;
+      padding: 18px 20px !important;
+      position: relative !important;
+      overflow: hidden !important;
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+    }
+    .pa-stat::before {
+      content: '' !important;
+      position: absolute !important;
+      top: 0 !important;
+      left: 0 !important;
+      right: 0 !important;
+      height: 2px !important;
+      background: var(--pa-accent) !important;
+      opacity: 0.6 !important;
+    }
+    .pa-stat.red::before { background: #e5484d !important; opacity: 1 !important; }
+    .pa-stat.orange::before { background: #d9a441 !important; opacity: 1 !important; }
+    .pa-stat.green::before { background: #4cc38a !important; opacity: 1 !important; }
+    .pa-stat.accent::before { background: #6f9bb5 !important; opacity: 1 !important; }
+
+    .pa-stat .v {
+      font-size: 32px !important;
+      font-weight: 600 !important;
+      letter-spacing: -0.02em !important;
+      line-height: 1.1 !important;
+      font-variant-numeric: tabular-nums !important;
+    }
+    .pa-stat.red .v { color: #FFFFFF !important; text-shadow: none !important; }
+    .pa-stat.orange .v { color: #FFFFFF !important; text-shadow: none !important; }
+    .pa-stat.green .v { color: #FFFFFF !important; text-shadow: none !important; }
+    .pa-stat.accent .v { color: #FFFFFF !important; text-shadow: none !important; }
+    .pa-stat .k {
+      font-size: 12px !important;
+      color: rgba(255,255,255,0.55) !important;
+      margin-top: 6px !important;
+      font-weight: 500 !important;
+      letter-spacing: 0.01em !important;
+    }
+    .pa-stat:hover {
+      transform: none !important;
+      box-shadow: none;
+    }
+
+    /* ========== 3. 搜索与操作区优化 ========== */
+    .pa-search {
+      padding: 6px !important;
+      border-radius: 14px !important;
+      background: rgba(26, 29, 36, 0.7) !important;
+      border: 1px solid rgba(139, 92, 246, 0.2) !important;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.2) !important;
+    }
+    .pa-search input {
+      font-size: 15px !important;
+      padding: 10px 12px !important;
+      color: #F5F5F7 !important;
+    }
+    .pa-search input::placeholder { color: rgba(255,255,255,0.4) !important; }
+    .pa-btn {
+      padding: 10px 20px !important;
+      font-size: 13px !important;
+      font-weight: 600 !important;
+      border-radius: 10px !important;
+      background: #eef0f5 !important;
+      color: #0b0d14 !important;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
+      transition: all 0.2s ease !important;
+    }
+    .pa-btn:hover {
+      transform: none !important;
+      box-shadow: none;
+    }
+    .pa-btn.ghost {
+      background: rgba(255,255,255,0.06) !important;
+      color: rgba(255,255,255,0.8) !important;
+      border: 1px solid rgba(255,255,255,0.1) !important;
+      box-shadow: none !important;
+    }
+    .pa-btn.ghost:hover {
+      background: rgba(139,92,246,0.15) !important;
+      border-color: rgba(139,92,246,0.3) !important;
+      color: #c4b5fd !important;
+    }
+
+    /* 日报/周报/预警 - 黑色玻璃质感按钮 */
+    html body div.pa-page .pa-action-btn {
+      background: linear-gradient(135deg, rgba(20,20,28,0.9) 0%, rgba(12,12,18,0.95) 100%) !important;
+      border: 1px solid rgba(255,255,255,0.1) !important;
+      border-radius: 10px !important;
+      color: rgba(255,255,255,0.85) !important;
+      box-shadow: 0 4px 16px rgba(0,0,0,0.3), inset 0 1px 0 rgba(255,255,255,0.08), inset 0 -1px 0 rgba(0,0,0,0.3) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      padding: 10px 22px !important;
+      font-size: 13px !important;
+      font-weight: 600 !important;
+      letter-spacing: 0.3px !important;
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+      position: relative !important;
+      overflow: hidden !important;
+    }
+    html body div.pa-page .pa-action-btn::before {
+      content: '' !important;
+      position: absolute !important;
+      top: 0 !important;
+      left: 15% !important;
+      right: 15% !important;
+      height: 1px !important;
+      background: rgba(238,240,245,0.08) !important;
+      pointer-events: none !important;
+    }
+    html body div.pa-page .pa-action-btn:hover {
+      background: linear-gradient(135deg, rgba(28,28,38,0.95) 0%, rgba(16,16,24,0.98) 100%) !important;
+      border-color: rgba(139,92,246,0.4) !important;
+      color: #c4b5fd !important;
+      transform: none !important;
+      box-shadow: none;
+    }
+
+    /* ========== 4. 卡片通用优化 ========== */
+    .pa-card {
+      background: linear-gradient(180deg, rgba(26,29,36,0.85) 0%, rgba(22,25,32,0.85) 100%) !important;
+      border: 1px solid rgba(255,255,255,0.08) !important;
+      border-radius: 18px !important;
+      box-shadow: 0 8px 32px rgba(0,0,0,0.3) !important;
+      overflow: hidden !important;
+    }
+    .pa-card h3 {
+      font-size: 15px !important;
+      font-weight: 600 !important;
+      color: #fff !important;
+      padding: 16px 20px !important;
+      margin: 0 !important;
+      border-bottom: 1px solid rgba(255,255,255,0.06) !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: space-between !important;
+    }
+
+    /* ========== 5. 模块状态列表优化 ========== */
+    .pa-mod-table {
+      max-height: 480px !important;
+      padding: 8px !important;
+    }
+
+    /* ========== 6. 底部追问区域优化 ========== */
+    .pa-chat { padding: 0 !important; }
+    .pa-chat-tools {
+      padding: 14px 20px !important;
+      border-bottom: 1px solid rgba(255,255,255,0.06) !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: space-between !important;
+      gap: 12px !important;
+      flex-wrap: wrap !important;
+    }
+    .pa-chips {
+      display: flex !important;
+      gap: 8px !important;
+      flex-wrap: wrap !important;
+      flex: 1 !important;
+    }
+    .pa-chip {
+      padding: 7px 14px !important;
+      font-size: 12px !important;
+      font-weight: 500 !important;
+      border-radius: 4px !important;
+      background: rgba(255,255,255,0.06) !important;
+      color: rgba(255,255,255,0.75) !important;
+      border: 1px solid rgba(255,255,255,0.08) !important;
+      cursor: pointer !important;
+      transition: all 0.2s ease !important;
+    }
+    .pa-chip:hover {
+      background: rgba(139,92,246,0.15) !important;
+      border-color: rgba(139,92,246,0.3) !important;
+      color: #c4b5fd !important;
+    }
+    .pa-clear-btn {
+      padding: 7px 14px !important;
+      font-size: 12px !important;
+      font-weight: 500 !important;
+      border-radius: 4px !important;
+      background: rgba(239, 68, 68, 0.1) !important;
+      color: #e5484d !important;
+      border: 1px solid rgba(239, 68, 68, 0.2) !important;
+      cursor: pointer !important;
+      transition: all 0.2s ease !important;
+    }
+    .pa-clear-btn:hover { background: rgba(239, 68, 68, 0.2) !important; }
+    .pa-msgs {
+      max-height: 400px !important;
+      padding: 16px 20px !important;
+      overflow-y: auto !important;
+    }
+    .pa-input-row {
+      padding: 14px 20px !important;
+      border-top: 1px solid rgba(255,255,255,0.06) !important;
+      background: rgba(0,0,0,0.2) !important;
+    }
+    .pa-input-row textarea {
+      background: rgba(0,0,0,0.3) !important;
+      border: 1px solid rgba(255,255,255,0.1) !important;
+      border-radius: 12px !important;
+      padding: 12px 14px !important;
+      font-size: 14px !important;
+      color: #F5F5F7 !important;
+      resize: none !important;
+      font-family: inherit !important;
+      line-height: 1.5 !important;
+      transition: all 0.2s ease !important;
+    }
+    .pa-input-row textarea:focus {
+      outline: none !important;
+      border-color: rgba(139, 92, 246, 0.5) !important;
+      box-shadow: none;
+      background: rgba(0,0,0,0.4) !important;
+    }
+    .pa-input-row textarea::placeholder { color: rgba(255,255,255,0.35) !important; }
+    
+    /* 快捷问题按钮 */
+    .pa-quick-questions {
+      padding: 10px 20px 0 20px !important;
+      display: flex !important;
+      flex-wrap: wrap !important;
+      gap: 8px !important;
+      align-items: center !important;
+    }
+    .pa-quick-label {
+      font-size: 12px !important;
+      color: rgba(255,255,255,0.4) !important;
+      margin-right: 4px !important;
+    }
+    .pa-quick-btn {
+      padding: 5px 12px !important;
+      font-size: 12px !important;
+      background: rgba(139, 92, 246, 0.1) !important;
+      border: 1px solid rgba(139, 92, 246, 0.2) !important;
+      border-radius: 4px !important;
+      color: rgba(255,255,255,0.7) !important;
+      cursor: pointer !important;
+      transition: all 0.2s ease !important;
+      font-family: inherit !important;
+    }
+    .pa-quick-btn:hover {
+      background: rgba(139, 92, 246, 0.2) !important;
+      border-color: rgba(139, 92, 246, 0.4) !important;
+      color: #fff !important;
+      transform: none !important;
+    }
+    
+    /* 回答操作按钮 */
+    .pa-msg-actions {
+      margin-top: 10px !important;
+      padding-top: 8px !important;
+      border-top: 1px solid rgba(255,255,255,0.06) !important;
+      display: flex !important;
+      gap: 8px !important;
+    }
+    .pa-action-btn {
+      padding: 4px 10px !important;
+      font-size: 12px !important;
+      background: rgba(255,255,255,0.05) !important;
+      border: 1px solid rgba(255,255,255,0.1) !important;
+      border-radius: 6px !important;
+      color: rgba(255,255,255,0.5) !important;
+      cursor: pointer !important;
+      transition: all 0.2s ease !important;
+      font-family: inherit !important;
+    }
+    .pa-action-btn:hover {
+      background: rgba(139, 92, 246, 0.15) !important;
+      border-color: rgba(139, 92, 246, 0.3) !important;
+      color: rgba(255,255,255,0.8) !important;
+    }
+
+    /* ========== 7. 图表区域优化 ========== */
+    .pa-chart-box { padding: 16px 20px !important; }
+    .pa-range-toggle button {
+      padding: 5px 12px !important;
+      font-size: 12px !important;
+      font-weight: 500 !important;
+      border-radius: 4px !important;
+      background: rgba(255,255,255,0.06) !important;
+      color: rgba(255,255,255,0.6) !important;
+      border: 1px solid rgba(255,255,255,0.08) !important;
+      cursor: pointer !important;
+      transition: all 0.2s ease !important;
+    }
+    .pa-range-toggle button.on {
+      background: rgba(139,92,246,0.2) !important;
+      color: #c4b5fd !important;
+      border-color: rgba(139,92,246,0.4) !important;
+    }
+    .pa-range-toggle button:hover {
+      background: rgba(139,92,246,0.15) !important;
+      color: #c4b5fd !important;
+    }
+
+    /* ========== 8. 筛选工具优化 ========== */
+    .pa-table-tools {
+      padding: 12px 20px !important;
+      display: flex !important;
+      gap: 10px !important;
+      border-bottom: 1px solid rgba(255,255,255,0.06) !important;
+    }
+    .pa-table-tools input,
+    .pa-filter-select {
+      background: rgba(0,0,0,0.3) !important;
+      border: 1px solid rgba(255,255,255,0.1) !important;
+      border-radius: 10px !important;
+      padding: 8px 12px !important;
+      font-size: 12px !important;
+      color: #F5F5F7 !important;
+      font-family: inherit !important;
+      outline: none !important;
+      transition: all 0.2s ease !important;
+    }
+    .pa-table-tools input:focus,
+    .pa-filter-select:focus {
+      border-color: rgba(139, 92, 246, 0.5) !important;
+      box-shadow: none;
+    }
+
+    /* ========== 9. 进度条优化 ========== */
+    .pa-progress {
+      background: rgba(26, 29, 36, 0.85) !important;
+      border: 1px solid rgba(139, 92, 246, 0.25) !important;
+      border-radius: 12px !important;
+      padding: 14px 18px !important;
+      margin: 12px 0 !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3) !important;
+      display: none !important;
+    }
+    .pa-progress.show {
+      display: block !important;
+      animation: paProgressFadeIn 0.3s ease !important;
+    }
+    @keyframes paProgressFadeIn {
+      from { opacity: 0; transform: translateY(-8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .pa-progress-msg { 
+      color: rgba(255,255,255,0.85) !important; 
+      font-size: 13px !important; 
+      font-weight: 500 !important;
+      margin-bottom: 10px !important;
+    }
+    .pa-bar {
+      background: rgba(255,255,255,0.1) !important;
+      border-radius: 4px !important;
+      overflow: hidden !important;
+      height: 6px !important;
+    }
+    .pa-bar i {
+      background: #6f9bb5 !important;
+      box-shadow: none;
+      display: block !important;
+      height: 100% !important;
+      border-radius: 4px !important;
+      transition: width 0.3s ease !important;
+    }
+
+    /* ========== 10. Hero 区域优化 ========== */
+    .pa-logo {
+      background: #6f9bb5 !important;
+      box-shadow: none;
+    }
+    .pa-title {
+      color: #fff !important;
+      background: none;
+      -webkit-background-clip: text !important;
+      -webkit-text-fill-color: #eef0f5 !important;
+      background-clip: text !important;
+    }
+    .pa-sub { color: rgba(255,255,255,0.5) !important; }
+    .pa-mode button {
+      padding: 8px 20px !important;
+      font-size: 13px !important;
+      font-weight: 600 !important;
+      border-radius: 4px !important;
+      background: rgba(255,255,255,0.06) !important;
+      color: rgba(255,255,255,0.6) !important;
+      border: 1px solid rgba(255,255,255,0.08) !important;
+      cursor: pointer !important;
+      transition: all 0.2s ease !important;
+    }
+    .pa-mode button.on {
+      background: #eef0f5 !important;
+      color: #0b0d14 !important;
+      border-color: transparent !important;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
+    }
+
+    /* ========== 11. 结果区头部优化 ========== */
+    .pa-head h2 {
+      font-size: 22px !important;
+      font-weight: 600 !important;
+      color: #fff !important;
+      letter-spacing: -0.02em !important;
+    }
+    .pa-meta { color: rgba(255,255,255,0.5) !important; font-size: 13px !important; margin-top: 4px !important; }
+    .pa-auto-refresh { color: rgba(139,92,246,0.8) !important; font-size: 12px !important; margin-top: 6px !important; }
+
+    /* ========== 12. 滚动条优化 ========== */
+    .pa-mod-table::-webkit-scrollbar,
+    .pa-msgs::-webkit-scrollbar { width: 6px !important; }
+    .pa-mod-table::-webkit-scrollbar-track,
+    .pa-msgs::-webkit-scrollbar-track { background: transparent !important; }
+    .pa-mod-table::-webkit-scrollbar-thumb,
+    .pa-msgs::-webkit-scrollbar-thumb {
+      background: rgba(255,255,255,0.15) !important;
+      border-radius: 3px !important;
+    }
+    .pa-mod-table::-webkit-scrollbar-thumb:hover,
+    .pa-msgs::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.25) !important; }
+    
+    /* ========== v2.1 细节优化 ========== */
+
+    /* 1. 模块名称提升亮度 + 添加图标 */
+    .pa-mod-name {
+      font-size: 14px !important;
+      font-weight: 600 !important;
+      color: #fff !important;
+      letter-spacing: -0.01em !important;
+      display: flex !important;
+      align-items: center !important;
+      gap: 8px !important;
+    }
+    .pa-mod-name::before {
+      content: '';
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #6f9bb5 !important;
+      box-shadow: none;
+      flex-shrink: 0;
+    }
+    .pa-mod-row.fail .pa-mod-name::before {
+      background: #e5484d;
+      box-shadow: none;
+    }
+    .pa-mod-sub {
+      font-size: 12px !important;
+      color: rgba(255,255,255,0.4) !important;
+      margin-top: 3px !important;
+      font-weight: 500 !important;
+    }
+
+    /* 2. Tab切换器更精致 */
+    .pa-mode {
+      display: inline-flex !important;
+      background: rgba(255,255,255,0.04) !important;
+      border: 1px solid rgba(255,255,255,0.08) !important;
+      border-radius: 4px !important;
+      padding: 4px !important;
+      gap: 2px !important;
+      position: relative !important;
+    }
+    .pa-mode button {
+      position: relative !important;
+      padding: 8px 22px !important;
+      font-size: 13px !important;
+      font-weight: 600 !important;
+      border-radius: 4px !important;
+      background: transparent !important;
+      color: rgba(255,255,255,0.5) !important;
+      border: none !important;
+      cursor: pointer !important;
+      transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important;
+      z-index: 1 !important;
+    }
+    .pa-mode button:hover {
+      color: rgba(255,255,255,0.8) !important;
+      background: rgba(255,255,255,0.04) !important;
+    }
+    .pa-mode button.on {
+      color: #0b0d14 !important;
+      background: #eef0f5 !important;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
+    }
+    .pa-mode button.on::after {
+      content: '';
+      position: absolute;
+      bottom: -6px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 20px;
+      height: 3px;
+      border-radius: 980px;
+      background: #eef0f5 !important;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
+    }
+
+    /* 3. 模块列表标签降噪 */
+    .pa-mod-line {
+      display: flex !important;
+      align-items: center !important;
+      gap: 12px !important;
+      padding: 12px 14px !important;
+      border-radius: 12px !important;
+      transition: all 0.2s ease !important;
+      cursor: pointer !important;
+    }
+    .pa-mod-line:hover {
+      background: rgba(255,255,255,0.04) !important;
+    }
+    .pa-mod-row.fail .pa-mod-line {
+      background: rgba(239, 68, 68, 0.05) !important;
+      border-left: 3px solid #ef4444 !important;
+      padding-left: 11px !important;
+    }
+    .pa-mod-row.fail .pa-mod-line:hover {
+      background: rgba(239, 68, 68, 0.1) !important;
+    }
+    .pa-pill {
+      font-size: 12px !important;
+      font-weight: 600 !important;
+      padding: 4px 10px !important;
+      border-radius: 4px !important;
+      letter-spacing: 0 !important;
+      flex-shrink: 0 !important;
+    }
+    .pa-pill.fail {
+      background: rgba(229, 72, 77, 0.10) !important;
+      color: #e5484d !important;
+      border: 1px solid rgba(229, 72, 77, 0.24) !important;
+      box-shadow: none;
+    }
+    .pa-pill.pass {
+      background: rgba(76, 195, 138, 0.10) !important;
+      color: #4cc38a !important;
+      border: 1px solid rgba(76, 195, 138, 0.24) !important;
+    }
+    /* B/C 标签降噪：改为灰色小字，降低视觉权重 */
+    .pa-bc-num {
+      font-size: 12px !important;
+      font-weight: 500 !important;
+      color: rgba(255,255,255,0.35) !important;
+      min-width: auto !important;
+      text-align: left !important;
+      flex-shrink: 0 !important;
+    }
+    .pa-bc-num .b,
+    .pa-bc-num .c {
+      color: rgba(255,255,255,0.4) !important;
+      background: rgba(255,255,255,0.05) !important;
+      padding: 2px 6px !important;
+      border-radius: 6px !important;
+      font-size: 12px !important;
+      font-weight: 600 !important;
+    }
+    .pa-caret {
+      color: rgba(255,255,255,0.3) !important;
+      font-size: 12px !important;
+      transition: transform 0.2s ease !important;
+      flex-shrink: 0 !important;
+    }
+
+    /* 4. 浮窗暗黑化 + 毛玻璃效果 */
+    .pa-toast,
+    .pa-modal,
+    .pa-popup,
+    [class*="toast"],
+    [class*="modal"]:not(.pa-modal-overlay),
+    [class*="popup"] {
+      background: rgba(30, 30, 36, 0.85) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      border: 1px solid rgba(255, 255, 255, 0.1) !important;
+      color: #fff !important;
+      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5) !important;
+    }
+
+    /* 展开更多按钮优化 */
+    .pa-mod-toggle {
+      text-align: center !important;
+      padding: 12px !important;
+    }
+    .pa-mod-toggle button {
+      padding: 8px 20px !important;
+      font-size: 12px !important;
+      font-weight: 600 !important;
+      border-radius: 4px !important;
+      background: rgba(139, 92, 246, 0.1) !important;
+      color: #c4b5fd !important;
+      border: 1px solid rgba(139, 92, 246, 0.25) !important;
+      cursor: pointer !important;
+      transition: all 0.2s ease !important;
+    }
+    .pa-mod-toggle button:hover {
+      background: rgba(139, 92, 246, 0.2) !important;
+      border-color: rgba(139, 92, 246, 0.45) !important;
+      color: #ddd6fe !important;
+      box-shadow: none;
+    }
+    /* ========== v2.2 搜索框 + Tab + 列表Hover优化 ========== */
+
+    /* 1. 搜索框暗黑化 + 高度降低 */
+    .pa-search {
+      padding: 5px !important;
+      border-radius: 12px !important;
+      background: rgba(26, 29, 36, 0.9) !important;
+      border: 1px solid rgba(255, 255, 255, 0.08) !important;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.2) !important;
+      transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important;
+    }
+    .pa-search:focus-within {
+      border-color: rgba(139, 92, 246, 0.4) !important;
+      box-shadow: none;
+    }
+    .pa-search input {
+      font-size: 14px !important;
+      padding: 9px 12px !important;
+      color: rgba(255,255,255,0.9) !important;
+      background: transparent !important;
+    }
+    .pa-search input::placeholder {
+      color: rgba(255,255,255,0.35) !important;
+      font-weight: 400 !important;
+    }
+    .pa-search .pa-btn {
+      padding: 9px 18px !important;
+      font-size: 13px !important;
+      border-radius: 9px !important;
+      height: auto !important;
+    }
+    .pa-search .pa-btn.ghost {
+      padding: 9px 16px !important;
+    }
+
+    /* 2. Tab切换器更克制高级 - 底部下划线风格 */
+    .pa-mode {
+      background: transparent !important;
+      border: none !important;
+      padding: 0 !important;
+      gap: 0 !important;
+      border-bottom: 1px solid rgba(255,255,255,0.08) !important;
+      border-radius: 0 !important;
+    }
+    .pa-mode button {
+      padding: 10px 24px !important;
+      font-size: 13px !important;
+      font-weight: 600 !important;
+      border-radius: 0 !important;
+      background: transparent !important;
+      color: rgba(255,255,255,0.45) !important;
+      border: none !important;
+      position: relative !important;
+      transition: color 0.25s ease !important;
+    }
+    .pa-mode button:hover {
+      color: rgba(255,255,255,0.75) !important;
+      background: transparent !important;
+    }
+    .pa-mode button.on {
+      color: #c4b5fd !important;
+      background: transparent !important;
+      box-shadow: none !important;
+    }
+    .pa-mode button.on::after {
+      content: '' !important;
+      position: absolute !important;
+      bottom: -1px !important;
+      left: 16px !important;
+      right: 16px !important;
+      height: 2px !important;
+      border-radius: 4px !important;
+      background: #eef0f5 !important;
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
+      transform: none !important;
+      width: auto !important;
+    }
+
+    /* 3. 右侧列表项Hover状态增强 */
+    .pa-mod-line {
+      position: relative !important;
+      overflow: hidden !important;
+    }
+    .pa-mod-line::after {
+      content: '›' !important;
+      position: absolute !important;
+      right: 14px !important;
+      top: 50% !important;
+      transform: translateY(-50%) translateX(8px) !important;
+      font-size: 18px !important;
+      font-weight: 300 !important;
+      color: rgba(139, 92, 246, 0) !important;
+      transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important;
+      pointer-events: none !important;
+      line-height: 1 !important;
+    }
+    .pa-mod-line:hover {
+      background: rgba(255,255,255,0.06) !important;
+    }
+    .pa-mod-line:hover::after {
+      color: rgba(139, 92, 246, 0.7) !important;
+      transform: translateY(-50%) translateX(0) !important;
+    }
+    .pa-mod-row.fail .pa-mod-line:hover {
+      background: rgba(239, 68, 68, 0.12) !important;
+    }
+    .pa-mod-row.fail .pa-mod-line:hover::after {
+      color: rgba(248, 113, 113, 0.8) !important;
+    }
+    /* 展开状态下隐藏箭头 */
+    .pa-mod-row.open .pa-mod-line::after {
+      display: none !important;
+    }
+
+    /* 4. 结果区头部操作按钮优化 */
+    .pa-actions .pa-btn {
+      padding: 8px 16px !important;
+      font-size: 12px !important;
+      border-radius: 10px !important;
+    }
+    /* ========== 去掉两侧留白，内容铺满整个宽度 ========== */
+    .pa-wrap {
+      padding: 16px 0 40px !important;
+      max-width: 100% !important;
+      width: 100% !important;
+    }
+    /* Hero区域完全铺满，去掉左右留白 */
+    .pa-hero {
+      padding: 0 12px !important;
+    }
+    /* 结果区域完全铺满 */
+    .pa-result {
+      padding: 0 12px !important;
+    }
+    /* KPI卡片区域铺满 */
+    .pa-stats {
+      gap: 10px !important;
+    }
+    /* 网格布局铺满 */
+    .pa-grid {
+      gap: 12px !important;
+    }
+    /* ========== v2.3 列表Hover增强 + 图表样式 ========== */
+
+    /* 1. 右侧列表项Hover状态增强 */
+    .pa-mod-line {
+      background: transparent !important;
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+    }
+    .pa-mod-line:hover {
+      background: #252830 !important;
+    }
+    .pa-mod-row.fail .pa-mod-line:hover {
+      background: rgba(229, 72, 77, 0.10) !important;
+    }
+    /* 箭头图标Hover时向右移动 + 颜色变亮 */
+    .pa-mod-line::after {
+      transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important;
+    }
+    .pa-mod-line:hover::after {
+      color: rgba(139, 92, 246, 1) !important;
+      transform: translateY(-50%) translateX(0) !important;
+      text-shadow: none !important;
+    }
+    .pa-mod-row.fail .pa-mod-line:hover::after {
+      color: rgba(248, 113, 113, 1) !important;
+      text-shadow: 0 0 8px rgba(239, 68, 68, 0.6) !important;
+    }
+
+    /* 2. 图表容器优化 */
+    .pa-chart-box {
+      position: relative !important;
+    }
+    /* 图表canvas背景透明 */
+    #paTrendChart {
+      background: transparent !important;
+    }
+
+        /* 3. 图例样式优化 */
+    .pa-chart-box .chartjs-render-monitor {
+      max-height: 280px !important;
+    }
+    
+    /* ========== 5. Bot气泡白色背景深色文字修复 ========== */
+    .pa-msg.bot .pa-bubble {
+      background: #ffffff !important;
+      color: #1d1d1f !important;
+      border: 1px solid #e8e8ea !important;
+    }
+    .pa-msg.bot .pa-bubble p,
+    .pa-msg.bot .pa-bubble li,
+    .pa-msg.bot .pa-bubble span,
+    .pa-msg.bot .pa-bubble div {
+      color: #1d1d1f !important;
+    }
+    .pa-msg.bot .pa-bubble h1,
+    .pa-msg.bot .pa-bubble h2,
+    .pa-msg.bot .pa-bubble h3,
+    .pa-msg.bot .pa-bubble h4,
+    .pa-msg.bot .pa-bubble h5,
+    .pa-msg.bot .pa-bubble h6 {
+      color: #1d1d1f !important;
+    }
+    .pa-msg.bot .pa-bubble strong {
+      color: #000000 !important;
+    }
+    .pa-msg.bot .pa-bubble em {
+      color: #555555 !important;
+    }
+    .pa-msg.bot .pa-bubble a {
+      color: #6b5bd2 !important;
+    }
+    .pa-msg.bot .pa-bubble table {
+      color: #1d1d1f !important;
+      border: 1px solid #e8e8ea !important;
+    }
+    .pa-msg.bot .pa-bubble th {
+      color: #1d1d1f !important;
+      background: #f5f5f7 !important;
+      border-bottom: 1px solid #e0e0e3 !important;
+    }
+    .pa-msg.bot .pa-bubble td {
+      color: #3a3a3c !important;
+      border-bottom: 1px solid #eef0f5 !important;
+    }
+    .pa-msg.bot .pa-bubble tr:nth-child(even) td {
+      background: #fafafa !important;
+    }
+    .pa-msg.bot .pa-bubble blockquote {
+      color: #555555 !important;
+      border-left: 3px solid #6b5bd2 !important;
+      background: #f5f5f7 !important;
+    }
+    .pa-msg.bot .pa-bubble code {
+      color: #c00 !important;
+      background: #eef0f5 !important;
+    }
+    .pa-msg.bot .pa-bubble pre {
+      background: #f5f5f7 !important;
+      border: 1px solid #e8e8ea !important;
+    }
+    .pa-msg.bot .pa-bubble pre code {
+      color: #1d1d1f !important;
+      background: none !important;
+    }
+    .pa-msg.bot .pa-bubble ul,
+    .pa-msg.bot .pa-bubble ol {
+      color: #1d1d1f !important;
+    }
+    .pa-msg.bot .pa-bubble li::marker {
+      color: #1d1d1f !important;
+    }
+    /* ========== 健康度圆形卡片（强制覆盖） ========== */
+    .pa-overview-with-health {
+      grid-template-columns: repeat(6, 1fr) !important; gap: 16px !important;
+    }
+    .pa-health-circle-stat {
+      position: relative !important;
+      overflow: visible !important;
+      border: none !important;
+      background: transparent !important;
+      box-shadow: none !important;
+      display: flex !important; flex-direction: row !important; align-items: center !important; justify-content: flex-start !important; padding: 16px !important; gap: 12px !important; grid-column: span 1 !important; min-height: 120px !important; border-radius: 24px !important;
+      z-index: 100 !important;
+    }
+    /* 悬停时提高健康度卡片的层叠优先级 */
+    .pa-health-circle-stat:hover {
+      z-index: 9999 !important;
+    }
+    .pa-health-circle-stat::before {
+      display: none !important;
+    }
+    .pa-health-circle {
+      width: 72px !important; height: 72px !important;
+      border-radius: 50% !important;
+      background: conic-gradient(#6f9bb5 var(--health-pct, 0%), rgba(255,255,255,0.10) var(--health-pct, 0%)) !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+      position: relative !important;
+      flex-shrink: 0 !important;
+    }
+    .pa-health-circle-inner {
+      width: 58px !important; height: 58px !important;
+      border-radius: 50% !important;
+      background: rgba(30,33,42,0.95) !important;
+      display: flex !important;
+      align-items: center !important;
+      justify-content: center !important;
+    }
+    .pa-health-circle-num {
+      font-size: 26px !important; font-weight: 600 !important; background: none !important; -webkit-background-clip: initial !important; -webkit-text-fill-color: #FFFFFF !important; background-clip: initial !important; color: #FFFFFF !important;
+      line-height: 1 !important;
+      font-variant-numeric: tabular-nums !important;
+    }
+    .pa-health-circle-label {
+      font-size: 12px !important;
+      font-weight: 600 !important;
+      padding: 2px 6px !important;
+      border-radius: 6px !important;
+      display: inline-block !important;
+      text-align: center !important;
+      white-space: nowrap !important;
+    }
+    .pa-health-circle-label.good { background: rgba(34,197,94,0.15) !important; color: #4cc38a !important; }
+    .pa-health-circle-label.warning { background: rgba(245,158,11,0.15) !important; color: #fbbf24 !important; }
+    .pa-health-circle-label.danger { background: rgba(239,68,68,0.15) !important; color: #e5484d !important; }
+    
+    /* 其他KPI卡片改紧凑 */
+    .pa-overview-with-health .pa-stat:not(.pa-health-circle-stat) { padding: 20px !important; min-height: 120px !important; background: #11141c !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; border: 1px solid rgba(255, 255, 255, 0.08) !important; border-radius: 24px !important; box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.08) !important; }
+    .pa-overview-with-health .pa-stat:not(.pa-health-circle-stat) .v { font-size: 32px !important; line-height: 1 !important; margin-bottom: 8px !important; font-family: "SF Mono", "JetBrains Mono", monospace !important; }
+    .pa-overview-with-health .pa-stat:not(.pa-health-circle-stat) .k {
+      font-size: 12px !important;
+      margin-top: 0 !important;
+    }
+    .pa-overview-with-health .pa-stat:not(.pa-health-circle-stat) .pa-stat-trend {
+      font-size: 12px !important;
+      margin-bottom: 2px !important;
+    }
+
+    /* ========== 健康度悬停详情弹窗 ========== */
+    .pa-health-circle-wrap { position: relative !important; display: flex !important; flex-direction: column !important; align-items: flex-start !important; justify-content: center !important; z-index: 100 !important; gap: 8px !important; }
+    /* 确保健康度卡片和父容器不裁剪弹窗 */
+    .pa-health-circle-stat,
+    .pa-overview-with-health,
+    .pa-stat-grid {
+      overflow: visible !important;
+    }
+    .pa-health-tooltip {
+      position: absolute !important;
+      top: 50% !important;
+      left: calc(100% + 16px) !important;
+      transform: translateY(-50%) translateX(-8px) !important;
+      width: 280px !important;
+      background: rgba(20, 22, 28, 0.98) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      border: 1px solid rgba(255, 255, 255, 0.1) !important;
+      border-radius: 14px !important;
+      padding: 16px !important;
+      box-shadow: none;
+      opacity: 0 !important;
+      visibility: hidden !important;
+      transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1) !important;
+      z-index: 99999 !important;
+      pointer-events: none !important;
+    }
+    .pa-health-circle-wrap:hover .pa-health-tooltip {
+      opacity: 1 !important;
+      visibility: visible !important;
+      transform: translateY(-50%) translateX(0) !important;
+    }
+    .pa-health-tooltip-title {
+      font-size: 13px !important;
+      font-weight: 600 !important;
+      color: rgba(255, 255, 255, 0.9) !important;
+      margin-bottom: 10px !important;
+      text-align: center !important;
+    }
+    .pa-health-tooltip-score {
+      display: flex !important;
+      align-items: baseline !important;
+      justify-content: center !important;
+      gap: 8px !important;
+      margin-bottom: 12px !important;
+    }
+    .pa-health-tooltip-num {
+      font-size: 26px !important;
+      font-weight: 600 !important;
+      background: none;
+      -webkit-background-clip: text !important;
+      -webkit-text-fill-color: #eef0f5 !important;
+      background-clip: text !important;
+      line-height: 1 !important;
+    }
+    .pa-health-tooltip-status {
+      font-size: 12px !important;
+      font-weight: 600 !important;
+      padding: 3px 10px !important;
+      border-radius: 8px !important;
+    }
+    .pa-health-tooltip-status.good { background: rgba(34,197,94,0.15) !important; color: #4cc38a !important; }
+    .pa-health-tooltip-status.warning { background: rgba(245,158,11,0.15) !important; color: #fbbf24 !important; }
+    .pa-health-tooltip-status.danger { background: rgba(239,68,68,0.15) !important; color: #e5484d !important; }
+    .pa-health-tooltip-divider {
+      height: 1px !important;
+      background: rgba(255, 255, 255, 0.08) !important;
+      margin: 10px 0 !important;
+    }
+    .pa-health-tooltip-section {
+      margin-bottom: 4px !important;
+    }
+    .pa-health-tooltip-label {
+      font-size: 12px !important;
+      font-weight: 600 !important;
+      color: rgba(255, 255, 255, 0.5) !important;
+      text-transform: none !important;
+      letter-spacing: 0 !important;
+      margin-bottom: 8px !important;
+    }
+    .pa-health-tooltip-item {
+      display: flex !important;
+      justify-content: space-between !important;
+      align-items: center !important;
+      padding: 4px 0 !important;
+      font-size: 12.5px !important;
+    }
+    .pa-health-tooltip-item-name {
+      color: rgba(255, 255, 255, 0.7) !important;
+    }
+    .pa-health-tooltip-item-value {
+      color: rgba(255, 255, 255, 0.95) !important;
+      font-weight: 600 !important;
+      font-variant-numeric: tabular-nums !important;
+    }
+    .pa-health-tooltip-item.penalty .pa-health-tooltip-item-value {
+      color: #e5484d !important;
+    }
+    .pa-health-tooltip-arrow {
+      position: absolute !important;
+      left: -6px !important;
+      top: 50% !important;
+      transform: translateY(-50%) rotate(45deg) !important;
+      width: 12px !important;
+      height: 12px !important;
+      background: rgba(20, 22, 28, 0.98) !important;
+      border-left: 1px solid rgba(255, 255, 255, 0.1) !important;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1) !important;
+    }
+</style>
+    <meta name="theme-color" content="#0b0d14">
+    <meta name="msapplication-TileColor" content="#0b0d14">
+    <meta name="msapplication-navbutton-color" content="#0b0d14">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <!-- 全局错误处理 + 自动加载 -->
+    <script>
+    (function() {
+      window.addEventListener('error', function(e) {
+        console.error('[GLOBAL ERROR]', e.message, e.filename, e.lineno);
+        var errDiv = document.getElementById('paError');
+        if (errDiv) {
+          errDiv.textContent = 'JS错误: ' + e.message + ' (' + e.filename + ':' + e.lineno + ')';
+          errDiv.style.display = 'block';
+        }
+      });
+      window.addEventListener('unhandledrejection', function(e) {
+        console.error('[UNHANDLED PROMISE]', e.reason);
+      });
+      /* 首屏只读本地快照（pa_ops.js），旧的「2 秒后自动点生成」已移除：
+         它会触发 /api/project/load 并让页面卡在「正在提交任务…」。 */
+    })();
+    </script>
+    <style>
+      /* ===== 项目助手统一克制（unslop · Ink ramp） ===== */
+      .pa-btn {
+        background: #eef0f5 !important;
+        color: #0b0d14 !important;
+        box-shadow: none !important;
+        font-weight: 500 !important;
+        transition: color 160ms cubic-bezier(0.22,1,0.36,1), background-color 160ms cubic-bezier(0.22,1,0.36,1), transform 160ms cubic-bezier(0.22,1,0.36,1) !important;
+      }
+      .pa-btn:hover { background: #d6dbe4 !important; transform: none !important; box-shadow: none !important; }
+      .pa-btn.ghost { background: transparent !important; color: #a3a9b8 !important; border-color: rgba(238,240,245,0.08) !important; }
+      .pa-btn.ghost:hover { background: #1a1e28 !important; border-color: rgba(238,240,245,0.14) !important; color: #eef0f5 !important; }
+      .pa-stat.red::before { background: #e5484d !important; }
+      .pa-stat.orange::before { background: #d18a2f !important; }
+      .pa-stat.green::before { background: #4cc38a !important; }
+      .pa-stat.accent::before { background: #6f9bb5 !important; }
+      .pa-stat .v { font-weight: 600 !important; }
+      .pa-stat:hover { transform: none !important; box-shadow: 0 8px 24px rgba(0,0,0,0.4) !important; }
+      .pa-card h3 { font-weight: 600 !important; }
+      .pa-card { background: #11141c !important; box-shadow: none !important; border-color: rgba(238,240,245,0.08) !important; }
+    </style>
+</head>
+<body class="is-quiet-nav">
+{% include '_navbar.html' %}
+
+<div class="pa-page" id="paPage">
+  <!-- 全新左右布局：左侧导航 + 右侧内容 -->
+  <div class="pa-new-layout">
+    <!-- ========== 左侧导航栏 ========== -->
+    <aside class="pa-left-nav">
+      <div class="pa-nav-brand" title="Potential Tools">
+        <div class="pa-nav-logo">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 3v18h18"/>
+            <path d="M7 14l4-4 4 4 5-5"/>
+          </svg>
+        </div>
+        <span class="pa-nav-title">Potential Tools</span>
+      </div>
+      
+      <div class="pa-nav-section">
+        <div class="pa-nav-label">项目管理</div>
+        <a href="/project-assistant" class="pa-nav-item active" title="项目状态助手">
+          <span class="pa-nav-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 3v18h18"/>
+              <path d="M7 14l3-3 3 3 5-6"/>
+              <circle cx="7" cy="14" r="1.5" fill="currentColor" stroke="none"/>
+              <circle cx="13" cy="14" r="1.5" fill="currentColor" stroke="none"/>
+              <circle cx="18" cy="8" r="1.5" fill="currentColor" stroke="none"/>
+            </svg>
+          </span>
+          <span class="pa-nav-text">项目状态助手</span>
+        </a>
+        <a href="#" class="pa-nav-item" title="CR 分析">
+          <span class="pa-nav-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="11" cy="11" r="7"/>
+              <path d="M21 21l-4.35-4.35"/>
+            </svg>
+          </span>
+          <span class="pa-nav-text">CR 分析</span>
+        </a>
+        <a href="#" class="pa-nav-item" title="多项目监控">
+          <span class="pa-nav-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="12" width="4" height="9" rx="1"/>
+              <rect x="10" y="6" width="4" height="15" rx="1"/>
+              <rect x="17" y="9" width="4" height="12" rx="1"/>
+            </svg>
+          </span>
+          <span class="pa-nav-text">多项目监控</span>
+        </a>
+      </div>
+      
+      <div class="pa-nav-section">
+        <div class="pa-nav-label">知识与文档</div>
+        <a href="/knowledge-base" class="pa-nav-item" title="智能知识库">
+          <span class="pa-nav-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 18h6"/>
+              <path d="M10 22h4"/>
+              <path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.3 1 2.1v.2h6v-.2c0-.8.4-1.6 1-2.1A7 7 0 0 0 12 2z"/>
+            </svg>
+          </span>
+          <span class="pa-nav-text">智能知识库</span>
+        </a>
+        <a href="/md2pdf" class="pa-nav-item" title="PDF 快转">
+          <span class="pa-nav-icon">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <line x1="8" y1="13" x2="16" y2="13"/>
+              <line x1="8" y1="17" x2="13" y2="17"/>
+            </svg>
+          </span>
+          <span class="pa-nav-text">PDF 快转</span>
+        </a>
+      </div>
+    </aside>
+
+    <!-- ========== 右侧主内容区 ========== -->
+    <div class="pa-right-content">
+      <!-- 顶部工具栏 -->
+      <div class="pa-top-toolbar pa-ops-toolbar">
+        <div class="pa-mode" id="paMode">
+          <button type="button" class="on" data-mode="project">项目状态</button>
+          <button type="button" data-mode="rca">根因分析</button>
+        </div>
+        <div class="pa-ops-toolbar-right">
+          <div class="pa-search pa-ops-search">
+            <input id="paProjectInput" list="paProjectList" autocomplete="off"
+                   placeholder="项目 Key，如 EKSANTOS" />
+            <datalist id="paProjectList"></datalist>
+          </div>
+          <button class="ops-btn ops-btn-primary pa-ops-query" id="paLoadBtn">查询</button>
+          <button class="ops-btn ops-btn-ghost pa-ops-query" id="paRefreshBtn" title="强制重新拉取最新数据" style="display:none;">刷新</button>
+          <button class="ops-btn ops-btn-ghost pa-ops-query" id="paDailyReportBtn" title="生成项目日报" style="display:none;">日报</button>
+          <button class="ops-btn ops-btn-ghost pa-ops-query" id="paWeeklyReportBtn" title="生成项目周报" style="display:none;">周报</button>
+          <button class="ops-btn ops-btn-ghost pa-ops-query" id="paAgingBtn" title="问题老化预警" style="display:none;">预警</button>
+        </div>
+      </div>
+
+      <!-- 进度条 -->
+      <div class="pa-progress pa-glass" id="paProgress">
+        <div class="pa-progress-msg" id="paProgressMsg">正在准备…</div>
+        <div class="pa-bar"><i id="paBar"></i></div>
+      </div>
+      <div class="pa-error" id="paError"></div>
+
+      <!-- 内容包裹区 -->
+      <div class="pa-wrap">
+
+    <!-- 未选项目时的引导区：真实快照值班台 -->
+    <div class="pa-emptystate" id="paEmptyState">
+      <div class="ops-home" id="paOps">
+        <aside class="ops-index">
+          <div class="ops-index-head">
+            <span class="ops-panel-title">已生成快照</span>
+            <span class="ops-panel-note" id="paOpsCount">–</span>
+          </div>
+          <ul class="ops-index-list" id="paOpsIndex"></ul>
+        </aside>
+        <div class="ops-detail" id="paOpsDetail"></div>
+      </div>
+      <div class="pa-empty-picks" id="paEmptyPicks" style="display:none"></div>
+    </div>
+
+    <!-- 结果区 -->
+    <section class="pa-result" id="paResult" style="margin-top: 0 !important; padding-top: 0 !important;">
+      <div class="pa-head">
+        <div>
+          <h2 id="paProjTitle">项目状态</h2>
+          <div class="pa-meta" id="paProjMeta"></div>
+          <div class="pa-auto-refresh" id="paAutoRefresh"></div>
+        </div>
+        <div class="pa-actions">
+          <button class="pa-btn ghost sm" id="paCopyReport">复制状态报告</button>
+          <button class="pa-btn ghost sm" id="paForceReload">重新拉取最新</button>
+        </div>
+      </div>
+
+      <!-- 主布局：左侧内容 + 右侧边栏 -->
+      <div class="pa-main-layout">
+        <div class="pa-content">
+      <!-- KPI卡片：3个横向排列 -->
+      <div class="pa-kpi-3col-layout">
+        <!-- 健康度评分卡片（圆形，带悬停详情） -->
+        <div class="pa-stat pa-glass pa-health-circle-stat">
+          <div class="pa-health-circle-wrap">
+            <div class="pa-health-circle" id="paHealthCircle">
+              <div class="pa-health-circle-inner">
+                <span class="pa-health-circle-num" id="paHealthScore">–</span>
+              </div>
+            </div>
+            <!-- 悬停详情弹窗 -->
+            <div class="pa-health-tooltip" id="paHealthTooltip">
+              <div class="pa-health-tooltip-title">项目健康度评分</div>
+              <div class="pa-health-tooltip-score">
+                <span class="pa-health-tooltip-num" id="paHealthTooltipNum">–</span>
+                <span class="pa-health-tooltip-status" id="paHealthTooltipStatus">–</span>
+              </div>
+              <div class="pa-health-tooltip-divider"></div>
+              <div class="pa-health-tooltip-section">
+                <div class="pa-health-tooltip-label">评分构成</div>
+                <div class="pa-health-tooltip-item">
+                  <span class="pa-health-tooltip-item-name">基础分</span>
+                  <span class="pa-health-tooltip-item-value">100</span>
+                </div>
+                <div class="pa-health-tooltip-item penalty">
+                  <span class="pa-health-tooltip-item-name">未解决BC扣分</span>
+                  <span class="pa-health-tooltip-item-value" id="paHealthTooltipBc">–</span>
+                </div>
+                <div class="pa-health-tooltip-item penalty">
+                  <span class="pa-health-tooltip-item-name">未解决CR占比扣分</span>
+                  <span class="pa-health-tooltip-item-value" id="paHealthTooltipRate">–</span>
+                </div>
+                <div class="pa-health-tooltip-item penalty">
+                  <span class="pa-health-tooltip-item-name">FAIL模块比例扣分</span>
+                  <span class="pa-health-tooltip-item-value" id="paHealthTooltipFail">–</span>
+                </div>
+                <div class="pa-health-tooltip-item penalty">
+                  <span class="pa-health-tooltip-item-name">Blocker额外扣分</span>
+                  <span class="pa-health-tooltip-item-value" id="paHealthTooltipBlocker">–</span>
+                </div>
+              </div>
+              <div class="pa-health-tooltip-divider"></div>
+              <div class="pa-health-tooltip-section">
+                <div class="pa-health-tooltip-label">关键指标</div>
+                <div class="pa-health-tooltip-item">
+                  <span class="pa-health-tooltip-item-name">CR总数</span>
+                  <span class="pa-health-tooltip-item-value" id="paHealthTooltipTotal">–</span>
+                </div>
+                <div class="pa-health-tooltip-item">
+                  <span class="pa-health-tooltip-item-name">未解决CR</span>
+                  <span class="pa-health-tooltip-item-value" id="paHealthTooltipUnresolved">–</span>
+                </div>
+                <div class="pa-health-tooltip-item">
+                  <span class="pa-health-tooltip-item-name">未解决BC</span>
+                  <span class="pa-health-tooltip-item-value" id="paHealthTooltipBcCount">–</span>
+                </div>
+                <div class="pa-health-tooltip-item">
+                  <span class="pa-health-tooltip-item-name">Blocker</span>
+                  <span class="pa-health-tooltip-item-value" id="paHealthTooltipBlockerCount">–</span>
+                </div>
+                <div class="pa-health-tooltip-item">
+                  <span class="pa-health-tooltip-item-name">FAIL模块</span>
+                  <span class="pa-health-tooltip-item-value" id="paHealthTooltipFailCount">–</span>
+                </div>
+                <div class="pa-health-tooltip-item">
+                  <span class="pa-health-tooltip-item-name">PASS模块</span>
+                  <span class="pa-health-tooltip-item-value" id="paHealthTooltipPassCount">–</span>
+                </div>
+              </div>
+              <div class="pa-health-tooltip-arrow"></div>
+            </div>
+          </div>
+          <div class="pa-health-circle-label" id="paHealthStatus">–</div>
+          <div class="pa-stat-trend" id="paTrendHealth"></div>
+        </div>
+
+        <!-- 待解决BC -->
+        <div class="pa-stat pa-glass red">
+          <div class="pa-stat-trend" id="paTrendBC"></div>
+          <div class="v" id="paStatBC">–</div>
+          <div class="k">待解决 BC</div>
+          <div class="pa-stat-sub">Blocker + Critical</div>
+          <button class="pa-bc-detail-btn" id="paBCDetailBtn" title="查看未解决CR单列表">查看详情</button>
+        </div>
+
+        <!-- 测试通过率 -->
+        <div class="pa-stat pa-glass green">
+          <div class="pa-stat-trend" id="paTrendPassRate"></div>
+          <div class="v" id="paStatPassRate">–</div>
+          <div class="k">测试通过率</div>
+        </div>
+
+        <!-- 隐藏的元素（保留ID供JS使用） -->
+        <div style="display:none;">
+          <span id="paStatTotal">–</span>
+          <span id="paStatFail">–</span>
+          <span id="paStatPass">–</span>
+          <span id="paStatUnresolved">–</span>
+          <span id="paTrendTotal"></span>
+          <span id="paTrendFail"></span>
+          <span id="paTrendPass"></span>
+          <span id="paTrendUnresolved"></span>
+        </div>
+      </div>
+
+      <!-- 上排：趋势图（视觉重点，占2/3） + 模块健康度分布（占1/3） -->
+      <div class="pa-row-top pa-charts-row pa-charts-hero">
+        <!-- 左侧：BUG趋势图（视觉重点） -->
+        <div class="pa-card pa-glass pa-trend-card pa-trend-hero">
+          <!-- 左上角：未解决BUG大数字 -->
+          <div class="pa-trend-hero-stat">
+            <div class="pa-trend-hero-label">未解决 BUG</div>
+            <div class="pa-trend-hero-value">
+              <span id="paHeroUnresolvedNum">–</span>
+              <div class="pa-stat-trend" id="paHeroUnresolvedTrend"></div>
+            </div>
+          </div>
+          <!-- 右上角：时间范围切换 -->
+          <div class="pa-trend-hero-controls">
+            <div class="pa-range-toggle" id="paRangeToggle">
+              <button data-days="14">近14天</button>
+              <button data-days="30" class="on">近30天</button>
+              <button data-days="0">全部</button>
+            </div>
+          </div>
+          <div class="pa-chart-box"><canvas id="paTrendChart"></canvas></div>
+        </div>
+
+        <!-- 右侧：模块健康度分布 -->
+        <div class="pa-card pa-glass pa-mod-dist-card">
+          <h3>模块健康度分布</h3>
+          <div class="pa-mod-dist-box"><canvas id="paModuleDistChart"></canvas></div>
+        </div>
+      </div>
+
+      <!-- 中排：模块状态列表（表格形式，通栏） -->
+      <div class="pa-row-modules">
+        <div class="pa-card pa-glass pa-mod-card">
+          <h3>模块状态（FAIL 优先，点击展开 Top BC 单）
+            <span class="pa-sort-btns">
+              <button class="pa-sort-btn on" data-sort="fail">按状态</button>
+              <button class="pa-sort-btn" data-sort="bc">按BC数</button>
+              <button class="pa-sort-btn" data-sort="name">按名称</button>
+            </span>
+          </h3>
+          <div class="pa-table-tools">
+            <input id="paModFilter" type="text" placeholder="筛选模块名称…" />
+            <select class="pa-filter-select" id="paModStatus">
+              <option value="all">全部模块</option>
+              <option value="fail" selected>仅 FAIL</option>
+              <option value="pass">仅 PASS</option>
+            </select>
+          </div>
+          <div class="pa-mod-table" id="paModTable"></div>
+        </div>
+      </div>
+
+        </div><!-- pa-content -->
+      </div><!-- pa-main-layout -->
+
+      </div><!-- pa-wrap -->
+    </div><!-- pa-right-content -->
+  </div><!-- pa-new-layout -->
+
+  <!-- AI问答弹窗 -->
+  <div class="pa-modal-overlay" id="paChatModalOverlay">
+    <div class="pa-chat-modal" id="paChatModal">
+      <div class="pa-chat-modal-header">
+        <div>
+          <h3>就这个项目继续追问</h3>
+          <div class="pa-chat-modal-sub" id="paChatModalSub">未选择项目</div>
+        </div>
+        <button class="pa-chat-modal-close" id="paChatModalClose">×</button>
+      </div>
+      <div class="pa-chat-alert" id="paChatAlert"></div>
+      <div class="pa-chat-modal-body">
+        <div class="pa-chat-tools">
+          <div class="pa-chips" id="paChips">
+          <button class="pa-chip" data-q="生成一份可直接发送的项目放行状态报告（Markdown，含模块 PASS/FAIL 表和 Top 问题 CR 单号）">生成放行报告</button>
+          <button class="pa-chip" data-q="列出当前所有未解决的 Blocker 问题单，按模块分组">未解决 Blocker</button>
+          <button class="pa-chip" data-q="当前风险最高的 5 个模块是什么？各自的 Top 问题和单号？">风险最高模块</button>
+          <button class="pa-chip" data-q="把项目状态总结成适合同步到牛马笔记的 Markdown，只保留 FAIL 模块及其 BC 单">生成牛马笔记</button>
+          <button class="pa-chip" data-q="近 14 天的新增 / 解决趋势如何？本周质量是在变好还是变差？">近期趋势判断</button>
+          <button class="pa-chip" data-q="列出所有 Critical 级别的未解决问题，按严重度排序">Critical问题</button>
+          <button class="pa-chip" data-q="哪些问题是用户无法忍受影响使用的功能性问题？列出Top10">无法忍受问题</button>
+          <button class="pa-chip" data-q="列出所有带有blocker标签的问题，这些是影响过点的关键问题">影响过点问题</button>
+          <button class="pa-chip" data-q="按经办人统计未解决问题数量，谁的问题最多？">经办人统计</button>
+          </div>
+        </div>
+        <div class="pa-quick-questions">
+          <span class="pa-quick-label">换一种问法</span>
+          <button class="pa-quick-btn" data-q="整体状态怎么样？">整体状态</button>
+          <button class="pa-quick-btn" data-q="有多少个未解决的Blocker？">Blocker 数量</button>
+          <button class="pa-quick-btn" data-q="健康度评分多少？">健康度</button>
+          <button class="pa-quick-btn" data-q="哪些模块FAIL了？">FAIL 模块</button>
+          <button class="pa-quick-btn" data-q="哪个模块问题最多？">问题最多模块</button>
+          <button class="pa-quick-btn" data-q="最近趋势怎么样？">趋势</button>
+          <button class="pa-quick-btn" data-q="谁负责的问题最多？">负责人</button>
+          <button class="pa-clear-btn" id="paClearChat" title="清空对话记录">清空</button>
+        </div>
+        <div class="pa-msgs" id="paMsgs">
+          <div class="pa-empty-tip">问项目现状、某个模块、某个人，或直接输入 CR 单号做根因分析</div>
+        </div>
+      </div>
+      <div class="pa-chat-modal-footer">
+        <div class="pa-input-row">
+          <textarea id="paInput" rows="1" placeholder="输入问题，或 CR 单号 + 根因"></textarea>
+          <button class="pa-btn" id="paSend">发送</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI问答浮动按钮 -->
+  <button class="pa-chat-fab" id="paChatFab" title="打开AI问答">
+    <span class="pa-chat-fab-icon"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></span>
+    <span class="pa-chat-fab-text">AI 问答</span>
+  </button>
+
+  <!-- 未解决BC详情弹窗 -->
+  <div class="pa-modal-overlay" id="paBCModalOverlay">
+    <div class="pa-bc-modal" id="paBCModal">
+      <div class="pa-bc-modal-header">
+        <h3>未解决 BC 级 CR 单列表</h3>
+        <button class="pa-bc-modal-close" id="paBCModalClose">×</button>
+      </div>
+      <div class="pa-bc-modal-body">
+        <div class="pa-bc-modal-stats">
+          <div class="pa-bc-stat-item">
+            <span class="pa-bc-stat-label">总计</span>
+            <span class="pa-bc-stat-value" id="paBCModalTotal">–</span>
+          </div>
+          <div class="pa-bc-stat-item blocker">
+            <span class="pa-bc-stat-label">Blocker</span>
+            <span class="pa-bc-stat-value" id="paBCModalBlocker">–</span>
+          </div>
+          <div class="pa-bc-stat-item critical">
+            <span class="pa-bc-stat-label">Critical</span>
+            <span class="pa-bc-stat-value" id="paBCModalCritical">–</span>
+          </div>
+        </div>
+        <div class="pa-bc-list-container" id="paBCListContainer">
+          <div class="pa-bc-loading">正在加载 CR 单列表…</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 模块 CR 抽屉：点 FAIL 模块名打开，点行跳 eDART -->
+  <div class="ops-mask" id="paCrMask"></div>
+  <aside class="ops-drawer" id="paCrDrawer" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="paCrTitle">
+    <div class="ops-dw-head">
+      <div class="ops-dw-top">
+        <div class="ops-dw-titles">
+          <h2 class="ops-dw-title" id="paCrTitle">–</h2>
+          <div class="ops-dw-sub" id="paCrSub"></div>
+        </div>
+        <button type="button" class="ops-dw-x" id="paCrClose" aria-label="关闭">✕</button>
+      </div>
+      <div class="ops-dw-tabs" id="paCrTabs">
+        <button type="button" class="ops-dw-tab is-on" data-scope="bc">未解决 BC <b id="paCrBcCount">–</b></button>
+        <button type="button" class="ops-dw-tab" data-scope="all">全部未解决 <b id="paCrAllCount">–</b></button>
+      </div>
+    </div>
+    <div class="ops-dw-list" id="paCrList"></div>
+    <div class="ops-dw-foot">
+      <a id="paCrSearch" href="#" target="_blank" rel="noopener">
+        <span>在 eDART 中按此模块查看全部</span><span class="ops-dw-foot-go">↗</span>
+      </a>
+    </div>
+  </aside>
+
+</div><!-- pa-page -->
+
+<script src="/static/vendor/chart.umd.min.js"></script>
+<script src="/static/js/project_assistant.js?v={{ STATIC_VERSION }}"></script>
+<script src="/static/js/page/pa_ops.js?v={{ STATIC_VERSION }}"></script>
+
+<!-- ========== 全新左右布局样式 ========== -->
+<style>
+/* 全新布局容器 */
+.pa-new-layout {
+  display: flex;
+  min-height: calc(100vh - 52px);
+}
+
+/* 左侧导航栏 */
+.pa-left-nav {
+  width: 64px !important;
+  flex-shrink: 0;
+  background: transparent !important;
+  border-right: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  padding: 16px 8px !important;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.pa-nav-brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  padding: 0 0 16px 0;
+  font-weight: 600;
+  font-size: 15px;
+  color: #FFFFFF !important;
+}
+
+.pa-nav-logo {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #6f9bb5 !important;
+  display: grid;
+  place-items: center;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.pa-nav-title {
+  display: none !important;
+}
+
+.pa-nav-section {
+  margin-top: 8px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.pa-nav-label {
+  display: none !important;
+}
+
+.pa-nav-item {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  padding: 10px 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  color: rgba(255, 255, 255, 0.75) !important;
+  font-size: 13.5px;
+  text-decoration: none;
+  transition: all 0.2s ease;
+  position: relative;
+}
+
+.pa-nav-item:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #FFFFFF !important;
+}
+
+.pa-nav-item.active {
+  background: rgba(255, 255, 255, 0.15) !important;
+  color: #FFFFFF !important;
+  font-weight: 600;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.pa-nav-text {
+  display: none !important;
+}
+
+.pa-nav-icon {
+  font-size: 16px;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+/* 悬停tooltip */
+.pa-nav-item::after {
+  content: attr(title);
+  position: absolute;
+  left: calc(100% + 12px);
+  top: 50%;
+  transform: translateY(-50%);
+  background: rgba(20, 20, 30, 0.95);
+  color: #FFFFFF;
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  transition: all 0.2s ease;
+  pointer-events: none;
+  z-index: 1000;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.pa-nav-item:hover::after {
+  opacity: 1;
+  visibility: visible;
+  left: calc(100% + 16px);
+}
+
+/* 右侧主内容区 */
+.pa-right-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 20px 24px;
+}
+
+/* 顶部工具栏 */
+.pa-top-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.pa-spacer {
+  flex: 1;
+}
+
+.pa-top-toolbar .pa-search {
+  max-width: 400px;
+  margin: 0;
+}
+
+.pa-top-toolbar .pa-btn {
+  padding: 8px 14px;
+  font-size: 12.5px;
+}
+
+/* 内容区紧凑化 */
+.pa-right-content .pa-wrap {
+  padding: 0 !important;
+  max-width: 100% !important;
+}
+
+.pa-right-content .pa-result {
+  margin-top: 0 !important;
+  padding-top: 0 !important;
+}
+
+.pa-right-content .pa-head {
+  margin-bottom: 12px !important;
+}
+
+.pa-right-content .pa-head h2 {
+  font-size: 22px !important;
+}
+
+/* KPI卡片紧凑 */
+.pa-right-content .pa-stat-grid.pa-overview.pa-overview-with-health {
+  gap: 12px !important;
+  margin-bottom: 14px !important;
+}
+
+.pa-right-content .pa-stat {
+  padding: 16px !important;
+  min-height: 100px !important;
+}
+
+.pa-right-content .pa-stat .v {
+  font-size: 28px !important;
+}
+
+/* 4列KPI卡片布局 */
+.pa-right-content .pa-kpi-4col {
+  grid-template-columns: repeat(4, 1fr) !important;
+  gap: 14px !important;
+}
+
+.pa-right-content .pa-kpi-4col .pa-health-circle-stat {
+  grid-column: span 1 !important;
+}
+
+.pa-right-content .pa-stat-sub {
+  font-size: 12px !important;
+  color: rgba(255, 255, 255, 0.4) !important;
+  margin-top: 4px !important;
+}
+
+/* ========== AI问答弹窗样式 ========== */
+.pa-modal-overlay {
+  position: fixed !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  background: rgba(0, 0, 0, 0.6) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  z-index: 9999 !important;
+  display: none !important;
+  align-items: center !important;
+  justify-content: center !important;
+  opacity: 0 !important;
+  transition: opacity 0.3s ease !important;
+}
+
+.pa-modal-overlay.active {
+  display: flex !important;
+  opacity: 1 !important;
+}
+
+.pa-chat-modal {
+  width: 90% !important;
+  max-width: 720px !important;
+  height: 80vh !important;
+  max-height: 700px !important;
+  background: rgba(15, 23, 42, 0.95) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 4px !important;
+  box-shadow: 0 25px 80px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.05) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  transform: scale(0.9) translateY(20px) !important;
+  transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+}
+
+.pa-modal-overlay.active .pa-chat-modal {
+  transform: scale(1) translateY(0) !important;
+}
+
+.pa-chat-modal-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 18px 24px !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  background: rgba(255, 255, 255, 0.02) !important;
+}
+
+.pa-chat-modal-header h3 {
+  margin: 0 !important;
+  font-size: 16px !important;
+  font-weight: 600 !important;
+  color: #F1F5F9 !important;
+}
+
+.pa-chat-modal-close {
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 8px !important;
+  border: none !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+  color: rgba(255, 255, 255, 0.6) !important;
+  font-size: 20px !important;
+  cursor: pointer !important;
+  display: grid !important;
+  place-items: center !important;
+  transition: all 0.2s ease !important;
+  line-height: 1 !important;
+}
+
+.pa-chat-modal-close:hover {
+  background: rgba(239, 68, 68, 0.2) !important;
+  color: #e5484d !important;
+  transform: rotate(90deg) !important;
+}
+
+.pa-chat-modal-body {
+  flex: 1 !important;
+  overflow-y: auto !important;
+  padding: 16px 24px !important;
+}
+
+.pa-chat-modal-body .pa-chat-tools {
+  margin-bottom: 12px !important;
+}
+
+.pa-chat-modal-body .pa-msgs {
+  min-height: 200px !important;
+  max-height: none !important;
+}
+
+.pa-chat-modal-body .pa-quick-questions {
+  margin-top: 12px !important;
+}
+
+.pa-chat-modal-footer {
+  padding: 16px 24px !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+  background: rgba(255, 255, 255, 0.02) !important;
+}
+
+.pa-chat-modal-footer .pa-input-row {
+  margin: 0 !important;
+}
+
+/* AI问答浮动按钮 */
+.pa-chat-fab {
+  position: fixed !important;
+  bottom: 32px !important;
+  right: 32px !important;
+  z-index: 9998 !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  padding: 12px 20px !important;
+  background: #1a1e28 !important;
+  color: #eef0f5 !important;
+  border: 1px solid rgba(238, 240, 245, 0.12) !important;
+  border-radius: 10px !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  box-shadow: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease !important;
+}
+
+.pa-chat-fab:hover {
+  background: #242935 !important;
+  border-color: rgba(238, 240, 245, 0.16) !important;
+  transform: none !important;
+  box-shadow: none;
+}
+
+.pa-chat-fab:active {
+  transform: none !important;
+}
+
+.pa-chat-fab-icon {
+  font-size: 16px !important;
+  color: #a3a9b8 !important;
+}
+
+.pa-chat-fab-text {
+  letter-spacing: 0 !important;
+}
+
+/* 图表行布局 */
+.pa-right-content .pa-charts-row {
+  display: grid !important;
+  grid-template-columns: 2fr 1fr !important;
+  gap: 14px !important;
+  margin-bottom: 14px !important;
+}
+
+.pa-right-content .pa-mod-dist-card {
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+.pa-right-content .pa-mod-dist-box {
+  flex: 1 !important;
+  min-height: 260px !important;
+  position: relative !important;
+}
+
+.pa-right-content .pa-mod-dist-box canvas {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+/* 模块列表行 */
+.pa-right-content .pa-row-modules {
+  margin-bottom: 14px !important;
+}
+
+/* 图表和模块列表 */
+.pa-right-content .pa-row-top {
+  gap: 14px !important;
+  margin-bottom: 14px !important;
+}
+
+.pa-right-content .pa-chart-box {
+  height: 260px !important;
+  min-height: 260px !important;
+}
+
+.pa-right-content .pa-mod-table {
+  max-height: 340px !important;
+}
+
+/* AI问答区域 */
+.pa-right-content .pa-sidebar .pa-chat {
+  min-height: 420px !important;
+  padding: 16px !important;
+}
+
+/* 响应式：小屏幕隐藏侧栏 */
+@media (max-width: 1024px) {
+  .pa-left-nav {
+    display: none;
+  }
+}
+/* 强制深色背景 - 最高优先级 */
+html, body {
+  background: #0b0d14 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+body .pa-page {
+  background: #0b0d14 !important;
+  min-height: 100vh !important;
+}
+
+body .pa-wrap {
+  background: transparent !important;
+}
+
+/* KPI网格布局 - 健康度占2列，其他5个各占1列 */
+body .pa-page .pa-stat-grid.pa-overview.pa-overview-with-health {
+  display: grid !important;
+  grid-template-columns: repeat(6, 1fr) !important;
+  gap: 16px !important;
+  margin-bottom: 16px !important;
+}
+
+/* 健康度大卡片 - 渐变背景 */
+body .pa-page .pa-health-circle-stat {
+  background: #1a1e28 !important;
+  border: 1px solid rgba(16, 185, 129, 0.5) !important;
+  border-radius: 24px !important;
+  box-shadow: none;
+  position: relative !important;
+  overflow: hidden !important;
+  grid-column: span 1 !important;
+  min-height: 120px !important;
+  padding: 24px !important;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 24px !important;
+  z-index: 1 !important;
+}
+
+body .pa-page .pa-health-circle-stat::before {
+  display: none !important;
+}
+
+/* 健康度圆环 - 更大 */
+body .pa-page .pa-health-circle {
+  width: 72px !important; height: 72px !important;
+  flex-shrink: 0 !important;
+}
+
+body .pa-page .pa-health-circle-inner {
+  width: 58px !important; height: 58px !important;
+  background: rgba(10, 10, 15, 0.8) !important;
+}
+
+/* 健康度数字 - 更大 */
+body .pa-page .pa-health-circle-num {
+  font-size: 26px !important;
+  font-weight: 600 !important;
+  color: #FFFFFF !important;
+  -webkit-text-fill-color: #FFFFFF !important;
+  background: none !important;
+  font-family: 'SF Mono', 'JetBrains Mono', monospace !important;
+  letter-spacing: -1px !important;
+}
+
+/* 健康度状态标签 */
+body .pa-page .pa-health-circle-label {
+  background: rgba(244, 63, 94, 0.2) !important;
+  color: #e5484d !important;
+  border: 1px solid rgba(229, 72, 77, 0.24) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  padding: 6px 12px !important;
+  border-radius: 8px !important;
+  margin-top: 8px !important;
+}
+
+body .pa-page .pa-health-circle-label.good {
+  background: rgba(16, 185, 129, 0.2) !important;
+  color: #4cc38a !important;
+  border-color: rgba(76, 195, 138, 0.24) !important;
+}
+
+body .pa-page .pa-health-circle-label.warning {
+  background: rgba(245, 158, 11, 0.2) !important;
+  color: #d9a05b !important;
+  border-color: rgba(217, 160, 91, 0.26) !important;
+}
+
+/* 健康度卡片右侧信息 */
+body .pa-page .pa-health-circle-wrap {
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  gap: 8px !important;
+}
+
+/* 其他KPI小卡片 - 毛玻璃效果 */
+body .pa-page .pa-stat-grid .pa-stat:not(.pa-health-circle-stat) {
+  background: #11141c !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 24px !important;
+  box-shadow: 
+    0 8px 32px rgba(0, 0, 0, 0.4),
+    0 2px 8px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  padding: 20px !important;
+  min-height: 120px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between !important;
+  position: relative !important;
+  overflow: hidden !important;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+body .pa-page .pa-stat-grid .pa-stat:not(.pa-health-circle-stat)::before {
+  display: none !important;
+}
+
+/* KPI数字 - 大、白色、等宽 */
+body .pa-page .pa-stat-grid .pa-stat:not(.pa-health-circle-stat) .v {
+  font-size: 32px !important;
+  font-weight: 600 !important;
+  color: #FFFFFF !important;
+  font-family: 'SF Mono', 'JetBrains Mono', 'Fira Code', monospace !important;
+  letter-spacing: -0.5px !important;
+  line-height: 1 !important;
+  text-shadow: none !important;
+}
+
+/* KPI标签 */
+body .pa-page .pa-stat-grid .pa-stat:not(.pa-health-circle-stat) .k {
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  color: rgba(255, 255, 255, 0.5) !important;
+  letter-spacing: 0.3px !important;
+  font-family: 'Inter', -apple-system, sans-serif !important;
+  line-height: 1.4 !important;
+  margin-top: 8px !important;
+}
+
+/* 统一毛玻璃卡片 */
+body .pa-page .pa-card,
+body .pa-page .pa-search-bar,
+body .pa-page .pa-progress,
+body .pa-page .pa-chat,
+body .pa-page .pa-glass {
+  background: #11141c !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 24px !important;
+  box-shadow: 
+    0 8px 32px rgba(0, 0, 0, 0.4),
+    0 2px 8px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+/* 状态标签 - 轻量级 */
+body .pa-page .pa-pill,
+body .pa-page .pa-pill.fail,
+body .pa-page .pa-pill.pass,
+body .pa-page .pa-pill.warning {
+  background: rgba(229, 72, 77, 0.10) !important;
+  color: #e5484d !important;
+  border: 1px solid rgba(229, 72, 77, 0.24) !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  font-weight: 600 !important;
+  font-size: 12px !important;
+  padding: 4px 8px !important;
+  border-radius: 8px !important;
+  letter-spacing: 0.3px !important;
+}
+
+body .pa-page .pa-pill.pass {
+  background: rgba(76, 195, 138, 0.10) !important;
+  color: #4cc38a !important;
+  border-color: rgba(76, 195, 138, 0.24) !important;
+}
+
+body .pa-page .pa-pill.warning {
+  background: rgba(217, 160, 91, 0.10) !important;
+  color: #d9a05b !important;
+  border-color: rgba(217, 160, 91, 0.26) !important;
+}
+
+/* 主布局 */
+body .pa-page .pa-main-layout {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) 360px !important;
+  gap: 18px !important;
+  align-items: start !important;
+}
+
+body .pa-page .pa-content,
+body .pa-page .pa-sidebar {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 18px !important;
+  min-width: 0 !important;
+}
+
+/* 趋势图和模块表布局 */
+body .pa-page .pa-row-top {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+  gap: 18px !important;
+}
+
+/* 按钮 */
+body .pa-page .pa-btn,
+body .pa-page .pa-btn-primary {
+  background: #eef0f5 !important;
+  border: 1px solid rgba(255, 255, 255, 0.2) !important;
+  border-radius: 10px !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
+  color: #FFFFFF !important;
+  font-weight: 600 !important;
+  font-size: 12px !important;
+  letter-spacing: 0.3px !important;
+  font-family: 'Inter', -apple-system, sans-serif !important;
+  transition: all 0.3s ease !important;
+  padding: 8px 16px !important;
+}
+
+/* 文字颜色 */
+body .pa-page .pa-head h2,
+body .pa-page .pa-card h3,
+body .pa-page .pa-mod-title {
+  color: #FFFFFF !important;
+}
+
+body .pa-page .pa-meta,
+body .pa-page .pa-card .pa-subtitle,
+body .pa-page .pa-mod-stats span {
+  color: rgba(255, 255, 255, 0.5) !important;
+}
+
+/* 模块列表 */
+body .pa-page .pa-mod-row {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05) !important;
+  padding: 14px 18px !important;
+  transition: all 0.2s ease !important;
+}
+
+body .pa-page .pa-mod-row:hover {
+  background: rgba(255, 255, 255, 0.04) !important;
+}
+
+body .pa-page .pa-mod-title {
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  font-family: 'Inter', -apple-system, sans-serif !important;
+}
+
+body .pa-page .pa-mod-stats {
+  font-family: 'SF Mono', 'JetBrains Mono', monospace !important;
+  font-size: 12px !important;
+}
+
+body .pa-page .pa-mod-stat b {
+  color: #FFFFFF !important;
+  font-weight: 600 !important;
+}
+
+body .pa-page .pa-mod-stat.bc b {
+  color: #e5484d !important;
+}
+
+/* 输入框 */
+body .pa-page .pa-search-bar input,
+body .pa-page .pa-chat-input input,
+body .pa-page #paModFilter,
+body .pa-page .pa-input {
+  background: rgba(0, 0, 0, 0.3) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 10px !important;
+  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.2) !important;
+  color: #FFFFFF !important;
+  font-size: 12px !important;
+  font-family: 'Inter', -apple-system, sans-serif !important;
+  transition: all 0.3s ease !important;
+  padding: 10px 14px !important;
+}
+
+body .pa-page .pa-search-bar input:focus,
+body .pa-page .pa-chat-input input:focus,
+body .pa-page #paModFilter:focus {
+  border-color: rgba(139, 92, 246, 0.5) !important;
+  box-shadow: none;
+  outline: none !important;
+}
+
+body .pa-page .pa-search-bar input::placeholder,
+body .pa-page .pa-chat-input input::placeholder,
+body .pa-page #paModFilter::placeholder {
+  color: rgba(255, 255, 255, 0.3) !important;
+}
+
+/* 快捷按钮 */
+body .pa-page .pa-quick-btn,
+body .pa-page .pa-chip {
+  background: rgba(255, 255, 255, 0.05) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-radius: 8px !important;
+  color: rgba(255, 255, 255, 0.6) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  font-family: 'Inter', -apple-system, sans-serif !important;
+  transition: all 0.2s ease !important;
+  padding: 6px 10px !important;
+}
+
+body .pa-page .pa-quick-btn:hover,
+body .pa-page .pa-chip:hover {
+  background: rgba(139, 92, 246, 0.15) !important;
+  border-color: rgba(139, 92, 246, 0.3) !important;
+  color: #FFFFFF !important;
+}
+
+/* 滚动条 */
+::-webkit-scrollbar {
+  width: 6px !important;
+  height: 6px !important;
+}
+::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.2) !important;
+  border-radius: 3px !important;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12) !important;
+  border-radius: 3px !important;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.2) !important;
+}
+
+/* 卡片标题 */
+body .pa-page .pa-card h3 {
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.2px !important;
+  font-family: 'Inter', -apple-system, sans-serif !important;
+  margin-bottom: 14px !important;
+}
+
+/* 项目标题 */
+body .pa-page .pa-head h2 {
+  font-size: 26px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.5px !important;
+  font-family: 'Inter', -apple-system, sans-serif !important;
+  margin-bottom: 6px !important;
+}
+
+body .pa-page .pa-head {
+  margin-bottom: 14px !important;
+}
+
+/* 搜索栏 */
+body .pa-page .pa-search-bar {
+  padding: 14px 18px !important;
+  margin-bottom: 14px !important;
+}
+
+/* 图表容器 */
+body .pa-page .pa-chart-box {
+  height: 280px !important;
+  min-height: 280px !important;
+}
+
+/* 模块列表容器 */
+body .pa-page .pa-mod-table {
+  max-height: 380px !important;
+  overflow-y: auto !important;
+}
+
+/* AI对话区域 */
+body .pa-page .pa-sidebar .pa-chat {
+  padding: 20px !important;
+  min-height: 480px !important;
+}
+
+/* ========== 修复顶部空白和KPI布局 - 最高优先级强制 ========== */
+/* 用最高优先级选择器强制缩小hero区域 - 解决顶部大片空白问题 */
+html body div.pa-page div.pa-hero,
+html body div.pa-page.ready div.pa-hero,
+html body div.pa-page:not(.ready) div.pa-hero {
+  min-height: auto !important;
+  max-height: none !important;
+  height: auto !important;
+  padding: 8px 12px 4px !important;
+  display: block !important;
+  text-align: left !important;
+  overflow: visible !important;
+  margin-bottom: 0 !important;
+}
+/* 强制hero内部元素紧凑 */
+html body div.pa-page div.pa-hero .pa-mode {
+  margin: 2px 0 !important;
+  display: inline-flex !important;
+}
+html body div.pa-page div.pa-hero .pa-search {
+  max-width: 100% !important;
+  margin: 4px 0 !important;
+}
+/* 结果区只在拿到快照后（.ready）显示，未选项目时让位给空态引导 */
+html body div.pa-page section.pa-result {
+  margin-top: 0 !important;
+  padding-top: 8px !important;
+  display: none !important;
+}
+html body div.pa-page.ready section.pa-result {
+  display: block !important;
+}
+
+/* ========== 空态引导 ========== */
+html body div.pa-page div.pa-emptystate {
+  max-width: 560px !important;
+  margin: 72px 0 0 8px !important;
+}
+html body div.pa-page.ready div.pa-emptystate {
+  display: none !important;
+}
+html body div.pa-page div.pa-emptystate .pa-empty-title {
+  font-size: 22px !important;
+  font-weight: 600 !important;
+  line-height: 1.35 !important;
+  color: #eef0f5 !important;
+  margin: 0 0 8px !important;
+  letter-spacing: 0 !important;
+}
+html body div.pa-page div.pa-emptystate .pa-empty-desc {
+  font-size: 14px !important;
+  line-height: 1.65 !important;
+  color: #a3a9b8 !important;
+  margin: 0 0 24px !important;
+  max-width: 420px !important;
+}
+html body div.pa-page div.pa-emptystate .pa-empty-picks {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+  margin: 0 0 16px !important;
+}
+html body div.pa-page div.pa-emptystate .pa-empty-picks:empty {
+  display: none !important;
+  margin: 0 !important;
+}
+html body div.pa-page div.pa-emptystate .pa-empty-pick {
+  background: #1a1e28 !important;
+  border: 1px solid rgba(238, 240, 245, 0.10) !important;
+  border-radius: 10px !important;
+  padding: 8px 14px !important;
+  color: #eef0f5 !important;
+  font-family: inherit !important;
+  font-size: 14px !important;
+  line-height: 1.3 !important;
+  text-align: left !important;
+  cursor: pointer !important;
+  transition: background-color 150ms ease, border-color 150ms ease !important;
+}
+html body div.pa-page div.pa-emptystate .pa-empty-pick:hover {
+  background: #242935 !important;
+  border-color: rgba(238, 240, 245, 0.16) !important;
+}
+html body div.pa-page div.pa-emptystate .pa-empty-pick-key {
+  display: block !important;
+  font-size: 12px !important;
+  color: #7a8296 !important;
+  margin-top: 2px !important;
+}
+html body div.pa-page div.pa-emptystate .pa-empty-hint {
+  font-size: 12px !important;
+  color: #7a8296 !important;
+  margin: 0 !important;
+}
+/* 强制pa-wrap紧凑 */
+html body div.pa-page div.pa-wrap {
+  padding: 8px 12px 32px !important;
+}
+.pa-logo {
+  display: none !important;
+}
+.pa-title {
+  display: none !important;
+}
+.pa-sub {
+  display: none !important;
+}
+.pa-mode {
+  margin: 4px 0 !important;
+  display: inline-flex !important;
+}
+.pa-search {
+  max-width: 100% !important;
+  margin: 4px 0 !important;
+}
+.pa-result {
+  margin-top: 4px !important;
+  padding-top: 0 !important;
+}
+
+/* KPI卡片取消最小宽度限制 */
+.pa-stat-grid .pa-stat {
+  min-width: 0 !important;
+}
+
+/* 确保KPI网格7列布局生效 */
+.pa-overview-with-health {
+  grid-template-columns: repeat(6, 1fr) !important;
+  gap: 12px !important;
+}
+
+/* ========== 最终视觉优化覆盖层 - Ink 深色 + 精致毛玻璃 ========== */
+/* 1. Ink 深色背景 */
+html, body {
+  background: #0b0d14 !important;
+}
+body .pa-page {
+  background: #0b0d14 !important;
+}
+
+/* 2. 统一毛玻璃卡片 - 更透明更精致 */
+body .pa-page .pa-card,
+body .pa-page .pa-glass,
+body .pa-page .pa-search,
+body .pa-page .pa-progress {
+  background: rgba(255, 255, 255, 0.04) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 16px !important;
+  box-shadow:
+    0 8px 32px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+}
+
+/* 3. KPI卡片 - 精致悬浮效果 */
+body .pa-page .pa-stat-grid .pa-stat:not(.pa-health-circle-stat) {
+  background: rgba(255, 255, 255, 0.04) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 16px !important;
+  box-shadow:
+    0 4px 20px rgba(0, 0, 0, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+body .pa-page .pa-stat-grid .pa-stat:not(.pa-health-circle-stat):hover {
+  transform: none !important;
+  border-color: rgba(139, 124, 246, 0.28) !important;
+  box-shadow: none;
+}
+
+/* 4. 健康度卡片 - 霓虹绿渐变高亮 */
+body .pa-page .pa-health-circle-stat {
+  background: #1a1e28 !important;
+  border: 1px solid rgba(52, 211, 153, 0.3) !important;
+  box-shadow: none;
+}
+
+/* 5. 主按钮 - 紫色渐变 + 霓虹光晕 */
+body .pa-page .pa-btn {
+  background: #eef0f5 !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+  border-radius: 10px !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
+  color: #FFFFFF !important;
+  font-weight: 600 !important;
+  transition: all 0.25s ease !important;
+}
+body .pa-page .pa-btn:hover {
+  transform: none !important;
+  box-shadow: none;
+}
+body .pa-page .pa-btn.ghost {
+  background: rgba(255, 255, 255, 0.05) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  box-shadow: none !important;
+  color: rgba(255, 255, 255, 0.8) !important;
+}
+body .pa-page .pa-btn.ghost:hover {
+  background: rgba(139, 124, 246, 0.10) !important;
+  border-color: rgba(139, 124, 246, 0.28) !important;
+  color: #C4B5FD !important;
+}
+
+/* 6. 状态标签 - 轻量级半透明 */
+body .pa-page .pa-pill.fail {
+  background: rgba(229, 72, 77, 0.10) !important;
+  color: #e5484d !important;
+  border: 1px solid rgba(229, 72, 77, 0.24) !important;
+}
+body .pa-page .pa-pill.pass {
+  background: rgba(76, 195, 138, 0.10) !important;
+  color: #4cc38a !important;
+  border: 1px solid rgba(76, 195, 138, 0.24) !important;
+}
+
+/* 7. 进度条 - 紫绿渐变 */
+body .pa-page .pa-bar i {
+  background: #6f9bb5 !important;
+  box-shadow: none;
+}
+
+/* 8. 文字层级优化 */
+body .pa-page .pa-head h2 {
+  color: #F8FAFC !important;
+  font-size: 24px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.02em !important;
+}
+body .pa-page .pa-card h3 {
+  color: #F1F5F9 !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+}
+body .pa-page .pa-meta {
+  color: rgba(148, 163, 184, 0.8) !important;
+}
+
+/* 9. 模块列表行 - 精致hover */
+body .pa-page .pa-mod-row {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05) !important;
+  transition: all 0.2s ease !important;
+}
+body .pa-page .pa-mod-row:hover {
+  background: rgba(255, 255, 255, 0.03) !important;
+}
+body .pa-page .pa-mod-row.fail {
+  background: rgba(248, 113, 113, 0.04) !important;
+  border-left: 3px solid rgba(248, 113, 113, 0.5) !important;
+}
+body .pa-page .pa-mod-row.fail:hover {
+  background: rgba(248, 113, 113, 0.08) !important;
+}
+
+/* 10. 输入框 - 深色精致 */
+body .pa-page .pa-search input,
+body .pa-page #paModFilter,
+body .pa-page .pa-input-row textarea {
+  background: rgba(0, 0, 0, 0.25) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 10px !important;
+  color: #F1F5F9 !important;
+  transition: all 0.2s ease !important;
+}
+body .pa-page .pa-search input:focus,
+body .pa-page #paModFilter:focus,
+body .pa-page .pa-input-row textarea:focus {
+  border-color: rgba(139, 124, 246, 0.45) !important;
+  box-shadow: none;
+  background: rgba(0, 0, 0, 0.35) !important;
+}
+
+/* 11. 快捷按钮/芯片 - 精致 */
+body .pa-page .pa-chip,
+body .pa-page .pa-quick-btn {
+  background: rgba(255, 255, 255, 0.05) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 8px !important;
+  color: rgba(226, 232, 240, 0.7) !important;
+  transition: all 0.2s ease !important;
+}
+body .pa-page .pa-chip:hover,
+body .pa-page .pa-quick-btn:hover {
+  background: rgba(139, 124, 246, 0.10) !important;
+  border-color: rgba(139, 124, 246, 0.28) !important;
+  color: #C4B5FD !important;
+}
+
+/* 12. 滚动条 - 精致 */
+::-webkit-scrollbar {
+  width: 6px !important;
+  height: 6px !important;
+}
+::-webkit-scrollbar-track {
+  background: transparent !important;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12) !important;
+  border-radius: 3px !important;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.2) !important;
+}
+
+/* ============================================================
+   系统UI优化覆盖层 - 最高优先级
+   ============================================================ */
+
+/* ---------- KPI featured布局：未解决BUG作为视觉重心 ---------- */
+html body div.pa-page .pa-kpi-featured-layout {
+  display: flex !important;
+  gap: 16px !important;
+  margin-bottom: 20px !important;
+  align-items: stretch !important;
+}
+
+/* 左侧大卡片：未解决BUG */
+html body div.pa-page .pa-stat-featured {
+  flex: 1.2 !important;
+  min-height: 160px !important;
+  padding: 24px 28px !important;
+  border-radius: 18px !important;
+  background: #1a1e28 !important;
+  border: 1px solid rgba(251, 146, 60, 0.25) !important;
+  backdrop-filter: none !important;
+  position: relative !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+html body div.pa-page .pa-stat-featured::before {
+  content: '' !important;
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  height: 3px !important;
+  background: #1a1e28 !important;
+}
+
+html body div.pa-page .pa-stat-featured::after {
+  content: '' !important;
+  position: absolute !important;
+  top: -50% !important;
+  right: -20% !important;
+  width: 300px !important;
+  height: 300px !important;
+  background: #0b0d14 !important;
+  pointer-events: none !important;
+}
+
+html body div.pa-page .pa-stat-featured:hover {
+  transform: none !important;
+  border-color: rgba(251, 146, 60, 0.4) !important;
+  box-shadow: none;
+}
+
+html body div.pa-page .pa-stat-featured-label {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  color: rgba(255, 255, 255, 0.7) !important;
+  margin-bottom: 12px !important;
+  letter-spacing: 0.3px !important;
+}
+
+html body div.pa-page .pa-stat-featured-icon {
+  font-size: 18px !important;
+}
+
+html body div.pa-page .pa-stat-featured-value {
+  display: flex !important;
+  align-items: baseline !important;
+  gap: 16px !important;
+  margin-bottom: 8px !important;
+}
+
+html body div.pa-page .pa-stat-featured-value .v {
+  font-size: 64px !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  letter-spacing: -2px !important;
+  color: #F8FAFC !important;
+  font-family: 'Inter', 'Segoe UI Variable Text','Segoe UI Variable Display','Segoe UI',-apple-system,BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+  background: none;
+  -webkit-background-clip: text !important;
+  -webkit-text-fill-color: #eef0f5 !important;
+  background-clip: text !important;
+}
+
+html body div.pa-page .pa-stat-featured-value .pa-stat-trend {
+  position: static !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  padding: 4px 10px !important;
+  border-radius: 8px !important;
+}
+
+html body div.pa-page .pa-stat-featured-desc {
+  font-size: 12px !important;
+  color: rgba(255, 255, 255, 0.4) !important;
+  letter-spacing: 0.2px !important;
+}
+
+/* 右侧小卡片 2x2 网格 */
+html body div.pa-page .pa-kpi-small-grid {
+  flex: 1 !important;
+  display: grid !important;
+  grid-template-columns: repeat(2, 1fr) !important;
+  gap: 16px !important;
+}
+
+html body div.pa-page .pa-kpi-small-grid .pa-stat {
+  min-height: 72px !important;
+  padding: 16px 18px !important;
+  border-radius: 14px !important;
+}
+
+html body div.pa-page .pa-kpi-small-grid .pa-stat .v {
+  font-size: 28px !important;
+  font-weight: 600 !important;
+  margin-bottom: 4px !important;
+}
+
+html body div.pa-page .pa-kpi-small-grid .pa-stat .k {
+  font-size: 12px !important;
+}
+
+/* 健康度卡片在小网格中的特殊样式 */
+html body div.pa-page .pa-kpi-small-grid .pa-health-circle-stat {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  padding: 12px 16px !important;
+}
+
+html body div.pa-page .pa-kpi-small-grid .pa-health-circle {
+  width: 56px !important;
+  height: 56px !important;
+  flex-shrink: 0 !important;
+}
+
+html body div.pa-page .pa-kpi-small-grid .pa-health-circle .score,
+html body div.pa-page .pa-kpi-small-grid .pa-health-circle-num {
+  font-size: 18px !important;
+  font-weight: 600 !important;
+}
+
+html body div.pa-page .pa-kpi-small-grid .pa-health-circle-label {
+  font-size: 12px !important;
+  color: rgba(255, 255, 255, 0.6) !important;
+}
+
+/* ---------- 1. KPI卡片优化 ---------- */
+html body div.pa-page .pa-stat-grid.pa-overview.pa-overview-with-health {
+  gap: 16px !important;
+  margin-bottom: 20px !important;
+}
+
+html body div.pa-page .pa-stat-grid .pa-stat {
+  min-height: 130px !important;
+  padding: 20px 22px !important;
+  border-radius: 16px !important;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.06) 0%, rgba(255, 255, 255, 0.02) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  backdrop-filter: none !important;
+  position: relative !important;
+  overflow: hidden !important;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+}
+
+html body div.pa-page .pa-stat-grid .pa-stat::before {
+  content: '' !important;
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  height: 2px !important;
+  background: rgba(238,240,245,0.08) !important;
+  opacity: 0 !important;
+  transition: opacity 0.3s ease !important;
+}
+
+html body div.pa-page .pa-stat-grid .pa-stat:hover {
+  transform: none !important;
+  border-color: rgba(139, 124, 246, 0.28) !important;
+  box-shadow: none;
+}
+
+html body div.pa-page .pa-stat-grid .pa-stat:hover::before {
+  opacity: 1 !important;
+}
+
+/* KPI数字 */
+html body div.pa-page .pa-stat-grid .pa-stat .v {
+  font-size: 38px !important;
+  font-weight: 600 !important;
+  line-height: 1.1 !important;
+  letter-spacing: -0.5px !important;
+  color: #F8FAFC !important;
+  margin-bottom: 6px !important;
+  font-family: 'Inter', 'Segoe UI Variable Text','Segoe UI Variable Display','Segoe UI',-apple-system,BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+}
+
+/* KPI标签 */
+html body div.pa-page .pa-stat-grid .pa-stat .k {
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  color: rgba(255, 255, 255, 0.45) !important;
+  letter-spacing: 0.3px !important;
+  text-transform: none !important;
+}
+
+/* KPI趋势指标 */
+html body div.pa-page .pa-stat-grid .pa-stat .pa-stat-trend {
+  position: absolute !important;
+  top: 18px !important;
+  right: 18px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  padding: 3px 8px !important;
+  border-radius: 6px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 2px !important;
+}
+
+html body div.pa-page .pa-stat-grid .pa-stat .pa-stat-trend.up {
+  background: rgba(76, 195, 138, 0.10) !important;
+  color: #4cc38a !important;
+}
+
+html body div.pa-page .pa-stat-grid .pa-stat .pa-stat-trend.down {
+  background: rgba(229, 72, 77, 0.10) !important;
+  color: #e5484d !important;
+}
+
+/* 健康度卡片特殊样式 */
+html body div.pa-page .pa-stat-grid .pa-health-circle-stat {
+  display: flex !important;
+  align-items: center !important;
+  gap: 16px !important;
+  padding: 16px 22px !important;
+}
+
+html body div.pa-page .pa-stat-grid .pa-health-circle-stat .pa-health-circle {
+  width: 72px !important;
+  height: 72px !important;
+  flex-shrink: 0 !important;
+}
+
+html body div.pa-page .pa-stat-grid .pa-health-circle-stat .pa-health-circle .score {
+  font-size: 22px !important;
+  font-weight: 600 !important;
+}
+
+html body div.pa-page .pa-stat-grid .pa-health-circle-stat .v {
+  font-size: 20px !important;
+  margin-bottom: 2px !important;
+}
+
+html body div.pa-page .pa-stat-grid .pa-health-circle-stat .k {
+  font-size: 12px !important;
+}
+
+/* ---------- 2. 图表区域优化 ---------- */
+html body div.pa-page .pa-charts-row {
+  gap: 16px !important;
+  margin-bottom: 20px !important;
+}
+
+html body div.pa-page .pa-card.pa-glass {
+  border-radius: 16px !important;
+  background: #11141c !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  backdrop-filter: none !important;
+  padding: 20px 22px !important;
+  transition: all 0.3s ease !important;
+}
+
+html body div.pa-page .pa-card.pa-glass:hover {
+  border-color: rgba(139, 124, 246, 0.18) !important;
+}
+
+html body div.pa-page .pa-card.pa-glass h3 {
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  color: #E2E8F0 !important;
+  margin-bottom: 16px !important;
+  letter-spacing: 0.2px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+}
+
+/* 图表容器统一高度 */
+html body div.pa-page .pa-chart-box,
+html body div.pa-page .pa-mod-dist-box {
+  height: 280px !important;
+  min-height: 280px !important;
+  position: relative !important;
+}
+
+/* 图表图例优化 */
+html body div.pa-page .chartjs-render-monitor {
+  font-family: 'Inter', -apple-system, sans-serif !important;
+}
+
+/* ---------- 3. 模块列表优化 ---------- */
+html body div.pa-page .pa-row-modules {
+  margin-bottom: 20px !important;
+}
+
+html body div.pa-page .pa-table-tools {
+  margin-bottom: 12px !important;
+  gap: 10px !important;
+}
+
+html body div.pa-page .pa-table-tools input {
+  height: 36px !important;
+  padding: 0 14px !important;
+  border-radius: 8px !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  color: #E2E8F0 !important;
+  font-size: 13px !important;
+  transition: all 0.2s ease !important;
+}
+
+html body div.pa-page .pa-table-tools input:focus {
+  border-color: rgba(139, 124, 246, 0.45) !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  outline: none !important;
+}
+
+html body div.pa-page .pa-filter-select {
+  height: 36px !important;
+  padding: 0 12px !important;
+  border-radius: 8px !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  color: #E2E8F0 !important;
+  font-size: 13px !important;
+  cursor: pointer !important;
+}
+
+/* 模块行优化 */
+html body div.pa-page .pa-mod-row {
+  border-radius: 10px !important;
+  margin-bottom: 6px !important;
+  overflow: hidden !important;
+  transition: all 0.2s ease !important;
+}
+
+html body div.pa-page .pa-mod-row:hover {
+  background: rgba(255, 255, 255, 0.03) !important;
+}
+
+html body div.pa-page .pa-mod-line {
+  padding: 14px 16px !important;
+  border-radius: 10px !important;
+  transition: all 0.2s ease !important;
+}
+
+html body div.pa-page .pa-mod-line:hover {
+  background: rgba(139, 124, 246, 0.06) !important;
+}
+
+html body div.pa-page .pa-mod-name {
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  color: #E2E8F0 !important;
+}
+
+html body div.pa-page .pa-bc-num {
+  font-size: 12px !important;
+  color: rgba(255, 255, 255, 0.5) !important;
+}
+
+/* 状态标签优化 */
+html body div.pa-page .pa-pill {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  padding: 3px 10px !important;
+  border-radius: 4px !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+}
+
+html body div.pa-page .pa-pill.fail {
+  background: rgba(229, 72, 77, 0.10) !important;
+  color: #e5484d !important;
+  border: 1px solid rgba(229, 72, 77, 0.24) !important;
+}
+
+html body div.pa-page .pa-pill.pass {
+  background: rgba(76, 195, 138, 0.10) !important;
+  color: #4cc38a !important;
+  border: 1px solid rgba(76, 195, 138, 0.24) !important;
+}
+
+/* ---------- 4. 顶部工具栏优化 ---------- */
+html body div.pa-page .pa-top-toolbar {
+  padding: 16px 24px !important;
+  margin-bottom: 20px !important;
+  border-radius: 14px !important;
+  background: #11141c !important;
+  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+  backdrop-filter: none !important;
+}
+
+html body div.pa-page .pa-top-toolbar input {
+  height: 40px !important;
+  padding: 0 16px !important;
+  border-radius: 10px !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  color: #E2E8F0 !important;
+  font-size: 14px !important;
+}
+
+html body div.pa-page .pa-top-toolbar input:focus {
+  border-color: rgba(139, 124, 246, 0.45) !important;
+  outline: none !important;
+}
+
+/* 按钮优化 */
+html body div.pa-page .pa-btn {
+  height: 40px !important;
+  padding: 0 18px !important;
+  border-radius: 10px !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.2px !important;
+  transition: all 0.2s ease !important;
+}
+
+html body div.pa-page .pa-btn.primary {
+  background: #eef0f5 !important;
+  color: #0b0d14 !important;
+  border: none !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.12);
+}
+
+html body div.pa-page .pa-btn.primary:hover {
+  transform: none !important;
+  box-shadow: none;
+}
+
+/* ---------- 5. 项目标题区优化 ---------- */
+html body div.pa-page .pa-hero {
+  margin-bottom: 20px !important;
+  padding: 0 !important;
+}
+
+/* 主布局改成单列（右侧边栏已移到弹窗） */
+html body div.pa-page .pa-main-layout {
+  display: block !important;
+  grid-template-columns: none !important;
+  gap: 0 !important;
+}
+
+html body div.pa-page .pa-content {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 0 !important;
+}
+
+html body div.pa-page .pa-sidebar {
+  display: none !important;
+}
+
+html body div.pa-page .pa-hero h2 {
+  font-size: 24px !important;
+  font-weight: 600 !important;
+  color: #F8FAFC !important;
+  letter-spacing: -0.3px !important;
+  margin-bottom: 6px !important;
+}
+
+html body div.pa-page .pa-hero .pa-meta {
+  font-size: 12px !important;
+  color: rgba(255, 255, 255, 0.4) !important;
+  line-height: 1.6 !important;
+}
+
+/* ---------- 6. 排序按钮优化 ---------- */
+html body div.pa-page .pa-sort-btns {
+  display: flex !important;
+  gap: 4px !important;
+}
+
+html body div.pa-page .pa-sort-btn {
+  padding: 5px 12px !important;
+  border-radius: 6px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  color: rgba(255, 255, 255, 0.5) !important;
+  cursor: pointer !important;
+  transition: all 0.2s ease !important;
+}
+
+html body div.pa-page .pa-sort-btn:hover {
+  color: rgba(255, 255, 255, 0.8) !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+}
+
+html body div.pa-page .pa-sort-btn.on {
+  background: #1a1e28 !important;
+  color: #eef0f5 !important;
+  border-color: rgba(238, 240, 245, 0.12) !important;
+}
+
+/* ---------- 7. 时间范围切换优化 ---------- */
+html body div.pa-page .pa-range-toggle {
+  display: flex !important;
+  gap: 2px !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  padding: 3px !important;
+  border-radius: 8px !important;
+}
+
+html body div.pa-page .pa-range-toggle button {
+  padding: 4px 10px !important;
+  border-radius: 6px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  background: transparent !important;
+  border: none !important;
+  color: rgba(255, 255, 255, 0.5) !important;
+  cursor: pointer !important;
+  transition: all 0.2s ease !important;
+}
+
+html body div.pa-page .pa-range-toggle button:hover {
+  color: rgba(255, 255, 255, 0.8) !important;
+}
+
+html body div.pa-page .pa-range-toggle button.on {
+  background: #1a1e28 !important;
+  color: #eef0f5 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.10) !important;
+}
+
+/* ============================================================
+   布局调整：趋势图为视觉重点
+   ============================================================ */
+
+/* 3列KPI布局 - 宽度缩短为原来的一半 */
+html body div.pa-page .pa-kpi-3col-layout {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: stretch !important;
+  gap: 16px !important;
+  margin-bottom: 16px !important;
+}
+
+html body div.pa-page .pa-kpi-3col-layout .pa-stat {
+  flex: 0 0 auto !important;
+  min-width: 220px !important;
+  min-height: 84px !important;
+  padding: 14px 16px !important;
+  border-radius: 14px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: flex-start !important;
+  position: relative !important;
+  background: rgba(0, 0, 0, 0.35) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html body div.pa-page .pa-kpi-3col-layout .pa-stat .v {
+  font-size: 30px !important;
+  font-weight: 600 !important;
+  margin-bottom: 0 !important;
+  margin-top: 4px !important;
+  order: 3 !important;
+}
+
+html body div.pa-page .pa-kpi-3col-layout .pa-stat .k {
+  font-size: 12px !important;
+  order: 1 !important;
+  color: rgba(255, 255, 255, 0.6) !important;
+}
+
+html body div.pa-page .pa-kpi-3col-layout .pa-stat .pa-stat-sub {
+  font-size: 12px !important;
+  order: 2 !important;
+  color: rgba(255, 255, 255, 0.4) !important;
+  margin-top: 2px !important;
+}
+
+/* 健康度卡片在3列布局中 */
+html body div.pa-page .pa-kpi-3col-layout .pa-health-circle-stat {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  gap: 12px !important;
+  justify-content: flex-start !important;
+}
+
+html body div.pa-page .pa-kpi-3col-layout .pa-health-circle {
+  width: 52px !important;
+  height: 52px !important;
+  flex-shrink: 0 !important;
+}
+
+html body div.pa-page .pa-kpi-3col-layout .pa-health-circle-num {
+  font-size: 18px !important;
+  font-weight: 600 !important;
+}
+
+html body div.pa-page .pa-kpi-3col-layout .pa-health-circle-label {
+  font-size: 12px !important;
+  order: 1 !important;
+}
+
+/* 图表区域：趋势图占2/3，模块分布占1/3 */
+html body div.pa-page .pa-charts-hero {
+  grid-template-columns: 2fr 1fr !important;
+  gap: 16px !important;
+  margin-bottom: 16px !important;
+}
+
+/* 趋势图作为视觉重点 */
+html body div.pa-page .pa-card.pa-glass.pa-trend-hero {
+  position: relative !important;
+  padding: 24px 28px !important;
+  border-radius: 4px !important;
+  min-height: 440px !important;
+  background: #1a1e28 !important;
+  border: 1px solid rgba(238, 240, 245, 0.08) !important;
+  box-shadow: none;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* 趋势图左上角：未解决BUG大数字 */
+html body div.pa-page .pa-trend-hero-stat {
+  position: absolute !important;
+  top: 24px !important;
+  left: 28px !important;
+  z-index: 2 !important;
+  background: transparent !important;
+  border: none !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+html body div.pa-page .pa-trend-hero-label {
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: rgba(254, 243, 199, 0.9) !important;
+  letter-spacing: 0.6px !important;
+  text-transform: none !important;
+  margin-bottom: 8px !important;
+}
+
+html body div.pa-page .pa-trend-hero-value {
+  display: flex !important;
+  align-items: baseline !important;
+  gap: 16px !important;
+}
+
+html body div.pa-page .pa-trend-hero-value span {
+  font-size: 76px !important;
+  font-weight: 500 !important;
+  line-height: 1 !important;
+  letter-spacing: -1.5px !important;
+  color: #eef0f5 !important;
+  -webkit-text-fill-color: #eef0f5 !important;
+  font-family: 'Inter', 'Segoe UI Variable Text','Segoe UI Variable Display','Segoe UI',-apple-system,BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+  text-shadow: none !important;
+}
+
+html body div.pa-page .pa-trend-hero-value .pa-stat-trend {
+  position: static !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  padding: 6px 12px !important;
+  border-radius: 10px !important;
+}
+
+html body div.pa-page .pa-trend-hero-value .pa-stat-trend.down {
+  background: rgba(16, 185, 129, 0.25) !important;
+  color: #4cc38a !important;
+  border: 1px solid rgba(16, 185, 129, 0.4) !important;
+}
+
+html body div.pa-page .pa-trend-hero-value .pa-stat-trend.up {
+  background: rgba(239, 68, 68, 0.25) !important;
+  color: #e5484d !important;
+  border: 1px solid rgba(239, 68, 68, 0.4) !important;
+}
+
+html body div.pa-page .pa-trend-hero-value .pa-stat-trend.flat {
+  background: rgba(148, 163, 184, 0.25) !important;
+  color: #CBD5E1 !important;
+  border: 1px solid rgba(148, 163, 184, 0.4) !important;
+}
+
+/* 趋势图右上角：时间范围切换 */
+html body div.pa-page .pa-trend-hero-controls {
+  position: absolute !important;
+  top: 28px !important;
+  right: 28px !important;
+  z-index: 2 !important;
+}
+
+/* 趋势图容器：给左上角数字留出空间 */
+html body div.pa-page .pa-trend-hero .pa-chart-box {
+  height: 360px !important;
+  min-height: 360px !important;
+  margin-top: 80px !important;
+}
+
+/* 模块健康度分布卡片 */
+html body div.pa-page .pa-card.pa-glass.pa-mod-dist-card {
+  padding: 24px 26px !important;
+  border-radius: 4px !important;
+  min-height: 440px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  background: rgba(0, 0, 0, 0.35) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html body div.pa-page .pa-mod-dist-card h3 {
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  margin-bottom: 20px !important;
+}
+
+html body div.pa-page .pa-mod-dist-box {
+  flex: 1 !important;
+  min-height: 360px !important;
+}
+
+/* ============================================================
+   待解决BC详情按钮和弹窗
+   ============================================================ */
+
+/* 待解决BC卡片右下角按钮 */
+html body div.pa-page .pa-bc-detail-btn {
+  position: absolute !important;
+  bottom: 10px !important;
+  right: 10px !important;
+  padding: 5px 12px !important;
+  background: rgba(229,72,77,0.16) !important;
+  color: #e5484d !important;
+  border: 1px solid rgba(239, 68, 68, 0.4) !important;
+  border-radius: 8px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  transition: all 0.2s ease !important;
+  z-index: 2 !important;
+}
+
+html body div.pa-page .pa-bc-detail-btn:hover {
+  background: rgba(229,72,77,0.24) !important;
+  color: #FECACA !important;
+  border-color: rgba(239, 68, 68, 0.6) !important;
+  transform: none !important;
+  box-shadow: none;
+}
+
+/* BC详情弹窗 */
+html body div.pa-page .pa-bc-modal {
+  width: 720px !important;
+  max-width: 90vw !important;
+  max-height: 80vh !important;
+  background: #11141c !important;
+  border: 1px solid rgba(229, 72, 77, 0.24) !important;
+  border-radius: 4px !important;
+  box-shadow: 0 24px 80px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.05) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  animation: paBCModalIn 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+}
+
+@keyframes paBCModalIn {
+  from { opacity: 0; transform: scale(0.9) translateY(20px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+html body div.pa-page .pa-bc-modal-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 20px 24px !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+  background: rgba(229,72,77,0.08) !important;
+}
+
+html body div.pa-page .pa-bc-modal-header h3 {
+  font-size: 18px !important;
+  font-weight: 600 !important;
+  color: #e5484d !important;
+  margin: 0 !important;
+  letter-spacing: -0.3px !important;
+}
+
+html body div.pa-page .pa-bc-modal-close {
+  width: 32px !important;
+  height: 32px !important;
+  border-radius: 8px !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  border: none !important;
+  color: rgba(255, 255, 255, 0.7) !important;
+  font-size: 20px !important;
+  cursor: pointer !important;
+  display: grid !important;
+  place-items: center !important;
+  transition: all 0.2s ease !important;
+  line-height: 1 !important;
+}
+
+html body div.pa-page .pa-bc-modal-close:hover {
+  background: rgba(229, 72, 77, 0.24) !important;
+  color: #e5484d !important;
+  transform: rotate(90deg) !important;
+}
+
+html body div.pa-page .pa-bc-modal-body {
+  padding: 20px 24px !important;
+  overflow-y: auto !important;
+  flex: 1 !important;
+}
+
+/* 弹窗统计信息 */
+html body div.pa-page .pa-bc-modal-stats {
+  display: grid !important;
+  grid-template-columns: repeat(3, 1fr) !important;
+  gap: 12px !important;
+  margin-bottom: 20px !important;
+}
+
+html body div.pa-page .pa-bc-stat-item {
+  background: rgba(255, 255, 255, 0.05) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 12px !important;
+  padding: 14px 16px !important;
+  text-align: center !important;
+}
+
+html body div.pa-page .pa-bc-stat-item.blocker {
+  background: rgba(239, 68, 68, 0.12) !important;
+  border-color: rgba(229, 72, 77, 0.24) !important;
+}
+
+html body div.pa-page .pa-bc-stat-item.critical {
+  background: rgba(249, 115, 22, 0.12) !important;
+  border-color: rgba(249, 115, 22, 0.3) !important;
+}
+
+html body div.pa-page .pa-bc-stat-label {
+  display: block !important;
+  font-size: 12px !important;
+  color: rgba(255, 255, 255, 0.5) !important;
+  margin-bottom: 6px !important;
+  font-weight: 500 !important;
+}
+
+html body div.pa-page .pa-bc-stat-value {
+  display: block !important;
+  font-size: 28px !important;
+  font-weight: 600 !important;
+  color: #FFFFFF !important;
+  line-height: 1 !important;
+}
+
+html body div.pa-page .pa-bc-stat-item.blocker .pa-bc-stat-value {
+  color: #e5484d !important;
+}
+
+html body div.pa-page .pa-bc-stat-item.critical .pa-bc-stat-value {
+  color: #FDBA74 !important;
+}
+
+/* CR单列表容器 */
+html body div.pa-page .pa-bc-list-container {
+  min-height: 200px !important;
+}
+
+html body div.pa-page .pa-bc-loading {
+  text-align: center !important;
+  padding: 60px 20px !important;
+  color: rgba(255, 255, 255, 0.5) !important;
+  font-size: 14px !important;
+}
+
+html body div.pa-page .pa-bc-empty {
+  text-align: center !important;
+  padding: 60px 20px !important;
+  color: rgba(255, 255, 255, 0.5) !important;
+  font-size: 14px !important;
+}
+
+/* CR单列表项 */
+html body div.pa-page .pa-bc-item {
+  background: rgba(255, 255, 255, 0.04) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 12px !important;
+  padding: 14px 16px !important;
+  margin-bottom: 10px !important;
+  transition: all 0.2s ease !important;
+  cursor: pointer !important;
+}
+
+html body div.pa-page .pa-bc-item:hover {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.15) !important;
+  transform: none !important;
+}
+
+html body div.pa-page .pa-bc-item.blocker {
+  border-left: 3px solid #EF4444 !important;
+}
+
+html body div.pa-page .pa-bc-item.critical {
+  border-left: 3px solid #F97316 !important;
+}
+
+html body div.pa-page .pa-bc-item-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  margin-bottom: 8px !important;
+}
+
+html body div.pa-page .pa-bc-item-key {
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  color: #cfc8ff !important;
+  font-family: 'JetBrains Mono', monospace !important;
+}
+
+html body div.pa-page .pa-bc-item-priority {
+  padding: 3px 10px !important;
+  border-radius: 6px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+}
+
+html body div.pa-page .pa-bc-item-priority.blocker {
+  background: rgba(239, 68, 68, 0.25) !important;
+  color: #e5484d !important;
+}
+
+html body div.pa-page .pa-bc-item-priority.critical {
+  background: rgba(249, 115, 22, 0.25) !important;
+  color: #FDBA74 !important;
+}
+
+html body div.pa-page .pa-bc-item-summary {
+  font-size: 14px !important;
+  color: rgba(255, 255, 255, 0.9) !important;
+  line-height: 1.5 !important;
+  margin-bottom: 8px !important;
+}
+
+html body div.pa-page .pa-bc-item-meta {
+  display: flex !important;
+  align-items: center !important;
+  gap: 16px !important;
+  font-size: 12px !important;
+  color: rgba(255, 255, 255, 0.4) !important;
+}
+
+html body div.pa-page .pa-bc-item-meta span {
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+}
+
+/* ============================================================
+   修复顶部操作按钮显示异常
+   ============================================================ */
+html body div.pa-page .pa-head {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 14px !important;
+  flex-wrap: wrap !important;
+  background: transparent !important;
+  border: none !important;
+}
+
+html body div.pa-page .pa-head .pa-actions {
+  display: flex !important;
+  gap: 8px !important;
+  flex-wrap: wrap !important;
+  background: transparent !important;
+  border: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+}
+
+html body div.pa-page .pa-head .pa-actions .pa-btn {
+  padding: 8px 16px !important;
+  font-size: 12px !important;
+  border-radius: 10px !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: rgba(255, 255, 255, 0.85) !important;
+  border: 1px solid rgba(255, 255, 255, 0.15) !important;
+  cursor: pointer !important;
+  transition: all 0.2s ease !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+html body div.pa-page .pa-head .pa-actions .pa-btn:hover {
+  background: rgba(139, 124, 246, 0.18) !important;
+  color: #cfc8ff !important;
+  border-color: rgba(139, 124, 246, 0.36) !important;
+}
+
+/* ============================================================
+   健康度评分改为纯圆环形式（去掉卡片背景）
+   ============================================================ */
+html body div.pa-page .pa-kpi-3col-layout .pa-stat.pa-health-circle-stat {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  padding: 0 !important;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: flex-start !important;
+  gap: 14px !important;
+  min-height: auto !important;
+  position: relative !important;
+  width: fit-content !important;
+  flex: 0 0 auto !important;
+  justify-self: start !important;
+}
+
+html body div.pa-page .pa-kpi-3col-layout .pa-health-circle-wrap {
+  position: relative !important;
+  flex-shrink: 0 !important;
+}
+
+html body div.pa-page .pa-kpi-3col-layout .pa-health-circle {
+  width: 96px !important;
+  height: 96px !important;
+}
+
+html body div.pa-page .pa-kpi-3col-layout .pa-health-circle-num {
+  font-size: 30px !important;
+  font-weight: 600 !important;
+}
+
+html body div.pa-page .pa-kpi-3col-layout .pa-health-circle-label {
+  display: none !important;
+}
+
+html body div.pa-page .pa-kpi-3col-layout .pa-stat-trend#paTrendHealth {
+  display: none !important;
+}
+
+
+/* ===== Ink 最终收敛：主按钮米白底深字，唯一强调色留在 FAB ===== */
+html body div.pa-page .pa-btn,
+html body div.pa-page .pa-btn-primary,
+html body div.pa-page .pa-btn.primary,
+html body div.pa-page .pa-search button,
+html body div.pa-page .pa-search-bar .pa-btn {
+  background: #eef0f5 !important;
+  color: #0b0d14 !important;
+  border: 1px solid rgba(255, 255, 255, 0.24) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+}
+html body div.pa-page .pa-btn:hover,
+html body div.pa-page .pa-btn-primary:hover {
+  background: #f7f8fb !important;
+}
+html body div.pa-page .pa-btn:disabled {
+  background: rgba(238, 240, 245, 0.18) !important;
+  color: rgba(238, 240, 245, 0.5) !important;
+}
+html body div.pa-page .pa-chat-fab {
+  background: #1a1e28 !important;
+  color: #eef0f5 !important;
+  border: 1px solid rgba(238, 240, 245, 0.12) !important;
+  box-shadow: none !important;
+}
+html body div.pa-page .pa-chat-fab:hover { background: #242935 !important; }
+
+
+/* Ink: quiet chrome overrides (empty-state placeholders, KPI surfaces, motion) */
+html body div.pa-page .pa-head h2{color:#a3a9b8!important;font-weight:600!important;font-size:22px!important;letter-spacing:0!important;font-family:inherit!important;}
+html body div.pa-page .pa-meta{color:#7a8296!important;}
+html body div.pa-page .pa-trend-hero-value span{color:#a3a9b8!important;font-size:44px!important;font-weight:600!important;letter-spacing:-0.5px!important;}
+html body div.pa-page .pa-stat .v{color:#a3a9b8!important;font-weight:600!important;font-size:28px!important;letter-spacing:0!important;}
+html body div.pa-page .pa-stat.red .v,html body div.pa-page .pa-stat.orange .v,html body div.pa-page .pa-stat.green .v,html body div.pa-page .pa-stat.accent .v{color:#a3a9b8!important;text-shadow:none!important;}
+html body div.pa-page .pa-stat .k{color:#7a8296!important;font-weight:400!important;}
+html body div.pa-page .pa-bc-detail-btn{background:#1a1e28!important;border:1px solid rgba(238,240,245,0.10)!important;color:#eef0f5!important;font-weight:500!important;box-shadow:none!important;}
+html body div.pa-page .pa-bc-detail-btn:hover{background:#242935!important;border-color:rgba(238,240,245,0.16)!important;color:#eef0f5!important;transform:none!important;}
+html body div.pa-page .pa-stat,html body div.pa-page .pa-stat-grid .pa-stat{background:#11141c!important;border:1px solid rgba(238,240,245,0.08)!important;box-shadow:none!important;backdrop-filter:none!important;}
+html body div.pa-page .pa-stat:hover,html body div.pa-page .pa-stat-grid .pa-stat:hover,html body div.pa-page .pa-stat-featured:hover{transform:none!important;box-shadow:none!important;border-color:rgba(238,240,245,0.14)!important;}
+html body div.pa-page .pa-stat::before,html body div.pa-page .pa-stat-featured::before,html body div.pa-page .pa-stat-featured::after{display:none!important;}
+
+</style>
+<link rel="stylesheet" href="/static/css/ops.css?v={{ STATIC_VERSION }}">
+<style>
+/* ============================================================
+   unslop pass — 项目状态值班台
+   唯一强调色 = 信号蓝 #6f9bb5；其余全部 Ink 中性阶
+   ============================================================ */
+html body div.pa-page {
+  --pa-accent: #6f9bb5;
+  --pa-ink: #eef0f5;
+  --pa-2: #a3a9b8;
+  --pa-3: #7a8296;
+  --pa-card: #11141c;
+  --pa-raised: #1a1e28;
+  --pa-line-1: rgba(238, 240, 245, 0.06);
+  --pa-line-2: rgba(238, 240, 245, 0.10);
+  --pa-mono: 'Cascadia Mono', Consolas, ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: #0b0d14 !important;
+}
+
+/* ---------- 工具条 ---------- */
+html body div.pa-page .pa-top-toolbar {
+  padding: 20px 32px 16px !important;
+  border-bottom: 1px solid var(--pa-line-1) !important;
+}
+html body div.pa-page .pa-mode {
+  gap: 0 !important;
+  padding: 2px !important;
+  border: 1px solid var(--pa-line-1) !important;
+  border-radius: 10px !important;
+  background: #11141c !important;
+}
+html body div.pa-page .pa-mode button { height: 28px !important; padding: 0 12px !important; border-radius: 8px !important; }
+html body div.pa-page .pa-mode button.on { background: #1a1e28 !important; color: var(--pa-ink) !important; }
+html body div.pa-page .pa-ops-search { width: 300px !important; max-width: 300px !important; }
+html body div.pa-page .pa-ops-query {
+  height: 34px !important;
+  border-radius: 8px !important;
+  padding: 0 16px !important;
+  font-size: 13px !important;
+  letter-spacing: 0 !important;
+}
+
+/* ---------- 左栏：已生成快照 ---------- */
+html body div.pa-page .ops-index {
+  border-radius: 14px !important;
+  background: #11141c !important;
+  border: 1px solid var(--pa-line-1) !important;
+}
+html body div.pa-page .ops-index-head { padding: 14px 16px 12px !important; }
+html body div.pa-page .ops-index-head .ops-panel-title {
+  font-size: 12px !important;
+  color: var(--pa-3) !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.01em !important;
+}
+html body div.pa-page .ops-index-row {
+  grid-template-columns: 6px minmax(0, 1fr) 34px !important;
+  gap: 12px !important;
+  min-height: 46px !important;
+  padding: 8px 16px !important;
+  border-left: 0 !important;
+  border-radius: 0 !important;
+}
+html body div.pa-page .ops-index-row.is-on {
+  background: #1a1e28 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+}
+html body div.pa-page .ops-index-key { font-size: 12px !important; letter-spacing: 0.01em !important; color: #cfd4de !important; }
+html body div.pa-page .ops-index-sub { font-size: 12px !important; margin-top: 2px !important; }
+html body div.pa-page .ops-index-score,
+html body div.pa-page .ops-index-score.bad,
+html body div.pa-page .ops-index-score.warn,
+html body div.pa-page .ops-index-score.good,
+html body div.pa-page .ops-index-score.danger {
+  color: var(--pa-3) !important;
+  font-size: 12px !important;
+  text-align: right !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+html body div.pa-page .ops-index-row.is-on .ops-index-score { color: var(--pa-2) !important; }
+html body div.pa-page .ops-dot.is-good { background: #4cc38a !important; }
+html body div.pa-page .ops-dot.is-warn { background: #d9a05b !important; }
+html body div.pa-page .ops-dot.is-bad { background: #e5484d !important; }
+
+/* ---------- 详情头部 ---------- */
+html body div.pa-page .ops-h1 {
+  font-size: 26px !important;
+  font-weight: 500 !important;
+  letter-spacing: -0.015em !important;
+  color: var(--pa-ink) !important;
+}
+html body div.pa-page .ops-meta { margin-top: 8px !important; font-size: 12px !important; }
+html body div.pa-page .ops-meta .ops-mono { color: var(--pa-2) !important; }
+html body div.pa-page .ops-btn-ghost {
+  height: 30px !important;
+  border-radius: 8px !important;
+  font-size: 12px !important;
+  color: var(--pa-2) !important;
+}
+html body div.pa-page .ops-btn-ghost:hover { color: var(--pa-ink) !important; }
+
+/* ---------- KPI ---------- */
+html body div.pa-page .ops-stats { border-radius: 14px !important; }
+html body div.pa-page .ops-stat {
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: flex-start !important;
+  gap: 6px !important;
+  padding: 22px 24px 18px !important;
+}
+html body div.pa-page .ops-stat-num {
+  font-size: 34px !important;
+  font-weight: 500 !important;
+  letter-spacing: -0.02em !important;
+  color: var(--pa-ink) !important;
+  line-height: 1.1 !important;
+}
+html body div.pa-page .ops-stat-num.is-accent { color: var(--pa-accent) !important; }
+html body div.pa-page .ops-stat-num small { font-size: 13px !important; color: var(--pa-3) !important; letter-spacing: 0 !important; }
+html body div.pa-page .ops-stat-label { margin-top: 0 !important; font-size: 12px !important; color: var(--pa-3) !important; }
+
+/* ---------- 面板 ---------- */
+html body div.pa-page .ops-panel { border-radius: 14px !important; background: #11141c !important; }
+html body div.pa-page .ops-panel-head { padding: 16px 24px 12px !important; }
+html body div.pa-page .ops-panel-title { font-size: 13px !important; color: var(--pa-2) !important; font-weight: 500 !important; }
+html body div.pa-page .ops-panel-note { font-size: 12px !important; color: var(--pa-3) !important; }
+
+/* ---------- 趋势图 ---------- */
+html body div.pa-page .ops-trend-legend { padding: 14px 24px 2px !important; gap: 18px !important; color: var(--pa-2) !important; font-size: 12px !important; }
+html body div.pa-page .ops-keyline { height: 2px !important; width: 16px !important; border-radius: 1px !important; margin-right: 8px !important; }
+html body div.pa-page .ops-keyline.is-new { background: #5c6478 !important; }
+html body div.pa-page .ops-keyline.is-done { background: var(--pa-accent) !important; }
+html body div.pa-page .ops-trend { height: 264px !important; padding: 12px 0 0 24px !important; }
+html body div.pa-page .ops-trend-grid { stroke: rgba(238, 240, 245, 0.08) !important; }
+html body div.pa-page .ops-trend-line.is-new { stroke: #5c6478 !important; stroke-width: 1.25 !important; stroke-dasharray: 4 3 !important; }
+html body div.pa-page .ops-trend-line.is-done { stroke: var(--pa-accent) !important; stroke-width: 1.75 !important; }
+html body div.pa-page .ops-trend-tick {
+  font-family: var(--pa-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  fill: #7a8296;
+}
+html body div.pa-page .ops-trend-axis { padding: 0 52px 16px 24px !important; font-size: 12px !important; color: var(--pa-3) !important; }
+html body div.pa-page .ops-trend-last { color: var(--pa-3) !important; font-size: 12px !important; }
+
+/* ---------- FAIL 模块排行：真条形，不再用字符堆叠 ---------- */
+html body div.pa-page .ops-modlist { padding: 4px 0 8px !important; }
+html body div.pa-page .ops-modrow {
+  grid-template-columns: minmax(0, 232px) minmax(0, 1fr) 40px !important;
+  gap: 20px !important;
+  min-height: 38px !important;
+  padding: 0 24px !important;
+}
+html body div.pa-page .ops-modname {
+  min-width: 0;
+  font-size: 13px !important;
+  color: #cfd4de !important;
+  font-family: inherit !important;
+  font-weight: 400 !important;
+  line-height: inherit !important;
+  letter-spacing: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  text-align: left !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition: color .12s ease;
+}
+html body div.pa-page .ops-modname:hover {
+  color: var(--pa-ink) !important;
+  text-decoration: underline !important;
+  text-decoration-color: rgba(111, 155, 181, 0.7) !important;
+  text-decoration-thickness: 1px !important;
+  text-underline-offset: 3px !important;
+}
+html body div.pa-page .ops-modname:focus-visible {
+  outline: 2px solid var(--pa-accent) !important;
+  outline-offset: 2px !important;
+}
+html body div.pa-page .ops-modbar {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(238, 240, 245, 0.06);
+  overflow: hidden;
+}
+html body div.pa-page .ops-modbar > i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--pa-accent);
+  opacity: 0.85;
+}
+html body div.pa-page .ops-modnum { font-size: 12px !important; color: var(--pa-2) !important; }
+
+/* ---------- 模块 CR 抽屉（点模块名打开） ---------- */
+html body div.pa-page .ops-mask {
+  position: fixed;
+  inset: 0;
+  background: rgba(6, 8, 12, 0.62);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 1200;
+}
+html body div.pa-page .ops-mask.is-open { opacity: 1; pointer-events: auto; }
+
+html body div.pa-page .ops-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(512px, 92vw);
+  display: flex;
+  flex-direction: column;
+  background: #101319;
+  border-left: 1px solid rgba(238, 240, 245, 0.10);
+  box-shadow: -24px 0 60px rgba(0, 0, 0, 0.45);
+  z-index: 1201;
+  transform: translateX(100%);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+html body div.pa-page .ops-drawer.is-open { transform: none; }
+
+html body div.pa-page .ops-dw-head { flex: 0 0 auto; padding: 20px 24px 0; }
+html body div.pa-page .ops-dw-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+html body div.pa-page .ops-dw-titles { min-width: 0; }
+html body div.pa-page .ops-dw-title {
+  margin: 0 !important;
+  font-size: 15px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+  color: var(--pa-ink) !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html body div.pa-page .ops-dw-sub {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--pa-3);
+}
+html body div.pa-page .ops-dw-sub b {
+  color: var(--pa-2);
+  font-weight: 400;
+  font-family: var(--pa-mono);
+  font-variant-numeric: tabular-nums;
+}
+html body div.pa-page .ops-dw-x {
+  flex: 0 0 auto;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--pa-line-1);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--pa-3);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color .12s ease, background-color .12s ease, border-color .12s ease;
+}
+html body div.pa-page .ops-dw-x:hover {
+  background: var(--pa-raised);
+  color: var(--pa-ink);
+  border-color: var(--pa-line-2);
+}
+html body div.pa-page .ops-dw-tabs {
+  display: flex;
+  gap: 2px;
+  margin-top: 16px;
+  padding: 2px;
+  border: 1px solid var(--pa-line-1);
+  border-radius: 10px;
+  background: #0c0f16;
+}
+html body div.pa-page .ops-dw-tab {
+  flex: 1;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--pa-3);
+  font-size: 12.5px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color .12s ease, color .12s ease;
+}
+html body div.pa-page .ops-dw-tab b {
+  font-weight: 400;
+  font-family: var(--pa-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--pa-2);
+}
+html body div.pa-page .ops-dw-tab.is-on {
+  background: #1f2432;
+  color: var(--pa-ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+html body div.pa-page .ops-dw-tab.is-on b { color: var(--pa-ink); }
+
+html body div.pa-page .ops-dw-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  margin-top: 14px;
+  padding: 0 8px 8px;
+}
+html body div.pa-page .ops-dw-list::-webkit-scrollbar { width: 8px; }
+html body div.pa-page .ops-dw-list::-webkit-scrollbar-thumb {
+  background: rgba(238, 240, 245, 0.10);
+  border-radius: 4px;
+}
+
+html body div.pa-page .ops-cr-row {
+  display: grid;
+  grid-template-columns: 104px minmax(0, 1fr) 18px;
+  gap: 12px;
+  align-items: start;
+  padding: 12px 16px;
+  border-radius: 8px;
+  text-decoration: none !important;
+  color: inherit;
+  transition: background-color .12s ease;
+}
+html body div.pa-page .ops-cr-row:hover { background: #151922; }
+html body div.pa-page .ops-cr-row:hover .ops-cr-id { color: var(--pa-accent); }
+html body div.pa-page .ops-cr-row:hover .ops-cr-go { opacity: 1; }
+html body div.pa-page .ops-cr-id {
+  font-family: var(--pa-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--pa-2);
+  padding-top: 1px;
+  transition: color .12s ease;
+}
+html body div.pa-page .ops-cr-main { min-width: 0; display: block; }
+html body div.pa-page .ops-cr-title {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #e6e9f0;
+}
+html body div.pa-page .ops-cr-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--pa-3);
+}
+html body div.pa-page .ops-cr-meta > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html body div.pa-page .ops-sev {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-family: var(--pa-mono);
+  line-height: 1;
+}
+html body div.pa-page .ops-sev.is-b {
+  color: #ff9a9e;
+  background: rgba(229, 72, 77, 0.12);
+  border: 1px solid rgba(229, 72, 77, 0.28);
+}
+html body div.pa-page .ops-sev.is-c {
+  color: #e3b778;
+  background: rgba(217, 163, 74, 0.10);
+  border: 1px solid rgba(217, 163, 74, 0.26);
+}
+html body div.pa-page .ops-cr-go {
+  opacity: 0;
+  text-align: right;
+  font-size: 12px;
+  color: var(--pa-3);
+  padding-top: 2px;
+  transition: opacity .12s ease;
+}
+
+html body div.pa-page .ops-cr-empty {
+  padding: 48px 24px;
+  text-align: center;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--pa-3);
+}
+html body div.pa-page .ops-cr-notice {
+  margin: 0 8px 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(217, 163, 74, 0.26);
+  background: rgba(217, 163, 74, 0.08);
+  font-size: 12px;
+  line-height: 1.6;
+  color: #e3b778;
+}
+html body div.pa-page .ops-cr-more {
+  padding: 10px 16px 4px;
+  font-size: 12px;
+  color: var(--pa-3);
+}
+html body div.pa-page .ops-cr-loading { padding: 12px 16px; }
+html body div.pa-page .ops-cr-skel { padding: 12px 0; }
+html body div.pa-page .ops-cr-skel i {
+  display: block;
+  height: 10px;
+  border-radius: 4px;
+  background: rgba(238, 240, 245, 0.06);
+}
+html body div.pa-page .ops-cr-skel i.w1 { width: 104px; }
+html body div.pa-page .ops-cr-skel i.w2 { width: 78%; margin-top: 8px; }
+html body div.pa-page .ops-cr-skel i.w3 { width: 42%; margin-top: 8px; }
+
+html body div.pa-page .ops-dw-foot {
+  flex: 0 0 auto;
+  position: relative;
+  padding: 12px 16px 16px;
+  border-top: 1px solid var(--pa-line-1);
+}
+html body div.pa-page .ops-dw-foot::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -28px;
+  height: 28px;
+  background: linear-gradient(to top, #101319, rgba(16, 19, 25, 0));
+  pointer-events: none;
+}
+html body div.pa-page .ops-dw-foot a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--pa-line-1);
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--pa-2);
+  text-decoration: none !important;
+  transition: background-color .12s ease, color .12s ease, border-color .12s ease;
+}
+html body div.pa-page .ops-dw-foot a:hover {
+  background: var(--pa-raised);
+  color: var(--pa-ink);
+  border-color: var(--pa-line-2);
+}
+html body div.pa-page .ops-dw-foot-go { color: var(--pa-accent); }
+
+/* ---------- BC 表格 ---------- */
+html body div.pa-page .ops-bc-head { padding: 0 24px !important; height: 32px !important; font-size: 12px !important; }
+html body div.pa-page .ops-bc-row {
+  padding: 0 24px !important;
+  min-height: 40px !important;
+  cursor: pointer;
+  transition: background-color .12s ease;
+}
+html body div.pa-page .ops-bc-row:hover { background: #151922; }
+html body div.pa-page .ops-bc-row:focus-visible {
+  outline: 1px solid var(--pa-line-2);
+  outline-offset: -1px;
+}
+html body div.pa-page .ops-bc-id { color: var(--pa-2) !important; }
+html body div.pa-page .ops-bc-title { color: #cfd4de !important; font-size: 13px !important; }
+html body div.pa-page .ops-bc-status { color: var(--pa-2) !important; }
+
+/* 从 BC 表点进抽屉时，目标那条的定位高亮 */
+html body div.pa-page .ops-cr-row.is-focus {
+  background: var(--pa-raised);
+  box-shadow: inset 2px 0 0 var(--pa-accent);
+}
+
+/* ============================================================
+   AI 问答弹窗
+   ============================================================ */
+html body div.pa-page .pa-modal-overlay { background: rgba(7, 8, 13, 0.75) !important; }
+html body div.pa-page .pa-chat-modal {
+  width: min(880px, 92vw) !important;
+  max-width: min(880px, 92vw) !important;
+  height: min(78vh, 760px) !important;
+  max-height: 88vh !important;
+  display: flex !important;
+  flex-direction: column !important;
+  border-radius: 16px !important;
+  background: #11141c !important;
+  border: 1px solid rgba(238, 240, 245, 0.10) !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55) !important;
+  overflow: hidden !important;
+}
+html body div.pa-page .pa-chat-modal-header,
+html body div.pa-page .pa-chat-modal-head {
+  display: flex !important;
+  align-items: flex-start !important;
+  justify-content: space-between !important;
+  gap: 16px !important;
+  padding: 20px 24px 16px !important;
+  border-bottom: 1px solid var(--pa-line-1) !important;
+  background: transparent !important;
+}
+html body div.pa-page .pa-chat-modal-header h3,
+html body div.pa-page .pa-chat-modal-head h3 {
+  margin: 0 !important;
+  font-size: 16px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+  color: var(--pa-ink) !important;
+}
+html body div.pa-page .pa-chat-modal-header > div {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+}
+html body div.pa-page .pa-chat-modal-sub {
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: var(--pa-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--pa-3);
+}
+html body div.pa-page .pa-chat-modal-close {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--pa-line-1) !important;
+  background: transparent !important;
+  color: var(--pa-3) !important;
+  font-size: 16px !important;
+  line-height: 26px !important;
+}
+html body div.pa-page .pa-chat-modal-close:hover { background: #1a1e28 !important; color: var(--pa-ink) !important; }
+
+/* 弹窗内的提示条：贴着内容走，不再依赖页面顶部那条 */
+html body div.pa-page .pa-chat-alert {
+  display: none;
+  margin: 12px 24px 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(229, 72, 77, 0.35);
+  border-radius: 8px;
+  background: rgba(229, 72, 77, 0.08);
+  color: #f2b8ba;
+  font-size: 12px;
+  line-height: 18px;
+}
+html body div.pa-page .pa-chat-alert.show { display: block; }
+
+html body div.pa-page .pa-chat-modal-body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+
+html body div.pa-page .pa-chat-tools {
+  display: flex !important;
+  align-items: flex-start !important;
+  gap: 12px !important;
+  padding: 12px 24px 10px !important;
+  border-bottom: 0 !important;
+}
+html body div.pa-page .pa-chips {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+  overflow: visible !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+  scrollbar-width: none;
+}
+html body div.pa-page .pa-chips::-webkit-scrollbar { display: none; }
+html body div.pa-page .pa-chip {
+  flex: 0 0 auto !important;
+  height: 28px !important;
+  padding: 0 10px !important;
+  border-radius: 6px !important;
+  border: 1px solid var(--pa-line-1) !important;
+  background: transparent !important;
+  color: var(--pa-2) !important;
+  font-size: 12px !important;
+  line-height: 26px !important;
+  font-weight: 400 !important;
+  box-shadow: none !important;
+}
+html body div.pa-page .pa-chip:hover { background: #1a1e28 !important; color: var(--pa-ink) !important; border-color: var(--pa-line-2) !important; }
+html body div.pa-page .pa-clear-btn {
+  flex: none !important;
+  margin-left: auto !important;
+  height: 22px !important;
+  padding: 0 6px !important;
+  border: 0 !important;
+  border-radius: 6px !important;
+  background: transparent !important;
+  color: var(--pa-3) !important;
+  font-size: 12px !important;
+  box-shadow: none !important;
+  white-space: nowrap;
+}
+html body div.pa-page .pa-clear-btn:hover { color: var(--pa-2) !important; background: #1a1e28 !important; }
+
+html body div.pa-page .pa-quick-questions {
+  display: flex !important;
+  align-items: center !important;
+  flex-wrap: wrap !important;
+  gap: 4px 14px !important;
+  margin: 0 !important;
+  padding: 0 24px 12px !important;
+  border-bottom: 1px solid var(--pa-line-1) !important;
+}
+html body div.pa-page .pa-quick-label { font-size: 12px !important; color: var(--pa-3) !important; margin-right: 2px !important; }
+html body div.pa-page .pa-quick-btn {
+  height: 22px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--pa-2) !important;
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  box-shadow: none !important;
+  border-radius: 4px !important;
+  white-space: nowrap;
+}
+html body div.pa-page .pa-quick-btn:hover { color: var(--pa-ink) !important; text-decoration: underline; text-underline-offset: 3px; }
+
+html body div.pa-page .pa-msgs {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow-y: auto !important;
+  padding: 20px 24px !important;
+  gap: 16px !important;
+  background: transparent !important;
+}
+html body div.pa-page .pa-msg { margin: 0 0 16px !important; }
+html body div.pa-page .pa-msg-actions {
+  display: flex !important;
+  gap: 6px !important;
+  margin-top: 10px !important;
+  flex-wrap: wrap !important;
+}
+html body div.pa-page .pa-msg-actions button {
+  height: 26px !important;
+  padding: 0 10px !important;
+  border-radius: 6px !important;
+  border: 1px solid rgba(238, 240, 245, 0.08) !important;
+  background: transparent !important;
+  color: var(--pa-3) !important;
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  box-shadow: none !important;
+}
+html body div.pa-page .pa-msg-actions button:hover { color: var(--pa-ink) !important; border-color: var(--pa-line-2) !important; }
+html body div.pa-page .pa-msg.bot .pa-bubble {
+  max-width: 100% !important;
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+  color: #cfd4de !important;
+  font-size: 13px !important;
+  box-shadow: none !important;
+}
+html body div.pa-page .pa-msg.user .pa-bubble {
+  background: #1a1e28 !important;
+  border: 1px solid rgba(238, 240, 245, 0.10) !important;
+  border-radius: 10px !important;
+  padding: 10px 14px !important;
+  color: #eef0f5 !important;
+  font-size: 13px !important;
+  box-shadow: none !important;
+}
+/* 表格跟着 Ink 走：灭掉 renderMD 里写死的浅色底 */
+html body div.pa-page .pa-bubble table,
+html body div.pa-page .pa-md-table {
+  background: #0f1218 !important;
+  border: 1px solid rgba(238, 240, 245, 0.08) !important;
+  border-radius: 10px !important;
+  box-shadow: none !important;
+  overflow: hidden !important;
+}
+html body div.pa-page .pa-bubble tr,
+html body div.pa-page .pa-md-table tr,
+html body div.pa-page .pa-bubble tr:nth-child(even) td,
+html body div.pa-page .pa-bubble tr:nth-child(odd) td {
+  background: transparent !important;
+}
+html body div.pa-page .pa-bubble th,
+html body div.pa-page .pa-md-table th {
+  background: #1a1e28 !important;
+  color: #eef0f5 !important;
+  border: 0 !important;
+  border-bottom: 1px solid rgba(238, 240, 245, 0.10) !important;
+  font-weight: 500 !important;
+  font-size: 12px !important;
+  padding: 10px 14px !important;
+}
+html body div.pa-page .pa-bubble td,
+html body div.pa-page .pa-md-table td {
+  background: transparent !important;
+  color: #cfd4de !important;
+  border: 0 !important;
+  border-bottom: 1px solid rgba(238, 240, 245, 0.06) !important;
+  padding: 8px 12px !important;
+  font-size: 12.5px !important;
+  white-space: nowrap !important;
+}
+html body div.pa-page .pa-bubble th,
+html body div.pa-page .pa-md-table th { white-space: nowrap !important; }
+html body div.pa-page .pa-bubble td:nth-child(4),
+html body div.pa-page .pa-md-table td:nth-child(4) {
+  white-space: normal !important;
+  min-width: 220px !important;
+  color: #cfd4de !important;
+}
+html body div.pa-page .pa-bubble tr:hover td { background: rgba(238, 240, 245, 0.03) !important; }
+html body div.pa-page .pa-empty-tip { color: var(--pa-3) !important; font-size: 13px !important; text-align: left !important; padding: 8px 0 !important; }
+html body div.pa-page .pa-msg { font-size: 13px !important; line-height: 1.7 !important; }
+
+html body div.pa-page .pa-chat-modal-footer {
+  flex: none !important;
+  padding: 12px 24px 16px !important;
+  border-top: 1px solid var(--pa-line-1) !important;
+  background: transparent !important;
+}
+html body div.pa-page .pa-input-row {
+  display: flex !important;
+  align-items: flex-end !important;
+  gap: 8px !important;
+  padding: 0 !important;
+  border: 1px solid var(--pa-line-2) !important;
+  border-radius: 10px !important;
+  background: #1a1e28 !important;
+}
+html body div.pa-page .pa-input-row:focus-within { border-color: rgba(238, 240, 245, 0.24) !important; }
+html body div.pa-page #paInput {
+  flex: 1 1 auto !important;
+  min-height: 40px !important;
+  padding: 11px 14px !important;
+  border: 0 !important;
+  background: transparent !important;
+  color: var(--pa-ink) !important;
+  font-size: 13px !important;
+  line-height: 18px !important;
+  resize: none !important;
+  box-shadow: none !important;
+}
+html body div.pa-page #paInput::placeholder { color: var(--pa-3) !important; }
+html body div.pa-page #paSend {
+  flex: none !important;
+  height: 36px !important;
+  margin: 2px 4px 2px 0 !important;
+  padding: 0 18px !important;
+  border-radius: 8px !important;
+  border: 1px solid #eef0f5 !important;
+  background: #eef0f5 !important;
+  color: #0b0d14 !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+}
+html body div.pa-page #paSend:hover { background: #ffffff !important; border-color: #ffffff !important; }
+html body div.pa-page #paSend:disabled { opacity: 0.5 !important; cursor: default !important; }
+
+/* 移动端 */
+@media (max-width: 900px) {
+  html body div.pa-page .pa-chat-modal { height: 90vh !important; max-height: 90vh !important; width: 96vw !important; }
+  html body div.pa-page .pa-chat-modal-header { padding: 16px 16px 12px !important; }
+  html body div.pa-page .pa-chat-alert { margin: 10px 16px 0; }
+  /* 窄屏上 chip 墙占掉半屏，快捷提问已覆盖同样场景，直接收起 */
+  html body div.pa-page .pa-chat-tools { display: none !important; }
+  html body div.pa-page .pa-quick-questions { padding: 10px 16px 10px !important; }
+  html body div.pa-page .pa-msgs { padding: 16px !important; }
+  html body div.pa-page .pa-chat-modal .pa-msg.bot .pa-bubble table,
+  html body div.pa-page .pa-chat-modal .pa-md-table { display: block !important; overflow-x: auto !important; }
+  html body div.pa-page .pa-chat-modal .pa-msg.bot .pa-bubble td,
+  html body div.pa-page .pa-chat-modal .pa-md-table td { font-size: 12px !important; }
+  html body div.pa-page .pa-chat-modal-footer { padding: 10px 16px 14px !important; }
+}
+
+/* 终局覆盖：压过模板早期 [class*="modal"] 与 .pa-msg.bot .pa-bubble td 的 !important */
+html body div.pa-page .pa-chat-modal-header .pa-chat-modal-sub {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  width: auto !important;
+  height: auto !important;
+  transform: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html body div.pa-page .pa-chat-modal .pa-msg.bot .pa-bubble table td,
+html body div.pa-page .pa-chat-modal .pa-md-table td {
+  color: #cfd4de !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-bottom: 1px solid rgba(238, 240, 245, 0.06) !important;
+}
+html body div.pa-page .pa-chat-modal .pa-msg.bot .pa-bubble table th,
+html body div.pa-page .pa-chat-modal .pa-md-table th {
+  color: #eef0f5 !important;
+  background: #1a1e28 !important;
+  border: 0 !important;
+  border-bottom: 1px solid rgba(238, 240, 245, 0.10) !important;
+}
+html body div.pa-page .pa-chat-modal .pa-msg.bot .pa-bubble table tr:nth-child(even) td { background: transparent !important; }
+/* 消息右侧的裸复制按钮与动作行重复，收掉 */
+html body div.pa-page .pa-chat-modal .pa-msg .pa-copy { display: none !important; }
+
+/* ===== RCA 正文可读性终局覆盖 =====
+   旧规则把 .pa-msg.bot .pa-bubble 的 p / li / h2 写死成 #1d1d1f，
+   而气泡本身在暗色下是透明深底，导致正文与列表全部"深底深字"看不见。
+   这里用更高特异性把 RCA 正文统一到暗色阅读色阶，并压出一套清楚的层级。 */
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body {
+  color: #cfd4de !important;
+  font-size: 13.5px !important;
+  line-height: 1.8 !important;
+}
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body h1,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body h2,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body h3,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body h4,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body h5,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body h6 {
+  color: #f5f7fa !important;
+  font-weight: 600 !important;
+  letter-spacing: 0 !important;
+  line-height: 1.4 !important;
+}
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body h1 { font-size: 19px !important; margin: 18px 0 9px !important; }
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body h2 { font-size: 17px !important; margin: 22px 0 9px !important; }
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body h3 { font-size: 15px !important; margin: 18px 0 7px !important; }
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body h1:first-child,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body h2:first-child,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body h3:first-child { margin-top: 2px !important; }
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body p,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body li,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body span,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body div,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body td {
+  color: #cfd4de !important;
+}
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body p { margin: 6px 0 10px !important; }
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body ul,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body ol {
+  margin: 6px 0 12px !important;
+  padding-left: 20px !important;
+}
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body li { margin: 4px 0 !important; padding-left: 2px !important; }
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body li::marker { color: #8b93a5 !important; }
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body strong,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body b {
+  color: #ffffff !important;
+  font-weight: 600 !important;
+}
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body em { color: #a3a9b8 !important; }
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body a { color: #a3a9b8 !important; text-decoration: underline !important; }
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body blockquote {
+  color: #a3a9b8 !important;
+  border-left: 3px solid #8b93a5 !important;
+  background: rgba(238, 240, 245, 0.04) !important;
+  margin: 10px 0 !important;
+  padding: 6px 12px !important;
+}
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-body code {
+  color: #eef0f5 !important;
+  background: rgba(238, 240, 245, 0.10) !important;
+}
+
+/* RCA 证据面板：旧规则同样把 div/span 压成 #1d1d1f，chip 文字全隐形 */
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-meta,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-meta div,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-meta span {
+  color: #cfd4de !important;
+}
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-meta-title {
+  color: #eef0f5 !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+}
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-line { color: #cfd4de !important; }
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-line b,
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-lbl {
+  color: #8b93a5 !important;
+  font-weight: 500 !important;
+}
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-chip {
+  color: #cfd4de !important;
+  background: rgba(238, 240, 245, 0.06) !important;
+  border-color: rgba(238, 240, 245, 0.12) !important;
+}
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-chip.hot {
+  color: #ff8f8f !important;
+  background: rgba(229, 72, 77, 0.14) !important;
+  border-color: rgba(229, 72, 77, 0.30) !important;
+}
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-chip.warn {
+  color: #ffb454 !important;
+  background: rgba(255, 149, 0, 0.13) !important;
+  border-color: rgba(255, 149, 0, 0.28) !important;
+}
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-chip.file {
+  color: #a3a9b8 !important;
+  background: rgba(238, 240, 245, 0.05) !important;
+  border-color: rgba(238, 240, 245, 0.10) !important;
+}
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-status-tag {
+  color: #4cc38a !important;
+  background: rgba(76, 195, 138, 0.14) !important;
+}
+html body div.pa-page .pa-msg.bot .pa-rca-bubble .pa-rca-cache { color: #8b93a5 !important; }
+
+/* v10.9 行动台账：只读、跨期状态，深色卡片 + 单一蓝色语义 */
+html body div.pa-page .pa-ledger-card {
+  margin-top: 16px !important;
+  padding: 18px 20px 16px !important;
+  min-width: 0;
+}
+html body div.pa-page .pa-ledger-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+html body div.pa-page .pa-ledger-sub {
+  margin-top: 4px;
+  color: #7a8296 !important;
+  font-size: 12px;
+  line-height: 16px;
+}
+html body div.pa-page .pa-ledger-kpis {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  color: #a3a9b8 !important;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+html body div.pa-page .pa-ledger-kpis b {
+  color: #eef0f5 !important;
+  font-size: 15px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  margin-right: 4px;
+}
+html body div.pa-page .pa-ledger-kpis .warn b { color: #ffb454 !important; }
+html body div.pa-page .pa-ledger-kpis .ok b { color: #4cc38a !important; }
+html body div.pa-page .pa-ledger-table {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+html body div.pa-page .pa-ledger-table table {
+  width: 100%;
+  min-width: 620px;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+html body div.pa-page .pa-ledger-table th {
+  text-align: left;
+  padding: 0 10px 8px;
+  color: #7a8296 !important;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  border-bottom: 1px solid rgba(238, 240, 245, 0.08);
+  white-space: nowrap;
+}
+html body div.pa-page .pa-ledger-table td {
+  padding: 9px 10px;
+  color: #cfd4de !important;
+  font-size: 12px;
+  line-height: 18px;
+  border-bottom: 1px solid rgba(238, 240, 245, 0.06);
+  vertical-align: top;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+html body div.pa-page .pa-ledger-table td.title { color: #eef0f5 !important; }
+html body div.pa-page .pa-ledger-table td.mono {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+html body div.pa-page .pa-ledger-table tr:last-child td { border-bottom: 0; }
+html body div.pa-page .pa-ledger-table .pa-ledger-status {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 5px;
+  font-size: 11px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+html body div.pa-page .pa-ledger-table .st-new { color: #9cc0ff !important; background: rgba(87, 143, 255, 0.14); }
+html body div.pa-page .pa-ledger-table .st-carried { color: #a3a9b8 !important; background: rgba(238, 240, 245, 0.06); }
+html body div.pa-page .pa-ledger-table .st-overdue { color: #ff9b9b !important; background: rgba(229, 72, 77, 0.14); }
+html body div.pa-page .pa-ledger-table .st-cleared { color: #78d6a8 !important; background: rgba(76, 195, 138, 0.12); }
+html body div.pa-page .pa-ledger-empty {
+  padding: 18px 0 14px;
+  color: #7a8296 !important;
+  font-size: 12px;
+  line-height: 18px;
+}
+@media (max-width: 640px) {
+  html body div.pa-page .pa-ledger-card { padding: 14px !important; }
+  html body div.pa-page .pa-ledger-kpis { gap: 10px; }
+  html body div.pa-page .pa-ledger-table table { min-width: 560px; }
+}
+</style>
+</body>
+</html>

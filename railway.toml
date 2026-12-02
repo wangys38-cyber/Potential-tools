@@ -1,0 +1,12 @@
+[build]
+builder = "dockerfile"
+
+[deploy]
+startCommand = "sh -c 'gunicorn -c gunicorn.conf.py app:app'"
+healthcheckPath = "/health"
+healthcheckTimeout = 300
+restartPolicyType = "on_failure"
+restartPolicyMaxRetries = 10
+
+# Railway 自动从 GitHub main 分支部署，每次 push 触发重新构建
+# v6.0.0 - 添加告警系统、性能监控看板、自动备份调度 (2026-09-02)

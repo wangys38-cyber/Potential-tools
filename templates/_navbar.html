@@ -1,0 +1,523 @@
+<!-- 全局暗黑主题强制适配（最高优先级） -->
+<style>
+/* ========== 全局暗黑主题 - 使用ID选择器强制覆盖 ========== */
+html, body {
+  background: #0b0d14 !important;
+  color: #F5F5F7 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow-x: hidden !important;
+}
+
+/* ========== 全局去掉左右留白，内容铺满整个屏幕 ========== */
+body .container,
+body .container-fluid,
+body .wrap,
+body .wrapper,
+body .main,
+body .main-content,
+body .content,
+body .page,
+body .page-content,
+body .app,
+body .app-content,
+body .dashboard,
+body .dashboard-content,
+body .tool-page,
+body .tool-content,
+body .pa-wrap,
+body .pa-container,
+body .pa-main,
+body .kb-container,
+body .notes-container,
+body .notes-main,
+body .kg-container,
+body .kg-main,
+body .email-container,
+body .email-main {
+  max-width: 100% !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  margin-left: 0 !important;
+  margin-right: 0 !important;
+  padding-left: 12px !important;
+  padding-right: 12px !important;
+}
+
+/* Hero区域和结果区域铺满 */
+body .pa-hero,
+body .pa-result,
+body .hero,
+body .result,
+body .content-area,
+body .main-area {
+  padding-left: 12px !important;
+  padding-right: 12px !important;
+  max-width: 100% !important;
+}
+
+/* 网格和卡片间距优化 */
+body .pa-stats,
+body .stats-grid,
+body .kpi-grid,
+body .card-grid {
+  gap: 10px !important;
+}
+
+body .pa-grid,
+body .grid,
+body .grid-2,
+body .grid-3,
+body .grid-4 {
+  gap: 12px !important;
+}
+
+/* 导航栏几何与配色统一在 static/css/page/_navbar.css，本文件不再写导航样式 */
+
+/* 全局浮窗暗黑化 - 使用属性选择器提高优先级 */
+body .pt-toast,
+body .pt-toast-container,
+body [class*="toast"],
+body [class*="Toast"] {
+  background: #11141c !important;
+  border: 1px solid rgba(238, 240, 245, 0.10) !important;
+  color: #eef0f5 !important;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5) !important;
+}
+
+/* 同步面板暗黑化 */
+body #ptSyncPanel {
+  background: #11141c !important;
+  border: 1px solid rgba(238, 240, 245, 0.10) !important;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5) !important;
+}
+body #ptSyncPanel > div:first-child {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+/* 全局搜索弹窗暗黑化 */
+body #ptSearchOverlay > div {
+  background: #11141c !important;
+  border: 1px solid rgba(238, 240, 245, 0.10) !important;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5) !important;
+}
+body #ptSearchOverlay > div > div:first-child {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+body #ptSearchInput {
+  color: #fff !important;
+}
+body #ptSearchInput::placeholder {
+  color: rgba(255, 255, 255, 0.4) !important;
+}
+
+/* 用户信息弹窗暗黑化 */
+body #ptUserModal > div {
+  background: #11141c !important;
+  border: 1px solid rgba(238, 240, 245, 0.10) !important;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5) !important;
+  color: rgba(255, 255, 255, 0.9) !important;
+}
+body #ptUserModal h3 {
+  color: #fff !important;
+}
+body #ptUserModal label {
+  color: rgba(255, 255, 255, 0.6) !important;
+}
+body #ptUserModal input,
+body #ptUserModal select {
+  background: rgba(0, 0, 0, 0.3) !important;
+  border-color: rgba(255, 255, 255, 0.15) !important;
+  color: #fff !important;
+}
+body #ptUserModal input::placeholder {
+  color: rgba(255, 255, 255, 0.35) !important;
+}
+body #ptSkillsContainer {
+  background: rgba(0, 0, 0, 0.2) !important;
+  border-color: rgba(255, 255, 255, 0.15) !important;
+}
+
+/* 强制覆盖所有白色背景元素 - 更全面 */
+body [style*="background:#fff"],
+body [style*="background: #fff"],
+body [style*="background-color:#fff"],
+body [style*="background-color: #fff"],
+body [style*="background:white"],
+body [style*="background: white"] {
+  background: rgba(13, 14, 18, 0.98) !important;
+}
+body [style*="background:#f5f5f7"],
+body [style*="background: #f5f5f7"],
+body [style*="background:#fafafa"],
+body [style*="background: #fafafa"],
+body [style*="background:#f0f0f0"],
+body [style*="background: #f0f0f0"] {
+  background: rgba(255, 255, 255, 0.05) !important;
+}
+body [style*="color:#1d1d1f"],
+body [style*="color: #1d1d1f"],
+body [style*="color:#000"],
+body [style*="color: #000"],
+body [style*="color:#333"],
+body [style*="color: #333"] {
+  color: rgba(255, 255, 255, 0.9) !important;
+}
+body [style*="color:#86868b"],
+body [style*="color: #86868b"],
+body [style*="color:#666"],
+body [style*="color: #666"],
+body [style*="color:#999"],
+body [style*="color: #999"] {
+  color: rgba(255, 255, 255, 0.5) !important;
+}
+body [style*="border:1px solid #f0f0f0"],
+body [style*="border:1px solid #e5e5e7"],
+body [style*="border:1px solid #e0e0e0"],
+body [style*="border:1px solid #ddd"] {
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+/* 强制覆盖所有div的白色背景 */
+body div[style*="background:#fff"],
+body div[style*="background: #fff"] {
+  background: rgba(13, 14, 18, 0.98) !important;
+}
+
+/* ===== unslop · 全站长尾页统一深色收敛（Ink ramp） ===== */
+html, body { background: #0b0d14 !important; color: #eef0f5 !important; }
+h1, h2, h3, h4, .title, .page-title, .hero-title, .section-title, .tool-title,
+[class*="title"]:not([class*="subtitle"]):not([class*="sub-title"]):not([class*="Title"]),
+[class*="Title"]:not([class*="Subtitle"]) {
+  color: #eef0f5 !important;
+  font-weight: 600 !important;
+  text-transform: none !important;
+  letter-spacing: normal !important;
+  background-image: none !important;
+  -webkit-background-clip: initial !important;
+  -webkit-text-fill-color: #eef0f5 !important;
+  text-shadow: none !important;
+}
+[style*="background-clip"], [style*="text-fill-color"],
+[class*="gradient-text"], [class*="text-gradient"], [class*="gradient-title"] {
+  background-image: none !important;
+  color: #eef0f5 !important;
+  -webkit-text-fill-color: #eef0f5 !important;
+  text-shadow: none !important;
+}
+button, [class*="btn"], [class*="button"] {
+  transition: background-color 160ms cubic-bezier(0.22,1,0.36,1),
+              color 160ms cubic-bezier(0.22,1,0.36,1),
+              border-color 160ms cubic-bezier(0.22,1,0.36,1),
+              transform 160ms cubic-bezier(0.22,1,0.36,1) !important;
+}
+
+/* ===== unslop · 空态与上传区层级（Ink，全站单源） ===== */
+body .empty-state { padding: 48px 24px !important; }
+body .empty-state h3,
+body .empty-state .empty-title {
+  font-size: 15px !important; line-height: 22px !important; font-weight: 600 !important;
+  color: #eef0f5 !important; margin: 0 0 6px !important; letter-spacing: 0 !important;
+}
+body .empty-state p { font-size: 13px !important; line-height: 20px !important; color: #7a8296 !important; margin: 0 !important; }
+body .empty-state .icon svg, body .empty-state-icon svg, body .upload-icon svg,
+body .upload-zone-icon svg, body .expired-icon svg, body .ai-welcome-icon svg,
+body .mode-tab-icon svg, body .upload-card-icon svg { stroke: #7a8296 !important; opacity: 1 !important; }
+body .empty-state .icon, body .empty-state-icon, body .upload-icon,
+body .upload-zone-icon, body .expired-icon, body .ai-welcome-icon { opacity: 1 !important; }
+body .upload-card h3, body .upload-zone h3, body .upload-card .upload-text,
+body .upload-container h3 { font-size: 15px !important; line-height: 22px !important; font-weight: 600 !important; color: #eef0f5 !important; }
+body .upload-card p, body .upload-hint, body .upload-zone .upload-hint,
+body .upload-container p { font-size: 12px !important; line-height: 18px !important; color: #7a8296 !important; }
+
+/* 副标题：标题同一层的白字/600 权重会把标题和说明拉平成一段，
+   副标题只做说明，用次级文字色与常规字重。 */
+html body [class*="subtitle"], html body [class*="sub-title"],
+html body [class*="Subtitle"] {
+  color: #a3a9b8 !important;
+  font-weight: 400 !important;
+  letter-spacing: 0 !important;
+  font-size: 13px !important;
+  line-height: 20px !important;
+  text-transform: none !important;
+}
+html body .mm-header .mm-subtitle { max-width: 680px; }
+
+/* ===== unslop · 工具按钮语义分级 ===== */
+body .tool-btn.primary {
+  background: #eef0f5 !important; color: #0b0d14 !important;
+  border: 1px solid rgba(11,13,20,.12) !important; box-shadow: none !important;
+}
+body .tool-btn.primary:hover { background: #d6dbe4 !important; border-color: rgba(11,13,20,.18) !important; }
+body .tool-btn.info, body .tool-btn.warning, body .tool-btn.success {
+  background: #1a1e28 !important; color: #eef0f5 !important;
+  border: 1px solid rgba(238,240,245,.10) !important; box-shadow: none !important;
+}
+body .tool-btn.info:hover, body .tool-btn.warning:hover, body .tool-btn.success:hover {
+  background: #242935 !important; border-color: rgba(238,240,245,.16) !important;
+}
+body .tool-btn.danger {
+  background: #1a1e28 !important; color: #e5484d !important;
+  border: 1px solid rgba(229,72,77,.22) !important; box-shadow: none !important;
+}
+body .tool-btn.danger:hover { background: rgba(229,72,77,.10) !important; border-color: rgba(229,72,77,.32) !important; }
+
+/* ===== unslop · 用户资料弹窗内联浅色收口 ===== */
+body #ptUserModal [style*="background:#f9f9f9"], body #ptUserModal [style*="background: #f9f9f9"] {
+  background: #11141c !important; color: #7a8296 !important; border-color: rgba(238,240,245,.10) !important;
+}
+body #ptUserModal [style*="background:#000"], body #ptUserModal [style*="background: #000"] {
+  background: #eef0f5 !important; color: #0b0d14 !important;
+}
+body #ptUserModal [style*="color:#666"], body #ptUserModal [style*="color: #666"] { color: #7a8296 !important; }
+body #ptUserModal [style*="border:1px solid rgba(255,255,255,0.15)"] { border-color: rgba(238,240,245,.10) !important; }
+</style>
+<!-- 页面过渡动画 - 防止白屏，提升丝滑度 -->
+<link rel="stylesheet" href="/static/css/page-transition.css?v={{ STATIC_VERSION }}">
+<div id="page-transition-overlay"><div class="pt-loader"></div></div>
+<script src="/static/js/page-transition.js?v={{ STATIC_VERSION }}" defer></script>
+
+{# Potential-tools v6.0 统一 Apple 风格导航栏
+   用法：在 <body> 后添加 {% include '_navbar.html' %}
+   页面标题通过模板变量 nav_title 传入，未传时按路由兜底；
+   导航几何、图标尺寸、折叠规则全部在 static/css/page/_navbar.css 一处定义 #}
+<script>window._USER_PREFIX={{ (('u' ~ current_user.id ~ '_') if current_user else '') | tojson }};</script>
+{# v7.1 数据隔离：统一用户存储封装，确保所有 localStorage key 带用户前缀 #}
+<script src="/static/js/storage.js?v={{ STATIC_VERSION }}"></script>
+{# 阶段五性能优化：预加载关键 CSS，避免渲染阻塞 #}
+<link rel="preload" href="/static/css/design-system.css?v={{ STATIC_VERSION }}" as="style">
+<link rel="preload" href="/static/css/polish.css?v={{ STATIC_VERSION }}" as="style">
+{# v8.0 目标4：CDN 域名预解析 + 首屏关键 JS 预加载（不阻塞解析） #}
+<link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="preload" href="/static/js/storage.js?v={{ STATIC_VERSION }}" as="script">
+<link rel="preload" href="/static/js/pt-loader.js?v={{ STATIC_VERSION }}" as="script">
+<link rel="stylesheet" href="/static/css/polish.css?v={{ STATIC_VERSION }}">
+<link rel="stylesheet" href="/static/css/design-system.css?v={{ STATIC_VERSION }}">
+<link rel="stylesheet" href="/static/css/ai_assistant.css?v={{ STATIC_VERSION }}">
+<link rel="stylesheet" href="/static/css/v12-features.css?v={{ STATIC_VERSION }}">
+<link rel="stylesheet" href="/static/css/ui-polish.css?v={{ STATIC_VERSION }}">
+{# 导航样式放在全站样式之后加载：mobile.css / ui-polish.css / theme.css
+   都用 !important 写过导航，必须最后落笔才能收敛成一套 #}
+<link rel="stylesheet" href="/static/css/page/_navbar.css?v={{ STATIC_VERSION }}">
+<link rel="manifest" href="/static/manifest.json">
+<link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+<meta name="theme-color" content="#0b0d14">
+{# unslop · 主题守卫：全站固定深色，忽略历史 light 偏好 #}
+<script>
+(function () {
+  function key() { return (window._USER_PREFIX || "") + "toolbox_theme"; }
+  function force() {
+    try { if (localStorage.getItem(key()) !== "dark") { localStorage.setItem(key(), "dark"); } } catch (e) {}
+    if (document.documentElement.getAttribute("data-theme") !== "dark") {
+      document.documentElement.setAttribute("data-theme", "dark");
+    }
+  }
+  force();
+  if (document.readyState === "loading") { document.addEventListener("DOMContentLoaded", force); }
+  else { force(); }
+  if (window.MutationObserver) {
+    new MutationObserver(force).observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+  }
+})();
+</script>
+{# 阶段五：内联导航栏关键布局 CSS，防止 FOUC 和布局偏移 #}
+
+
+<meta name="theme-color" content="#0b0d14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="工具集">
+<meta name="csrf-token" content="{{ csrf_token }}">
+<meta name="app-version" content="v7.1.1">
+
+
+<script src="/static/js/performance.js?v={{ STATIC_VERSION }}" defer></script>
+<script src="/static/js/performance-enhanced.js?v={{ STATIC_VERSION }}" defer></script>
+<script src="/static/js/mobile-enhanced.js?v={{ STATIC_VERSION }}" defer></script>
+<script src="/static/js/v5-sync.js?v={{ STATIC_VERSION }}" defer></script>
+<script src="/static/js/team-share.js?v={{ STATIC_VERSION }}" defer></script>
+<script src="/static/js/notifications.js?v={{ STATIC_VERSION }}" defer></script>
+<script src="/static/js/version-history.js?v={{ STATIC_VERSION }}" defer></script>
+<script src="/static/js/ai_assistant.js?v={{ STATIC_VERSION }}" defer></script>
+{# 阶段五性能优化：动态脚本加载器、虚拟滚动、前端性能监控 #}
+<script src="/static/js/pt-loader.js?v={{ STATIC_VERSION }}" defer></script>
+<script src="/static/js/virtual-scroll.js?v={{ STATIC_VERSION }}" defer></script>
+<script src="/static/js/perf-monitor.js?v={{ STATIC_VERSION }}" defer></script>
+<script src="/static/js/ui-polish.js?v={{ STATIC_VERSION }}" defer></script>
+
+{% if request.path != '/' %}
+<a href="#main-content" class="skip-link">跳到主要内容</a>
+<nav class="pt-nav-bar" id="ptNavBar" role="navigation" aria-label="主导航">
+    <div class="pt-nav-left">
+        <a href="/" class="pt-nav-home" title="返回首页" aria-label="返回首页">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+        </a>
+        {% if nav_title %}
+        <span class="pt-nav-sep" aria-hidden="true"></span>
+        <span class="pt-nav-title">{{ nav_title }}</span>
+        {% endif %}
+    </div>
+    <div class="pt-nav-right">
+        <button class="pt-nav-icon-btn pt-nav-util" onclick="PTSearch.open()" title="全局搜索（⌘K）" aria-label="全局搜索">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.9-3.9"/></svg>
+        </button>
+        <button class="pt-nav-icon-btn pt-nav-util pt-nav-util-ai" onclick="AIAssistant.toggleChatPanel()" title="AI 助手" aria-label="AI 助手">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H5l-2 2V11.5A8.5 8.5 0 0 1 11.5 3h1A8.5 8.5 0 0 1 21 11.5z"/><circle cx="9" cy="11" r="1"/><circle cx="15" cy="11" r="1"/></svg>
+        </button>
+        {% if current_user %}
+        <button class="pt-nav-icon-btn pt-nav-util" id="notification-bell" title="通知" aria-label="通知">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+        </button>
+        {% endif %}
+        <button class="pt-nav-icon-btn pt-nav-util pt-nav-util-sync" onclick="PTNav.toggleSyncPanel(event)" id="ptSyncBtn" title="同步状态" aria-label="同步状态">
+            <span id="ptSyncIcon" class="pt-sync-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M18 10h-1.3A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></svg>
+            </span>
+            <span id="ptSyncDot" class="pt-sync-dot" style="display:none" aria-hidden="true"></span>
+        </button>
+        <span class="pt-nav-divider" aria-hidden="true"></span>
+        <a href="/project-assistant" class="pt-nav-icon-btn pt-nav-dest" title="项目状态 / CR 根因" aria-label="项目状态与 CR 根因分析">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L21 5"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        </a>
+        <a href="/teams" class="pt-nav-icon-btn pt-nav-dest" title="团队" aria-label="团队">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.9"/><path d="M16 3.1a4 4 0 0 1 0 7.8"/></svg>
+        </a>
+        <a href="/plugins" class="pt-nav-icon-btn pt-nav-dest" title="插件管理" aria-label="插件管理">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        </a>
+        <a href="/settings" class="pt-nav-icon-btn pt-nav-dest" title="设置" aria-label="设置">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.38a2 2 0 0 0-.73-2.73l-.15-.09a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+        </a>
+        {% if current_user and current_user.is_admin %}
+        <a href="/admin/users" class="pt-nav-icon-btn pt-nav-dest pt-nav-admin" title="用户管理" aria-label="用户管理">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/></svg>
+        </a>
+        <a href="/admin/performance" class="pt-nav-icon-btn pt-nav-dest pt-nav-admin" title="性能监控" aria-label="性能监控">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 14l4-4 4 4 5-5"/></svg>
+        </a>
+        {% endif %}
+        {% if nav_extra_html %}{{ nav_extra_html|safe }}{% endif %}
+        {% if current_user %}
+        <div class="pt-nav-user" onclick="PTNav.openUserModal()" title="{{ current_user.nickname or current_user.name }}" role="button" tabindex="0" aria-label="用户信息：{{ current_user.nickname or current_user.name }}" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();PTNav.openUserModal();}">
+            <div class="pt-nav-avatar">
+                {% if current_user.avatar %}
+                <img src="{{ current_user.avatar }}" alt="{{ current_user.nickname or current_user.name }}的头像" class="pt-nav-avatar-img" id="ptNavAvatar">
+                {% else %}
+                <span class="pt-nav-avatar-letter" id="ptNavAvatarLetter">{{ (current_user.nickname or current_user.name or '?')[:1] }}</span>
+                {% endif %}
+            </div>
+            <span class="pt-nav-user-name" id="ptNavUserName">{{ current_user.nickname or current_user.name }}</span>
+            <a href="/auth/logout" class="pt-nav-logout" title="退出登录" onclick="event.stopPropagation();">退出</a>
+        </div>
+        {% else %}
+        <a href="/login" class="pt-nav-login">登录</a>
+        {% endif %}
+    </div>
+</nav>
+<div id="main-content" tabindex="-1" style="outline:none;"></div>
+{% endif %}
+
+<!-- 同步详情面板 -->
+<div id="ptSyncPanel" class="pt-nav-panel" style="display:none;top:calc(var(--pt-nav-h) + 8px);right:16px;width:280px;overflow:hidden;">
+    <div class="pt-nav-panel-head">
+        <span class="pt-nav-panel-title">同步状态</span>
+        <span id="ptSyncPanelStatus" class="pt-nav-panel-meta">检查中...</span>
+    </div>
+    <div class="pt-nav-panel-body">
+        <div class="pt-nav-row"><span>最后同步</span><span id="ptSyncLastTime" class="pt-nav-row-value">--</span></div>
+        <div class="pt-nav-row"><span>待同步数据</span><span id="ptSyncPending" class="pt-nav-row-value">0 条</span></div>
+        <div class="pt-nav-row"><span>网络状态</span><span id="ptSyncNetwork" class="pt-nav-row-value">在线</span></div>
+    </div>
+    <div class="pt-nav-panel-foot">
+        <button onclick="PTNav.manualSync()" id="ptSyncManualBtn" class="pt-nav-btn-primary">立即同步</button>
+        <button onclick="PTNav.closeSyncPanel()" class="pt-nav-btn-secondary">关闭</button>
+    </div>
+</div>
+
+<!-- 全局搜索弹窗 -->
+<div id="ptSearchOverlay" class="pt-nav-overlay">
+    <div class="pt-nav-search" role="dialog" aria-modal="true" aria-label="全局搜索">
+        <div class="pt-nav-search-field">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.9-3.9"/></svg>
+            <input type="text" id="ptSearchInput" placeholder="搜索笔记、CR 数据、图表模板" autocomplete="off">
+            <span class="pt-nav-keycap">ESC</span>
+        </div>
+        <div id="ptSearchResults">
+            <div style="padding:32px 16px;color:#7a8296;font-size:13px;line-height:20px;text-align:center;">输入关键词搜索笔记、CR 分析与图表模板</div>
+        </div>
+    </div>
+</div>
+
+<!-- 用户信息编辑弹窗 -->
+<div id="ptUserModal" class="pt-nav-modal">
+    <div class="pt-nav-dialog" role="dialog" aria-modal="true" aria-label="编辑个人信息">
+        <div class="pt-nav-dialog-head">
+            <h3>编辑个人信息</h3>
+            <button onclick="PTNav.closeUserModal()" class="pt-nav-close" aria-label="关闭">&times;</button>
+        </div>
+        <div class="pt-nav-avatar-block">
+            <div id="ptModalAvatarPreview" class="pt-nav-avatar-preview"></div>
+            <div class="pt-nav-avatar-actions">
+                <label class="pt-nav-chip-btn">
+                    上传头像
+                    <input type="file" id="ptAvatarInput" accept="image/*" style="display:none;" onchange="PTNav.handleAvatarChange(event)">
+                </label>
+                <button onclick="PTNav.showAvatarUrlInput()" class="pt-nav-chip-btn" type="button">输入 URL</button>
+            </div>
+            <div id="ptAvatarUrlRow" style="display:none;margin-top:8px;">
+                <input type="text" id="ptAvatarUrlInput" class="pt-nav-field" placeholder="粘贴头像图片 URL">
+            </div>
+        </div>
+        <div class="pt-nav-form-row">
+            <label class="pt-nav-label" for="ptModalNickname">昵称</label>
+            <input type="text" id="ptModalNickname" class="pt-nav-field" placeholder="显示在导航栏的昵称">
+        </div>
+        <div class="pt-nav-form-row">
+            <label class="pt-nav-label" for="ptModalName">用户名</label>
+            <input type="text" id="ptModalName" class="pt-nav-field" placeholder="请输入用户名">
+        </div>
+        <div class="pt-nav-form-cols">
+            <div>
+                <label class="pt-nav-label" for="ptModalDepartment">部门</label>
+                <input type="text" id="ptModalDepartment" class="pt-nav-field" placeholder="如：研发部">
+            </div>
+            <div>
+                <label class="pt-nav-label" for="ptModalRole">角色</label>
+                <select id="ptModalRole" class="pt-nav-field">
+                    <option value="member">普通成员</option>
+                    <option value="leader">团队负责人</option>
+                    <option value="admin">管理员</option>
+                    <option value="guest">访客</option>
+                </select>
+            </div>
+        </div>
+        <div class="pt-nav-form-row">
+            <label class="pt-nav-label" for="ptModalEmail">邮箱</label>
+            <input type="email" id="ptModalEmail" class="pt-nav-field" readonly placeholder="邮箱不可修改">
+        </div>
+        <div class="pt-nav-form-row">
+            <label class="pt-nav-label" for="ptSkillInput">技能标签</label>
+            <div id="ptSkillsContainer" class="pt-nav-skills"></div>
+            <div style="display:flex;gap:6px;margin-top:6px;">
+                <input type="text" id="ptSkillInput" class="pt-nav-field" placeholder="输入技能后回车添加，如：Python">
+                <button onclick="PTNav.addSkill()" class="pt-nav-chip-btn pt-nav-field-btn" type="button">添加</button>
+            </div>
+        </div>
+        <div class="pt-nav-dialog-foot">
+            <button onclick="PTNav.closeUserModal()" class="pt-nav-btn-secondary" type="button">取消</button>
+            <button onclick="PTNav.saveUserProfile()" id="ptSaveProfileBtn" class="pt-nav-btn-primary" type="button">保存</button>
+        </div>
+    </div>
+</div>
+
+{# v5.3 协作功能：自动注入分享按钮到工具页面 #}
+{% if current_user and request.path not in ['/', '/login', '/settings'] %}
+<style>/* 分享入口统一由 team-share 承担，collab 注入的旧按钮（浅色胶囊）不再出现 */
+.pt-collab-btn,.pt-collab-float{display:none!important}</style>
+<script src="/static/js/collab.js?v={{ STATIC_VERSION }}" defer></script>
+
+{% endif %}
+
+<script src="/static/js/page/_navbar.js?v={{ STATIC_VERSION }}"></script>
+

@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CR 催办 · AIW&amp;IOT SW Dashboard</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236f9bb5' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M4 5h16v14H4z'/><path d='m4 7 8 6 8-6'/></svg>">
+    <link rel="stylesheet" href="/static/css/theme.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/mm.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/cr-reminder.css?v={{ STATIC_VERSION }}">
+</head>
+<body class="mmp-body crr-body">
+    {% include '_navbar.html' %}
+
+    <main class="crr-page">
+        <header class="crr-head">
+            <div class="crr-head-id">
+                <p class="crr-eyebrow">
+                    <a href="/multi-monitor">项目组合</a><span>/</span>
+                    <a id="crrProjectCrumb" href="/project/EKSANTOS">Santos</a><span>/</span>
+                    <span>CR 催办</span>
+                </p>
+                <div class="crr-title-row">
+                    <h1 class="crr-h1">CR 催办</h1>
+                    <span class="crr-key" id="crrProjectBadge">EKSANTOS</span>
+                </div>
+                <p class="crr-lede">从项目 CR 快照中筛出未解决 Blocker、Critical、Major，按 owner 汇总成一封催办邮件。发送前先确认收件人和范围，不会静默跳过未绑定邮箱的 owner。</p>
+            </div>
+            <div class="crr-head-actions">
+                <label class="crr-select">
+                    <span class="crr-sr">切换项目</span>
+                    <select id="crrProjectSelect" aria-label="切换项目"></select>
+                </label>
+                <a class="crr-btn crr-btn-ghost" id="crrEblLink" href="/ebl?project=EKSANTOS">EBL 电池寿命</a>
+                <button class="crr-btn crr-btn-secondary" id="crrRefreshBtn" type="button">刷新快照</button>
+                <button class="crr-btn crr-btn-secondary" id="crrBindBtn" type="button">邮箱绑定</button>
+            </div>
+        </header>
+
+        <div class="crr-banner" id="crrBanner" role="status" aria-live="polite">
+            <span class="crr-banner-dot" id="crrBannerDot"></span>
+            <span id="crrBannerText">正在读取 CR 快照…</span>
+            <span class="crr-banner-meta" id="crrBannerMeta"></span>
+        </div>
+
+        <section class="crr-kpis" aria-label="未解决 CR 概览">
+            <article class="crr-kpi">
+                <p class="crr-kpi-label">未解决 CR</p>
+                <div class="crr-kpi-value"><span id="crrTotal">—</span><small>条</small></div>
+                <p class="crr-kpi-foot" id="crrTotalFoot">—</p>
+            </article>
+            <article class="crr-kpi">
+                <p class="crr-kpi-label">Blocker</p>
+                <div class="crr-kpi-value is-blocker"><span id="crrBlocker">—</span><small>条</small></div>
+                <p class="crr-kpi-foot" id="crrBlockerFoot">最高优先级</p>
+            </article>
+            <article class="crr-kpi">
+                <p class="crr-kpi-label">Critical</p>
+                <div class="crr-kpi-value is-critical"><span id="crrCritical">—</span><small>条</small></div>
+                <p class="crr-kpi-foot" id="crrCriticalFoot">需尽快收敛</p>
+            </article>
+            <article class="crr-kpi">
+                <p class="crr-kpi-label">Major</p>
+                <div class="crr-kpi-value"><span id="crrMajor">—</span><small>条</small></div>
+                <p class="crr-kpi-foot" id="crrMajorFoot">常规跟踪</p>
+            </article>
+        </section>
+
+        <div class="crr-grid">
+            <div class="crr-main">
+                <section class="crr-panel">
+                    <div class="crr-panel-head">
+                        <div>
+                            <h2 class="crr-h2">发送范围</h2>
+                            <p class="crr-sub">单选一个严重度，或切到自定义手动勾选具体 CR。</p>
+                        </div>
+                        <span class="crr-scope-state" id="crrScopeState">Blocker</span>
+                    </div>
+                    <div class="crr-scope-grid" id="crrScopeGrid">
+                        <button class="crr-scope is-active" type="button" data-mode="blocker">
+                            <span class="crr-scope-top"><i class="crr-sev-dot is-blocker"></i>Blocker</span>
+                            <b id="crrScopeBlocker">—</b>
+                            <small>最高优先级，建议单独催办</small>
+                        </button>
+                        <button class="crr-scope" type="button" data-mode="critical">
+                            <span class="crr-scope-top"><i class="crr-sev-dot is-critical"></i>Critical</span>
+                            <b id="crrScopeCritical">—</b>
+                            <small>影响主流程，需尽快收敛</small>
+                        </button>
+                        <button class="crr-scope" type="button" data-mode="major">
+                            <span class="crr-scope-top"><i class="crr-sev-dot is-major"></i>Major</span>
+                            <b id="crrScopeMajor">—</b>
+                            <small>一般缺陷，按计划处理</small>
+                        </button>
+                        <button class="crr-scope" type="button" data-mode="custom">
+                            <span class="crr-scope-top"><i class="crr-sev-dot is-custom"></i>自定义</span>
+                            <b id="crrScopeCustom">0</b>
+                            <small>手动勾选具体 CR</small>
+                        </button>
+                    </div>
+                </section>
+
+                <section class="crr-panel crr-custom-panel" id="crrCustomPanel" hidden>
+                    <div class="crr-panel-head">
+                        <div>
+                            <h2 class="crr-h2">自定义 CR</h2>
+                            <p class="crr-sub">勾选后按 owner 汇总发送，不会按 CR 逐条发送。</p>
+                        </div>
+                        <button class="crr-btn crr-btn-ghost" id="crrCustomAll" type="button">全选当前结果</button>
+                    </div>
+                    <div class="crr-custom-tools">
+                        <input class="crr-input" id="crrCustomSearch" type="search" placeholder="搜索 CR 号、标题、模块或 owner">
+                        <label class="crr-select crr-select-sm">
+                            <span class="crr-sr">严重度筛选</span>
+                            <select id="crrCustomSeverity">
+                                <option value="all">全部严重度</option>
+                                <option value="blocker">Blocker</option>
+                                <option value="critical">Critical</option>
+                                <option value="major">Major</option>
+                            </select>
+                        </label>
+                    </div>
+                    <div class="crr-custom-list">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th class="crr-check-col"><input type="checkbox" id="crrCustomAllBox" aria-label="全选当前结果"></th>
+                                    <th>CR</th>
+                                    <th>级别</th>
+                                    <th>标题 / 模块</th>
+                                    <th>Owner</th>
+                                    <th>状态</th>
+                                    <th class="crr-num-col">未解决</th>
+                                </tr>
+                            </thead>
+                            <tbody id="crrCustomRows"></tbody>
+                        </table>
+                    </div>
+                    <p class="crr-empty" id="crrCustomEmpty" hidden>当前筛选没有匹配的 CR。</p>
+                </section>
+
+                <section class="crr-panel">
+                    <div class="crr-panel-head">
+                        <div>
+                            <h2 class="crr-h2">收件人预览</h2>
+                            <p class="crr-sub">一个 owner 一封汇总邮件；邮箱未匹配会阻止发送，先去绑定。</p>
+                        </div>
+                        <span class="crr-count-pill" id="crrRecipientPill">0 位 owner</span>
+                    </div>
+                    <div class="crr-table-wrap">
+                        <table class="crr-table">
+                            <thead>
+                                <tr>
+                                    <th>Owner</th>
+                                    <th>收件邮箱</th>
+                                    <th class="crr-num-col">CR</th>
+                                    <th>级别构成</th>
+                                    <th>绑定状态</th>
+                                </tr>
+                            </thead>
+                            <tbody id="crrRecipientRows"></tbody>
+                        </table>
+                    </div>
+                    <p class="crr-empty" id="crrRecipientEmpty" hidden>当前范围没有收件人。</p>
+                </section>
+            </div>
+
+            <aside class="crr-rail">
+                <section class="crr-summary">
+                    <div class="crr-summary-head">
+                        <p class="crr-kicker">本次发送</p>
+                        <span class="crr-scope-state" id="crrSummaryScope">Blocker</span>
+                    </div>
+                    <div class="crr-summary-count"><span id="crrSummaryTotal">0</span><small>个 CR</small></div>
+                    <dl class="crr-summary-list">
+                        <div><dt>收件人</dt><dd id="crrSummaryOwners">0 位</dd></div>
+                        <div><dt>邮件数</dt><dd id="crrSummaryMails">0 封</dd></div>
+                        <div><dt>抄送</dt><dd id="crrSummaryCc">未设置</dd></div>
+                        <div><dt>发件邮箱</dt><dd id="crrSummarySender">未绑定</dd></div>
+                    </dl>
+                    <div class="crr-summary-warning" id="crrSummaryWarning" hidden></div>
+                    <button class="crr-btn crr-btn-primary crr-send-btn" id="crrSendBtn" type="button" disabled>发送催办</button>
+                    <p class="crr-summary-foot">发送前会再次确认收件人与 CR 范围。邮件内容由系统模板生成，不经过 AI 改写。</p>
+                </section>
+
+                <section class="crr-panel crr-history-panel">
+                    <div class="crr-panel-head">
+                        <div>
+                            <h2 class="crr-h2">发送记录</h2>
+                            <p class="crr-sub">最近 8 次催办。</p>
+                        </div>
+                    </div>
+                    <div class="crr-history" id="crrHistory"></div>
+                    <p class="crr-empty" id="crrHistoryEmpty" hidden>还没有发送记录。</p>
+                </section>
+            </aside>
+        </div>
+    </main>
+
+    <div class="crr-modal" id="crrBindModal" hidden>
+        <div class="crr-modal-backdrop" data-crr-close></div>
+        <div class="crr-modal-card" role="dialog" aria-modal="true" aria-labelledby="crrBindTitle">
+            <header class="crr-modal-head">
+                <div>
+                    <p class="crr-kicker">邮箱绑定</p>
+                    <h2 id="crrBindTitle">发件邮箱与 owner 收件地址</h2>
+                </div>
+                <button class="crr-icon-btn" type="button" data-crr-close aria-label="关闭">×</button>
+            </header>
+
+            <section class="crr-modal-section">
+                <div class="crr-section-head">
+                    <div>
+                        <h3>发件邮箱</h3>
+                        <p>使用系统 SMTP 配置。密码留空表示保持已保存的授权码。</p>
+                    </div>
+                    <button class="crr-btn crr-btn-secondary" id="crrSmtpTest" type="button">测试连接</button>
+                </div>
+                <div class="crr-form-grid">
+                    <label><span>SMTP 服务器</span><input class="crr-input" id="crrSmtpHost" type="text" placeholder="smtp.example.com"></label>
+                    <label><span>端口</span><input class="crr-input" id="crrSmtpPort" type="number" placeholder="587"></label>
+                    <label><span>发件邮箱</span><input class="crr-input" id="crrSmtpUser" type="email" placeholder="name@company.com"></label>
+                    <label><span>发件人名称</span><input class="crr-input" id="crrSmtpFrom" type="text" placeholder="Santos SPM"></label>
+                    <label class="crr-form-wide"><span>密码 / 授权码</span><input class="crr-input" id="crrSmtpPass" type="password" placeholder="留空则保持不变"></label>
+                    <label class="crr-check"><input type="checkbox" id="crrSmtpTls" checked> 启用 TLS（465 端口走 SSL，587 端口走 STARTTLS）</label>
+                </div>
+                <div class="crr-form-actions">
+                    <button class="crr-btn crr-btn-primary" id="crrSmtpSave" type="button">保存发件邮箱</button>
+                    <span class="crr-form-hint" id="crrSmtpHint">未配置</span>
+                </div>
+            </section>
+
+            <section class="crr-modal-section">
+                <div class="crr-section-head">
+                    <div>
+                        <h3>owner 收件邮箱</h3>
+                        <p>默认读取 CR 的 developer 邮箱；可在这里覆盖或补全。</p>
+                    </div>
+                </div>
+                <div class="crr-bind-list">
+                    <table>
+                        <thead><tr><th>Owner</th><th class="crr-num-col">CR</th><th>收件邮箱</th><th>显示名</th></tr></thead>
+                        <tbody id="crrBindRows"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="crr-modal-section">
+                <div class="crr-form-grid">
+                    <label class="crr-form-wide"><span>固定抄送</span><input class="crr-input" id="crrBindCc" type="text" placeholder="多人用逗号分隔，可留空"></label>
+                    <label class="crr-form-wide"><span>邮件签名</span><textarea class="crr-input crr-textarea" id="crrBindSignature" rows="3" placeholder="例如：Wang Yongshuo · Santos SPM"></textarea></label>
+                </div>
+                <div class="crr-form-actions">
+                    <button class="crr-btn crr-btn-primary" id="crrBindSave" type="button">保存收件人绑定</button>
+                    <span class="crr-form-hint" id="crrBindHint"></span>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <div class="crr-modal" id="crrConfirmModal" hidden>
+        <div class="crr-modal-backdrop" data-crr-confirm-close></div>
+        <div class="crr-modal-card crr-confirm-card" role="dialog" aria-modal="true" aria-labelledby="crrConfirmTitle">
+            <header class="crr-modal-head">
+                <div>
+                    <p class="crr-kicker">发送确认</p>
+                    <h2 id="crrConfirmTitle">确认发送催办邮件</h2>
+                </div>
+                <button class="crr-icon-btn" type="button" data-crr-confirm-close aria-label="关闭">×</button>
+            </header>
+            <div class="crr-confirm-body" id="crrConfirmBody"></div>
+            <div class="crr-modal-actions">
+                <button class="crr-btn crr-btn-secondary" type="button" data-crr-confirm-close>取消</button>
+                <button class="crr-btn crr-btn-primary" id="crrConfirmSend" type="button">确认并发送</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="/static/js/page/cr_reminder.js?v={{ STATIC_VERSION }}"></script>
+</body>
+</html>

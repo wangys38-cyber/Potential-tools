@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF快转</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%231d1d1f%22 stroke-width=%222%22><rect x=%223%22 y=%223%22 width=%2218%22 height=%2218%22 rx=%222%22/><path d=%22M9 9h6v6H9z%22/></svg>">
+    <link rel="stylesheet" href="/static/css/theme.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/md2pdf.css?v={{ STATIC_VERSION }}">
+
+<link rel="stylesheet" href="/static/css/ux-enhancements.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/de-ai.css?v={{ STATIC_VERSION }}"><link rel="stylesheet" href="/static/css/components.css?v={{ STATIC_VERSION }}">    <link rel="stylesheet" href="/static/css/mobile.css?v={{ STATIC_VERSION }}">
+
+    <link rel="stylesheet" href="/static/css/design-system.css?v={{ STATIC_VERSION }}">
+    {# v8.0 目标4：Mermaid 改为按需加载，预览首次出现图表时才通过 PTLoader 动态拉取 #}
+    
+<link rel="stylesheet" href="/static/css/page/md2pdf.css?v={{ STATIC_VERSION }}">
+    <!-- 直接引入 Mermaid，确保图表能渲染（用本地 vendor 文件，避免 CDN 不可达导致 window.mermaid 未加载、预览不出图） -->
+    <script src="/static/vendor/mermaid.min.js"></script>
+    <script>
+        if (window.mermaid) {
+            mermaid.initialize({
+                startOnLoad: false,
+                theme: 'default',
+                securityLevel: 'loose',
+                flowchart: { useMaxWidth: true, htmlLabels: true },
+                sequence: { useMaxWidth: true },
+                gantt: { useMaxWidth: true }
+            });
+        }
+    </script>
+    <meta name="theme-color" content="#0b0d14">
+    <meta name="msapplication-TileColor" content="#0b0d14">
+    <meta name="msapplication-navbutton-color" content="#0b0d14">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<!-- first-screen-compose -->
+<style>
+/* 内容不足一屏时垂直居中，避免底部死空带；内容超出一屏时该规则自动失效 */
+@media (min-height: 640px) {
+  .container { min-height: calc(100vh - 116px); display: flex; flex-direction: column; justify-content: center; }
+}
+</style>
+</head>
+<body>
+{% include '_navbar.html' %}
+
+    <div class="container">
+        <div class="watermark-settings">
+            <label for="watermarkInput">
+                <span>自定义水印：</span>
+            </label>
+            <input type="text" id="watermarkInput" placeholder="输入水印内容，默认为 Motorola + 日期" value="">
+            <div class="hint">默认格式：Motorola 2026年07月21日</div>
+        </div>
+
+        <div class="upload-area" id="uploadArea">
+            <input type="file" id="fileInput" accept=".md,.docx,.xlsx,.xls">
+            <div class="upload-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg></div>
+            <div class="upload-text">点击或拖拽上传 Markdown、Word 或 Excel 文件</div>
+            <div class="upload-hint">支持 .md、.docx、.xlsx、.xls 文件，自动添加自定义水印</div>
+        </div>
+
+        <div class="excel-actions" id="excelActions" style="display: none;">
+            <button class="btn btn-excel" id="excelParseBtn">
+                <span id="excelParseText">解析Excel文件</span>
+            </button>
+            <button class="btn" id="excelCancelBtn" style="background: #8e8e93; color: #fff;">
+                <span>取消</span>
+            </button>
+        </div>
+
+        <div class="excel-panel" id="excelPanel" style="display: none;">
+            <div class="excel-panel-header">
+                <h3> AI 智能整理结果</h3>
+                <span class="excel-panel-hint">已识别工作表和数据分类，请选择需要输出的内容</span>
+            </div>
+            <div class="excel-summary" id="excelSummary"></div>
+            <div class="excel-sheets" id="excelSheets"></div>
+            <div class="excel-generate-area">
+                <div class="excel-selected-info" id="excelSelectedInfo">已选择 0 个工作表</div>
+                <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
+                    <label style="font-size:13px;color:var(--text-secondary);white-space:nowrap;"> 报告标题：</label>
+                    <input type="text" id="excelCustomTitle" placeholder="自定义报告标题（可选）" 
+                        style="flex:1;padding:10px 14px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-secondary);font-size:13px;outline:none;transition:border 0.2s;">
+                </div>
+                <button class="btn btn-primary" id="excelGenerateBtn">
+                    <span class="spinner" id="excelSpinner" style="display: none;"></span>
+                    <span id="excelGenerateText">生成PDF报告</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="excel-mode-switch" id="excelModeSwitch" style="display: none;">
+            <button class="excel-mode-btn active" id="modeAI">
+                <span>AI 智能整理</span>
+            </button>
+            <button class="excel-mode-btn" id="modeManual">
+                <span>手动选择数据</span>
+            </button>
+        </div>
+
+        <div class="excel-select-area" id="excelSelectArea">
+            <div class="excel-select-tabs" id="excelSelectTabs"></div>
+            <div class="excel-select-toolbar">
+                <div class="toolbar-left">
+                    <button class="excel-select-btn" id="selectAllRows">全选当前Sheet</button>
+                    <button class="excel-select-btn" id="deselectAllRows">取消全选</button>
+                    <button class="excel-select-btn" id="invertSelection">反选</button>
+                </div>
+                <div class="toolbar-right">
+                    <div class="excel-select-info">
+                        已选择 <strong id="selectedRowCount">0</strong> 行数据
+                    </div>
+                </div>
+            </div>
+            <div class="excel-select-table-wrapper">
+                <table class="excel-select-table" id="excelSelectTable"></table>
+            </div>
+            <div class="excel-select-footer">
+                <div style="display:flex;align-items:center;gap:12px;flex:1;">
+                    <div class="excel-select-info" id="excelSelectSummary">请选择需要导出的数据行</div>
+                    <input type="text" id="excelSelectCustomTitle" placeholder="自定义报告标题（可选）" 
+                        style="flex:1;padding:8px 12px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-secondary);font-size:12px;outline:none;max-width:300px;">
+                </div>
+                <button class="btn btn-primary" id="excelSelectGenerateBtn">
+                    <span class="spinner" id="excelSelectSpinner" style="display: none;"></span>
+                    <span id="excelSelectGenerateText">生成PDF报告</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="excel-organize-area" id="excelOrganizeArea">
+            <div class="excel-organize-title">
+                 告诉 AI 你想要什么
+            </div>
+            <textarea class="excel-organize-input" id="excelOrganizeInput" placeholder="例如：&#10;• 找出薪资最高的3名员工&#10;• 按部门统计人数和平均薪资&#10;• 提取「APP重构」项目的所有信息&#10;• 查找张三的所有记录&#10;• 汇总各项目的完成度"></textarea>
+            <div class="excel-organize-tips">
+                 试试这些：
+                <span class="tip-item" data-text="薪资最高的前3名">薪资最高的前3名</span>
+                <span class="tip-item" data-text="按部门统计人数">按部门统计人数</span>
+                <span class="tip-item" data-text="薪资平均值">薪资平均值</span>
+                <span class="tip-item" data-text="提取APP重构项目的所有信息">提取某项目的所有信息</span>
+                <span class="tip-item" data-text="查找张三的所有记录">查找某人的所有记录</span>
+                <span class="tip-item" data-text="项目完成度排序">项目完成度排序</span>
+            </div>
+            <div class="excel-organize-hint">
+                <strong> 跨Sheet搜索：</strong> 输入项目名、人名等关键词，AI 会在所有工作表中查找相关信息并汇总展示
+            </div>
+            <div class="excel-organize-actions">
+                <button class="btn btn-organize" id="excelOrganizeBtn">
+                    <span class="spinner" id="excelOrganizeSpinner" style="display: none;"></span>
+                    <span id="excelOrganizeText"> 智能整理预览</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="excel-preview-area" id="excelPreviewArea">
+            <div class="excel-preview-header">
+                <div class="excel-preview-title"> 整理预览</div>
+                <div class="excel-preview-summary" id="excelPreviewSummary"></div>
+            </div>
+            <div class="excel-preview-content" id="excelPreviewContent"></div>
+            <div class="excel-preview-footer">
+                <button class="btn" id="excelPreviewBackBtn" style="background: #8e8e93; color: #fff;">
+                    ← 返回修改
+                </button>
+                <button class="btn btn-primary" id="excelPreviewGenerateBtn">
+                    <span class="spinner" id="excelPreviewSpinner" style="display: none;"></span>
+                    <span id="excelPreviewGenerateText"> 确认生成PDF</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="progress-container" id="progressContainer">
+            <div class="progress-header">
+                <h3> 批量转换进度</h3>
+                <span class="progress-info" id="progressInfo">0/0 文件</span>
+            </div>
+            <div class="progress-bar">
+                <div class="progress-fill" id="progressFill" style="width: 0%"></div>
+            </div>
+            <div class="file-list" id="fileList"></div>
+            <button class="btn btn-success download-all-btn" id="downloadAllBtn">
+                <span>下载全部PDF</span>
+            </button>
+        </div>
+
+        <div class="main-content">
+            <div class="panel">
+                <div class="panel-header">
+                    <div class="icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M16 18l6-6-6-6"/><path d="M8 6L2 12l6 6"/></svg></div>
+                    <h2>Markdown 编辑</h2>
+                </div>
+                <div class="editor-area">
+                    <textarea id="editor" placeholder="在此输入Markdown内容...&#10;&#10;示例：&#10;# 标题&#10;**加粗文本**&#10;*斜体文本*&#10;- 列表项&#10;```python&#10;code&#10;```"></textarea>
+                </div>
+            </div>
+
+            <div class="panel">
+                <div class="panel-header">
+                    <div class="icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></div>
+                    <h2>实时预览</h2>
+                </div>
+                <div class="preview-area" id="preview">
+                    <p style="text-align: center; color: #999; margin-top: 50px;">输入内容后将在这里显示预览效果</p>
+                </div>
+                <div class="watermark-preview" id="watermark">Motorola 2026年07月21日</div>
+            </div>
+        </div>
+
+        <div class="actions">
+            <button class="btn btn-primary" id="convertBtn">
+                <span class="spinner" id="convertSpinner" style="display: none;"></span>
+                <span id="convertText">转换为PDF</span>
+            </button>
+            <button class="btn btn-upload" id="uploadBtn">
+                <span class="spinner" id="uploadSpinner" style="display: none;"></span>
+                <span id="uploadText">markdown转PDF</span>
+            </button>
+            <button class="btn btn-word" id="wordBtn">
+                <span>Word转PDF</span>
+            </button>
+            <button class="btn batch-btn" id="batchBtn">
+                <span>批量转换</span>
+            </button>
+            <button class="btn btn-success" id="downloadBtn" disabled>
+                <span>下载PDF</span>
+            </button>
+        </div>
+    </div>
+
+    <div class="footer">
+        <p>Powered by <a href="#" target="_blank">Yongshuo</a> | Support: Markdown (.md) | Word (.docx)</p>
+    </div>
+
+    <script src="/static/js/md2pdf.js?v={{ STATIC_VERSION }}"></script>
+    <script>window._USER_PREFIX='{% if current_user %}u{{ current_user.id }}_{% endif %}';</script>
+    
+    <script src="/static/js/components.js?v={{ STATIC_VERSION }}"></script>
+<script src="/static/js/v5-ux.js?v={{ STATIC_VERSION }}"></script>
+<script src="/static/js/v5-sync.js?v={{ STATIC_VERSION }}"></script>
+<script src="/static/js/ux-enhancements.js?v={{ STATIC_VERSION }}"></script>
+<script src="/static/js/page/md2pdf.js?v={{ STATIC_VERSION }}"></script>
+<!-- Mermaid 自动渲染：监听预览区域变化，自动渲染图表 -->
+<script>
+(function() {
+    var renderTimer = null;
+    function renderMermaid() {
+        if (!window.mermaid) return;
+        var preview = document.getElementById('preview');
+        if (!preview) return;
+        var mermaidBlocks = preview.querySelectorAll('.mermaid:not([data-processed])');
+        if (mermaidBlocks.length === 0) return;
+        mermaidBlocks.forEach(function(block, idx) {
+            block.id = 'mermaid-' + Date.now() + '-' + idx;
+        });
+        try {
+            mermaid.run({ querySelector: '.mermaid:not([data-processed])' });
+        } catch(e) {
+            console.warn('Mermaid 渲染失败，重试:', e);
+            setTimeout(function() {
+                try { mermaid.run({ querySelector: '.mermaid:not([data-processed])' }); } catch(e2) {}
+            }, 500);
+        }
+    }
+    // 监听预览区域变化
+    var preview = document.getElementById('preview');
+    if (preview) {
+        var observer = new MutationObserver(function() {
+            clearTimeout(renderTimer);
+            renderTimer = setTimeout(renderMermaid, 300);
+        });
+        observer.observe(preview, { childList: true, subtree: true });
+    }
+    // 页面加载完成后也尝试渲染一次
+    window.addEventListener('load', function() {
+        setTimeout(renderMermaid, 500);
+    });
+})();
+</script>
+
+<script>
+(function(){
+  var area = document.getElementById('uploadArea'), input = document.getElementById('fileInput');
+  if (!area || !input) return;
+  area.setAttribute('data-v5-drop-local', '');
+  ['dragenter', 'dragover'].forEach(function (t) {
+    area.addEventListener(t, function (e) { e.preventDefault(); area.classList.add('is-dragover'); });
+  });
+  area.addEventListener('dragleave', function () { area.classList.remove('is-dragover'); });
+  area.addEventListener('drop', function (e) {
+    e.preventDefault();
+    area.classList.remove('is-dragover');
+    var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (!f) return;
+    try {
+      var dt = new DataTransfer();
+      dt.items.add(f);
+      input.files = dt.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    } catch (err) { /* 老浏览器退化成点选 */ }
+  });
+})();
+</script>
+</body>
+</html>

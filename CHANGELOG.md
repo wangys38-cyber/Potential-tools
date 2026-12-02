@@ -1,0 +1,1705 @@
+# Potential-tools 更新日志
+
+# v11.1.0 — 2026-12-03
+
+## Reliable Delivery：跑得住、送得到、换得掉
+
+### 守护自愈
+- `scripts/watchdog.ps1` 重写：30 秒巡检；连续 3 次 `/health` 失败才重启；日志 5MB 轮转；启动 300 秒超时；20 秒启动冷却。
+- `app.py` 增加反向守护：watchdog 进程缺失时每 60 秒检查，180 秒未恢复则自动拉起，形成应用与守护互保。
+- 计划任务重复触发受限于管理员权限，登录触发 + 双进程互保作为等效方案。
+
+### 冷启动
+- `/health` 增加 `components.knowledge`（`loading/ready/error`）、`boot_seconds`、`knowledge_ready_at`。
+- 知识库模型保持后台预热，端口先监听；实测从进程启动到端口可用约 14 秒。
+
+### 通知补发
+- 执行结果新增 `deliveries` 分通道状态（`ok/failed/skipped` + `reason`）。
+- 邮件 HTML / 飞书文本按任务落盘 `data/scheduler/artifacts/`，每类保留最近 10 期。
+- 新增 `POST /api/scheduler/tasks/<id>/resend`：只补发最近一次成功产物，不重跑任务、不新增笔记。
+- 任务列表显示通道状态点，失败时可点“补发”；补发历史写回日志 `resend_history`（保留 5 次）。
+
+### AI 能力注册表
+- 新增 `services/ai/capabilities.py`：服务商、模型别名、固定温度、视觉模型、动态 `/models` 发现（6 秒超时、1 小时缓存、失败回退静态清单）。
+- Kimi 系列固定 `temperature=1`，不再靠 400 试错；`kimi-k2.6` 等旧 ID 自动迁移。
+- 设置页新增“刷新模型”，`/api/ai-models?refresh=1` 获取服务商真实模型。
+
+### 部署与备份
+- 新增 `scripts/deploy_local.ps1`：数据备份、代码快照、覆盖升级、60 秒健康校验、失败自动回滚。
+- 新增 `scripts/restore_backup.ps1` / `restore_backup.py`：恢复到独立目录，复制表结构、恢复调度文件、执行 `integrity_check`。
+- 每日备份补 `data/scheduler/tasks.json`、`logs.json` 与 `uploads` 清单。
+- 云主机旧部署已停止并标记只读快照。
+
+### 验证
+- `pytest tests -q`：新增 `test_scheduler_resend`（6 个用例）、`test_ai_capabilities`（8 个用例）。
+- 冷启动与杀进程自愈演练记录见 `docs/RELIABILITY_DRILLS.md`。
+
+# v11.0.2 — 2026-11-20
+
+## OneDrive 无权限也能用
+
+- **本地 OneDrive 备份模式**：没有 Azure 应用注册权限时，自动探测本机 `OneDrive` / `OneDriveCommercial` 同步目录，把知识库原始文档直接写入 `<OneDrive>\Potential-tools-KB`，由 OneDrive 桌面客户端自动上传；无需 OAuth 凭据。
+- **模式自动切换**：已绑定 Graph OAuth 时走云端 API；未绑定但本机存在 OneDrive 目录时走本地同步目录；两者都不可用时才显示配置指引。
+- **页面状态**：本地模式显示“本地 OneDrive 文件夹”，按钮为“同步”，不再出现“未配置”死按钮。
+- 显式目录可用 `ONEDRIVE_LOCAL_DIR` 覆盖；OAuth 仍作为可选方式保留。
+
+# v11.0.1 — 2026-11-20
+
+## 云盘切换与运行可靠性
+
+- **知识库云盘**：移除坚果云 WebDAV（`services/webdav_cloud.py` 删除），改为 Microsoft OneDrive（Graph OAuth）。绑定走 Microsoft 账号授权，token 加密存于 `app_config`；原始文档备份到 `Potential-tools-KB`。配置项 `ONEDRIVE_CLIENT_ID` / `ONEDRIVE_CLIENT_SECRET` / `ONEDRIVE_REDIRECT_URI` / `ONEDRIVE_FOLDER`。
+- **知识库后台同步**：项目状态同步改为进程内队列，同一项目只保留最新待同步快照，日报保存和快照刷新不再等待切片/嵌入。
+- **计划库读取**：计划列表 60 秒缓存，保存/删除即失效；项目名改为词边界匹配，避免 `Santos` 误配到其他含该子串的计划。
+- **运行可靠性**：watchdog 改为 `/api/scheduler/status` HTTP 健康检查，连续 2 次失败才重启；watchdog 与 app runtime 日志按大小轮转。
+- **开发依赖**：`requirements-dev.txt` 增加 `ruff` / `mypy`。
+- **修复**：恢复上一提交中被清空的 `services/plan_schedule.py` 与两份测试文件。
+
+# v11.0.0 — 2026-11-12
+
+## 一个项目，一个工作台
+
+这一版把项目从“值班台里的一行”变成可独立打开的首页：健康、计划、行动、证据在一页里，项目上下文跟着走，每个区块自己说明数据有多新。
+
+- **项目工作台**：新增 `/project/<KEY>` 与 `GET /api/project/<KEY>/workspace`。workspace 只编排既有 `pa_snapshot`、`health_score`、`mm_insights.build_plan_dashboard`、`report_actions.ledger_summary`，不复制健康分/计划算法；未知 Key 返回 404 和候选项目列表，不落到 Santos。
+- **四块一页**：`Now / Plan / Next / Evidence`。Now 保留健康分、趋势、四项统计与优先 BC；Plan 显示软件计划、模块到期/延期/逾期、下一节点与口径；Next 给 3 条可执行动作；Evidence 列出来源与时间。
+- **上下文 SSOT**：`/project-assistant` 与 `/plan-generator` 启动时都优先读 `?project`，再回退本地最近项目；值班台计划行改为“项目工作台 → `/project/<KEY>`”与“计划生成器 → `/plan-generator?project=<KEY>`”，运行路径不再默认 EKSANTOS。
+- **区块级新鲜度**：快照 24h、计划 24h、行动台账 7d；每块返回 `as_of / source / state / age_hours / max_age_hours`，缺失显示“缺失”、过期显示“旧”，stale 只影响对应区块。
+- **计划实际完成日**：节点新增 `doneDate`；`doneDate` 存在时以实际完成日对 CWV 判按期/延期，`basis=actual`；缺失时仍用计划日期代理，`basis=plan`；同模块混用时 `basis=mixed`。计划生成器节点抽屉可填写“实际完成日期”，完成口径随状态和日期即时联动。
+- **Next 3**：按逾期 → 优先级 → due 排序，页面显示编号、Owner、Due、来源、Gate 与 P1/逾期标记。
+- **项目内只读 Copilot**：`/api/project/chat` 把 workspace 摘要压进系统提示，回答可引用健康、计划、Next 3 与各区块时间；提示词明确“只引用数字/时间，缺失就说缺失，本工作台只读，可基于 Next 3 解释优先级但不新增行动、不执行写操作”。
+- **错误与空态**：未知项目 Key 显示“未找到项目 + Key”和候选项目列表，四块改为明确错误文案，Ask 禁用并说明原因；网络失败同样不再停留在“读取中”。
+- **移动端**：390 首屏只保留项目头 + Now，Plan/Actions/Evidence 顺序下移；头部压缩为项目选择 + 双按钮，风险标题改为换行；1440/1024/390 无横向溢出、无 pageerror。
+- **测试与版本**：新增 7 条 workspace 测试（actual/plan/mixed、freshness、Next 3、doneDate、AI context），全量 **208 passed**；`/health` 200，版本 `11.0.0`。
+
+**本版不做**：重做 `/multi-monitor` 组合视图；第二套设计系统；为无计划项目造计划；权限/SSO/多租户；自动创建 CR 或自动发报告。
+
+---
+
+# v10.10.0 — 2026-11-12
+
+## 计划可信，值班台能追
+
+这一版把“计划数字代表谁”写清楚，并让计划行可以继续往下查；不重做值班台，不铺新工具页。
+
+- **计划显式关联**：计划 `meta.projectKey` 优先于计划名模糊匹配；显式 Key 指向不存在的项目时进入 `invalid_links`，不再静默回退名称匹配。仍保持一份计划最多主关联一个项目。
+- **覆盖口径单列**：`GET /api/project/insights` 新增 `data.coverage`，区分 `linked / unlinked_project / no_plan / unlinked_plan / invalid`；恒等式为 `linked_count + unlinked_project_count + no_plan_count = project_count`。
+- **当前真实口径**：7 个项目中 3 个已关联，Pasha Row 有候选计划但未分配上（`unlinked_project`），Andes / Harmony / Atlas 无计划；`unlinked_plan_count = 0`。首屏 KPI 显示 `3/7 项目 · 29/35 节点 · 5 逾期`，`83%` 不再被读成全组合。
+- **首屏可跳转**：第 5 个 KPI 支持点击、Enter / Space，跳到 `#mmpPlansTitle`；1440×900 首屏完整露出计划区标题与 meta，第一行贴底提示继续滚动。
+- **页脚拆状态**：分别输出“无计划 / 计划未关联 / 未匹配计划 / 显式关联失效”，空项不显示；Pasha Row 与无计划项目不再共用一句“未关联”。
+- **计划行钻取**：每行提供“项目助手 → `/project-assistant?project=<KEY>`”与“计划生成器 → `/plan-generator`”；行本身仍不可点击，避免与左侧项目选中混淆。
+- **计划生成器可修正关联**：画布 meta 增加“关联项目”下拉，读取 `/api/project/overview` 的项目 Key / 显示名；保存写入 `meta.projectKey`，旧计划打开时保留未知 Key 并标记“未找到项目”。
+- **移动端与细节**：计划行桌面 56→63px（+7），390 保持 153px；计划区 1440 高度 264px；健康图例 11→12px；1120 以下 KPI note 允许换行，不挤压五卡高度。
+- 新增 `tests/test_mm_plan_links.py` 6 条；全量 **201 passed**。`/health` 200，`/multi-monitor` 1440/1024/860/768/560/390 无横向溢出、无 pageerror。
+
+**本版不做**：趋势标签去色；整体重排；为无计划项目造计划；改健康阈值；值班台内编辑计划；节点实际完成日 `doneDate / basis` 与移动端脚注折叠，留 10.10.1。
+
+---
+
+# v10.9.0 — 2026-11-11
+
+## 报告读得对、动作接得住、项目不认错
+
+- **周报真正周环比**：`_load_baseline` 新增 `lookback_days`，日报仍取昨日、周报取上周同日；
+  gap 从“目标基线日”而不是报告日计算，拿不到上周同一天时显式写 `无基线`，
+  不再用昨日数据冒充“近 7 天”环比。周报质量指标表头改为
+  `指标 / 上周基线 / 当前 / 周环比 / 目标 / 差距 / 趋势`。
+- **行动台账**：新增 `report_action_ledger`（项目级状态）与 `report_action_runs`
+  （每期 action 集合）。日报/周报的 issue、功能性 Blocker、模块冲刺动作都有稳定
+  `action_key`，跨期输出 `new / carried / overdue / cleared`，并带 `First Seen`；
+  关闭只认证据：CR 不再未解决、模块回到 PASS、功能性 Blocker 归零；
+  仅“本期没进前 3 条”不会自动关闭。`due` 以首次提出为准，不随每次生成往后滚。
+- **项目上下文不再默认 EKSANTOS**：新增
+  `resolve_project_context`（文本显式项目 > 请求上下文 > 最近项目 > 返回候选）。
+  AI 规划、`query_project_status`、`create_cr`、简易计划器、前端 FormData
+  全部接入；没有项目时明确要求选择，不再生成错项目报告或把 CR 建到错项目。
+- **项目助手行动台账面板**：`GET /api/project/action-ledger` + 深色只读卡片，
+  显示 open / overdue / cleared、状态、Owner、Due、Gate、首次提出；
+  空态“生成一次日报后开始记录”，宽屏与 390px 均不撑破页面。
+- **对外措辞分离**：AI 最终结果把独立项目 Key 换成显示名（`EKSANTOS` → `Santos`），
+  但保留 `EKSANTOS-9047` 这类 CR 号与反引号内 JQL / Key；内部字段不替换。
+- **主题契约**：补 `docs/THEME_CONTRACT.md`，明确深色为唯一交付主题，
+  浅色不可达时不伪造截图验收。
+- **邮件 390 不溢出**：周报行动表 8 列在 600px 以下只保留优先级 / 行动 / Owner /
+  截止日 / 状态，Gate / 完成标准 / 首次提出 隐藏；固定布局 + 断词，390px 页面无横向溢出。
+- 新增 `test_weekly_baseline.py` 4 条、`test_project_context.py` 5 条、
+  `test_action_ledger.py` 8 条、`test_project_wording.py` 4 条；全量 **187 passed**。
+
+**本版不做**：新增工具页 / 导航改版、暗色邮件主题、全站浅色主题、
+统一日报英文 / 周报中文、批量拉 Jira changelog、改指标定义、改计划库数据、
+行动项手工关闭 / 编辑（留 10.9.1）。
+
+---
+
+# v10.8.0 — 2026-11-11
+
+## 周报同构与对外身份统一
+
+- **周报六段同构**：`generate_weekly_report` 重写为与日报同一套高管结构
+  （执行摘要 / 关键问题 / 行动项与决策 / 里程碑就绪 / 质量指标 / 附录），
+  `WEEKLY_REPORT_SECTIONS` 同步更新；正文由 4,647 字符扩到 10,000+ 字符；
+- **行动项可执行**：每条 P1/P2 动作带 Owner、Due、保护 Gate、完成标准；
+  决策项带决策人、截止日、Gate 与延迟影响；Due 继续封顶到 gate 前最后一个工作日；
+- **指标同源**：健康分、Blocker / Critical / BC、累计关闭率、当期未解决率、
+  模块通过率、近 7 天新增 / 解决全部取自 `_snap_metrics`，基线与日报同一套；
+- **对外身份统一**：邮件主题 / 头部、飞书 5 类推送、任务结果统一显示项目显示名
+  `Santos`；内部 JQL、幂等键、缓存继续用 `EKSANTOS`；
+- **发送邮件断链**：`project_assistant.js` 从 `/mail-assistant` 改为 `/email-assistant`，
+  `email_assistant.js` 识别 `body` 查询参数并预填正文与主题；
+- **项目助手去紫**：`project_assistant.css` / `project_assistant_dashboard.css` /
+  趋势图系列色从 `#8b7cf6` 改为 `#0071e3`，不再出现紫色 token；
+- **标题按词截断**：新增 `_shorten_title`，英文动作标题在词边界收尾，不再切到单词中间；
+- 新增 `tests/test_weekly_report.py` 8 条 + 飞书显示名 1 条；全量 **165 passed**。
+
+---
+
+# v10.7.1 — 2026-11-11
+
+## 日报排版
+
+- 牛马笔记 `static/noteNB/v6-premium.css` 追加报告排版覆盖段：正文 15px / 1.75、
+  正文列宽 820px、首枚 `h2` 30px、`h3` 19px、段落 12px 下边距；
+- 表格恢复 `display:table` + 100% 宽，13px / 1.55 / `tabular-nums`；
+  表头不换行、单元格允许折行，修复宽表横向溢出与 Priority/Owner 被拆成竖排；
+- 邮件外框去掉紫色渐变，改 `#1d1d1f` 深色头 + 白底正文卡，`report-content`
+  使用同一套字阶、表格密度与斑马纹；
+- 暗色模式与 768px 以下分支同步；
+- 仅渲染层改动，日报正文与口径不变。
+
+---
+
+# v10.7.0 — 2026-11-11
+
+## 周报口径与日报对齐
+
+- 新增 `未解决率（当期）`（未解决/全部，目标 ≤10%）与 `累计关闭率`（all-time），
+  删除含糊的 `解决率`，不再把历史累计关闭率当成当期关闭速度；
+- 周报基础信息增加 `当前阶段` 与 `下一 Gate`（名称、日期、剩余工作日）；
+  下周计划改为「保护 MR0 FC：3 个工作日内关闭 11 个 Blocker，需 3.7 条/工作日」；
+  风险段增加 Gate 风险，与日报的 Gate Burn-down 同一口径；
+- 修复风险段布尔误判：`if fail_rate := ... > 0.3` 让占比恒算成 `100.0%`，
+  改为显式 `fail_ratio` / `open_rate` 判断；
+- 未解决率已低于目标时写「保持」，高于时写「压到」；
+- 新增 `tests/test_report_metrics.py` 1 条；全量 **151 passed**。
+
+---
+
+# v10.6.0 — 2026-11-11
+
+## 日报口径一致性与 Gate 可达成性
+
+- **截止日与 gate 对齐**：新增 `_business_day_before` / `_business_days_between`，
+  P1 动作与全部决策的 Due 封顶到 gate 前最后一个工作日（Santos `2026-11-13`），
+  不再出现「before the gate」而日期在 gate 之后；P2 保持 +10 工作日（`2026-11-25`）。
+- **Gate Burn-down**：摘要新增 Blocker 数（含 functional）、剩余工作日、每日需关闭数、
+  最近一版净变化与 on-track 判定。
+- **Mixed 解释中性化**：先列 worsening、再列 improving，末尾给 7 日未解决净变化。
+- **关闭率口径拆分**：`Resolve Rate %` → `Cumulative Closure %`（≥80 all-time）
+  + 新增 `Open Rate %`（≤10，越低越好）；摘要与 Quality Impact 同步。
+- **里程碑延误差值**：in-progress 且 days<0 改 `Start slipped Nd vs plan; no actual start recorded.`；
+  Milestone Assessment 补 Entrance criteria（0 Blocker / 0 functional Blocker 及当前值）。
+- **里程碑归属与排版**：新增 `_milestone_for_due`，P1/决策归属 `MR0`、P2 跨到 `CF`；
+  决策表新增 `Gate Protected` 列；SLT 三条各自成句；报告头改
+  `Detail 48h | Trend 7d | Chart Nd`；Top Defect 追加 owner 与 due。
+- 测试：`tests/test_plan_schedule.py` 增至 5 条，`tests/test_report_metrics.py` 跟进新标签；
+  全量 **150 passed**。
+
+---
+
+# v10.5.1 — 2026-11-11
+
+## 日报主里程碑改由计划库驱动
+
+- 新增 `services/plan_schedule.py`：按项目名读取 `/plan-generator` 计划库，
+  取当前阶段（最晚 in-progress 里程碑所属分类）之后的里程碑序列；
+- Primary Milestone 从 `dev_stage_config.json` 的静态阶段改为计划库的当前 gate：
+  Santos 由 `CF` → **`MR0`**，下一个 gate 为 `MR0 FC 2026-11-16`；
+- 第四节由旧的 `SR4/FC / SR5 / SR6 / CF / RRR` 配置表改为计划库表：
+  `MR0 start(10-26, in-progress) → MR0 FC(11-16) → DF(11-17) → CF(11-24) → RRR(12-02) → Launch(12-10)`；
+- 无计划库的项目（如 Harmony）继续回退到 `milestone_config.json`，行为不变；
+- `data/dev_stage_config.json` 的 EKSANTOS 阶段同步改为 `MR0`，看板与日报口径一致；
+- 新增 `tests/test_plan_schedule.py` 3 条；全量 **149 passed**。
+
+---
+
+# v10.5.0 — 2026-11-11
+
+## 日报可执行性：动作有主有期，判定不再打架
+
+### 1. Action Items 不再是占位清单
+
+- 每条 Blocker 动作带 issue owner 与建议截止日（P1 +3 个工作日，P2 +10 个工作日，自动跳过周末）；
+- 合并重复动作：删除「逐条 Close + 泛化 Resolve functional blockers」的双写，仅保留剩余项汇总；
+- 模块攻坚动作的 Owner 从模块 top defect 的 developer 推导，缺失才写 `Module Owner`；
+- 实测 Santos：6 条动作全部有 Owner / Due Date，`Not Available` 归零。
+
+### 2. DECISIONS NEEDED 可直接拍板
+
+- Decision Owner 改为角色：`Program Manager + FW Lead` / `Quality Lead` / `Program Manager / SLT`；
+- Required By 给出 +5 个工作日日期，不再留空。
+
+### 3. 总判定统一，允许 Mixed
+
+- 原来 `Risk Trend` 只看未解决总数，`Overall Quality Trend` 直接复读，出现「Blocker 恶化、总体改善」；
+- 现在同时看 Blocker / Critical / BC / Stale / Reopen / 解决率 / 模块通过率，
+  改善与恶化并存时输出 `Mixed`，并列出各方向的前两项；
+- Critical 的 Readiness Expectation 从 `Not Defined` 改为 `0 at gate`，Trend 有明确判据；
+- `Most Important Quality Gap` 更名为 `Top Defect Owned For Closure`，不再把 issue 标题叫成 gap。
+
+### 4. 证据标注补齐
+
+- 报告头注明 `Chart Window: 14/30 Days`，不再出现「48 小时窗口 + 30 天图」的误读；
+- 附录明确 `daily stats run through <date>`；
+- FAIL 模块表头写明 `Top 12 of N` 或 `all N`；
+- Blocker 对账改为「all N reconciled」或明确 `coverage gap X`，不再用容易被误读的 top-N 抽样表述；
+- 旧归档缺 `created` 时，Data Confidence 直接标注 `Stale comparison starts today`；
+- 里程碑历史行的 `Not Available` 改为 `Historical gate; closure record not in this snapshot`，当前 gate 写明 Blocker/Stale 是关键路径。
+
+### 5. 测试
+
+新增 `tests/test_report_actions.py` 5 条：动作 Owner/Due、两个总判定一致、附录覆盖标注、
+旧归档识别、工作日顺延。全量 `pytest tests -q` **146 passed**。
+
+---
+
+# v10.4.0 — 2026-11-11
+
+## 报表可审计：历史对比、Stale/Reopen、唯一健康分
+
+v10.4 不加工具页，只把日报/周报里「有数字但不可核对」的格子补齐。
+
+### 1. 健康分只剩一套实现
+
+- `generate_daily_report` / `generate_weekly_report` 删除各自的内联评分公式，
+  统一调用 `services/health_score.py`；
+- Blocker 数取 `health_score` detail，Critical 取快照 `severity_totals`；
+- 实测七个项目日报分数与 `/api/project/overview` 完全一致（19/19/30/42/45/45/80）。
+
+### 2. Quality Metrics 的 Previous / Change / Trend 不再全空
+
+- 通过 `snapshot_history` 取「快照日前一天」为基线；缺失时回退到最近 ≤7 天的一份，
+  并在报告里标明基线与覆盖天数；超过 7 天则明确输出 `Not Available (原因)`；
+- 9 行指标全部有 Previous / Change / Trend，趋势按「越低越好 / 越高越好」分别判定；
+- 实测 EKHARMONY：Blocker 20→18、Critical 114→95、BC 134→113、
+  解决率 60.6→68.0、今日 1/1→4/19，趋势 Improving。
+
+### 3. Stale Critical 用真实创建时间
+
+- 修复快照 `unresolved_bc.created` 一直为空：取分析器的 `create_date`（旧字段名兼容）；
+- 未解决 BC 中创建超过 30 天的计入 Stale，附录给出数量与最老 5 条；
+- 七个项目重建后 EKHARMONY 实测 11 条 stale。
+
+### 4. Reopen 用快照状态真算
+
+- 不再整行 `Not Available`：统计当前未解决中状态含 `Reopened` 的条目（时点口径），
+  附录注明「不是 reopen 事件计数」；
+- EKHARMONY 1 条、EKSANTOS 30 条。
+
+### 5. 周报趋势图与日报统一
+
+- 周报第四节改用同一套内联 SVG（蓝新增 / 绿解决），移除紫色 `#8B5CF6` 柱状图；
+- 日报图表数据 ≥30 天时自动切 30 天窗口，标签间隔 5 天。
+
+### 6. 新增 Data Confidence 一行
+
+Executive Summary 增加快照时间、对比基线日期、历史覆盖天数、排除的非 Bug 数；
+无基线时显式写 `baseline unavailable (原因)`，不冒充昨日。
+
+### 7. Review Resolved 改为可配置开关
+
+`Review Resolved` 默认仍按未解决处理（避免被 `resolved` 子串误判为终态）；
+只有设置 `PA_REVIEW_RESOLVED_TERMINAL=1` 才视为终态，等 eDart 流程确认后一行切换。
+
+### 8. 测试
+
+新增 `tests/test_report_metrics.py` 9 条：历史填充、无基线降级、旧快照回退、
+stale 日期缺失、健康分一致、30 天图表、Review Resolved 开关、周报 SVG、快照不变量。
+全量 `pytest tests -q` **141 passed**。
+
+### 七个项目重建实测（2026-11-11）
+
+| 项目 | Bug / 非 Bug | 未解决 | 未解决 BC | FAIL / 模块 | 健康分 |
+|---|--:|--:|--:|--:|--:|
+| EKHARMONY | 568 / 100 | 177 | 109 | 21/25 | 19 |
+| EKANDES | 599 / 51 | 191 | 105 | 26/37 | 19 |
+| EKATLAS | 20987 / 2839 | 1628 | 341 | 74/150 | 30 |
+| EKSANTOS | 9962 / 236 | 352 | 77 | 25/95 | 42 |
+| EKPASHA | 5258 / 159 | 246 | 30 | 11/64 | 45 |
+| EKPASHALOC | 1386 / 21 | 100 | 22 | 13/64 | 45 |
+| EKARCEAULT | 1 / 9 | 1 | 0 | 0/1 | 80 |
+
+---
+
+# v10.3.3 — 2026-11-11
+
+## 项目日报：Bug 每日新增/解决折线图 + Executive Summary 一行 CR 总状态
+
+日报正文（Markdown，落牛马笔记）第 1 节末尾新增两块内容：
+
+- **内联 SVG 折线图**（`_generate_daily_bug_svg`）：近 14 天 Bug 每日新增与每日解决两条系列，
+  蓝 `#0071e3` / 绿 `#16a34a`，带 0 起始 Y 轴刻度、日期轴与末值标注；数据只取快照里
+  已按 Bug 单过滤的 `daily_stats`，与 KPI / 快照同源。
+- **一行 CR 总状态**（Executive Summary 最后一条）：Bug 总数 · 未解决数（占比）· 未解决 BC
+  （Blocker / Critical）· 模块通过率 · 健康分 · 被排除的非 Bug 单数量，口径与值班台一致。
+
+顺带修正日报里 Blocker 数的口径：原先从模块 `top_list` 抽样累加（EKHARMONY 少算 1 条），
+改为读快照 `severity_totals` 的 `total - resolved`；`Schedule Impact` 与
+`Blocker & Critical Accounting` 同步改用真实数，并注明 top-N 采样捕获了几条 ID。
+
+# v10.3.2 — 2026-11-11
+
+## 评分口径收窄：健康分 / FAIL 模块 / 未解决率 / BC 只统计 Bug 单
+
+eDart 的同一个项目里混着 Bug、Story（需求）、Task、Engineering Work、Check List、
+Sub-task、Epic 等类型的单据。此前评分把全部单据一起当 CR 算，导致：
+
+- 未解决率的分母被需求单撑大，缺陷密度被稀释；
+- 需求类单据一旦挂了 Blocker/Critical 字段，会被当成 BC 计入；
+- 模块只要有一条需求单带 BC 就判 FAIL，模块通过率失真。
+
+v10.3.2 起，健康分、模块 FAIL、未解决数、未解决 BC 全部只吃 **Bug 单**；
+非 Bug 单仍保留在快照 CSV 与模块明细里，但不参与任何评分。
+
+### 1. 数据源头带上 Issue Type
+
+`jira_client.issues_to_rows` 输出的 CSV 从 11 列扩到 13 列，新增 `Issue Type`
+（紧跟 Summary）与 `Priority`（紧跟 Fix Version/s），历史 11 列 CSV 的表头仍被
+回收策略识别。分析链路（`_analyze_issue_sheet` 与 `_analyze_issue_sheet_fast`）
+同步把 `issue_type` 带进 `all_issues`。
+
+### 2. 判定函数集中在 cr_status_summary
+
+新增 `is_bug_issue(issue)`：类型含 bug/defect/缺陷/故障/问题单 → Bug；
+含 story/task/requirement/feature/checklist/check list/epic/engineering work/
+sub-task/app launchcal/需求/检查/任务/特性 → 非 Bug；类型为空按 Bug 处理（兼容
+旧 CSV 与用户上传的导出，避免未解决数突然腰斩）。
+
+### 3. 快照聚合只吃 Bug 单
+
+`build_project_snapshot` 先过滤出 `bug_issues`，再用它计算模块汇总、未解决分布、
+`unresolved_bc`、严重度分布；快照新增 `bug_total` / `non_bug_total` /
+`non_bug_types` / `severity_totals` / `csv_rows`，`stats` 新增
+`total_all` / `bug_total` / `non_bug_total` / `type_unknown`。
+快照 `total` 与 `stats.total` 现在都等于 Bug 单数，`csv_rows` 记录原始行数。
+老化分析、模块明细抽屉、AI 上下文（`project_assistant`）同步只算 Bug 单，
+AI 回答里会带上「另有 N 条需求/任务/checklist 不计入」的口径说明。
+
+### 4. 前端标明口径
+
+值班台详情 KPI 的「CR 总数」改为「Bug 单」，并在 KPI 下新增一行说明：
+「统计口径：只计 Bug 单；另有 N 条需求 / 任务 / checklist 等非 Bug 单不计入评分」。
+
+### 五个项目的实测对照（同一批数据，重建后）
+
+| 项目 | Bug 单 / 非 Bug | 未解决 | 未解决 BC | FAIL / 模块 | 健康分 |
+|---|---|---|--:|--:|--:|--:|
+| EKHARMONY | 566 / 100 | 234 → **181** | 115 → **113** | 21/26 → **21/25** | 17 → **19** |
+| EKANDES | 599 / 51 | 229 → **192** | 141 → **105** | 26/38 → **26/37** | 18 → **19** |
+| EKATLAS | 20986 / 2839 | 1730 → **1632** | 353 → **341** | 74/157 → **74/150** | 31 → **30** |
+| EKSANTOS | 9962 / 236 | 383 → **353** | 77 → **75** | 27/98 → **26/95** | 41 → **41** |
+| EKPASHA | 5258 / 159 | 250 → **246** | 31 → **30** | 12/67 → **11/64** | 45 → **45** |
+| EKPASHALOC | 1386 / 21 | 108 → **100** | 24 → **22** | 13/64 → **13/64** | 45 → **45** |
+| EKARCEAULT | 1 / 9 | 9 → **1** | 8 → **0** | 1/2 → **0/1** | 10 → **80** |
+
+EKHARMONY 的 100 条非 Bug 单里 Story 91、Task 8、Engineering Work 1；
+其未解决共 231 条，其中 56 条不是缺陷单。EKARCEAULT 是体检型项目，
+10 条单据里 9 条是 Check List，收窄后只剩 1 条 Major Bug，分数因此回升。
+
+### 测试
+
+pytest 131 passed；新增 `test_bug_only_scoring_excludes_story_and_checklist`，
+覆盖 Story / Check List 不计入 BC 与 FAIL、空类型按 Bug 处理。
+
+---
+
+# v10.3.1 — 2026-11-11
+
+## 口径补齐：Severity 用 Priority 兜底、Review 终态不再阻塞、历史快照 CSV 收敛
+
+v10.3.0 留下的三个口径问题按工程最优方案一次收掉，EKHARMONY 重建实测：
+
+| 指标 | v10.3.0 | v10.3.1 |
+|---|--:|--:|
+| CR 总数 | 666 | 666 |
+| 未解决 | 260 | **234** |
+| 未解决 BC | 130 | **115** |
+| FAIL 模块 | 22 / 26 | **21 / 26** |
+| 健康分 | 15 | **17** |
+| `unknown` 严重度 | 50 | **0** |
+
+### 1. Severity 为空时用 Priority 兜底（不再有 50 条「未知」）
+
+eDart 的 Severity 是自定义字段，历史数据里有一批单据该字段为空，旧口径把它们记成
+`unknown` 且不计入 BC——一条 P0 单据可能因为字段空着就完全不影响健康分。
+
+现在快照构建时按 `issue key → priority.name` 补齐：只补缺失、不覆盖已有 Severity，
+补过的条目记 `severity_raw` 与 `severity_source=priority`，并在快照里写
+`severity_fallback_count`。实测 EKHARMONY 补了 99 条，`unknown` 归零，
+bc_unresolved 与模块 FAIL 全部按补齐后的严重度重算。
+
+### 2. `Review Invalid` / `Review Won't Fix` 计为终态
+
+这两个状态是评审给出的结论（非问题 / 不修复），继续计入未解决会让 FAIL 模块和健康分
+长期虚高。`cr_status_summary._RESOLVED_KW` 增加 `won't fix` / `invalid` 及中文等价词，
+KPI、模块判定、老化分析、AI 回答同步生效。实测 EKHARMONY 未解决 260 → 234
+（Review Won't Fix 10 + Review Invalid 8，另有 8 条状态在两次拉取间发生了流转）。
+
+### 3. 历史快照 CSV 收敛到「每项目最近 3 份」
+
+`build_project_snapshot` 每次重建都会生成新 `excel_<id>.csv`，累计到本轮已有 547 份 / 2.0 GB。
+
+- 新增台账 `data/pa_csv_manifest.json` + `register_snapshot_csv()` / `_prune_project_csvs()`：
+  每次落盘登记当前文件，按项目只保留最近 `CSV_KEEP_VERSIONS=3` 份，仍被快照引用的不删；
+- 回收只认「表头与 `issues_to_rows` 生成结果完全一致 + 首行 Issue key 前缀等于该项目」的文件，
+  用户自己上传的 Jira/Excel 导出（表头不同，36 份约 1.0 GB）一份没动；
+- 一次性清理（脚本 `_pa_gc_csv.py`，日志 `data/pa_gc_20261111.json`）：
+  删除 **488 份 / 945.8 MB**，uploads 从 547 份 2009 MB 降到 59 份 1063 MB。
+
+### 4. 测试
+
+`tests/test_pa_consistency.py` 增至 10 条（新增 Priority 兜底、Review 终态、
+每项目保留 3 份、用户上传不被回收），全量 **130 passed**。
+
+---
+
+# v10.3.0 — 2026-11-11
+
+## 性能与口径：一套健康分、一套已解决口径、缓存与 CSV 不再无界
+
+本轮只做两件事：让同一个指标在所有页面算出同一个数；让快照生成和长期运行不再越跑越重。
+
+### 1. 健康分从三套算法收敛成一套（差 15 分的根因）
+
+同一份 EKHARMONY 快照，三个页面给出两个分数：
+
+| 口径 | 位置 | EKHARMONY | EKANDES |
+|---|---|---|---|
+| 规范实现（V10.0 声明） | `services/health_score.py` | 15 | 15 |
+| 概览列表（旧） | `pa_snapshot.list_snapshot_summaries` | 30 | 33 |
+| 多项目监控（旧） | `routes/project_assistant.multi_monitor` | 30 | 33 |
+
+- 概览旧公式没有 30% / 20% 阈值，且完全漏掉 blocker 扣分（最多 15 分）；
+- 多项目监控旧代码从 `snap['crs']` 数 blocker，而快照契约里**从来没有** `crs` 字段，
+  所以 blocker 恒为 0，回退读 `stats.critical_count` 也读不到；
+- 详情页 / AI 报告用的是第三套内联写法，blocker 取自 `summary`、模块数取自
+  `stats['modules']`，与前两者又不同源。
+
+现在 `list_snapshot_summaries`、`multi_monitor`、`generate_stat_answer` 全部调用
+`health_score(snap)`，`blocker_count` 也取自它的 detail。实测 7 个项目概览与规范算法
+逐项相等（15/15/31/42/45/45/80），多项目监控两项目同为 15、blocker 20/64。
+
+### 2. 已解决口径统一（Verified 不再被算回未解决）
+
+- `services/project_assistant.py` 的 `all_unresolved` 采集原来只排除
+  `Resolved/Closed/Done`，`Verified`（已验证）的 CR 会重新进入未解决集合，
+  与 KPI 的 `stats.unresolved` 对不上；现在统一走 `cr_status_summary._is_resolved`。
+- `pa_snapshot.analyze_issue_aging` 原来用 `_RESOLVED_MARKERS` 做子串匹配，把
+  `deferred` / `取消` / `延期` 也算已解决，导致老化桶的未解决数小于首页 KPI；
+  现在同样走 `_is_resolved`，该常量已删除。实测重建后老化 `unresolved = 260`，
+  与 `stats.unresolved = 260` 一致。
+
+### 3. AI 回答不再用抽样冒充全量
+
+「未解决问题状态分布」原先基于 `每模块 top5 + 未解决 BC 清单` 这个子集，却按
+全量口径措辞。现在快照构建时算好 `unresolved_status_counts` /
+`unresolved_severity_counts`（覆盖全部未解决 CR），问答优先读它，并在文案里标明
+「全量未解决 N 条」。实测状态合计 260 = KPI 260；严重度 blocker 20 + critical 110
+= `bc_unresolved` 130。多项目监控的 `critical_count` 也从「恒 0」改为读该分布。
+
+### 4. 快照生成 106.7s → 31.4s
+
+- 最大的浪费是构建末尾同步知识库：`sync_to_knowledge_base` 实测 **58.2s**
+  （首次还加载 embedding 模型），一直阻塞接口返回。改为后台 daemon 线程单飞执行，
+  失败只记日志。
+- Jira 分页从 `page_size=100` 提到 500（实测 eDart 接受 500/页，666 条从 7 次请求
+  降到 2 次，减少 429 概率）。
+- 剩余耗时主要是 Jira 拉取本身（429 重试）与 CSV 解析（3.2s），属于外部依赖。
+
+### 5. 缓存与磁盘不再无界
+
+- `_AGING_CACHE`（32 条）与 `_MODULE_CR_CACHE`（8 条）按 `ts` 淘汰最旧，
+  不再随「每次重建生成新 `csv_file_id`」无限增长。
+- 新快照落盘时回收上一份快照独占的 CSV：只删「曾被该快照引用、且当前没有任何快照
+  引用」的文件，用户自己上传的 `excel_*.csv` 不动。实测连续两次重建后
+  `uploads` 文件数恒为 547，旧 `excel_0543d4674cfbfb63.csv` 被删除。
+
+### 6. 前端健康分档位与后端对齐
+
+`static/js/page/pa_ops.js::healthLevel` 从 75/45 改为 80/60，与 `health_label`
+及详情页环形图一致；此前 75–79 分的项目在列表里是绿色、进详情却显示「关注」。
+
+### 7. 快照补 `health` 字段，前端不再算第四套
+
+`renderHealthScore` 原来在前端自己遍历 `snap.modules[].top_list` 数 blocker——而
+`top_list` 只保留每模块前几条，blocker 数天然偏小，详情环形图和列表又对不上。
+现在 `build_project_snapshot` 落盘时写入 `snap.health = {score,label,blocker_count,detail}`，
+`load_snapshot` 对缺该字段的老快照读取时用同一算法补算（不落盘）；
+`renderHealthScore` 优先读 `snap.health.score`，本地公式降级为兜底。
+
+### 8. 测试
+
+新增 `tests/test_pa_consistency.py`（7 条）：概览分数等于规范算法、问答分数一致、
+`Verified` 已解决 / `Review *` 未解决、缓存上限、CSV 只回收无引用文件、
+老快照读取补 `health`、老化未解决数等于 KPI。全量 `pytest tests -q` **127 passed**。
+
+### 已知遗留（未在本轮改动）
+
+- 未解决 CR 中仍有 50 条 `Custom field (Severity)` 为空，会被记为 `unknown`
+  而不计入 BC；是否用 Priority 兜底需要口径确认。
+- `Review Invalid` / `Review Won't Fix`（各 8 条）目前仍算未解决。它们是否算终态
+  需要产品口径，暂不擅改，否则会动到 FAIL 模块与健康分。
+
+# v10.2.1 — 2026-11-10
+
+## 版本口径对齐 + 假按钮清零 + 拖放归属 + 审计进仓库
+
+迭代方案见 `docs/v10.1-迭代方案-2026-11-10.md`，路线图见 `ROADMAP_10.1.md`。
+
+### 1. 版本单一来源回到真实状态
+
+`version.py` 从 `10.0.0` 改为 `10.2.1`：此前 CHANGELOG 已写到 v10.2.0，页面徽标却仍读
+`v10.0`，属于「文档在跑、版本号没跟上」。同步把 `version.py` 注释里的发布同步对象指向
+`ROADMAP_10.1.md`。
+
+### 2. `/project-assistant`「完整明细」不再是个假按钮
+
+实测证据：点击后 `#paProjectInput` 仍是 `EKHARMONY`、`.ops-h1` 仍是 `Harmony`，页面零变化
+——它原来只做了「重查同一个项目」（`pa_ops.js:438`）。
+
+- 服务端 `services/pa_snapshot.py::module_cr_rows` 支持 `module='*'`：按项目口径汇总，
+  `totals` 直接取快照顶层 `total` / `stats.unresolved` / `stats.bc_unresolved`，`items`
+  合并全部模块的未解决 CR，`search_url` 的 JQL 去掉 `component` 条件；
+- 前端「完整明细」改为 `openCrDrawer('*', {scope:'all'})`，抽屉标题显示「全部模块」；
+- `openCrDrawer` 增加 `opts.scope` / `opts.focusId`，`setCrHeader` 对 `'*'` 单独取标题。
+
+### 3. 未解决 BC 表整行真的有响应
+
+`bcTable()` 的每一行带 `data-module` / `data-id` / `role=button` / `tabindex=0`：
+点击（或 Enter / 空格）打开该模块抽屉、切到「全部未解决」，并把目标那条
+`scrollIntoView` 后加 `.is-focus` 高亮（`inset 2px` 强调条 + raised 底色），
+避免「点进去了但看不出点的是哪条」。
+
+### 4. 拖放归属：有落点的页面自己接，其余仍走全站选工具
+
+`static/js/v5-ux.js` 增加 `[data-v5-drop-local]` 豁免：`dragenter` / `dragover` / `drop`
+遇到带该属性的祖先直接 return，不再弹全站「选择要打开的工具」、不再跳工具页。
+
+标了豁免的位置：`plan_generator` 的 `ocrUploadArea` / `sheetUploadArea` / `composeBar`、
+`workflow_editor` 的画布、`excel_analysis` 与 `md2pdf` 的 `uploadArea`（后两者原本没有落点，
+本轮补了 drop → `input.files` → `change` 的接法）。
+
+### 5. 全站审计进仓库
+
+新增 `scripts/site_audit.py`：45 页逐页量「<12px 可见文字 / 横向溢出 / 宽出视口 / 按钮数 /
+透明按钮 / console error」，输出 `audit.json` + 整页截图，有退化时退出码 1。
+参数 `--out` / `--base` / `--pages` / `--no-shots` / `--wait`。
+
+### 6. 补测试
+
+新增 `tests/test_plans_and_pa_contract.py`：`_fill_dates` 只补空不覆盖且跳周末、
+`parse_excel` 中英文表头与无表头退化、`module_cr_rows('*')` 与快照 KPI 同口径、
+未知模块要报错。全量 `pytest tests -q` → 120 passed。
+
+### 7. 文档
+
+新建 `ROADMAP_10.1.md`（本方案的 9 条与勾选状态）；`docs/v10.1-迭代方案-2026-11-10.md`
+保留提案原文，便于对照「提了什么、做了什么」。
+
+# v10.2.0 — 2026-11-09
+
+## 计划生成器闭环重做（截图 / 表格 / 文本 / 模板四路 + Agent 同库 + 服务端同步）
+
+设计与实现记录见 `docs/计划生成器重构-2026-11-09.md`。
+
+### 1. 新增服务端计划库 `routes/plans.py`
+
+独立 `plans` 表（`id / user_id / name / project_type / start_date / source / nodes(JSON) /
+meta(JSON) / created_at / updated_at`，索引 `idx_plans_user`），与页面共用同一份数据：
+
+- `GET /api/plans`、`POST /api/plans`、`GET|PUT|DELETE /api/plans/<id>`，未登录 401「请先登录」；
+- `POST /api/plans/parse`：文本 → 节点（优先模型结构化，失败回退规则解析）；
+- `POST /api/plans/import`：CSV / XLSX 上传解析，中英文表头别名匹配，无表头退化为
+  「第0列节点名 / 第1列工期 / 第2列日期」；
+- `save_plan` 统一补日期：有起始日期或任一节点已有日期时按「上一节点 + 工期×7 自然日、
+  跳周末」只补空不覆盖。
+
+### 2. 前端整体重写 `templates/plan_generator.html`
+
+两栏结构：左栏计划库（服务端列表 + 新建空计划 + 同步状态），右侧「生成区 + 画布」。
+
+- 四路输入共用一套生成流程：截图 OCR、Excel/CSV、自由文本、模板；
+- 生成即落库（`POST /api/plans`），后续编辑走 `PUT`，800ms 去抖自动保存；
+- 未登录时回退 `localStorage`，登录后一次性迁移旧数据并清 key；
+- 节点抽屉：节点名 / 负责人 / 状态 / 工期 / 日期 / 依赖 / 说明 / 子任务增删勾选 / 删除节点；
+- 表格整行点开抽屉，主表 7 列，里程碑与状态用中性徽标，时间线改灰轴。
+
+### 3. 视觉按 unslop 重做
+
+4px 栅格、Ink 深色令牌（页底 `#0b0d14` / 卡 `#11141c` / raised `#1a1e28`）、单一米白强调、
+发丝边 `rgba(238,240,245,.08)`、无渐变无发光、圆角分级、唯一 easing
+`cubic-bezier(.22,1,.36,1)`；同时清掉旧样式泄漏（里程碑棕橙行、橙色时间线卡、表头底色、
+左栏吸顶压住按钮、抽屉被导航条盖住标题、390 档横向溢出）。
+
+### 4. Agent 窗口同能力同库
+
+- `services/agent_tools.py` 新增两个 Tool：`create_plan`（按 nodes 或 text/sheet_text/image_text
+  生成并落库，占位节点名自动丢弃、漏填的日期/负责人用原文补齐、一次任务重复调用会被提示）与
+  `list_plans`（工具总数 17 → 19）；
+- `routes/ai.py`：`/agent/execute` 读取 `file_data`（base64）+ `file_name`，在作用域内用
+  `parse_excel` 解析成节点制表文本注入，任务尾部追加「要用 create_plan，禁止占位名」的提示；
+- `templates/agent_chat.html`：附件选择支持 `image/*,.xlsx,.xlsm,.csv`，标签改「上传图片 / 表格」，
+  按扩展名分流到识图或表格通道。
+
+验证（详见重构文档）：后端解析自测、HTTP CRUD、浏览器端到端（生成 / 落库 / 抽屉写回 / 390）、
+Agent SSE 两次真实会话（文本与 xlsx 附件）都落进同一份计划库。
+
+# v10.1.10 — 2026-11-09
+
+## 登录与同步审计后的三项修复
+
+审计报告见 `docs/登录与同步审计-2026-11-09.md`（第七节为修复记录）。
+
+### 1. 五个工具页接入统一导航与同步
+
+`workflow_editor.html`、`data_sources.html`、`scheduler.html`、`workspaces.html`、
+`excel_weekly.html` 原来各自画了一根「返回首页 + 标题」的顶栏，既不 include
+`_navbar.html`、也没有 `_USER_PREFIX`，于是这五个页面上看不到登录 / 退出 / 通知铃，
+`v5-sync.js` 也不加载（访客与登录拿到同一份 HTML）。
+
+- 四个普通页：删掉自带顶栏（含 `返回首页` / `返回工作台` 链接与标题块），
+  `<body>` 后 `{% include '_navbar.html' %}`；
+- `workflow_editor.html`（整屏应用布局）：加 include、删 `header-left`（返回按钮 + `<h1>`），
+  `.header` 由 `space-between` 改 `flex-end` 只留右侧工具栏，
+  `.main` 由 `calc(100vh - 56px)` 改 `calc(100vh - 108px)`（52px 导航 + 56px 工具栏）；
+- `app.py` 四处 `render_template` 补 `nav_title`：`数据源管理` / `团队协作空间` /
+  `定时任务管理` / `Excel 周报自动生成`。
+
+验证：5 页逐页两种身份抓包，`nav=Y / gLogin=Y / uLogout=Y / bell=Y / syncJS=Y /
+prefix="u1_"`，`PAGES_OK 5/5`；Playwright 1440×900 渲染五页导航 52px、内容紧接导航、
+无横向溢出。
+
+### 2. 更正：后台页对访客本来就是 302，不是 200
+
+审计脚本用 requests 默认跟随 302，把 `/admin/users`、`/admin/performance` 的跳转后登录页
+记成了「200 直出」。`allow_redirects=False` 重测为 `302 → /login`，登录后 `200`。
+`auth.admin_required` 无需改动，报告里那节已改写。
+
+### 3. 知识库两个 LLM 接口加结果缓存
+
+`/knowledge-base/api/graph`（37.9s）、`/knowledge-base/api/insights`（46.7s）每次请求都在
+请求内同步调 LLM。`routes/knowledge_base.py` 新增按「用户 + 文档签名」的缓存：
+
+- `_KN_LLM_CACHE` / `_KN_LLM_LOCK` / `_KN_LLM_TTL = 900`；
+- `_kb_signature(docs)` = `(文档数, sorted(标题, 分类, chunk_count))`；
+- `_cached_llm_payload(kind, user_id, docs, compute)`：签名相同且未过期直接返回；签名相同
+  但已过期则先返回旧结果、daemon 线程后台刷新；签名变化同步重算。
+
+实测：`graph 37.89s → 0.06s`、`insights 46.65s → 0.08s`，响应新增 `"cached"` 字段，
+两次 payload 除该标志外完全一致。首次请求仍需等模型往返，此后 15 分钟内秒回。
+
+# v10.1.9 — 2026-11-09
+
+## 修「进 /plan-generator 显示未登录」：页面缓存把一个人的导航发给所有人
+
+`cached_render()` 原来把 `plan_generator.html`、`excel_analysis.html`、`md2pdf.html`
+登记为「不含动态用户信息的静态模板」，用模板名当缓存键做**全局缓存**。但这三个模板都
+include 了 `_navbar.html`，导航里的登录按钮 / 用户名 / 通知图标完全随访问者变化：
+
+- 访客先访问 → 缓存里存的是「未登录」版导航；
+- 之后已登录的人进来 → 直接拿到访客那份 HTML，页面上就是未登录状态；
+- 反过来若登录用户先访问，访客会看到别人名字，属于信息泄露。
+
+现在 `_STATIC_TEMPLATES` 置空，所有页面统一按 `模板:uid` 分用户缓存，两个身份各存一份。
+
+验证（服务重启后，先访客后登录）：
+访客版 200 / 93876 字节 / 含登录入口、无用户标识；登录版 200 / 94956 字节 / 无登录入口、
+含用户标识，`SAME_HTML False`；`/api/user/info` 返回 `logged_in: true`。
+
+顺带确认：`SESSION_SECRET` 由 `.env` 提供（46 位），进程重启不会变；用同一密钥铸造的
+会话 cookie 打运行中的服务被正常接受，因此重启本身不会把已登录用户踢下线。
+
+# v10.1.8 — 2026-11-09
+
+## 修掉 OCR「模型不存在（1211）」：视觉模型不再写死成豆包
+
+截图识别计划、Ctrl+V 粘贴识图两条入口都打 `/api/ocr`，后端把视觉模型写死成
+`doubao-seed-1-6-250615`，而当前账号的 AI 配置是智谱 `open.bigmodel.cn` + `glm-4-flash`，
+智谱不认识豆包模型名，于是返回 `1211 模型不存在`，界面再把上游 JSON 原样弹出来。
+
+- `ai_utils.py` 新增 `VISION_MODELS_BY_PROVIDER` 与 `resolve_vision_models()`：
+  候选顺序为「用户显式配置的 `vision_model`」→「服务商默认视觉模型」→
+  （仅在认不出服务商时）当前文本模型兜底。智谱 → `glm-4v-flash`、DashScope → `qwen-vl-plus`、
+  火山方舟 → `doubao-seed-1-6-vision-250815`。已知服务商下不再把文本模型混进候选，
+  纯文本模型接不了 `image_url`，混进去只会多一次必然失败的请求（实测智谱回 1210）。
+- `routes/tools.py` 的 `/api/ocr` 改为按候选逐个尝试，`max_tokens` 按模型给上限
+  （`glm-4v` 系列上限 1024，其余 2000）。
+- 免费视觉模型是瞬时限额：`glm-4v-flash` 会间歇返回 `429 / 1113 余额不足或无可用资源包`，
+  实测 8 次里 5 次成功、失败后 10~25 秒恢复。因此 429/1113/5xx 走长退避重试
+  （4s → 9s → 14s → 19s，最多 5 次），而不是直接把错误抛给用户。
+- 错误文案改成中文可读：模型不可用 / 请求太频繁 / 鉴权失败 / 服务不可用 / 没识别出来，
+  上游原始 JSON 只进日志；未预期异常也不再外露异常文本。
+- `services/ai/knowledge_base.py` 的 `analyze_image_with_ai`（AI Agent 识图工具）原本也写死
+  `glm-4v-flash`，改成同一套候选解析，换服务商不会再踩同一个坑；限流同样退避重试。
+- `static/js/components.js` 的 OCR 弹窗：识别失败时禁用「复制文字」，避免复制到错误文案。
+
+验证：用 user_id=1 的真实智谱配置打 `/api/ocr`，FormData 入参 200（识别出「生成计划 / 我的计划」）、
+JSON 入参 200；同图直连旧模型名仍复现 `400 / 1211`，新模型 `glm-4v-flash` 200。服务已重启。
+
+# v10.1.7 — 2026-11-09
+
+## 全局修一个误伤：`[class*="title"]` 把副标题一起染白加粗
+
+`templates/_navbar.html` 里那条全站标题收敛把 `color / font-weight:600 / letter-spacing:normal`
+用 `!important` 套在 `[class*="title"]` 上，于是任何 class 里含 `title` 子串的元素都被当成标题：
+`.mm-subtitle`（multi-monitor 副标题）、`.plugins-subtitle`、`.reports-subtitle`、`.page-subtitle`
+全部拿到主文字色 + 600 字重，和正标题拉成同一层，说明文字读起来像第二个标题。
+
+- 选择器收窄成 `[class*="title"]:not([class*="subtitle"]):not([class*="sub-title"]):not([class*="Title"])`，
+  `[class*="Title"]` 同样排除 `Subtitle`。
+- 新增一条副标题排版：`color #a3a9b8 / font-weight 400 / 13px / line-height 20px`。
+- 实测受影响页面：`/multi-monitor`、`/plugins`、`/ai-reports`、`/label-filter` 的副标题从
+  「#eef0f5 / 600」变成「#a3a9b8 / 400 / 13px」，标题 → 说明的层级重新成立；`/login` 自带的 14px 副标题保留。
+
+## multi-monitor 头部：标题 → 8px → 说明 → 24px → 表
+
+- `html body .mm-page` 抬一级特异性，`min-height: calc(100vh - 48px)`（页面已挂 48px 静默导航，
+  原来的 `100vh` 会让页面多出一屏 48px 的滚动），上内边距 48 → 32。
+- 标题 28px / 500 / 行高 34 / `margin-bottom 8`；副标题 13px / 400 / `#a3a9b8` / `margin 0`。
+  这些值都带 `!important`，因为全局标题收敛与 `mobile.css` 里对 `h2`、`[class*="title"]` 的
+  `!important` 规则会把页面自身的 `margin-bottom:12px`、`font-weight` 压掉。
+- 小屏（≤720px）：页边距 24/16/64，标题降到 24px / 行高 30。
+
+## /ai-agent 接上全站统一导航，并去掉重复的身份层
+
+原来 `/ai-agent` 是唯一没有 `_navbar.html` 的自建壳：页面自己拼了「← / AI Agent / 新对话」三条信息，
+和侧栏的「AI Agent / 智能任务执行助手」重复，且全站导航缺席。
+
+- `templates/agent_chat.html` 的 `<body>` 改为 `class="is-quiet-nav ag-shell"` 并 `{% include '_navbar.html' %}`，
+  与 `/multi-monitor` 使用同一套 48px 静默导航。
+- `body.ag-shell` 立成 `display:flex; flex-direction:column`，`.app-container` 改 `flex:1 1 auto; min-height:0`，
+  底部输入框不再被挤到视口外（改前 1440×900 下 `docH 921`，输入框下半截被裁）。
+- 顶栏删掉重复的返回箭头与「AI Agent」产品名，只留当前对话名 + 角色选择器 + 状态点；内边距 16 → 10。
+- 就绪状态点去掉 `animation: pulse 2s infinite`（常亮），改 `opacity:.9`。
+- 残色收口：`.history-item.active`、`.agent-role-btn` 的 `#cfc8ff` → `#eef0f5`；
+  步骤条 running 态 `#8b7cf6` + `rgba(139,124,246,.55)` → `#6f9bb5` + `rgba(111,155,181,.55)`；
+  输入框 focus 边框与状态点 JS 赋值同步改信息蓝；两处 `font-size:10px` → 11px。
+
+## 工具名不再把内部 id 当界面文案
+
+侧栏「可用工具」直接渲染 `query_project_status`、`search_by_label` 这类 snake_case tool id，
+且只列前 8 个、后面是一句不可点的「还有 9 个」。
+
+- `routes/ai.py` 的 `list_agent_tools()` 增加 `display_name` 字段，由模块级
+  `TOOL_DISPLAY_NAMES`（17 条 tool id → 中文动作名：查项目状态 / 列出项目 / 按标签查问题 /
+  查模块状态 / 查未解决 BC / 分析 CR 趋势 / 评估项目风险 / 生成报告 / 生成周报 / 建 CR /
+  识别图片 / 检索知识库 / 搜索笔记 / 新建笔记 / 发邮件 / 发飞书通知 / 查系统状态）产出；
+  缺失时回退到 `TOOL_CATEGORY_NAMES` 的中文分类名，不再露 id。
+- `agent_chat.html` 的 `loadTools()` 改用 `tool.display_name`；「其余 N 个」改成可点开的按钮，
+  点击后追加剩余 9 个（17 个全部可见，按钮自身移除）。
+- 工具标签不再是 `--ag-mono` 等宽字体（中文用等宽读起来很散），改 12px / `#a3a9b8`；
+  展开入口做成无底色文本按钮，hover 转 `#eef0f5`。
+
+## /login 链接紫色收口
+
+`static/css/page/login.css` 的 `.switch-link a` 与 `.privacy-agree a` 仍是 `#8b7cf6`，
+在 Ink 深色登录页上是唯一一处紫色，改 `#6f9bb5`。
+
+# v10.1.6 — 2026-11-09
+
+## 图表层去 AI 紫：`chart-library` 调色板统一到信息蓝
+
+`static/js/chart-library.js` 的 `PALETTE` 以 `#8b7cf6`（靛紫）打头，甘特条的「进行中」也用同一紫色，
+`static/js/page/dashboard.js` 的 MTTF 折线则是 `#8b7cf6` 线 + `rgba(139,124,246,.10)` 面积，
+三处在深色 Ink 主题里读作「AI 味紫」，且与同页 Bug 趋势的红绿、效率趋势的绿同一层级互相抢注意力。
+
+- `chart-library.js`：`PALETTE.primary` 首色、`severity.info`、`renderGantt` 的 `progress>50` 分支
+  三处 `#8b7cf6` → `#6f9bb5`（Ink 信息蓝），`PALETTE` 里的淡紫 `#cfc8ff` → `#b9c3d1`。
+  甘特条因此变为「未开始灰 / 进行中信息蓝 / 已完成绿 / 延期红」四态，一色一义。
+- `page/dashboard.js`：MTTF 折线 `borderColor #8b7cf6` + `rgba(139,124,246,.10)` →
+  `#6f9bb5` + `rgba(111,155,181,.10)`，与「134.2h / +4.4% 较上次」的数字层级一致。
+- 验证：`node --check` 两个文件均通过；`/dashboard` 1440 重拍后折线为信息蓝、甘特条四态分明，
+  `docW 1440` 无溢出、无 pageerror。
+
+## 首屏构图：工具页空态垂直居中，消除底部死空带
+
+`/test-report`、`/excel-analysis`、`/cr-analysis`、`/bug-trend`、`/project-info`、`/md2pdf`
+在未上传文件时只有一个上传卡，卡片贴在顶部，下方留出 380~430px 的纯空区域
+（unslop Layout 明令禁止的 first-screen dead empty band）。
+
+改法是在各模板 `<head>` 末尾追加一段带标记 `<!-- first-screen-compose -->` 的样式，
+只对 `.container` 生效，不动结构与逻辑：
+
+```css
+@media (min-height: 640px) {
+  .container { min-height: calc(100vh - 116px); display: flex; flex-direction: column; justify-content: center; }
+}
+```
+
+内容超出一屏时（md2pdf 起底 1258px、有结果后）该规则自然失效，不会把结果区推到屏幕外。
+实测 1440×900：test-report 卡上下留白各约 253px（原为上贴导航、下留 420px），
+excel-analysis 上下各约 239px，bug-trend / project-info 分别为 214 / 201px；`docH` 均回到 900，无横向溢出。
+
+## `knowledge-graph` 图谱配色：从 iOS 糖果色改回 Ink 仪器视图
+
+节点原本由后端 `NODE_TYPES` 的 iOS 系统色（`#ff3b30` 红 / `#34c759` 绿 / `#007aff` 蓝 / `#af52de` 紫）
+直接填充为直径 32~44px 的实心圆，外加 2px 纯白描边与 10px 白色粗体字，96 个节点（其中 82 个 Bug）
+在画布上铺成一片红绿噪点，属于「每个元素都在高亮，于是没有一个突出」。
+
+前后端一起收口：
+
+- `routes/knowledge_graph.py` 的 `NODE_TYPES` 色值收敛到 Ink：Bug `#e5484d`、需求 `#6f9bb5`、
+  模块 `#4cc38a`、人员 `#b08d57`、版本 `#d9a05b`、用例 `#7fa3bb`、风险 `#a8363a`。
+  这些色只用于描边与图例色点，不再作为大面积填充。
+- `static/js/knowledge_graph.js` 节点绘制：实心类型色填充 → 中性面 `#1a1e28` + 1.5px 类型色描边；
+  选中/悬停才升到 `#242935` 填充 + `#6f9bb5` 2px 描边，光晕由 15px 硬投影降为 8px 淡蓝；
+  去掉纯白描边（原 2px `#fff` 是「糖果感」主因）。
+- 节点半径 18/22/16 → 20/24/18（命中判定同步 24/20），标签 10px 粗体 → 11px/500 且不越过 11px 下限。
+- 标签密度：有关联的节点、模块节点、悬停/选中节点才显示名称，其余只留节点本身；
+  实测当前数据 0 条关系，画布从「96 个标签互相压字」变成 14 个模块名可读、其余节点可悬停查看。
+- 关系线去掉类型色：默认 `rgba(163,169,184,.55)` 1px、`.45` 透明度，高亮才用 `#6f9bb5` 2px；
+  原实现是 8 种关系各自一个 iOS 色。
+- `导出 PNG` 底色 `#ffffff` → `#0b0d14`（原来导出的是一张白底图）。
+- 研发能力画像表去掉 `👤 ` 前缀 emoji，`assigned_count` 的 `#8b7cf6` 紫字 → `#6f9bb5`。
+
+## v10.1.5 补充（全局污染源清理）
+
+### `static/css/de-ai.css` — 浅色清理表改为 Ink
+该文件是旧浅色主题的全站「de-AI」清理表（单行压缩、34 组 `!important`），被 20 个以上模板引用，
+在深色主题下持续输出白色卡片、纯黑实心按钮、红底 `.danger`、浅色表格线与黑色滚动条，是
+plan-generator 工具按钮「黑底白字」、`.danger` 红底白字、白卡残留的真正来源。逐条替换为 Ink：
+
+- `.card/.panel/.stat-card/.upload-area/.result-card` 白底 → `#11141c` + 发丝线，去投影与 hover 位移
+- `.action-btn:not(.danger):not(.secondary)` / `.btn-primary` / `.tool-btn` 纯黑实心 → 透明底 + `rgba(238,240,245,.12)` 边 + `#eef0f5` 字
+- `.btn-ghost/.btn-secondary` 白底黑字 → 透明 + 发丝线 + `#a3a9b8`
+- `.btn-danger/.danger` 红底白字 → 透明底 + `#e5484d` 字 + 淡红边
+- 输入框 / 选择框 / 文本域边框 `rgba(0,0,0,.1)` → `rgba(238,240,245,.10)`，focus 环去 AI 靛紫
+- `td,th` 边框 → 发丝线；`.dropdown-menu/.modal/.toast` 去黑色投影
+- 导航条白底 `#fff` → `#0b0d14`，导航内文字 `rgba(0,0,0,.8)` → `rgba(238,240,245,.8)`，登录按钮黑底 → 米白底深字
+- `h1-h3` 与 `[class*=title]` 的 `#1a1a1a` → `#eef0f5`
+- 搜索框白底 → `#11141c`；头像边、滚动条 → 发丝线 / `rgba(238,240,245,.16)`
+
+验证：plan-generator 工具按钮计算值由 `rgb(26,26,26) / #fff` 变为
+`rgba(0,0,0,0) / rgb(238,240,245)` + `rgba(238,240,245,.12)` 边；全站审计 `low` 由 2 → 0。
+
+### `static/css/page/mttf_dashboard.css` — 容器宽度被导航内联样式压掉
+`templates/_navbar.html` 第 12-44 行内联 `body .container{max-width:100%!important; padding-left/right:12px!important}`（特异性 `(0,1,1)`）
+压过页面 CSS 的 `.container{max-width:1120px}`。改写为 `html body .container{max-width:1120px!important; margin:0 auto!important;
+padding-top:24px!important; padding-bottom:48px!important; padding-left:32px!important; padding-right:32px!important}`（`(0,1,2)`，
+padding 四条单写以躲开 `_navbar` 的分项 `!important`）。
+实测：`container x=160 w=1120 padding 32/32`、`upload-zone x=192 w=1056`。
+
+## v10.1.5 — 2026-11-09
+
+### 全站 34 条路由的 Ink 体检：四页仍写死浅色，外加一批「深色下才暴露」的全局污染
+
+按 `_all_pages_audit.py`（34 路由 × 1440/390 双档）逐页量 docW / 溢出 / 六类病灶，结论是没长出新 slop（hue 渐变仅 1 处、glow 0、emoji 0、390 下 34 页全无横向溢出），病都集中在**页面级 CSS 还写着浅色**与**全局样式把深色页当浅色页刷**两件事上。
+
+- `mttf_dashboard.css`（原 5096 字节单行压缩）整篇重写：`body` #fff → `#0b0d14`，两块 1416×203 / 1416×208 的 `rgba(255,255,255,.95)` 上传/粘贴区长条改 `#11141c` + 发丝虚线（条内对比度 1.14 → 正常）；`stat-card` 去图标只留 mono 26 tabular 数字；`failure-bar` 32px 圆柱改 6px 细条；时间线 2px 实线 + 10px 实心点改 1px 发丝线 + 7px 空心环；表格去斑马纹
+- `merit.css` 整篇重写：`body` #fff → `#0b0d14`；`total-merit` 白卡改 `#11141c`，去 `letter-spacing:2px` 与 `uppercase`，数字 mono 28 tabular；`reset-btn` 改透明 + 发丝线 + 32 高；木鱼/木槌保留（全页唯一 moment），动效收敛到 `cubic-bezier(.22,1,.36,1)`
+- `plugins.css` 整篇重写（6196 字节 → 约 250 行）：三张 389×239 白插件卡与 stat 卡改 `#11141c`（`stat-value` 对比度 1.09 → 正常）；`permission-tag` 从亮绿底 + 10px 改透明底 + 1px 发丝线 + 11.5px；`status-badge` 彩底白字药丸改纯文字染色；`category-filter` radius 20 → 6；`install-btn` 去绿改米白；`modal-content` 白卡 → `#141823`。`plugins.js` 新增 `PERM_NAMES`，把后端枚举 `database / database_write / routes / pages / tools / network / filesystem` 译成「数据库只读 / 数据库读写 / API路由 / 前端页面 / 工具调用 / 网络访问 / 文件系统」，卡片与配置面板共用
+- `team_detail.css` 整篇重写：两张 920 宽纯白卡改 `#11141c` + 发丝线；`td-btn` `radius:980 → 8`；`td-role-badge` 药丸改纯文字；`td-data-type` 去 `uppercase` 与字距、10 → 11.5 mono；`modal-box` 白卡 → `#141823`
+- 全局 `pt-team-share-btn`（119×35 / `radius:980`，由 `static/js/team-share.js` 注入、五页共用）：按钮改 32 高、6 圆角、透明底发丝边，弹窗/数据条/输入/主次按钮/toast 一并改 Ink
+- `static/css/mobile.css`：`[data-theme=dark] .label` 从 `.badge/.label/.tag` 的灰底组拆出，单独 `background:transparent!important`——全站 29 个模板 158 处 `.label` 此前都被刷了一层 `rgba(255,255,255,.08)` 灰底色块（merit 的「总功德」「今日功德」两块灰条即此）
+- `static/css/mobile.css`：`[data-theme=dark] .btn-success` 从亮绿实心白字改 `transparent` + `#4cc38a` 字 + 淡绿发丝边——`md2pdf` 的「下载PDF」在深色下被染成亮绿实心、`opacity:.5` 的禁用态把白字冲淡到 2.22
+- `templates/index.html`：`.hero-btn-primary / .hero-btn-secondary`（含 hover）加 `!important`——探针量到「查看全部工具」的计算色是 `rgb(163,169,184)` 而不是模板写的 `#0b0d14`，元凶是 `design-system.css` 的全局 `a{color:var(--ds-link)}`（与 `.hero-btn-primary` 同特异性但后加载）
+- `static/css/ops.css`：`.ops-index-score.danger / .good / .warn` 补 `background:transparent!important`——`pa_ops.js` 的 `healthLevel()` 返回的是 `danger` 而 ops.css 只定义了 `bad`，撞上组件库全局 `.danger` 的红底白字，`project-assistant` 左侧快照列表里 28 / 34 变成两个 17×17 实心红块；`.ops-moddots` 窄屏 `9px → 11px`
+- `plan_generator.css`：主按钮与 `action-btn.primary` 改米白实心 + 深字（`color` 加 `!important`，否则被 `mobile.css` 的 `[data-theme=dark] button{color:inherit}` 顶成与底色同色的「隐形按钮」）；`tab-btn.active` / `edit-toggle.active` 改 `#1a1e28` + 内描边；9 个同权重工具按钮由 raised 块改透明发丝线，只留「保存计划」一个 primary；时间线轴 3px → 1px、圆点 24/30px → 10/12px
+- `ai_assistant.css`：`.ai-badge` 改透明底 + 11.5px + 去圆角；新增 `.ai-container .btn.btn-sm{min-height:28px;padding:0 10px;font-size:12.5px;border-radius:6px}`（`+ 新对话` 原为 65×19）；`.quick-action` radius 20 → 6
+- `project_assistant.html`（样式全内联，无同名 CSS）：30 余处归一——10px → 11px、`radius:980/20` → 4px、去 `uppercase` 与字距、`#F43F5E/#F87171/#FCA5A5` → `#e5484d`、`#10B981/#34D399/#4ade80/#6EE7B7` → `#4cc38a`、`#F59E0B` → `#d9a05b`
+- `mttf_dashboard.css` 的容器：`.container{max-width:1120px!important;margin:0 auto!important;padding:24px 32px 48px!important}`——`design-system.css` / `mobile.css` 对 `.container` 有更强的 `max-width:100%`，重写的 1120 会被压掉，截图上上传区从左边缘 12px 一路铺到 1428
+- `team_detail.css` 补 `.toast:empty{display:none}`——空的 `.toast` 被渲染成导航下一个 30×26 可见小方块
+- 两个真 bug（与视觉无关，顺手修）：`team_detail.js` 里 `{{ current_user.id if current_user else 0 }}` 出现 3 次，静态 JS 不被渲染 → `Unexpected token '{'` 整文件不执行，改读 `window.__PD__.current_uid`；`collab_v2_workspace.js` 的 `var shareCode = 'window.__PD__.share_code'` 是字符串字面量（把整串当分享码传），改 `(window.__PD__ && window.__PD__.share_code) || ''`
+- `team_detail.js` 的 `loadTeam().catch` 只改标题，三个 tab 永远停在「加载中…」：改为把成员/数据/设置三个容器写成「无法加载团队数据」空态并隐藏 `#tdTabs`
+- 复验：全站重跑审计，改动页六类病灶全 0；`_verify_pages.py` 对 10 个改动页两档量 tiny/low/light/pills 均为 0（唯 `md2pdf` / `plan-generator` 390 各 1 个 324~332×44 的米白主按钮，属深色主题下 primary 的既定形态），`docW` 1440/390 无溢出、无 pageerror；`_jinja_check.py` `templates 51 bad 0`，六个改动 JS `node --check` 全 0
+- 判定保留：`workflow-editor` 唯一的 gradient 是 `.canvas-container` 的点阵网格（`radial-gradient` + `background-size:20px`），属画布底纹而非装饰性色相渐变
+
+## v10.1.4 — 2026-11-09
+
+### /ai-agent 执行过程与结果卡片：从"AI 演示稿"改成一张值班记录
+
+「评估项目风险等级」那张回答态里，整页铺到 1690 宽、步骤左侧两根 3px 亮绿竖条、五个数字五种颜色、`High-risk` 与 `风险评分: 75/100` 两个彩色药丸、因素用 `•` 挂在 11px 上、建议单独做成一块淡紫底的圆角条——是同一年前的模板词汇，跟已经收干净的列表行完全不是一套语言。
+
+- 度量：`.message.agent:not(.ag-welcome)` 加 `max-width:760`。此前只看 `.message` 的 85%，2264 宽屏上单条回答铺到 1690，五个 KPI 被 `repeat(auto-fit, minmax(70px,1fr))` 均分到每格 300+，数字间空出大片死白
+- 提问气泡：`.message.user` 改 `max-width:560` + `text-align:right`，气泡转 `display:inline-block`、内文 `text-align:left`——八个字的问句不再撑成一条 950（宽屏 1650）的深色空条
+- 步骤轴：`.step-item` 的 `border-left:3px` 彩色实心柱删除，改 `.steps-block::before` 一根 1px `rgba(238,240,245,.10)` 竖线贯穿全组；`②` 圆底改 15×15 细环（`top:-28px` 压在线轴上），完成态只把 `✓` 染成正色、失败 `✗` 负色、运行 `⟳` accent，环本身不再填色
+- 步骤文字：`step-tool` 由 13/600 白色改 mono 11.5 `#7a8296`（工具标识符是元信息），`step-reasoning` 由 12 灰改 13/20 `#a3a9b8`——人话在上、机器名在下
+- 结果卡：`.result-card` 去掉自己那层底与边框（原来是卡里套卡），只留标题行 + 一条发丝线；标题 12.5/500 次文字色；`risk-badge/trend-badge` 从 `padding 2/8 + radius 10 + 彩色底` 改回一行文字，`::before` 补 `·` 与标题同排，`High-risk` 经 `riskLabel()` 译成「高风险」，评分改 `.num` mono tabular
+- 五个数字：`stat-item` 由五块 `rgba(...,.03)` 圆角小格改成一排左对齐数字 + 1px 竖分隔（首格无分隔），数值 mono 17 tabular、**统一 `#eef0f5`**，语义色只留在标题的「高风险」一个词上；≤640 时 `.result-stats` 塌成「标签 …… 数值」+ 发丝横线的列表（390 下不再出现 3+2 错位、隔行悬空的竖线）
+- 风险因素：去掉 `•` 前缀与 11px 小字，改 12.5/20 `#a3a9b8` + 行间发丝线；`.risk-level` 14/600 → 13/500 只染一个词；`risk-recommendation` 的 `rgba(238,240,245,.06)` 圆角块 + `#C7D2FE` 淡紫字改左侧 2px 发丝线 + 12.5 正文
+- 同批收掉的旧词汇：`.thinking-block` 的底/框/12 圆角与 `#cfc8ff` 淡紫标题改一行说明；`.bc-item / .kb-item / .project-item` 的色底药丸行改 30 高发丝线行（`bc-sev` 10px 彩色药丸改 mono 11.5 + `sevTone()` 只染字）；`.formatted-result-*` 四种彩色块改文字 + 左侧 2px 线，`report` 的 `#cfc8ff` 改 `#cfd4de`
+- `formatGenericResult` 里最后一处 `JSON.stringify(data, null, 2)` 兜底删除，改 `kv-list` 键值对齐行（mono 键 132 宽 + 值，≤8 行），无标量字段时交给 `renderPayload` 说一句人话
+- `formatProjectList` 改为调 `renderProjectList`——步骤里那 7 个项目与最终答案的列表从此是同一个渲染，不再一个只有名字、一个有分数
+- 思考过程收口：`settleThinking()` 在 `execution_completed` / `execution_failed` / 流结束三处调用（幂等）。有步骤时标题变「思考过程 · N 步（· M 步失败）」、正文 160ms 淡出后隐藏，整块从 43 高收到 18 高一行灰字；没有步骤的单发回答保留正文但压成单行省略号，不再是一块停在「正在分析…」的过期文案
+- 验证（Playwright，真实数据 Santos 10163/419/77/24/74、评分 75/100、三条因素）：1440 与 2264 下 `msgW 760`（原 1690）、`railWidth 1px`、`iconSizes ['15x15']`、`statValueColors` 只剩 1 种、`badgeBg rgba(0,0,0,0)`、`badgeRadius 0px`、`borderLeftOnStep 0px`、`bulletsLeft 0`、`jsonLeak false`、`overflowX false`、`pageerror` 空；390 下 `msgW 358`、五条数字行、`docW 390`、无横向溢出
+- 影响面核查：欢迎态（1440）复测未变，`_ci_local.py` `ALL_PASS`、`_jinja_check.py` `templates 51 bad 0`；`agent.css` `served 15176 / disk 15176 MATCH`（改完即重启，避开 WhiteNoise 启动时索引大小的旧长度截断）
+
+## v10.1.3 — 2026-11-09
+
+### /ai-agent 回答不再甩编排信封，且「列出所有已同步的项目」真能跑通
+
+一条 "列出所有已同步的项目" 的输出是一整行横向溢出的 JSON：`{"task":…,"subtasks":[{"result":{"error":"未指定项目名称…"}}]}`。三层病叠在一起——编排层的 `success` 只看子任务跑完不看结果、`list_projects` 导入了一个不存在的函数、前端兜底直接 `JSON.stringify` 整包。
+
+- 服务端：`services/pa_snapshot.py` 新增 `list_snapshot_summaries()`，把 `/api/project/overview` 原本内联 50 行的读盘与健康分计算搬进服务层（口径逐字段不变：`100 - min(bc*5,40) - min(unresolved/total*100*0.2,20) - min(fail/modules*100*0.25,25)`，按分数升序）；路由改为直接调它，页面卡片与 Agent 回答从此是同一份数
+- `services/agent_tools.py`：`_list_projects` 由 `from services.project_assistant import list_snapshots`（该函数全仓不存在，必然 ImportError）改为读 `list_snapshot_summaries()`，输出 `key/name/health_score/total/unresolved/bc_unresolved/fail_modules/age_hours` 紧凑行；两个工具描述改成可判别的口径——`list_projects` 注明"不需要项目Key…问'有哪些项目''列出所有项目'时用这个"，`query_project_status` 注明"必须先有明确项目Key…只是列出所有项目时不要用这个"
+- `services/multi_agent.py`：`general` 角色原写死 `query_project_status` 且 `tool_input` 硬塞 `AUTO_DETECT`，必然返错；描述含 `所有项目/列出/有哪些项目/项目列表` 时改走 `list_projects`
+- 前端 `formatResult` 重写：不再 stringify。`escText`（转义 + `\n → <br>`）、`scoreTone`、`renderProjectList`（`{N} 个已同步项目 · 按健康分排序` + 30 高 mono 行 `key | name | 分数`）、`renderPayload`（依次取 `content/answer/text/message/report/summary/markdown`，遇 `projects` 走列表，遇 `error` 走提示色，认不出的形状给一句"已返回结构化结果…可在执行记录中查看明细"）、`formatResult`（识别 `subtasks` 信封逐条取可读体，`st.error` 走负色、`result.error` 走暖色提示，全无可读体时写"本次执行没有返回可读结果（N 条子任务失败）"）
+- `static/css/agent.css` 新增 `.res-meta / .res-label / .res-err(--ag-neg) / .res-hint(--ag-warm) / .res-proj-list / .res-proj(30 高发丝线行) / .res-key(mono 11.5,104 宽) / .res-name / .res-score(mono 12 tabular,右对齐)`，列表 `max-width:560` 与聊天列同宽，分数不再被甩到面板边缘
+- 验证（后端直测）：`list_projects` 返 7 个项目（Harmony 30 / Andes 34 / Atlas 46 / Pasha Row 53 / Santos 53 / Pasha 54 / Arceau_lite 82）；协作编排 `env_agents ['general']`、`env_result_count 7`、无 error；`/api/project/overview` 与 helper 逐项目健康分比对 `PARITY OK n=7`，字段集与顺序完全一致
+- 验证（前端 Playwright）：1440 下 7 行 × 30 高、`listW 560`、`rawJsonLeak false`、`overflowX false`；390 下 `listW 304`、无截断、`tinyText 0`、`docW 390`；错误信封渲染为 13px 暖色一句、不含 `subtasks`；未知形状 48 字符说明、不含花括号
+- 排查记录：改完 CSS 后 `served 14307 / disk 14347`，diff 显示服务端返回的是磁盘内容的**前缀**（在 `@media` 里被切断于 `.app-con`）。根因是 WhiteNoise 在启动时索引文件大小、之后按旧长度截取；重启令其重扫后 `14347/14347 MATCH`。这也解释了 v10.1.1 记录的"`@media (max-width:960px)` 整段失效"——当时看到的就是被截断的副本，不全是陈旧缓存
+
+## v10.1.2 — 2026-11-08
+
+### /ai-agent 收尾：顶栏归一 + 干掉讲两遍的能力清单
+
+- 顶栏改为全站导航栏形态：`34×34` 图标框（左箭头）+ `1×20` 竖分割 + `AI Agent`（15/500）+ 当前会话名（mono 12），页内控件全部收到右侧 `chat-header-right`（角色选择器 34 高透明发丝线、状态为 5×5 点 + mono 11 文本）；高度 56 → 52，padding 24 → 16，与他页 `pt-nav-bar` 同构
+- 删除欢迎消息里的 `.ag-can` 4 项能力清单（与底部 4 个快捷指令语义重合，同一批能力讲两遍），能力说明统一由 `ag-sub` 段承担
+- 4 个快捷指令从输入框上方移到标题下方，成为首屏唯一的可点列（仍是同一批文案，点一下填进输入框）；样式由 `padding 6/12 + radius 16 药丸 + #cfc8ff 淡紫` 改 `28 高 / radius 6 / 透明底 / 10% 发丝线 / #a3a9b8`，hover 才转 `#eef0f5`；输入区上方不再有指令条，只剩一个输入框
+- 文案块高度 182（eyebrow + 30px 标题 + 说明 + 指令列），与 420×380 的快照卡垂直居中（两者中心同在 y 418），左右两栏不再一高一低
+- 验证（Playwright）：1440×900 下 `header 52`、`homeBox 34×34`、`sep 1×20`、`chName 15px`、`roleBtn 34`、`statusText 11px`、`quickCmds h28 r6 rgb(163,169,184)`、`ag-can 0 处`、`copy 644×182`、`rowH 40`/7 行、`toolClipped []`、`overflowX false`；390×844 下 `docW 390`、`.chat-title` 隐藏、`copy 358×211`（指令折 3+1 行）、`live 358×380`、`tinyText []`、无横向溢出
+- 说明：顶栏是"照全站导航栏的形态重绘"，本页仍未 `{% include '_navbar.html' %}`——该 partial 会带 `body .main-content { width:100% !important; padding-left:12px !important }` 与 `overflow-x:hidden`，直接引入会压坏 264px 侧栏的 flex 外壳
+
+## v10.1.1 — 2026-11-08
+
+### /ai-agent 首屏与侧栏：从"浮块 + 清单"改成项目值班台
+
+- 首屏栅格对齐：`.ag-intro` 改 `minmax(0,1fr) 420px` + gap 56 + `max-width:1160` 居中，并给欢迎消息加 `.ag-welcome` 放开模板 `.message` 的 85% 宽度限制——文案 644、快照卡 420，左缘 292 / 右缘 1412 对称，不再是一块浮在暗场里的岛
+- 快照行重做：删掉与分数语义重复的 `health_status` 圆点，改为 `项目键 | 项目名 | 健康分条 | 分数`；条宽按满分 100 取（`score / 100 × 56px`），`<50` 暖色、`<80` 次文字色、`>=80` 语义正色；行高 34 → 40
+- `.ag-can` 从 2×2 带编号的白框格降为一行 4 个「·」小点清单，不再与底部指令抢视觉；eyebrow 由「AI Agent · 值班台」改「项目状态 · 本地快照」，脚注改「健康分取自最近一次同步」
+- 侧栏：`.agent-status-item` 34 高、无底色；`agent-avatar` 由 28 圆底改 20×20 细框透明底；状态点 5×5；`#toolsList` 由 `1fr 1fr` 双列改单列（原来 6 个工具名被截成 `query_project_s…`），只渲染前 8 个 + 「还有 N 个」真实计数
+- 侧栏伸缩：`.history-list` 由 `flex:0 0 auto` 改 `flex:1 1 auto; min-height:0; overflow-y:auto`，空列表经 `:not(:has(*))` 不占位——历史多时不再把多 Agent / 工具区顶出侧栏
+- 输入框占位由「输入任务，或用 @ 指定专家」改「输入任务，@ 指定专家」，390 下不再被截
+- 验证（Playwright）：1440×900 下 `msg/intro 1120`、`copy 644`、`live 420×380`、`rowH 40`、7 条刻度 17/18/26/30/30/30/46、`toolClipped []`、`overflowX false`；390×844 下 `docW 390`、侧栏 `none`、`intro 358` 单列、`tinyText []`、无横向溢出
+- 排查记录：`agent.css` 的 `@media (max-width:960px)` 整段失效并非语法问题，而是服务端返回了 11962 字节的陈旧副本（磁盘 12412），重启后恢复一致——改 `static/` 后必须重启再比对字节数
+
+## v10.1.0 — 2026-11-05
+
+### 阶段十补：全站 UI/UX 去 AI 味重构（unslop 方法论）
+
+依据 unslop（由 Damir Sokolovsky / @heydamir 创作，CC BY 4.0）的九遍方法论对全站 UI 做去 AI 味重构，统一深色 Ink ramp。
+
+- 新增 `static/css/tokens.css`：Ink 色阶（sidebar `#07080d` / page `#0b0d14` / card `#11141c` / raised `#1a1e28`）、三档文字（`#eef0f5/#a3a9b8/#7a8296`）、发丝线（主文字 8%）、唯一 accent `#8b7cf6`、语义色（正 `#4cc38a` / 负 `#e5484d`）、4px 间距栅格、圆角阶梯、字号六档、动效 160/220/400ms + `cubic-bezier(.22,1,.36,1)`、分区刻度线签名
+- `theme.css` 引入 tokens；主按钮/导航由品牌紫渐变改为米白底深字；导航头像渐变收敛为纯 accent
+- `components.css`：历史弹窗分区标题去掉大写 + 宽字距
+- `index.html` hero：删渐变标题/色雾/漂浮✦光点/药丸徽章/卡片渐变/发光球/顶部渐变线；标题 44px 实色、副标题改为"项目状态、CR 风险与知识检索，一屏看完"；hero 卡片改中性面 + 单紫 accent + 线性图标 + 等宽数字；About 区 emoji 换线性 SVG
+- `multi_monitor.html`：📊🔔⚙️ emoji→线性 SVG、📌 移除、主按钮紫渐变→米白
+- `knowledge_base.html`：整组浅色玻璃→深色覆盖；📁💬🎤 emoji→线性 SVG
+- `notes.html`：v6-premium 浅色→深色覆盖（跟随页面主题而非系统）
+- `project_assistant.html`：快捷提问/BC 弹窗/FAB 的 emoji→文字或线性 SVG；`.pa-stat` 渐变条→语义纯色；`.pa-btn`→米白；新增克制覆盖块
+- `_navbar.html`：追加全站长尾页统一深色收敛（标题实色、去渐变文字/大写宽距/glow、具名过渡）
+- P2 协作页与全站长尾：批量去除全部模板 UI chrome 的装饰性 emoji（按钮/标题/导航图标前缀清零）；`agent.html` 独立导航去除 🤖🧠🚀⚡ 等 emoji、主按钮紫渐变改米白底深字
+- 验证：五主屏 Playwright 截图确认深色中性化；pytest 114 条全绿
+
+### 二轮：JS 动态内容 emoji 清零 + 深色覆盖回归修复
+
+- 模板层装饰性 emoji 清零至仅剩合法状态字形（`agent_chat` 的 ✓✗ 步骤状态、`knowledge_base` 的 ✕ 关闭符），51 个模板无残留 UI chrome emoji
+- `knowledge_base.html`：文档分类图标 map（🐛📋📅📄🖼️🧪📁）、头像/麦克风/反馈/导出/云盘状态等 JS 动态注入的 emoji 全部换成统一 lucide 风格线性 SVG
+- `agent_chat.html`/`workflow_editor.html`/`data_sources.html`/`plugins.html`/`excel_analysis.html` 等：JS 图标/分类/状态 glyph 换中性色点或文字，并同步删除 `config.icon`/`typeInfo.icon` 等已失效引用（避免渲染 `undefined`）
+- `agent.html`：⏭️ 跳过 → 跳过；`agent_chat.html` 错误前缀 ❌ 移除
+- **深色覆盖回归修复**：`knowledge_base` / `notes` 页实测 body 被 `design-system.css` 的 `body,html{background:var(--ds-bg)}`（白色）压过而渲染为白底；分别以高特异性选择器与 `<body>` 内联样式强制回 Ink page 色，`/knowledge-base`、`/notes`、`/project-assistant` 实测 body 均恢复 `#0b0d14`
+- `static/css/de-ai.css`：移除遗留浅色主题的 `body` 线性渐变强制规则，避免与统一深色冲突
+- 验证：Playwright 截图确认 agent/workflow/knowledge-base/notes 深色无 emoji、无 `undefined`；pytest 114 条 + compileall/secrets/version 四门禁全绿
+
+### 三轮：主题控制器默认 dark + 独立工具页深色归一（全站深色收尾）
+
+- `static/js/page/_navbar.js`：主题默认由 `"auto"`（跟随系统，无头 Linux 判浅）改为 `"dark"`，catch 分支同样兜底 `"dark"`，覆盖 multi-monitor/plugins/notes/excel-weekly 等加载 `_navbar` 的页
+- `static/js/components.js`：`ToolboxTheme` 默认与末尾立即执行的主题 IIFE 均由 `"auto"` 改为 `"dark"`，覆盖 dashboard/excel-analysis 等加载 components.js 的页——实测两页 dataTheme=dark、body `#1c1c1e`
+- 独立工具页深色归一：`templates/data_sources.html` / `alerts.html` / `workspaces.html` 三页为完全自包含（无共享设计系统、自带内联浅色 CSS）的独立页，以颜色映射脚本整体转换为 Ink 深色 ramp——页面 `#0b0d14`、卡片 `#11141c`、raised `#1a1e28`、发丝线 `#1a1e28`、主按钮米白底深字、accent `#8b7cf6`、语义色（正 `#4cc38a` / 负 `#e5484d`）降饱和、类型/角色徽章用低饱和 tinted 底
+- 实测（Playwright 计算色）：dashboard / multi-monitor / excel-analysis / plugins body `#1c1c1e`；data-sources / alerts / workspaces body `#0b0d14`、主按钮 `#eef0f5` 底深字、卡片 `#11141c`——7 个遗留浅色页全部归一深色
+- 验证：Playwright 全站主题探针 + 计算色 + 截图确认；pytest 114 条全绿
+
+### 四轮：首页遗留——重复"请先登录"toast 去重
+
+- 未登录访问首页时，`ux-enhancements.js` 的 fetch 拦截器对两个 `/api/` 401 响应（body `{"error":"请先登录"}`）各弹一条错误 toast，同文案栈叠为两条"✕请先登录×"
+- `static/js/ui-polish.js` 的 toast 构建器（`.toast-container`/`.toast`/`.toast-icon`/`.toast-content`/`.toast-close`，即首页实际生效的实现）加入同文案去重：容器内已存在相同 `.toast-content` 文本且未退出的 toast 时，不再重复插入，返回既有节点
+- 验证（Playwright 未登录态访问 `/`）：`toast-container` 内 toast 由 2 条降为 1 条，容器高 122→58，右上浮层不再重叠；首页截图确认
+
+### 五轮：历史 slop 残留治理 + 图表主题化 + 全站旧色收口
+
+- **历史 slop 残留**：`project_assistant.html` 内联 `<style>`（实际生效层）渐变规则 51→9 并清空 `backdrop-filter` blur 26 处；`plugins.html` 删除不存在的 `style.css` 引用；`md2pdf.html` 巨型斜置水印迁入「实时预览」面板内（保留 `#watermark` 节点供 `updateDate()` 写入）、面板头实心色块换线性 SVG、上传区中性线性图标、清理 8 处空 `<span>`
+- **疑似 JS 损坏排查**：`components.js` 报 `Unexpected end of input` 实为 WhiteNoise 内存中的陈旧副本（磁盘 60387 字节 vs HTTP 60163），重启后恢复一致——结论：改 `static/` 后必须重启服务
+- **暗色根因**：`design-system.css` 的 `[data-theme=dark]` 仍用 Apple 灰阶（`--ds-bg:#1c1c1e`、`--accent:#0a84ff`），且 `body,html{background:var(--ds-bg)!important}` 全局强制，导致 `/md2pdf`、`/dashboard` 等 body 为 `rgb(28,28,30)`；该 dark 块 29 项变量整体改为 Ink ramp，`--ds-accent-text` 改 `#0b0d14`；`admin_users.css`、`translator.css` 按灰阶映射同步 Ink 化
+- **`/excel-analysis`**：模板 `maxUploadMb` 渲染为空值 → 加 `config.MAX_CONTENT_LENGTH // 1024 // 1024` 兜底；`excel_analysis.css` 浅色渐变改 `#11141c` + 发丝线、输入边 `#d2d2d7`→hairline、聚焦环改 `rgba(139,124,246,.16)`
+- **`/dashboard`**：两个入口卡内联蓝/紫渐变改中性面 + 发丝线；`.pa-entry-ic` 由空色块补线性 SVG（脉搏 / 文档放大镜）；折线图去掉面积填充
+- **Chart.js 不渲染根因**：全仓 7 处硬编码 `cdn.jsdelivr.net/npm/chart.js@4.4.1` 在本机不可达，且 `catch` 只 `console.warn`，静默失败导致 canvas 恒为 300×150；全部改为本地 `/static/vendor/chart.umd.min.js`，重启后图表恢复
+- **图表主题化**：`chart-library.js` 38 处 Apple 系统色→Ink 语义色；`PALETTE.primary` 首色由 `#000000` 改为 `#8b7cf6` 并打散重复紫，`closed` 改 `#7a8296`；MTTF 黑线→accent；甘特条 label 改 `#a3a9b8`、进度数字改深字
+- **全站旧色收口**：30 个 JS 文件 + 32 个 CSS 文件（含 `page/*`）统一 Apple 系统色到 Ink（`#ff3b30→#e5484d`、`#34c759→#4cc38a`、`#007aff/#0a84ff/#0071e3→#8b7cf6`、`#ff9500→#d9a05b` 及对应 rgba）
+- **首页缺陷**：巨型 POTENTIAL 字标因 Tailwind 任意透明度类不生效而不透明 → 内联 `rgba(238,240,245,.045)`；tab 改中性面 + 下划线；`Sign in` 改米白底深字；头像渐变改中性面；`.glass` 去 `backdrop-filter` 改纯深底 + 发丝线；toast 容器由右上 `top:12px` 改右下 `bottom:24px`、宽度收至内容宽、背景 `#11141c` + hairline
+- **toast 图标**：`.toast`（ui-polish）与 `ToolboxToast`（components）两套构建器的 `i / ✓ / ✕ / !` 字符图标全部换为内联线性 SVG（check / circle-alert / triangle-alert / info），`tb-toast` 彩色左边框改 1px hairline，关闭按钮 hover 由 `#1a1a1a` 改 `#eef0f5`
+- **排版**：字体栈前置 Windows 可用的 `Segoe UI Variable Text/Display`（原 `-apple-system` 在 Windows 回落微软雅黑），34 个文件统一；全站 `font-weight:700/800/900` 共 96 处收敛到 600
+- **动效**：37 处 `:hover` 的 `translateY(-Npx)` 抬升与 `scale(1.0x)` 放大移除，仅保留颜色/阴影/边框变化
+- 验证：17 路由 Playwright 计算色探针（渐变仅剩首页中性遮罩与 `#paHealthCircle` 语义 conic 环、所有 `box-shadow` 无彩色 glow、`pageerror` 全部为空）；`/dashboard` 图表 canvas 恢复 722×240 等真实尺寸；pytest 114 条 + compileall/version/secrets 四门禁 `ALL_PASS`
+
+### 六轮：灰阶映射收尾 + toast 容器几何 + 空态可读性
+
+- **旧灰阶全局映射**：`#2c2c30/#1a1a1e` 系列非 Ink 灰阶按 ramp 映射（`#2c2c30→#11141c`、`#1a1a1e→#0b0d14`、`#f0f0f2→#eef0f5`、`#9b9ba3→#a3a9b8`、`#6b6b73→#7a8296`、`#64d2ff→#8fb3d9`），14 个文件共 132 处；`/project-assistant` 的 `.pa-result`（原 `rgb(44,44,48)`）与 `.pa-search`（原 `rgb(44,44,46)`）回落深色
+- **toast 容器几何根因**：`theme.css` 的 `body .tb-toast,body .pt-toast,body [class*="toast"]` 用属性选择器命中**容器** `.tb-toast-container`，给整列容器上了 `rgba(30,30,36,.92)` 底色与 blur，容器被 `top:12px/bottom:16px` 同时约束撑成满高深色遮罩；选择器收窄为 `.tb-toast/.pt-toast/.toast`，并在 `theme.css` 末尾建立单一来源的容器几何（`fixed` + 右下 `24/24` + `height:auto` + 透明背景 + `pointer-events:none`），toast 本体 `#11141c` + 单发丝线 + `0 8px 24px rgba(0,0,0,.32)`、`pointer-events:auto`
+- **toast 重影**：`components.js` 的 `ToolboxToast` 去重条件原要求旧 toast 仍带 `tb-toast-show`，过期节点被移出该态后同一句「请先登录」会叠加两条；放宽为只比对 `.tb-toast-msg` 文本
+- **`/excel-analysis` 上传区**：`.upload-area` 内 `DIV.icon` 被别处全局 `.icon` 规则撑成 1260×74 的深色横条；追加 `excel_analysis.css` 覆盖（`.icon` 透明底 + `width:auto`、file input 去底色/描边/阴影、`h3`/`p` 与 hover 中性化）
+- **`/project-assistant` 空态可读性**：破折号占位符（`.pa-head h2` 22px、`.pa-trend-hero-value span` 44px、`.pa-stat .v` 30px）在纯深底上被读成白色长条 → 统一 `#a3a9b8`、字重 600；`.pa-bc-detail-btn` 由红底红字改中性 `#1a1e28` + 发丝线（严重度已由卡片 `red` 语义色承担）；`.pa-stat` 系列卡片去除 `linear-gradient` 底、顶部色条与径向光斑伪元素、hover 抬升与彩色 hover 边
+- **模板内联层动效收口**：`project_assistant.html` 内联 `<style>` 中剩余 22 处 `translateY(-Npx)` 悬停位移清零（FAB 的 `translateY(-3px) scale(1.05)`、BC 列表项 `translateX(4px)`、模块箭头发光一并移除），主按钮 hover 由纯白改 `#d6dbe4`
+- 验证：`/excel-analysis` 上传区横条消失、toast 单条落右下；`/project-assistant` 占位符与卡片同主面、详情按钮中性；17 路由计算色探针 `err=[]`、`gradN` 仅剩首页中性遮罩与健康度语义环、`glowN=0`；pytest 114 条 + compileall/version/secrets 四门禁 `ALL_PASS`
+
+### 七轮：第三套 toast 归一 + 首页首屏陈述
+
+- **第三套 toast 收口**：`ux-enhancements.css` 里还留着一份旧实现（`.toast-container{top:20px;right:20px}`、`.toast{background:#fff;border-left:4px solid #000}` + 四色 4px 左彩边）。容器改右下 `24/24`、`align-items:flex-end`、`max-width:380px`、`pointer-events:none`；`.toast` 改 `#11141c` 面 + 单发丝线（取消 4px 彩边）+ `0 8px 24px rgba(0,0,0,.32)` + `pointer-events:auto`；info 边色 `#5ac8fa→#8fb3d9`。至此三套 toast（`ui-polish.js`、`components.js` `ToolboxToast`、`ux-enhancements.css`）几何与配色一致
+- **首页首屏陈述**：首屏原为「导航 → 4 张卡片 → 工具索引」，卡片与工具区之间一段无内容空带，且无一句说明产品做什么。在卡片上方补 `h1 34px/600`「把研发流程收进一个工作台」+ 副标题「项目状态、CR 风险、图表与知识检索，一屏看完」（沿用此前版本已存在的表述，未新增功能描述）
+- **`md2pdf.css` / `excel_analysis.css` 浅色规则核验**：两文件仍各有 3～4 处 `background:#fff` 与 4～18 处浅色渐变（`.header`、`.upload-area`、`.summary-card`、`.btn-organize` 等），均为早期浅色主题基调；元素级亮色扫描（`lum>170` 且面积 `>4000px²`）在 `/excel-analysis`、`/md2pdf`、`/project-assistant`、`/` 只命中屏外 `a.skip-link` 与 `md2pdf` 米白主按钮（设计内），确认这些值在深色路由下不产生可见亮块，本轮不改写以免破坏 dark 覆盖层级
+- 验证：首页 toast 右下单条、首屏有标题与副标题；`/dashboard` 图表与卡片无回归；`/dashboard`、`/` 探活 `err=[]`
+
+### 八轮：全站链接色根因 + 工具页层级与图表修复 + 空图标位补齐
+
+- **全站链接色根因**：首页与各长尾页的链接计算色偏亮紫（`rgb(169,157,251)`），来源是 `design-system.css` 的 `[data-theme="dark"] a{color:var(--ds-link)!important}` 与 `mobile.css` 同类强制规则。先去 `!important`、把 `--ds-link` 定为次级文字 `#a3a9b8`、`a:hover` 用 `--ds-text`；`mobile.css` 同步。实测 `#heroMoreList a` = `rgb(163,169,184)`
+- **首页首屏与工具索引**：巨型字标由 `absolute top-1/2` 垂直居中改为贴底 `bottom:-48px`，不再压住工具链接；工具索引 13 条收敛——分组标题 12px/500/`#7a8296`、分组点由 `#5e6ad2` 改 `#7a8296`、`toolsDiv` 改 `grid repeat(auto-fill,minmax(150px,1fr))` + `gap 4px 12px`、链接 `font-family:inherit` + 左对齐 + `#a3a9b8`、hover `#1a1e28/#eef0f5`
+- **移动端小字**：390px 宽 `<11px` 文本由 20/7/17 处清零——`.tool-badge`（`page/index.css`）改 11px 安静文字、`.ai-footer-hint` 10px→11px、`/dashboard` 入口卡 9 条、`page/dashboard.css` 追加组件级覆盖（根因：`[data-theme="dark"] div,p,span{color:inherit}` 让 `<a>` 内文本继承链接色）；`_mob_probe.py` 五路由 390/768 全 `over=0`、无亮块、`err=[]`
+- **`.pt-nav-login` 白底按钮**：计算色仍 `rgb(26,26,26)`，根因两条 `mobile.css` `!important` 与 `design-system.css` 的 `background:0 0!important`；改为透明底 + `#eef0f5!important` + 圆角 9 + hover 中性面
+- **模板深色收口**：`workflow_editor.html` 首屏样式块整段重写为 Ink（点阵画布改中性 `radial-gradient`）；`scheduler.html` 整体重写；`agent_chat.html`（发送/上传按钮补内联 SVG、头像填缩写、角色图标改 8px 圆点）；`multi_monitor.html`（首屏布局与中性面收敛、13 处 `backdrop-filter` 清除、最后 4 处蓝调转中性）；`knowledge_base.html` 生效层（L233 覆盖块 + L342 段）全量收口；`agent.html` / `alerts.html` / `data_sources.html` / `workspaces.html` 同步
+- **模板语法修复**：早期 emoji 清理脚本误伤 Jinja，`share.html`、`share_expired.html`、`weekly_report.html` 共 10 处损坏；修复后 `templates 51 / bad 0`
+- **空图标位补齐**：12 个模板的空 `<div class="icon">` 位补线性 SVG（文件 / 上传 / 文件夹 / 收件箱 / 日历 / 时钟 / 对话 / 关闭 / 奖杯，统一 1.4 描边 + `#7a8296`），`merit.html` 补齐 `#achIcon` 常量；复核 13 文件残留 0
+- **`/project-info` 层级**：工具栏白底按钮根因是 `de-ai.css` 的 `.tool-btn{background:#1a1a1a!important}` 与页面 `--accent` 紫底规则叠加；在 `_navbar.html` 追加语义分级（primary 米白 `#eef0f5` + `#0b0d14` 字、info/warning/success `#1a1e28` + 发丝线、danger `#1a1e28` + `#e5484d` 字）；空态/上传区统一 `h3 15px/600`、正文 13px、图标描边 `#7a8296`、`opacity:1`
+- **`/scheduler` 图表空白**：`loadChart()` 对 `document.getElementById('trendChart')` 调 `getContext('2d')`，而模板里该节点是 `<div>` → TypeError 被 `catch` 吞掉；改为 `position:relative;height:300px` 容器 + `<canvas>`，Chart.js 由 CDN 改本地 `/static/vendor/chart.umd.min.js`，四数据集（日报 `#8b7cf6` / 周报 `#8fb3d9` / 成功 `#4cc38a` 虚线 / 失败 `#e5484d` 虚线）、`pointRadius:0`、`tension:.3`、grid `rgba(238,240,245,.05)`；实测 canvas `1294×300` 正常绘制。全仓 canvas 审计：`ALL_CANVAS_OK`
+- **`/3d/network`、`/3d/scatter`**：路由为带斜杠形式（`app.py` `/3d/scatter`、`/3d/network`），两页背景 `#0a0a0f` 统一为 Ink page `#0b0d14`
+- **用户资料弹窗**：`#ptUserModal` 内联浅色（`#f9f9f9` 面 / `#666` 字 / `#000` 按钮 / 浅边）在 `_navbar.html` 内以 `body #ptUserModal` 前缀收口为 Ink，避免全局误伤
+- **`app.py`**：404 / 405 内联错误页改深色（此前为白底黑字）
+- 验证：17 路由 Playwright 计算色探针 `err=[]`、`glowN=0`、渐变仅剩语义项（首页底部中性遮罩、`#paHealthCircle` conic 环、workflow 点阵、multi-monitor 网格）；`/project-info` 按钮与空态计算值符合预期；`/scheduler`、`/project-info`、`/test-report`、`/3d/network` 截图目视确认；pytest 114 条 + compileall/version/secrets 四门禁 `ALL_PASS`
+
+### 九轮：移除首页 3D 装饰体系 + 死文件清理 + 首页 Ink 收口
+
+**3D 体系移除**（`templates/index.html`，66159 → 约 40000 字节）
+- 删头部三段 3D 资源引用（`three.min.js` / `3d-characters.js` / `3d-animals.js`）；全文件 `THREE` 出现 0 次，Three.js 在首页从未被使用
+- 删「3D破框悬浮元素」整块 `<style>`（`.card-3d-wrap` / `.card-3d-element` / `@keyframes float3d` / `float3dBreathe` / `.sphere-3d` / `.glass-3d` / `.jelly-3d` / `.contact-shadow` / `.rim-light`）、`.card-3d-image` hover 两处、6 个 `display:none!important` 选择器、`.card-animal-container` 块
+- 删 JS 3D 常量区（`CLOUD_SVG`/`ROBOT_SVG`/`PLANET_HALO_SVG`/`FLOWER_SVG`/`HEART_MONSTER_SVG`/`MAIN_ANIMALS`/`MAIN_TAGS`/`BUDDY_IMAGES`/`CARD_GRADIENTS`）、`getCard3DElement()`、3D 动物初始化注释
+- **残留死 JS 清理**：`fanTransforms`（`rotate(-16°/-8°/8°/16°)` + `translateY(24/48px)` 扇形排列）、`cardZIndex`、`bindHover()`（未调用且引用未定义的 `shadowColors`，mouseenter 把卡片抬 `35px`、放大 `1.12`、加彩色 glow，mouseleave 又把扇形旋转写回）、`groupColors`（仅定义未使用）、`.animate-float` + `@keyframes floatUp`
+- **结构缺陷修复**：删 `.card-animal-container` 块时遗留未闭合的 `<style>` 与注释（`3D动物容器 - 确保可见`），紧接 `</head>`；已删除，`<style>/</style>` 回到 3 对 3
+
+**死文件清理**（删除前逐项核实引用为 0；原件已备份）
+- 删除：`static/noteNB/v5-glass.css`、`static/md2pdf/index.html`、`static/md2pdf/glass-style.css`、`static/js/3d-characters.js`、`static/js/3d-animals.js`、`static/images/3d-characters/`（cloud/heart/planet/robot/sunflower 共约 18.4MB）、`test_pa.html`、`test_pa.js`、`test_home.html`
+- 保留：`static/js/vendor/three/three.min.js`（`/3d/network`、`/3d/scatter` 现役引用）；`static/js/log_root_cause_ai.js`（`page/log_analyzer.js` 的 `ensureAIScripts()` 现役加载）；`static/css/page/index-hero.css`（`body:has(#hero-section)` 作用域内仍承载首页 nav/footer 覆盖）
+- `templates/agent_chat.html`：删指向不存在文件的 `<script src="/static/vendor/tailwindcss.js">`（该 404 长期存在，页面样式由自带 CSS 提供，删除后 `/ai-agent` 渲染与交互无变化）
+
+**首页 Ink 收口**
+- `index-hero.css`：`body:has(#hero-section)` 底色 `#0a0a0f` → `#0b0d14`、文字 `#f0f0f5` → `#eef0f5`；nav 底 `rgba(10,10,15,.85)` → `rgba(11,13,20,.85)`、发丝线改米白；footer 强制 `#000` → `#0b0d14`；删无元素引用的 `.hero-float` + `@keyframes heroFloat`（6s 循环浮动）；`transition:all` 改具名属性
+- `index.html`：footer 行内底色 `#0a0a0f` → `#0b0d14`、白色透明度统一米白（`rgba(255,255,255,x)` → `rgba(238,240,245,x)`，共 15 处、带空格变体一并处理）；`#visitCounter` 去 `backdrop-filter: blur(16px)`（改 `#11141c` 实面 + 发丝线）、去 `text-transform:uppercase`、`font-weight:700` → `600`、淡紫 `#a78bfa` → 中性文字色，并合并两处重复定义
+- hero 卡片 hover：`.hero-card:hover` 去 `translateY(-4px)` 与重阴影；`#heroCards a:hover` 去 `translateY(-8px)`；`.card-icon-wrap` 去 `scale(1.08)` + 阴影发光；第三张卡的靛蓝边框 `rgba(130,143,255,.9)` 与 `0 0 32px rgba(94,106,210,.2)` 紫光改为同级 hairline；`renderHeroCards` 内联 hover 去 `translateY(-4px)`
+- 实测（1440×900，重启后）：body `rgb(11,13,20)`、footer `rgb(11,13,20)`、`#visitCounter` `rgb(15,16,17)` 且 `backdrop-filter:none`、hero 卡片 4 张、hover 前后 `transform:none`（无位移无放大）、`c3d=0`、`canvas=0`、`window.THREE=undefined`、`pageerror=[]`
+
+**验证**
+- `templates 51 / bad 0`；`ALL_CANVAS_OK`；六路由（`/`、`/ai-agent`、`/project-assistant`、`/3d/network`、`/md2pdf`、`/notes`）全 200、`pageerror=[]`、body 均 `rgb(11,13,20)`；`/3d/network`、`/3d/scatter` 的 Three.js 渲染不受影响
+- pytest 114 条 + compileall/version/secrets 四门禁 `ALL_PASS`
+
+### 十轮：首页巨型水印与空带收口
+
+- **删巨型字标**：`#hero-section` 内 `bottom:-48px`、`text-[280px]`、`tracking-[-14px]`、`rgba(238,240,245,.045)` 的 `POTENTIAL` 元素——它被 `overflow:hidden` 裁剩上半截，正好横在「团队协作」组的 邮件助手/团队/工作区/我的活动/数据源/设置 六条链接上，标签虽 `pointer-events:none` 不影响点击，但把链接压到几乎读不清
+- **删两处无引用的死样式**：`templates/index.html` 的 `.bg-watermark`（`color:rgba(238,240,245,.02)` / `letter-spacing:-2px`，全仓 0 元素使用）、`static/css/page/index-hero.css` 的 `.hero-bg-text`（`top:50%`、`font-size:220px`、`color:rgba(238,240,245,.025)`，全仓 0 元素使用）
+- **随水印暴露的空白收口**（元素是 `absolute`，删除不影响文档流，页高不变；空白由区块 padding 造成）：卡片容器 `pb-16 → pb-12`、`#heroMoreTools pb-28 → pb-12`、`#aboutSection py-16 → pt-12 pb-16`。卡片底到「全部工具」标题的间距收到 108px，文档高 1989 → 1893
+- **首页最后一处 accent 误用**：About 眉标 `text-purple-300/80` → `#7a8296`（muted 文字角色）；实测 `rgb(122,130,150)`
+- **`switchNavTab` 激活态**：`bg-purple-500/25` + `border-purple-400` + `shadow-[0_0_16px_rgba(139,92,246,0.35)]` 改为 `bg-white/[0.08]` + `border-white/[0.16]`，移除紫光；实测点击「全部工具」后按钮 `rgba(255,255,255,.08)`、`box-shadow:none`
+- 删除后全仓 `bg-watermark` / `hero-bg-text` / `POTENTIAL` 命中均为 0；`templates 51 / bad 0`；首页 `status 200`、`pageerror=[]`、`bg=rgb(11,13,20)`、水印节点 0、卡片 4 张、hover `transform=none`；四门禁 `ALL_PASS`
+### 十一轮：删除残留备份 + 强制深色 + 去首页遮罩
+
+用户一次性拍板三件事：`.bak` 文件算死文件、手动选过 `light` 时强制覆盖为深色、首页底部黑色渐隐层不留。
+
+- **删残留备份**：`templates/project_assistant.html.bak_20261106015249`（128432 字节，v10.0.0 重构期手工备份）先拷到过程目录 `_deleted_backup\templates\` 再删；该项目本就未被 git 跟踪，删除不产生 deletion 记录
+- **强制深色 · 变量层**：`static/css/theme.css` 的 `:root,[data-theme=light]` 76 个变量整体换为 `[data-theme=dark]` 的深色值（并补 6 个 radius/transition 常量），使 `:root`、无 `data-theme` 属性、显式 `light` 三种情形拿到同一套 Ink；同文件 `#0D0E12`×2 → `#0b0d14`、`#F5F5F7`×1 → `#eef0f5`
+- **强制深色 · 运行时守卫**：`templates/_navbar.html` 首个 `meta theme-color` 后插入同步内联脚本——把 `localStorage[(window._USER_PREFIX||"")+"toolbox_theme"]` 与 `<html data-theme>` 都钉成 `dark`，`DOMContentLoaded` 再跑一次，并用 `MutationObserver` 监听 `data-theme` 属性变化反复纠正；两处 `theme-color` 由 `#1d1d1f` 改 `#0b0d14`
+- **撤掉切换入口**：`_navbar.html` 删 `#ptThemeBtn`（moon/sun 两个图标按钮）；`templates/settings.html` 的亮色/暗色/跟随系统三个 `mode-btn` 收成一个 `dark`（`active`）+ 「全站统一深色，不提供亮色模式」说明；`static/js/components.js` 删命令面板「切换深色模式」「切换浅色模式」两条（59658 → 59142 字符）
+- **设置页按钮样式**：`static/css/page/settings.css` 的 `.mode-btn:hover{border-color:#1d1d1f}` → `rgba(238,240,245,.16)`，`[data-theme=dark] .mode-btn.active{background:rgba(255,255,255,.1);border-color:#fff}` → `rgba(238,240,245,.08)/rgba(238,240,245,.16)`（`#fff` 白边在深色面上过亮）
+- **首页底部渐隐层**：`templates/index.html` 删 `#hero-section` 内 `bg-gradient-to-b from-transparent via-black/20 to-transparent` 遮罩元素及其注释；全页 `bg-gradient-to-b` 命中 0，文档高保持 1893（遮罩是 `absolute`，不影响文档流）
+- **登录页深色化（本轮验证新暴露）**：`/settings` 未登录会重定向到 `/login`，而 `login.html` 只有深色 `body` + 白色 `#fff` 卡片（`账号登录` 白字压在白卡上几乎不可读）。`static/css/page/login.css` 全量改深色：卡片 `#11141c` + `rgba(238,240,245,.08)` 发丝线、输入框 `#1a1e28`、主按钮 `#eef0f5` 底 `#0b0d14` 字、游客按钮 `#1a1e28` + hairline、toast `#11141c` 面、`transition:all` 改具名；`templates/login.html` 的 `<html>` 加 `data-theme="dark"`、三处 `theme-color` `#0D0E12` → `#0b0d14`、footer 隐私链接 `#0071e3` → `#a3a9b8` 下划线
+
+**验证**
+- 首页（1440×900，重启后）：`status 200`、`pageerror=[]`、`html[data-theme]=dark`、`localStorage.toolbox_theme=dark`、`body rgb(11,13,20)`、`#ptThemeBtn` 不存在、`bg-gradient-to-b` 全页 0、文档高 1893
+- 覆盖测试：页面内写 `toolbox_theme=light` 并手动 `data-theme=light`，600ms 后已被守卫改回 `dark`；刷新后仍 `dark`，`pageerror=[]`
+- 登录页（`/settings` → `/login?next=%2Fsettings`）：`data-theme=dark`、卡片 `rgb(17,20,28)`、标题 `rgb(238,240,245)`、主按钮 `rgb(238,240,245)` 底 `rgb(11,13,20)` 字、游客按钮 `rgb(26,30,40)`
+- 设置页静态断言（未登录无法直接到达，核模板与样式）：`mode-btn` 1 个且 `active`、`setThemeMode('light')` 与 `('auto')` 均为 0、说明文案在位
+- `theme.css`：`#f5f5f7` / `#0D0E12` 均 0 命中，`--tb-bg-primary:#0b0d14` 落在 `:root` 块
+- `templates 51 / bad 0`；四门禁 `ALL_PASS`
+
+
+### 十二轮：清两处旧账（强调色盘 / project_assistant 旧底色）
+
+用户「一起清掉」，指向十一轮交付时点名的两处历史遗留。
+
+- **删强调色盘**：`templates/settings.html` 的「强调色」整块删除——8 个 Apple 色板圆形色块（`#0071e3` `#5856d6` `#af52de` `#ff2d55` `#ff9500` `#34c759` `#00c7be` `#5ac8fa`），外观设置只剩「主题模式 · 暗色」+ 说明，区块描述由「自定义主题模式和强调色」改为「全站统一深色，强调色固定为紫」
+- **前端去绑定**：`static/js/page/settings.js`（20980 → 20420 字符）删 `setAccentColor()` 整个函数（原本会 `documentElement.style.setProperty("--accent", 色值)` 并 POST `accent_color`，是唯一能把全站 accent 改成蓝/红/橙/绿的入口）、删 `loadThemeSettings` 里的 `currentAccent` 回填与 `.color-swatch` 高亮循环；`document.querySelectorAll(".mode-btn")` 的 active 判定由 `e.dataset.mode===t.theme_mode` 改为恒 `true`（旧账号存着 `theme_mode='light'` 时，唯一那个 dark 按钮不会亮）
+- **样式清理**：`static/css/page/settings.css`（5750 → 5289 字节）删 `.color-row`、`.color-swatch`、`.color-swatch:hover`（空规则）、`.color-swatch.active`（`#1d1d1f` 边 + 双环）、`.color-swatch.active::after`（白勾点）
+- **后端默认色归口**：`routes/api.py` GET `/api/settings/theme` 的 `accent_color` 兜底 `#0071e3` → `#8b7cf6`（2 处：未登录分支与空偏好分支），避免历史账号拿回蓝色
+- **project_assistant 旧底色**：`static/css/project_assistant_dashboard.css` 2 处 `#0A0A0F !important`（`html,body` 与 `--pa-bg`）→ `#0b0d14`；`templates/project_assistant.html` 的 `#0A0A0F` 之外，另有一处被忽略的同源旧底色——「最终视觉优化覆盖层」里 `html, body { background:#0A0E1A !important }`，它排在后面对 `html` 生效，实测页面顶部仍露深海军蓝（`rgb(10,14,26)`），一并改 `#0b0d14` 并把注释从「深海军蓝 + 霓虹绿」改为「Ink 深色」
+- **站内最后一处蓝色强调**：`project_assistant.html` 机器人气泡内的链接色与引用左边框 `#0071e3` → `#6b5bd2`（浅气泡底色上对比从约 3.9:1 提到约 5.6:1，同时归入紫系）；`project_info.html` 测试数据表「组件」列 `#0071e3` → `#6b5bd2`
+
+**验证**
+- `/project-assistant`：`status 200`、`pageerror=[]`、`body` 与 `html` 背景均为 `rgb(11,13,20)`（改前 `html` 为 `rgb(10,14,26)`）、`--accent` 为 `#8b7cf6`、`.color-swatch` 节点数 0
+- 全仓（排除 `vendor`/`noteNB` 第三方打包产物）`#0A0A0F`、`#0a0a0f`、`#0A0E1A`、`color-swatch`、`setAccentColor` 命中均为 0；`templates` 下 `#0071e3` 亦为 0（剩余仅 `report_builders.py`、`routes/analysis_*.py` 的导出报告配色，与 `优化分析报告.html` 历史产物）
+- `settings.js` 用 `new Function(src)` 做语法解析返回 `ok`；`/login`、`/settings`（重定向至 `/login?next=%2Fsettings`）`pageerror=[]`
+- 设置页模板：`color-row` 0、`color-swatch` 0、`mode-btn` 1
+- `templates 51 / bad 0`；`compileall` rc=0；四门禁 `ALL_PASS`
+
+### 十三轮：旧底色 `#0D0E12` 全量归 Ink
+
+用户「替换」。`#0D0E12` 是重置归深色时留下的一层近似底色，与 Ink page `#0b0d14` 差 2 个色阶，肉眼在小面积上几乎无差，但在卡片与页面交界处会露边。
+
+- 全仓扫描命中 **47 文件 142 处**：`static/manifest.json` 2 处、`static/css/page-transition.css` 2 处、`templates/_navbar.html` 4 处（含 BOM）、`agent.html` 4 处、`excel_weekly.html` 2 处、`project_assistant.html` 5 处，其余 41 个模板各 3 处
+- 以逐文件字节读写的替换脚本处理（保 BOM、不重写换行），142 处全部改 `#0b0d14`
+- 验证：重启后四页 Playwright，`status 200`、`pageerror=[]`、`body`/`html` 均为 `rgb(11,13,20)`；渐变计数 0（`/project-assistant` 仅剩 `#paHealthCircle` 的语义 conic 环）；`docH` 首页 1893 / dashboard 1560 / scheduler 1446 / project-assistant 1336
+- `templates`、`static/css/page-transition.css`、`static/manifest.json` 下 `#0D0E12` 归零；`templates 51 / bad 0`；四门禁 `ALL_PASS`
+
+### 十四轮：空态本体 + 首页字号层级
+
+用户「替换，但是我感觉现在没啥设计」，随后在 A/B/C 三个提案里选「A C都做」。诊断结论是「没设计」的根因不在配色，而在空态与字号层级——配色层已经收干净了，剩下的空白与残骸把页面撑成了未完成品。
+
+**A. `/project-assistant` 空态由残骸改为真空态**
+
+- 残骸成因：模板末尾覆盖层 CSS 写着 `html body div.pa-page section.pa-result { display:block !important }`，**结果区无条件可见**——未加载任何快照时，`h2#paProjTitle` 的占位「—」、`#paProjMeta` 的「—」、88px 健康度圆环的一条横线、两张 KPI 卡的「−」、600×450 空卡、空白的「模块健康度分布」整块露在外面
+- `templates/project_assistant.html`：`.pa-wrap` 之后新增 `#paEmptyState`——标题「输入项目 Key 查看状态」22px/600、描述「从 Jira 拉取 CR 与模块数据，生成健康度快照、未解决 Bug 趋势和模块状态分布」14px/1.65 `#a3a9b8`（max-width 420）、`#paEmptyPicks` 快捷项容器、末行提示「也可以直接在顶部搜索框输入项目 Key」12px `#7a8296`
+- 判据改为按状态显隐：`section.pa-result` 默认 `display:none !important`，仅 `.ready` 时 `display:block !important`；`.ready` 时 `#paEmptyState { display:none }`；`.pa-empty-picks:empty` 也隐藏
+- 默认值收口：`#paProjTitle` 的 `—` → `项目状态`，`#paProjMeta` 的 `—` → 空
+- **不删任何节点，只用 CSS 显隐**：`applySnapshot` 里 `$('paStatTotal')` 等引用保持非 null，不新增报错面
+- `static/js/project_assistant.js` 新增 `renderEmptyPicks(list)`：从 `/api/project/list` 取前 4 个真实项目渲染按钮（名称 + 小写 Key），点击后回填搜索框并复用现有 `startLoad(false)` → `/api/project/load` 链路；`loadProjectList()` 成功分支追加调用
+- 快捷项样式：`#1a1e28` 底 + `1px solid rgba(238,240,245,.10)` + 圆角 10 + `8px 14px` 内边距 + 14px 字，hover `#242935`；Key 行 11px `#7a8296`
+- 兼容：`localStorage[PREFIX+'pa_last_project']` 存在时仍自动 `fetchSnapshot` → `applySnapshot` → 加 `ready` → 结果区显示、空态隐藏
+- 同页收口浮层「AI 问答」：`#8b7cf6` 实心药丸 + 白色文字（对比 3.33:1，不合格）+ bouncy `cubic-bezier(0.34,1.56,0.64,1)` + `:active` 上移放大，是全页唯一的高饱和色块，抢走空态的注意力。改为 Ink 面 `#1a1e28` + 发丝线 + 主文字色、圆角 10（不再是 pill）、图标降为 `#a3a9b8`、`:active` 位移归零、过渡改具名 `background-color/border-color` 150ms
+- 同页字重残留：该模板还有 25 处 `font-weight: 700/800`（历史上「96 处 → 600」只覆盖了共享 CSS，未覆盖这个 120k 的大模板），全部降为 600，模板内 `700/800/900` 归零
+
+**C. 首页字号层级**
+
+- `h1`：`34px` 固定 → `clamp(30px, 3.6vw, 44px)`、`line-height` 1.2 → 1.15、`letter-spacing` −0.02em → −0.03em（大字号才收紧字距）
+- 副标题：`15px/22px` → `clamp(15px, 1.2vw, 16px)/24px`，上边距 10 → 12
+- 「全部工具」链接：`padding 5px 12px` → `7px 12px`、`13px` → `14px`
+- 两处 `font-family: Inter` → `inherit`：本机无 Inter，原来一直在回落到系统栈
+- 小屏补齐：首页 `h1` 加 `class="hero-headline"` 并在页内加 `@media` 覆盖（≤768px 32px / ≤480px 26px）。原因是 `static/css/mobile.css` 的两条 `!important` 规则（`.page-header h1,h1{font-size:20px}` / `18px`）把首页标题一起压到了 18px，与 14px 正文只差 4px，层级被压平；`.hero-headline` 特异性更高，不改 `mobile.css` 避免影响全站
+
+**验证**
+- `/project-assistant`（1440×900）：空态可见 `true`、结果区可见 `false`、快捷项 4 个且为真实项目（`MotCam and Adobe Scan Integration / ADOBE`、`BIL Compliance ADATA / BILADATA`、`BIL Compliance CALCOMP / BILCALCOMP`、`BIL Compliance UFPE CIN / BILCIN`）、`#paProjTitle` 为「项目状态」、`#paProjMeta` 为空、`docH` 1336 → 974、`pageerror=[]`
+- `/`（1440×900）：`H1:44px:600`、`docH` 1893 → 1961（字号变大带来的自然增长）；`/`（390×844）：`H1:26px:600`（改前 18px），`docH` 3186
+- `/project-assistant`（390×844）：空态宽 318、`docH` 914、快捷项 4 个
+- 四页统一断言：`status 200`、`pageerror=[]`、`background 均为 rgb(11,13,20)`、`gradient 0`、可见元素 `font-weight>=700` 计数为 **0**、`--accent=#8b7cf6`
+- 首页可见文本实测：14px 42 个 / 13px 14 个（顶部导航 4 个 tab、Sign in、4 个卡片标签、About 眉标、页脚、新建对话）/ 12px 10 个（工具区组标题、About 三行、版本行）/ 11px 6 个（能力卡百分比、访问计数、AI 页脚提示）
+- `templates 51 / bad 0`；`compileall` / `version` / `secrets` / `pytest` 四门禁 `ALL_PASS`
+- 当时未处理（下一轮「一起做」补齐）：首页四张能力卡上的 65%/60%/45%/95% 进度圈是写死的历史数据、B 提案（工具区改两列索引）未授权
+
+> UI 重构方法论与部分代码处理参照 **unslop by Damir Sokolovsky (@heydamir)，CC BY 4.0**。
+
+### 十五轮：首页能力卡去假进度环 + 工具区两列索引
+
+十四轮收尾时留下的两处未授权项，用户回「一起做」，一并处理。
+
+**A. 删除能力卡假进度圈**
+
+- 四张能力卡右上角原本各有一个 52×52 迷你进度环，数值 `85% / 60% / 45% / 95%` 是写死的，与卡片下方真实数字（`14 可用工具 / 5 内置模板 / 318 未解决BUG / ∞ 知识容量`）没有任何对应关系，属于纯装饰填充（unslop「stat cards 是数字，不要塞 sparkline 或迷你环」）
+- `mainTools` 数组删掉 `color`（`#a78bfa`/`#34d399`/`#60a5fa`/`#fbbf24`，本来就没有被消费）与 `progress`
+- 渲染函数删掉 `circumference / progressOffset / miniRing` 整段 SVG 环计算与 `52px` 环容器；标题行右侧改为 16px 线性箭头 `class="card-arrow"`（`#7a8296`、静止 `opacity:0; translateX(-4px)`），复用页内已有的 `#heroCards a:hover .card-arrow` 规则——箭头只在悬停卡片时出现，提示这是一个可进入的入口
+
+**B. 工具区由四列文本流改为两列目录索引**
+
+- 原状：`#heroMoreList` 是 `flex flex-wrap`，每组工具用 `repeat(auto-fill, minmax(150px, 1fr))` 排成 4 列；组标题是 `4px` 圆点 + `12px` 灰字（`#7a8296`），与 14px 的工具项之间几乎没有层级差，整块看起来像一张稀疏的文本表，且容器只 `820px` 宽、居中后两侧各留 300+ px 死白
+- 结构：容器改为 `#heroMoreList{display:grid; grid-template-columns:1fr 1fr; gap:40px 56px; align-items:start}`，JS 侧按插入顺序把 5 组切成两列（左 `V9.0 新功能` 7 项 + `研发效能` 8 项；右 `AI 助手` 9 项 + `数据分析` 3 项 + `团队协作` 6 项，共 33 项）
+- 层级：组标题提到 `14px/600` `#eef0f5`，去掉了无意义的小圆点；工具项 `14px/400` `#a3a9b8`，`line-height 21px`、`padding 6px 10px`，hover `#1a1e28` 面 + `rgba(238,240,245,.10)` 发丝线 + 主文字色，过渡具名 `color/background-color/border-color` 160ms `cubic-bezier(0.22,1,0.36,1)`；`onmouseenter/onmouseleave` 内联写法全部删除，改由 `.tool-index .tool-link` 的 CSS 承担
+- 窄屏：`@media (max-width:820px)` 断为单列，`gap` 收到 28px
+- 对齐：`#heroMoreTools` 容器 `max-w-[820px]` → `max-w-[1040px]`（配 `px-5` 后内容区正好 1000，与能力卡容器的左右边缘对齐，实测两侧均从 220px 起、宽 1000）
+
+**C. 能力卡由 4 列挤压改为 2×2**
+
+- 排版时发现卡片的实际有效宽度只有 240px：`static/css/page/index-hero.css` 用 `#heroCards{display:flex !important}` 覆盖了 JS 侧写的 `repeat(2,1fr)`，四张卡在 1000px 里挤成一行，减去图标 56 + 间距 24 后描述区仅剩 160px，中文描述被硬折成两行且紧贴卡片边线；同时 `#heroCards a{padding:0 !important}` 把卡片内边距清零，内容整个贴边
+- 改为 `display:grid` + `repeat(2, minmax(0,1fr))` + `width:100%` + `max-width:1000px`，`@media (max-width:768px)` 断为单列；卡片内容层补 `padding:28px`、`height:100%`，`align-items:stretch` 让同一行的两张卡等高
+- 效果：每张卡 472px 宽，描述回到一行，数字与标签同一行，卡片不再是四根"细条"
+
+**验证（1440×900 / 390×844）**
+- `/` 桌面：`status 200`、`pageerror=[]`、`gradient 0`、可见元素 `font-weight>=700` 计数 **0**、`docH` 1961 → 2309；卡片 `cards=4 / 进度环 circle 数 0 / 百分比文本 0 / 箭头 4`；工具区 `cols=2 / links=33 / groups=5 / 组标题=V9.0 新功能·研发效能·AI 助手·数据分析·团队协作`、`colRect=220|472,748|472`、`cardsLeft=220 cardsW=1000`、`listLeft=220 listW=1000`（卡片与目录左右边缘完全对齐）；「全部工具」标题 `14px:600:rgb(238,240,245)`
+- `/` 390：`docH` 3925、卡片单列堆叠（宽 350、`padding 28`）、工具索引单列、`circles=0 / pct=0 / arrows=4`、`H1:26px:600`
+- 字号分布（桌面）：14px 48 / 13px 14 / 12px 4 / 11px 2（12px 由改前 10 个降至 4 个，工具组标题从 12px 提到 14px）
+- `templates 51 / bad 0`；`compileall` / `version` / `secrets` / `pytest` 四门禁 `ALL_PASS`
+- 已知未处理：`/` 在 390×844 下顶部导航的「全部工具」「关于」被挤成竖排、`Sign in` 折行（`_navbar.html` + `mobile.css` 的既有移动端断点问题，非本轮引入）；工具区右列比左列多 3 项，底部约 130px 不齐（33 为奇数、分组是原子单位，未强行拆分）
+
+> UI 重构方法论与部分代码处理参照 **unslop by Damir Sokolovsky (@heydamir)，CC BY 4.0**。
+
+### 十六轮：首页从"干净"推到"有方向"（unslop 第 4 步 + moment）
+
+用户的第四次同类反馈是「还是老问题，感觉很丑没有设计，到底有没有调用 skill 进行设计」。这一轮先承认问题：前十五轮确实读了 unslop 的 `SKILL.md` / `signs.md` / `tokens.md`，但只用到了它的**去 slop 清单**，跳过了两个真正决定"设计感"的部分——
+
+1. `SKILL.md` **Run it 第 4 步：先写 direction 五行再动手**（没有方向，所有决定都退回默认值，结果就是"到处一个样"）
+2. `SKILL.md` **"The difference between slop and craft is where the richness goes"**：丰富度只放在 1–2 个内容 moment，其余 chrome 保持安静（没有 moment，整屏就只有底色和文字，干净但没有高潮）
+
+**Direction（本轮五项，写死在 `templates/index.html` 的实现里）**
+
+- **Product**：把 CR 风险、Bug 趋势、项目健康度、知识检索收进一屏，给研发 PM 每天打开看
+- **Character**：冷静、精确、带刻度感
+- **World**：夜班控制台的仪表面板
+- **Moments**：首屏一条仪表读数带——四个读数取真实数字（`14` 可用工具 / `5` 内置模板 / `318` 未解决 BUG / `∞` 知识容量），配上下发丝线与状态点
+- **Signature**：4px 状态方点，全站统一（读数带、运行状态、About 事实区）
+
+**A. 首屏由"居中标题 + 四张同构卡"改为"左对齐标题 + 仪表读数带"**
+
+- 删掉原居中说明块（`max-w-900 + text-center`）与整个 `#heroCards` 容器（四张卡各自一个图标、一句描述，等宽同构，是典型模板骨架）
+- 新首屏 `.hero-wrap`（`max-width:1040px`、`padding:24px 20px 0`，内容区 1000 与下方目录左右边缘对齐，实测均起于 220px）：
+  - `.hero-eyebrow` 两侧对齐——左「研发工作台」，右 `.hero-status`（`.hero-dot` 5×5 方点 `#4cc38a` + `v10.0 · 服务运行中`，等宽数字）
+  - `.hero-headline` `clamp(32px,4vw,52px)` / `1.12` / `600` / `-0.03em` / 左对齐，桌面实测 52px
+  - `.hero-sub` `16px/26px` `#a3a9b8`，`max-width:520px`
+  - `.hero-readout` 四列 grid，上下各一条 `rgba(238,240,245,.10)` 发丝线；`.readout-cell` `padding:22px 0 20px` + 右发丝线 `.06`；`.readout-num` 等宽 `tabular-nums`、`clamp(28px,3vw,38px)`、字重 `500`、`#eef0f5`；`.readout-label` `12px #7a8296` + 4px 状态点
+  - `@media (max-width:860px)` 读数带转 2×2（第 2 格去右线、第 3 格去左内边距、第 3/4 格去底边）；`@media (max-width:480px)` 隐藏 `.hero-status`、`.hero-sub` 转 `15px/24px`
+- `renderHeroCards()` 重写：取 `#heroReadout`（缺容器时 `console.error` 后 return），渲染四个 `.readout-cell`；原 `mainTools` 图标表 + 卡片渲染整段 **72 行**（`icons` 四个 26×26 SVG、`card.style.*` 13 行、`onmouseenter/leave`、`arrowSVG`、`contentHTML` 等）整段删除
+- `static/css/page/index-hero.css` 清理：`#heroCards` 的 8 条规则（含十五轮刚加的 `display:grid !important`）、`#heroCards a::before/::after`、六项 `#heroCards a .hc-*`、`#heroMoreTools{margin-top:60px !important}`、768 断点两条 `#heroCards` 规则全部移除——这些规则在元素删除后已成为死代码，且 `!important` 会持续压住后续布局
+- 首页 `.nav` 去掉 `backdrop-filter: blur(20px) saturate(180%)` 与半透明底，改纯色 `#0b0d14` + 下沿发丝线（去玻璃模糊，符合长期口径）；内联 `<style>` 里 `#heroCards a` 的圆角/悬停/`nth-child(3)` 高亮等 **8 条死规则**同步删除
+
+**B. 工具目录：两列 → 四列按组精确分配**
+
+- 两列时左 15 项、右 18 项，底部差约 130px；试过 `column-count:3` 的自动均衡，但 `break-inside:avoid` 让组块不可拆，浏览器只能按组填，结果 15 / 8 / 9 更歪
+- 最终按组精确分配到四列：`V9.0 新功能`(7) / `研发效能`(8) / `AI 助手`(9) / `数据分析`(3)+`团队协作`(6)=9，四列项数 7/8/9/9，底部差收敛到几十像素
+- 目录整体降为次要信息：`gap:0 32px`、组标题 `13px/600`、工具项 `13px/22px`、`padding:4px 10px`、`margin:0 -10px`（hover 面板外扩不推挤文字）、hover `#1a1e28` + 发丝线；高度 `794 → 380`（`docH 1989 → 1537`）
+- 断点：`860px` 转 2 列（`row-gap:24px`）、`560px` 保持 2 列（`column-gap:20px`，350 宽下每列 165，13px 最长项「研发知识图谱」78px 不折行）、`359px` 转单列
+
+**C. About 段由"居中眉标 + 三张同构卡 + 版本胶囊"改为左对齐两栏事实表**
+
+- 删掉居中眉标、`text-center` 的三卡栅格（每张 `w-10 h-10` 图标 + 13px 标题 + 12px 段落、等宽等构）、末尾的 `rounded-full` 版本胶囊（与首屏右侧 `.hero-status` 重复）
+- 新结构 `#aboutSection`（`max-width:1040px`、`padding:0 20px 72px`）→ `.about-inner`（顶部发丝线、`padding-top:40px`、两栏 `minmax(0,1fr)`、`gap:64px`）：
+  - 左栏 `.about-eyebrow`「关于」`12px/18px #7a8296`、`.about-title`「关于 Potential Tools」`28px/1.2/600/-0.02em`、`.about-desc` `14px/24px #a3a9b8` `max-width:420px`
+  - 右栏三条 `.about-fact`（`padding:14px 0`、`border-bottom rgba(238,240,245,.06)`、末条无底边）：`.about-fact-k` `12px #7a8296`、`.about-fact-v` `14px/22px #cfd4de`，内容为「核心功能 / 技术栈 / 开源」
+  - `@media (max-width:860px)` 断为单列、`gap:32px`
+- 整页因此只保留两处结构语言：发丝线分栏 + 等宽数字，与首屏读数带同源
+
+**D. 390 宽顶栏崩溃修复**
+
+- 现象：`nav.glass` 高 56px，但内部容器实测 94px——logo 折两行、「全部工具」「关于」竖排、「Sign in」折行，导航条压不住内容
+- 处理：`@media (max-width:480px)` 下内边距 `32 → 16`、logo `18 → 15px` 且 `nowrap`、收起第 2/3 个页签（`nth-child(2)` / `nth-child(3)` 隐藏，首页本就在这两处内容所在页面）、右侧按钮组 `gap 12 → 8`、`Sign in` 内边距收到 14px
+- 结果：顶部单行，`Potential Tools / 首页 / 搜索 / Sign in` 全部不折行
+
+**验证（1440×900 / 390×844，`_v16_probe.py`）**
+- `/` 桌面：`status 200`、`pageerror=[]`、`gradient 0`、可见 `font-weight>=700` 计数 **0**、`heroCardsAlive=false`
+- 首屏：`H1 52px / 600 / rgb(238,240,245) / 左对齐`、`.hero-sub 16px`、读数带 `4` 格 = `14 / 5 / 318 / ∞`，标签 `可用工具 / 内置模板 / 未解决 BUG / 知识容量`，`readoutRect = 220|304|1000|110`
+- 布局：`wrapRect = 200|104|1040|310`、`listRect = 220|507|1000|380`、`toolLinks 33`、`toolCols 4`、`docH 1369`（十五轮 2309 → 1989 → 本轮 1369）
+- `/` 390：`H1 26px / 600`、读数带 2×2 `20|273|350|183`、工具目录 2 列、`docH 2114`（上轮 3925）
+- `blur 8` 为残留：`_navbar.html`（含 `theme.css` 的 `#ptNavBar`）与 `#ptSyncPanel` / toast 等仍带 `backdrop-filter`，首页自身 `.nav` 已不含
+- 已知未处理：`#0071e3` 仍留在导出报告配色（`report_builders.py` / `routes\analysis_common.py` / `routes\analysis_excel.py`）与历史产物 `优化分析报告.html`；`project_assistant.html` 的 `.pa-msg.bot .pa-bubble` 浅色气泡、`project_info.html` 测试数据表整块浅色仍待授权
+
+> UI 重构方法论与部分代码处理参照 **unslop by Damir Sokolovsky (@heydamir)，CC BY 4.0**。
+
+### 十七轮：首屏补上 product view（unslop 第 8 步 Visuals）
+
+> UI 重构方法论：unslop by Damir Sokolovsky (@heydamir)，CC BY 4.0
+
+用户第五次反馈「感觉还是没什么设计」。复盘：前十六轮只执行了「去 slop 清单」与第 4 步 direction 五行，一直跳过 **第 8 步 Visuals**——首屏没有任何属于这个产品自己的东西，只有标题、数字和链接文字，本质仍是一页文档。
+
+**A. 首屏由"左对齐标题 + 读数带"改为"左侧陈述 + 右侧真实运行面板"**
+
+- 新 `.hero-split`：`grid-template-columns:minmax(0,1fr) 440px`、`gap:56px`、`align-items:center`（非对称分栏，两栏垂直居中对齐，不再堆叠居中）
+- 左 `.hero-lead`：`.hero-eyebrow`「研发工作台」、`.hero-headline` 两行（`<br class="hero-br">` 在「把研发流程」后断行，`clamp(30px,3.6vw,46px)`/`1.14`/`600`/`-0.03em`）、`.hero-sub` `15px/24px` `#a3a9b8` `max-width:440px`、`.hero-actions` 两个动作——`.hero-btn-primary`「查看全部工具」米白 `#eef0f5` 底深字、`.hero-btn-secondary`「项目状态」透明 + 发丝线 + `#a3a9b8`
+- 右 `.hero-live`：`#11141c` 面 + `1px rgba(238,240,245,.10)` 边 + `12px` 圆角 + `18px 20px 0` 内边距；`.live-head` 左「自动运行」`12px #7a8296`、右 `.live-meta` 状态（4px 发丝方点 + `正常 · 5 个任务`）；`.live-list` 每行 `grid 1fr auto`，`状态点 + 任务名(13px #cfd4de) + 下次运行(12px mono) + 成功率(12px mono)`，行间 `.06` 发丝线；`.live-foot` 底部链接 `/scheduler`
+- 响应式：`≤900px` 单列（面板降为 0 高限制，排在按钮之后）；`≤480px` 副标 `14px/23px`、按钮 `38px`、`.hero-br` 隐藏（标题单行）
+
+**B. 数据全部真实，取不到就隐藏**
+
+- `renderHeroCards()` 内新增 `renderHeroLive()`：`fetch('/api/scheduler/health')`，按返回的 `data.tasks` 渲染
+- 实测渲染结果：`EKSANTOS每日日报 11-07 07:00 · 92%`、`EKSANTOS每周周报 11-13 18:00 · 100%`、`Santos CR状态同步 11-06 19:22 · 100%`、`Santos 模块状态 11-07 09:50 · 100%`、`Santos CR数据更新 11-06 19:22 · 91.7%`
+- 接口失败、非 200 或 `tasks` 为空 → `#heroLive` 加 `.is-off` 整块隐藏，不留空盒子、不显示占位文字
+- 任务名经 `esc()` 转义，成功率取 `success_rate`，整数不带小数位
+
+**C. 删掉读数带（其中的数字经查不实）**
+
+- 移除 `#heroReadout` 及 `.hero-readout/.readout-cell/.readout-num/.readout-label/.readout-dot` 全套规则（含 860 / 480 三组媒体查询）
+- 原读数 `14 可用工具` 与实际 `33` 不符，`318 未解决 BUG` 无数据来源，均为写死值，随首屏改版一并下线
+
+**实测**（`_v16_probe.py`，探针字段改为 `liveRows/liveNames/liveStats/liveMeta/liveHidden/liveRect/splitRect`）
+
+- 桌面 1440：`splitRect 220|128|1000|333`、`liveRect 780|128|440|333`、`liveRows 5`、`liveMeta 正常 · 5 个任务`、`H1 46px/600/rgb(238,240,245)/start`、`docH 1415`、`gradient 0`、`bold 0`、`toolLinks 33`、`toolCols 4`、`errors []`
+- 390：`liveRect 20|335|350|333`、`liveRows 5`、`H1 26px`、`docH 2325`、`errors []`
+- 门禁：`ALL_PASS`（`[version]` 曾拦下首屏写死的 `v10.0`，已改为不显示版本号）
+
+**已知未处理**：右侧面板只反映调度器一类真实数据；CR / Bug 的真实可视化仍缺——`/api/dashboard/stats` 的 `bug_trend`、`mttf`、`version_progress` 均为写死占位，不可用于首屏；900px 以下面板排在按钮之后，首屏长度增加。
+
+### 十八轮：三页值班台（项目助手 / AI Agent / 多项目监控）
+
+> UI 重构方法论：unslop by Damir Sokolovsky (@heydamir)，CC BY 4.0
+
+沿用十七轮首页确立的 direction（产品：穿戴/手机研发值班台；性格：冷静、精确、仪器般克制；世界：夜班控制台 → Ink 色阶；signature：6px 圆状态点 + mono 元信息），把「首屏必须有真实 product view」推到另外三个屏。
+
+**A. 数据地基：新接口 `GET /api/project/overview`**
+
+- `routes/project_assistant.py` 新增只读接口：只读 `data/project_cache/*.json`，不触网；30s 内存缓存，`force=1` 绕过；按 `health_score` 升序返回
+- 字段：`key/name/total/unresolved/bc_unresolved/fail_modules/pass_modules/modules/resolve_rate/pass_rate/generated_at/age_hours/health_score/health_status`
+- 实测 200 / 3406B / 7 个项目：EKHARMONY 31 · EKANDES 33 · EKATLAS 46 · EKPASHALOC 53 · EKSANTOS 53 · EKPASHAS 54 · EKARCEAULT 82
+- 三页首屏一律读本地快照；`POST /api/project/multi-monitor` 实测 >180s 仅完成 3/7，不用于首屏
+
+**B. `/project-assistant`：空态改为「索引 + 详情」值班台**
+
+- 新建 `static/css/ops.css`（Ink 色阶 + `.ops-*` 组件，并对模板内 `html body div.pa-page …` 覆盖式内联样式做同等特异性覆盖）
+- 新建 `static/js/page/pa_ops.js`：`overview` → 左侧 7 项索引（状态点 / mono key / 名称·快照年龄 / 健康分）；`/api/project/snapshot/<KEY>` → 右侧详情（H1 + mono 元信息、四格 stats、近 30 天双线 SVG、FAIL 模块前 10 横条 +「另有 N 个」、BC 表前 8 行）
+- 顶栏换 `pa-ops-toolbar`：左「项目状态 / 根因分析」双 tab，右 Key 输入 + 查询 + 四个报表按钮
+- 删掉模板里「2 秒后自动点生成」的 AUTOLOAD：它会让首屏卡在 `/api/project/load` 与「正在提交任务…」，并把 `state.loading` 锁死导致用户点查询无响应
+- 健康分色阶由 `>=80/>=60` 改为 `>=75 good / >=45 warn / <45 danger`，46 分的 Atlas 不再误标红
+- 趋势图网格 `rgba(238,240,245,.10)`、画布 220px；模块条 3px → 6px，轨道 `.06`
+- `#paEmptyPicks` 隐藏；`state.userRequested` 守卫 `applySnapshot`
+
+**C. `/ai-agent`：欢迎页换「左文案 + 右真实快照」**
+
+- 整篇重写 `static/css/agent.css`：Ink 变量 `--ag-*`；侧栏 264px、去 `backdrop-filter`；`new-chat-btn` 34px 中性按钮；多 Agent 行 34px、圆点 6px；`#toolsList` 由 16 个药丸改成 2 列 mono 11px 文本；顶栏 56px；输入区 12px 圆角卡片 + 34px 米白发送键
+- 新建 `static/js/page/agent_live.js`：`/api/project/overview` → `#agLiveList` 7 行 + `#agLiveStamp`
+- `.ag-intro` `minmax(0,1fr) 384px` + `align-items:center` + `min-height:calc(100vh - 216px)`，首屏垂直居中，消掉中段死空带
+- 输入框 `min-height:48px`、`align-items:center`；占位文案由「输入任务需求，或用 @ 提及Agent（如：@CR分析专家 分析趋势）...」缩为「输入任务，或用 @ 指定专家」，不再与「上传图片」叠压
+- `loadTools()` 工具名空格换 `_`
+
+**D. `/multi-monitor`：删假数据，首屏改 7 行快照对比表**
+
+- 删写死铃铛 badge「3」、写死头像「王」、无 handler 的假搜索框；`renderStats` 内 `↓ 较昨日下降 2%` / `↑12%` 等假趋势连同 `trendHtml` 分支一并删除
+- 新增 `<section class="mm-live" id="mmLive">`：7 列（项目 / CR 总数 / 未解决 / 未解决 BC / FAIL 模块 / 解决率 / 健康度），`#mmLiveBody` 由 `static/js/page/mm_live.js` 填真实行；行点击回填 Key；`#mmLiveReload` 重读
+- 新建 `static/css/mm.css`：`.mm-page` 1440 上限、`.mm-header` 26px/500 标题、`.mm-live` 14px 面板、`.mm-live-row` 44px、解决率细条、健康度 `.danger/.warn/.good`、`#mmLoadBtn` 米白主键、2px 进度线；≤960px 收 3 列
+- 删重复页名：原 `.mm-topbar` 里的「多项目监控」与导航栏重复，整块下线，页头改为「七个项目，一张表看完」
+- 模板内联样式用 `html body div.mm-page …` 压住了本文件，末尾补一段同等/更高特异性覆盖，并给行高与标题字重加 `!important`
+
+**实测**（`_p4_one.py`，1440×900 + 390×844）
+
+- `/project-assistant`：`docH 1699 / docW 1440`、H1「Harmony」`30px/500 @ (332,193)`、首屏无进度线；390 `docH 1960 / docW 390`
+- `/ai-agent`：`docH 900 / docW 1440`、H1 `32px/500 @ (292,340)`（居中前为 110）、`blur 1 / grad 0 / bold 0`；390 `docH 844 / docW 390`、H1 `24px @ (16,106)`
+- `/multi-monitor`：`docH 973 / docW 1440`、H1 `26px/500 @ (56,121)`、`.mm-live` `bg rgb(18,21,30) / border .10 / radius 14`、行高 `44px`；390 `docH 844 / docW 390`
+- `_jinja_check.py`：`templates 51 bad 0`
+
+**收尾（同一轮追加）：四项遗留清零**
+
+- 三页 `401`：`static/js/v5-sync.js` 加三层守卫——`O()` 在 `window._USER_PREFIX === ""`（明确未登录）时直接 `return` 并 `enabled=false`；`p()` 在 `h()` 之后二次检查 `r.enabled`；`S()` 改为 `if(!r.enabled||!r.online) return true`。`/ai-agent` 的第二次 401 来自 `/api/ai/agent/history`，`<body>` 首行注入 `window.__AG_SIGNED_IN`，`loadHistory()` 未登录直接返回。复测三页 `httpErr 0`
+- 玻璃模糊：`theme.css` 导航栏 `rgba(26,29,36,.92)+blur(24px)` 改 `#0b0d14` 实底 + 发丝线；头像紫底改 `#1a1e28`；同步面板 / 搜索弹窗 / 用户弹窗去 blur 改 `#11141c`。`_navbar.html` 同款规则同步，并把 `body [class*="toast"]` 的 `blur(20px)` 去掉——`/multi-monitor` 最后 1 处 blur 就来自这条通配规则覆盖 `.mm-toast`
+- 700 字重：`mm.css` 末尾追加 `html body div.mm-page b, strong { font-weight: 500 !important }`
+- `/ai-agent` 侧栏：5 条 `.agent-status-item` 删掉「等待任务 / 空闲」文本，只留头像字 + 名称 + 8px 中性点；`.active / .thinking` 去掉 `animation: pulse` 循环
+
+复测（`_p4_clean.py`）：三页 `blur / grad / bold` 全部为空；`_p4_verify4.py`：PA `1719/1440`、MM `973/1440`、AG `900/1440`，`httpErr` 均为 `0`
+
+- `/ai-agent` 侧栏另修两处上一轮遗留：`.history-list` 空时 `flex:0 0 auto`，不再撑出 310px 死空（多 Agent 区从 y 440 上移到 125）；侧栏改为纵向 flex + `overflow:hidden`，`.tools-panel` 改 `flex:0 1 auto`，17 个工具全部落在 368–640px 内，不再被切到视口外
+
+**收尾（同一轮追加）**
+
+- 静字号归集（`_p4_tiny.py`，遍历无子元素的可见文本节点并按 `fs<11` / `11≤fs<12` 分桶）：三页实际 `<11px` 为 **0**，11–11.9px 分别为 PA 17 / AG 42 / MM 11，全部是 mono 元信息——索引条目的项目名与快照时间、图表日期刻度、Agent 头像字与工具名、表头与坐标轴标签，符合 11px 下限口径，不再上调
+- 唯一真正低于 11px 的是 `/ai-agent` 顶栏角色下拉按钮里的 `<span style="font-size:10px">▼</span>`，替换为同尺寸 12px 内联 SVG chevron（`stroke-width:1.5`、`opacity:.6`），与全站单一线形图标口径一致
+- `/multi-monitor` 剩余 11.5px 三处提到 12px：`.mm-live-head em`、`.mm-live-row.is-head div`、`.mm-memory-add / .mm-memory-clear`；`ai-footer-hint` 11px 属全站 AI 抽屉的免责提示，未动
+- 静态资源版本号统一：`multi_monitor.html` 的 `mm.css / mm_live.js` 与 `agent_chat.html` 的 `agent.css / agent_live.js` 由硬编码 `?v=dev-1793945289` 改为 `?v={{ STATIC_VERSION }}`，与 `project_assistant.html` 一致；实测三页渲染为同一 `dev-1793950827`，随重启自动更新，旧样式表缓存问题消除
+- 复测：三页 `<11px` 全为 0；`_p4_verify4.py` PA `1719/1440`、MM `973/1440`、AG `900/1440`，`httpErr` 均为 `0`
+
+**收尾（同一轮追加）：`/multi-monitor` 顶部导航压静 + 小屏修正**
+
+原状态是两套标题并存：右上 8 个带 1px 边框的功能方块 + 登录，紧挨页面自己的 26px 标题。导航改成一条安静的行：
+
+- `<body>` 加 `mm-body` 标记，`mm.css` 末尾新增作用域块：导航高 48 / `#0b0d14` / 底部发丝线 `.06`；隐藏 `.pt-nav-title` 与 `.pt-nav-sep`（页名已由 `.mm-title` 承担，不再重复）；图标按钮与回首页 30×30、去边框、透明底、`#7a8296`，hover 才出 `rgba(238,240,245,.05)` 底与 `#eef0f5` 字；图标 16px 线形、右侧间距 4；登录去边框 13px `#a3a9b8`
+- 导航 sticky 失效：`_navbar.html` 的 `html, body { overflow-x: hidden !important }` 让 `body` 成为滚动容器，`position: sticky` 相对 body 而非视口 → 加 `html:has(body.mm-body){overflow-x:hidden}` + `html body.mm-body{overflow:visible!important}`
+- `.mm-header` 的 `margin-bottom / padding-bottom` 计算值为 0：根因是 `multi_monitor.html` L11 的 `* { margin:0 !important; padding:0 !important }` 全局通配重置（用 `target.matches(sel)` 遍历 `document.styleSheets` 才扫到）。改抬到 `html body div.mm-page .mm-header` + `!important`，分隔带 `rgba(238,240,245,.06)` 回归
+- ≤960px 表格少隐藏一列：三列网格里塞了 项目 / CR 总数 / 未解决 / 健康度 四项，健康度折到第二行。补隐藏 `c2:nth-child(2)`，只留 项目 / 未解决 / 健康度
+- ≤960px 内容宽被压到 278px：模板内联 `.mm-page` 的 56px 左右内边距带 `!important`，小屏不收敛。收到 16px 后搜索区恢复 358px，输入框由 32px 窄条变 316px 整行，两个按钮平分下一行
+- ≤960px「本地快照」两字词被挤成上下两行 → `white-space: nowrap`
+- ≤620px 导航右侧 8 个入口要 444px 必然溢出 → 只留回首页与账号
+
+实测（`_p5_check3.py`）：MM `docH 969 / docW 1440`、`nav y=21 h=48 sticky`（滚动 200px 后 `y=0`）、`header y=125 h=73 pb=20 mb=20`、`#mmLive y=218`；390 `docH 913 / docW 390 / clientW 390`、`inputW 316`、`badge 单行`。PA `1719/1440`、AG `900/1440` 未受影响。`_jinja_check.py` `templates 51 bad 0`，`_ci_local.py` `ALL_PASS`
+
+导航未滚动时仍有 `y=21` 的同色留白（公共导航在全站都存在，PA 同样 `y=21`），与页面背景同色、无边框，视觉无痕，本轮只记录不追改
+
+**收尾（同一轮追加）：导航规则抽成公用 + 三页标题收一档 + 删掉重复输入**
+
+这一轮先用 `_p6_audit.py` 对三页做只读度量，把"看着像问题"的逐条实测，再决定改哪些。落地的三条：
+
+- **导航压静抽成公用块**：上一轮写在 `mm.css` 里的那套规则搬进 `templates/_navbar.html` 末尾新增的 `<style>`，作用域从 `body.mm-body` 改为 **`body.is-quiet-nav`**，只有显式打了这个标记的页面受影响，全站其余二十多个页面不变。`multi_monitor.html` 的 body 改为 `mm-body is-quiet-nav`（`mm-body` 保留，`mm.css` 的页面级规则还依赖它），`project_assistant.html` 的 body 改为 `is-quiet-nav`；`mm.css` 原块整段删除，只留一行注释指向新位置
+  - 顺带补 `box-sizing: border-box`：同一套规则在 MM 量到 48、在 PA 量到 49（PA 没被模板的通配重置改成 border-box），补上后两页都是 48
+  - PA 同样吃到 sticky 的修复：`body` 不再是滚动容器后，滚动 300px 时 `#ptNavBar` 的 `y` 由 21 落到 0
+- **三页标题收一档**：MM `.mm-title` 26→28px（line-height 32→34，两处一起）、AG `.ag-copy .ag-h1` 32→30px（line-height 1.18→1.2）、PA `.ops-title` 30px 不动。现在是 28 / 30 / 30，页级标题不再是一个 26 一个 32
+- **删掉 PA 重复的项目 Key 输入**：`project_assistant.html` 删掉 `ops-index-foot` 整块（`#paOpsKey` + `#paOpsGo`），`pa_ops.js` 末尾的 `DOMContentLoaded` 绑定整段换成注释。左下那个输入框和顶栏 `paProjectInput` + `paLoadBtn` 做的是同一件事，右侧详情本来就由左侧索引驱动
+- **PA 趋势图例放大**：`.ops-keyline` 由 10×2px 改为 14×3px（圆角 1→2、右间距 6→7）。图例的全部作用就是区分"新增（灰）"与"解决（紫）"两条线，2px 高度下紫色在深底上读不出来，等于没有图例
+
+审计里另外三条判定**不该改**，实测后撤回：
+
+- **AG 多 Agent 圆点**（5 个同色 `rgba(238,240,245,.24)`）：`agent_chat.html` L1760 有 `dot.className = 'agent-status-dot ' + status`，`.active`（`#4cc38a`）与 `.thinking`（`#d9a05b`）是真实状态，审计只测到闲置态所以误判。这 5 个点正好是 direction 里的 signature，保留
+- **AG 侧栏 17 个工具名**：`truncated: 0`，17 个名字完整可见，是真实能力清单而非截断缺陷。要不要收敛成更少是可读性取舍，不是错误
+- **AG 首屏中部留白**：`.ag-copy` 与 `.ag-live` 的中心都在 y=422，是 split 版式里文字块对齐视觉块中心的正常结果，不是死空带
+
+实测（`_p5_check3.py` / `_p6_sticky.py`）：MM `docH 969 / docW 1440`、`nav y=21 h=48 sticky`（滚动 200 后 `y=0`）、`header y=125 h=75`（标题 28px 撑高 2px）、`#mmLive y=220`；PA `docH 1714 / docW 1440`（原 1719）、`nav h=48`、滚动 300 后 `y=0`、`.ops-index` `sticky y=72`；AG `docH 900 / docW 1440`；MM 390 `docH 913 / docW 390`、`inputW 316`、`badgeH 17`。`_jinja_check.py` `templates 51 bad 0`，`_ci_local.py` `ALL_PASS`
+
+### 十九轮：模块榜换成字符刻度条（unslop effects 落地）
+
+`effects.md` 给字符点阵指定了「数据 / 监控」字符集 `. · : | + ▪`，但它的示例是拿一张图逐像素选字符——这套系统没有图可处理，硬贴就是新增装饰。改成把这个字符集当**刻度**用：PA 模块榜每行 `▪` 的个数直接等于该模块的未解决 BC 数，后面补淡色 `·` 到全场最大值 19。
+
+- `static/js/page/pa_ops.js` `moduleBars()`：`ops-modbar`（按百分比给宽度的实心条）换成 `ops-moddots`，`▪` 计数即 `open_bc_count`，`·` 补足到 `max`
+- `static/css/ops.css`：新增 `.ops-moddots`（mono 11px、字距 1.5px、`#cfd4de`；`·` 用 16% 淡色作刻度背景），删除 `.ops-modbar` / `.ops-modbar > i` 两条规则；620px 以下降到 9px、字距 0
+- 结果：`Apps - Companion - Pin` 19 个方块、`FW-BT` 16 个、`FW-AI` 14 个，可以直接数，不必再读百分比
+
+实测（`_p7_shot.py`）：桌面 11px / 字距 1.5px、模块榜 10 行；390 下 9px / 字距 0、列宽 108px 完整显示不截断。`_ci_local.py` `ALL_PASS`
+
+### 定时计划删不掉（运行时数据被版本控制还原 + 静默失败）
+
+反馈：页面上删定时计划，删完又回来。排查结论——删除接口本身正常（临时任务建→删→连拉三次都不复活），真正的原因是 `data/scheduler/tasks.json` 被 git 跟踪，而提交流程里有 `git checkout -- data/scheduler/tasks.json`，每次提交都把文件还原成仓库快照，删掉的任务随之复活。`.gitignore` 此前只忽略了同目录的 `logs.json`，漏了 `tasks.json` 与 `idempotency.json`。
+
+- `.gitignore`：补 `/data/scheduler/tasks.json`、`/data/scheduler/idempotency.json`，与已有的 `/data/scheduler/logs.json` 归到同一段「运行态与内部数据」
+- `git rm --cached data/scheduler/tasks.json`：运行时数据移出版本控制，磁盘文件保留；另存 `data/scheduler/tasks.example.json` 作部署模板（剥掉 `last_run`/`run_count`/`success_count`/`fail_count`/`consecutive_fail_count`/`last_success_at`/`last_product_at`/`snapshot_age_hours`/`last_error` 等运行态字段，收件邮箱换 `you@example.com`）
+- `services/scheduler.py` `delete_task()`：id 不存在时返回 `False`，不再无条件返回成功
+- `routes/scheduler.py`：id 不存在返回 `404`，异常返回 `500`（原来一律 `200`，前端无从判断）
+- `templates/scheduler.html` `deleteTask()`：校验 `res.ok` 与 `body.status`，失败时 `alert` 出具体原因，不再静默刷新
+
+实测：`DELETE /tasks/task_not_exist_0000000000` → `404 {'status':'error','error':'任务不存在或已被删除'}`；建 `__verify_del__` → 删除 `200` → 连续拉取 3 次均不含该任务；5 条真实任务（EKSANTOS日报/周报、Santos CR状态同步/模块状态/CR数据更新）完好；页面点删除端到端通过（卡片 1→0、总数回到 5）。`_ci_local.py` `ALL_PASS`
+
+### 点「立即执行」收不到日报（执行成功但没回音 + 串行写坏任务文件）
+
+反馈：`/scheduler` 页点「立即执行」，没有收到日报。排查后确认**不是没执行**——`logs.json` 首条记录显示 21:06:39 触发、21:16:34 完成、`email_sent: true`，邮件确实交给 SMTP 了；第二次点击被 20 小时幂等键挡掉（`email_deduped: true`，键 `daily_report:EKSANTOS:email:2026-11-08`）。真正的问题是三件事叠加：
+
+1. **一次执行要 10 分钟，前端只回一句"已触发"**：`run_task_now()` 是 fire-and-forget，起线程后立刻返回。日报分支先 `_ensure_fresh_snapshot()` 拉 eDart 全量（1 万条 CR），再生成报告、发邮件，页面上没有任何进展反馈，用户体感就是"没反应"。
+2. **拉数据会超时并被并发放大**：`edart_config.json` 里没有 `timeout` 字段，实际用代码默认 **120s** 配 8 次重试。全量分页单页响应大，120s 不够；同一时刻日报与「Santos CR数据更新」各起线程拉同一个项目，互相拖到双双 `ReadTimeout`（21:17 那次 3 次尝试全失败）。
+3. **`tasks.json` 被并发写成交错残片**：`_save_tasks` / `_save_log` 是 `open(path,'w')` 后直接 `json.dump`，调度器线程与 HTTP 线程同时写会写出 `[...] {...}` 这种既不是数组也不是对象的文件；下一次 `json.load` 抛异常、`_load_tasks` 吞掉异常返回空列表，任务就从界面上整片消失。
+
+修复：
+
+- `services/scheduler.py` `_ensure_fresh_snapshot()` 返回四元组 `(snap, state, age, error)`，`degraded` 时带上真实异常文本；日报/周报分支写 `snapshot_error`，message 改为「⚠️ 数据刷新失败（原因前 80 字），使用 N.Nh 前的旧快照」——原来只写"刷新失败"，日志里查不到原因
+- `services/scheduler.py` 新增 `_running_lock` / `_running_tasks`：`_execute_task` 改为加锁占位的包装（原函数体更名 `_execute_task_unlocked`，并保留返回值），同一任务重复触发直接跳过；`run_task_now()` 执行前查集合，忙时返回「该任务正在执行中，请等本次完成后再看结果」
+- `services/scheduler.py` 新增 `_FILE_LOCK`（RLock）与 `_atomic_write_json()`：`_save_tasks` / `_save_log` 改为先写同目录 `.tmp` 再 `os.replace` 原子换入；`create_task` / `update_task` / `delete_task` / 调度器推进 `next_run` / 执行完更新统计，五处"读-改-写"整段持锁
+- `services/jira_client.py` `DEFAULT_CONFIG` 补 `timeout=240`、`max_retries=4`、`min_interval=1.0`（原来 120s×8，既频繁超时，又能把一次刷新拖到十几分钟）
+- `routes/scheduler.py`：`/tasks/<id>/run` 遇到「正在执行中」返回 `409 {'status':'busy'}`
+- `templates/scheduler.html` `runTask()` 重写：按钮置灰显示「执行中」、`title` 提示 5–10 分钟；每 8s 轮询 `/logs?task_id=&limit=1`，用 `_tsNow()` 与 `started_at` 比对，命中后弹「执行完成/执行失败 + message」；最长 15 分钟；`finally` 恢复按钮文案并刷新列表；409 单独提示
+
+实测：`pytest tests/test_scheduler_reliability.py` 23 条全过；8 线程 × 12 轮增删压力测试 0 写错 0 坏读，最终仍是 4 条真实任务；页面点「立即执行」→ 按钮「执行中」置灰 → 8s 后弹「执行完成 / CR超时提醒：共49条」→ 按钮复原；连点两次第二次返回 `409 busy`；快照已于 21:29:42 刷新成功（`total 10163`）
+
+遗留：邮件由 QQ 个人邮箱 `smtp.qq.com` / `3906818942@qq.com` 发往用户的企业邮箱（收件地址已脱敏），SMTP 接受成功不等于进收件箱，企业网关拦截/延迟投递未验证（无收件箱访问能力）。同一天再次手动触发会被 20 小时幂等键挡掉、不再重发，手动触发是否绕过 dedupe 属产品口径，未定。
+
+### 二十轮：知识库改成两栏外壳，空态换成真实库构成
+
+审计结论：`/knowledge-base` 的问题在**布局**，不在配色。`.kb-fullpage` 用 `max-width:900px; margin:0 auto` 把整个应用缩成居中的窄列，400px 抽屉只在 `openDrawer()` 时浮在主区上面——1440 下主区只剩 900、右栏直接叠压；中间的 `.kb-empty` 是一个 56px 线框气泡加两行字，却占掉 712px 高的滚动区。
+
+- `templates/knowledge_base.html`：删掉两层 `<style>`（浅色玻璃主题 + 只补 7 个选择器的深色补丁）合并成单层 Ink 令牌样式；`.kb-fullpage` 整段换成 `.kb-shell` 两栏——左侧问答台 `flex:1`，右侧常驻 340px 文档库（`border-left` 发丝线），不再用浮动抽屉压主区；899px 以下右栏改回 `position:fixed` 抽屉 + 遮罩，宽屏在 `loadDocs()` 之后直接 `classList.add('open')`
+- 清掉审计出的全部 slop：`body` 紫→粉→米三色 `linear-gradient`、`h1 font-weight:700`、全 pill 圆角 + `backdrop-filter:blur(12px)`、hover `translateY(-1px)`、输入框白 .5 加 `blur(20px)`、抽屉白 .7 加 `blur(30px)`、麦克风红底 `pulse` 循环、`@keyframes kb-blink` 光标、六色马卡龙文档图标底（`renderDocs` 的 `colors` 表）、7 个分类共用同一个文件 SVG 的 `icons` 表、历史弹窗整块 `#fff`、消息气泡里的通配 `* { color: … !important }`。实测 `blurAny false`
+- 空态从「假设库里是空的」改成**真实库构成**：新增 `renderInventory()` 把 `/api/documents` 的真实结果算成 `28 篇文档 · 1,614 个片段`，再按分类降序画出 10 格刻度（项目计划 10 / 项目状态 7 / 其他 5 / CR数据 3 / 技术文档 2 / SOP操作指南 1）。沿用十九轮 PA 模块榜的刻度签名，但把字符改成 4px 竖条——12px 下 `▪` 与 `·` 的实际渲染分辨不出
+- 刻度按**当前最大分类归一化**：`max` 由依赖降序排序的 `rows[0][1]` 改为 `reduce` 显式取最大值，`on = max(1, round(n / max * 10))`——最多的一类永远满 10 格，其余按比例。当前真实数据最大类别恰好 10 篇，与「1 篇 1 格」结果相同；用 37 / 18 / 2 的伪造集实测渲染为 10 / 5 / 1 格
+- 对话态三处修复：`.kb-chat > .kb-msg` 在纵向 flex 里被 `margin:0 auto` 压成 shrink-to-fit，用户气泡只剩 198px、问题折两行，补 `width:100%`；`createStreamBubble` 的 `.kb-loading-*` 整套样式在重写时漏搬，进度区只剩裸 block（「正在分析上下」逐字折行），按 Ink 重写为一行状态 + 横排三步，并删掉那条假进度条；`renderMD` 的行首锚点被后端 `\r\n` 顶掉，`- ` 项目符号原样漏在正文里，改为先归一行尾、允许前导空白，连续空行压到两个
+- 回答里的浅色残渣收口：`[来源N]` 标签从 `#f5f5f5` 白底改成 Ink 半透明底；参考来源的 `⬇ 下载` 蓝色药丸（`#3b82f6` / `#eff6ff` / `#bfdbfe`）改成无底色下划线链接，并从块外移进列表行内（原来逐个掉到下一行）
+
+实测（`_kb_chat.py` / `_kb_chat2.py` / `_kb_chat3.py`）：1440 下 `.kb-msg` 760、用户气泡一行 198、加载态气泡 354 且三步横排 320×20、真实回答 `• [CR单号] …` 列表成立、参考来源三条各一行；390 下 `docW 390` 无横向溢出、加载态气泡 320 单行。`pageerror` 为空
+- 文档行：54.25px 玻璃卡 → 44px 中性行（22px 线框图标无底色、13px 标题、等宽 `分类 · N 片段`），`历史/删除` 默认 `opacity:0`，`itemBg` 透明
+- 顶栏：全 pill 药丸 → 30px 发丝线按钮，主按钮米白底深字，`清缓存/重建索引` 走 `kb-btn-quiet`，中间加 1px×16px 竖分割，右侧补一个 `文档库` 开关；窄屏下 title 单行、actions 横向滚动、quiet 组收起
+- `templates/_navbar.html`：全局容器宽度重置规则里删掉 `body .kb-main`——它带 `padding-left/right:12px !important`，把本页的 24px 内边距压成 12px
+- `static/css/mobile.css` 的 `[data-theme="dark"] button { color: inherit }` 带属性选择器（0,1,1），压过 `.kb-btn` / `.kb-send`（0,1,0），把发送按钮文字色继承成与背景同色（`#eef0f5` 底 + `#eef0f5` 字）。把按钮规则作用域到 `.kb-shell` 下（0,2,0）修掉，**没有用 `!important`**
+
+实测（`_kb_after.py` / `_kb_diag2.py` / `_kb_sendcolor.py` / `_kb_smoke.py`）：1440 下 `mainW 1100 / sideW 340` 并排、`itemH 44`、`iconBg rgba(0,0,0,0)`、`blurAny false`、`docCount 28`、`sideCount "28 篇"`、`mainPad 0px 24px`、`sendColor rgb(11,13,20)`、`histOpacity 0`；390 下 `sideOpen false`、`mainW 390`、标题单行不折。功能冒烟：抽屉关→开重载 28 条、搜索 `20 条结果` 底色 `rgb(17,20,28)`、示例按钮填充正常、`ERRORS []`。`_jinja_check.py` `templates 51 bad 0`，`_ci_local.py` `ALL_PASS`
+
+## v10.0.0 — 2026-11-05
+
+### 阶段十：可信交付（数据契约 / 无人值守 / 证据链 / 工程基线）
+
+#### P1 数据契约与产物校验
+- 新增 `services/snapshot_contract.py`：快照结构检查、勾稽检查、文档与报告断言入口
+- 快照唯一落盘入口 `_save_snapshot` 接入契约校验，不合格直接 `ContractError` 拒绝落盘
+- 知识库 `add_document` 改为写后回读校验，不一致回滚到覆盖前内容
+- 日报/周报生成后跑六段式结构断言（含表格分隔行、无 `None` 单元格）
+
+#### P2 无人值守可靠性
+- 新增 `services/scheduler_reliability.py`：失败分类（fatal / retryable）、指数退避重试（最多 3 次尝试）、幂等键、失败告警
+- 任务执行落 `attempts` / `retry_history` / `alert_channels`，重试耗尽后飞书+邮件各告警一次
+- 新增 `GET /api/scheduler/health` 与页面"任务健康看板"（成功率、连续失败、最近产物、下次执行、快照年龄）
+- 数据新鲜度门禁：`fresh / refreshed / degraded` 三态，超 26h 先刷新、失败则降级并在正文标注数据时间
+- 保留 `CATCHUP_GRACE_SECONDS=180` 宽限窗口，重启不补发历史任务
+
+#### P3 证据链与可追溯
+- 新增 `services/health_score.py`：健康度单一实现，状态同步与页面共用同一口径
+- 新增 `services/kb_citation.py`：知识库问答强制附"引用来源"（文档标题 + 数据时间 + 可点回 `doc_id`），依据不足明确拒答；拒答识别从 4 个固定短语扩到 11 个标记
+- 新增 `services/agent_trace.py`：工具名 / 入参摘要 / 出参摘要 / 耗时 / 成败 / 错误摘要写入 `agent_execution_steps.trace`，导出时渲染为"调用留痕"行；敏感值脱敏
+- 新增 `services/snapshot_history.py`：每日快照归档到 `data/project_cache/history/<KEY>/<YYYY-MM-DD>.json`，保留 30 天，支持与上周同日对比
+- 新增三个接口：`GET /api/project/history`、`/api/project/history/day`、`/api/project/history/compare`（参数 `project_key`，`day` 可选）
+- 项目状态文档头部固定携带数据时间与判定口径；日报/周报抬头带快照时间戳
+
+#### P4 工程基线
+- 新增 `pytest.ini` 与回归集 90 条：契约 22、调度可靠性 23、证据链/版本 45
+- 新增 `.github/workflows/ci.yml`（lint + test）与 `deploy-railway.yml`（测试通过才部署）
+- 新增 `version.py` 作为版本单一来源，页面/邮件/日志统一读 `version_label()`
+- `services/project_assistant.py` 按域拆分：`pa_snapshot` / `pa_report` / `pa_alert` / `pa_common` / `pa_config`，主模块 3044 → 1503 行，路由层调用方式不变，拆分前后 6 份报告逐字节一致
+- `routes/analysis.py` 按域拆分：2361 行 → 54 行入口 + `analysis_common`（共享头与 11 个模块级辅助函数）+ `analysis_test_report`(7 路由) / `analysis_excel`(18) / `analysis_cr`(8) / `analysis_edart`(4)；endpoint 名不变，拆分前后路由表 38 条 rule+endpoint+methods 逐字节一致，`test_client` 抽样各域状态码均符合预期
+- 新增 `scripts/scan_secrets.py` 与 `.githooks/pre-commit`：密钥/内部域名扫描 + 暂存 `.py` 语法检查，命中即阻断
+
+#### 修复
+- `db.agent_v2.update_step` 对 dict 形式的 `trace` 未做 JSON 编码，会抛 `sqlite3.ProgrammingError`，已修
+- `kb_citation.is_insufficient` 漏判"知识库中没有…，无法提供"类软拒答，导致引用块被挂在拒答上，已修
+- `kb_citation.is_insufficient` 改为只看开头两句：正文小节的"暂无数据/变化趋势没有足够依据"属局部免责，此前会误判整篇有效回答为拒答（抽样中 EKSANTOS Blocker 问答被误判、引用被清空），已修
+- `kb_citation.build_citations` 只读嵌套 `metadata`，在线检索返回的是扁平字段（`title`/`doc_id`/`category`），导致 `citations` 恒为空，已改为两种结构都兼容
+- 知识库答案缓存命中时只回 `answer`/`contexts`，丢掉 `citations`/`insufficient`，造成"答案里有引用块、接口字段为空"，已修
+- `pa_alert` 老化预警依赖的 `analyze_issue_aging` 在全仓库不存在，改为缺失时静默跳过该分支，其余预警照常
+
+### v10.0.0 收尾（2026-11-05 晚）
+
+#### 修复
+- 知识库检索排序偏向旧文档：问题"EKSANTOS 未解决 Blocker 有多少"曾答 8（引用"Santos的状态"），与当日快照 16 不一致。`query()` 增加数据新鲜度处理——48h 内数据的文档进入 boosted 池（2.2 分），超过 168h 的降权 0.35；同时把项目范围过滤提前到排序前，避免其它项目的当日快照占满 top_k。复验：引用第 1 条为"项目状态 - Santos（EKSANTOS）· 2026-11-05 18:23"，答案 16
+- 回答口径新增两条强制规则：`15 时效优先`（冲突时以数据时间最新来源为准，旧值标注历史）、`16 严重度口径不许混用`（"未解决 BC（Blocker+Critical）"是合计口径，问 Blocker 只取"未解决 Blocker"行）。修复同日问答把 83（BC 合计）当成 Blocker 数
+- `analyze_issue_aging` 由"缺失 + 静默跳过"改为真实实现（`services/pa_snapshot.py`）：复用快照 CSV，按创建日期统计未解决 CR 的 7/14/30 天分桶，返回 `aging_*_days` 的 count 与 TOP5 明细，按 `csv_file_id` 缓存 1h；`services/project_assistant.py` 重新导出，`routes/project_assistant.py:549` 的 `pa.analyze_issue_aging` 与 `pa_alert` 的老化预警同时生效。实测 `POST /api/project/aging-analysis`（EKSANTOS）：total 10134、unresolved 418、>7d 368、>14d 285、>30d 176
+- CI 版本单一来源门禁误报：原规则把模板注释里的历史 `v8.0/v2.1` 与文档中的"10.0 路线图"一起判为硬编码。改为只校验"版本常量不得在 `version.py` 之外重复定义"+"模板非注释行不得硬编码当前版本号"，四条门禁本地复刻全绿（compileall / version / secrets / pytest）
+- `weekly_report` 任务 `task_1790671263487`（EKSANTOS每周周报）此前 `enabled=false` 已停跑，经 `POST /api/scheduler/tasks/<id>/toggle` 恢复启用，下次执行 2026-11-06 18:00
+
+#### 技术统计
+- 改动文件：`services/ai/knowledge_base.py`（`_context_epoch` + 时效 boost + 规则 15/16）、`services/pa_snapshot.py`（`analyze_issue_aging` 及配套）、`services/project_assistant.py`（导出）、`.github/workflows/ci.yml`（版本门禁口径）
+
+### v10.0.0 收尾（第二轮，同日）
+
+#### 修复
+- `generate_weekly_report` 结尾重复定义 `snap_data_time`（与抬头同一取值），删除重复赋值
+- `tests/test_scheduler_reliability.py` 新鲜度用例改为 `with _snapshot_patch(...)` 上下文管理，用例结束还原 `load_snapshot / snapshot_age_hours / build_project_snapshot`，不再依赖执行顺序；真实快照引用改为导入时捕获的 `_ORIG_LOAD_SNAPSHOT`，不再写在文件末尾
+- 新增 `tests/test_aging_analysis.py`（4 条）：空 key、无快照、缺 CSV 三条错误分支 + 7/14/30 天分桶与 1 小时缓存的成功路径
+- 新增 `tests/test_report_render.py`（2 条）：日报/周报 markdown 经 python-markdown（邮件同款渲染器）必须产出 `<table>`，并校验表格前有空行、表头未缩进（历史上表格退化成管道符文本的坑）
+- 新增 `requirements-dev.txt`（`-r requirements.txt` + `pytest==9.2.0`），CI 两个 job 统一改用该文件安装，去掉单独的 `pip install pytest`
+
+#### 技术统计
+- 回归集 90 → **96 条**，全绿；本地四门禁 `ALL_PASS`
+
+### v10.0.0 收尾（第三轮，同日）
+
+#### 修复
+- `query_unresolved_bc` / `query_module_status` 统计恒为 0：真实快照里严重度是 `blocker` / `critical`（早期按 `B` / `C` 短码匹配），模块判定是 `fail` 布尔（早期按 `status` 文本匹配）。新增 `_sev_key()` / `_module_failed()` 归一化，两种写法都兼容。真实会话复验：Blocker 16 / Critical 67 / 总数 83，FAIL 26 / PASS 72，与快照一致
+- Agent 执行记录导出 Markdown 一直 500：接口调用 `agent_v2.get_execution_steps()`（不存在，实际是 `get_steps()`）；同时 `trace` 从库里取回是 JSON 字符串，`trace_line()` 按 dict 读会抛异常。改为先 `parse_trace()` 再做留痕行。实测执行 33 导出 200 / 6402 字节 / 3 条留痕，含工具名、OK、耗时、入参出参摘要
+- 牛马笔记预览宽表格被挤在 720px 内：`.nb-preview-pane table` 改为块级 + 横向滚动，单元格不折行（实测 7 列日报表 scrollWidth 2572 / clientWidth 519，可横向滚动，表头与列宽正常）
+
+#### 新增
+- 知识库按日保留历史版本：覆盖写 `project_status_<KEY>` 之前，把上一版正文归档到 `data/kb_archive/<doc_id>/<YYYY-MM-DD>.md`（同日多次同步只留一份），保留 90 天自动清理；`list_archived()` 供回溯。归档落纯文本，不进向量库，不影响检索排序
+- `tests/test_kb_archive.py`（5 条）、`tests/test_agent_tools_severity.py`（5 条）
+
+#### 工程
+- 根目录 46 个 `_*.py` 临时脚本移入 `scratch/` 并加入 `.gitignore`；远程 `codex/test-report-pdf-format`（内容已被 v10.0 取代）打 `archive/test-report-pdf-format-20260813` tag 后删除分支；git 代理写入仓库级 local 配置，命令不再需要 `-c http.proxy=...`
+
+### v10.0.0 收尾（第四轮，同日）
+
+#### 修复
+- 全局异常处理把 404/405 吞成 500：`handle_exception` 对 `HTTPException` 一律返回"服务器内部错误"。改为保留原状态码，`/api/*` 与 JSON 偏好返回 JSON，其余返回极简 HTML 404 页。实测 `/api/nope-xyz` → 404 `{"error":"请求的资源不存在"}`（中文文案），`POST /api/ai/agent/executions/33/export` → 405，未知页面 → 404 HTML
+- DataSourceManager 单例初始化顺序错误：`__new__` 先 `_load()`、`__init__` 才建 `_sources`，启动必报 `加载数据源配置失败: 'DataSourceManager' object has no attribute '_sources'`，`data/data_sources.json` 里的配置从未加载进来；且 `__init__` 每次构造都会重置 `_sources`。改为 `__new__` 里先建容器再读盘、`__init__` 仅在缺失时初始化。实测启动后 `SOURCES={'ds_1790162693_0': '公司jira'} COUNT=1`，与配置文件一致
+- 导出 Markdown 的创建时间是裸 epoch（`1793887063.3651083`）：新增 `_format_ts()`，输出 `2026-11-05 21:57`；字符串/空值原样保留
+- 归档历史无入口：知识库文档行新增"历史"按钮与只读弹窗（日期列表 + 正文预览），后端补 `GET /knowledge-base/api/archive`（按 doc_id 列版本，可列全部有归档的文档）与 `GET /knowledge-base/api/archive/<doc_id>/<date>`（参数白名单 + 目录穿越校验 + 日历合法性）
+
+#### 新增
+- `tests/test_platform_hardening.py`（5 条）：404 语义、导出时间格式、数据源单例加载、归档列表/读取/非法参数
+
+#### 已知问题（未在本轮处理）
+- 启动日志出现 `注册插件路由失败 custom-dashboard: View function mapping is overwriting an existing endpoint function`，且"已加载 3 个插件"打印两次 —— 插件被重复注册，尚未定位到重复加载入口
+- GitHub Actions 真实结果仍取不到：private 仓库匿名 API 404、无 `GITHUB_TOKEN` / `gh` CLI，MCP 只有 PR 级 `get_check_runs`（当前无 PR）；CI 结论以本地四门禁复刻为准
+
+#### 技术统计
+- 回归集 109 → **114 条**，全绿；本地四门禁 `ALL_PASS`
+
+
+#### 技术统计
+- 新增文件：`version.py`、`pytest.ini`、`services/{snapshot_contract,scheduler_reliability,health_score,kb_citation,agent_trace,snapshot_history,pa_snapshot,pa_report,pa_alert,pa_common,pa_config}.py`、`routes/{analysis_common,analysis_test_report,analysis_excel,analysis_cr,analysis_edart}.py`、`scripts/scan_secrets.py`、`.githooks/pre-commit`、`tests/*`、`.github/workflows/ci.yml`
+- 版本号：9.x → 10.0.0
+
+## v9.x — 历史版本（据 git 提交记录补记）
+
+> 说明：v8.0.0 在仓库内无对应 CHANGELOG 段落，以下按提交信息汇总，不臆造细节。
+
+- **v9.3.3** — 日报新增管理决策摘要（Decision Needed）小节
+- **v9.3.2** — 修复 AI 回答状态显示为 New；收敛功能性问题关键词避免筛选为空；Key Issues 与功能性问题 TOP5 表格化；修复定时任务执行次数不更新、老化预警恒为 0
+- **v9.3.1** — 修复竞品分析邮件内容为空
+- **v9.3** — 新增定时任务系统、飞书机器人通知、5 种新任务类型、数据刷新
+- **v9.1** — 项目状态自动同步知识库、牛马笔记排序优化、健康度详情弹窗
+- **v9.0** — 健康度卡片圆形化、全局深色主题、导航栏贴顶、项目状态助手结构优化
+
+## v7.0.0 — 2026-08-25
+
+### 阶段七：体验深化与可访问性
+
+#### 移动端体验优化
+- 增强 mobile.css，新增 300+ 行移动端适配规则
+- 图表容器自适应高度（桌面 420px → 平板 240px → 手机 200px）
+- 表单多列布局在移动端自动变单列
+- 固定宽度面板（历史记录、同步面板等）在移动端全宽显示
+- 首页导航栏移动端适配：分类栏横向滚动、Logo文字隐藏、搜索框收缩
+- 标签页/选项卡支持横向滚动，防止溢出
+- 代码块/预格式化文本支持横向滚动
+- 按钮组在移动端自动换行并等宽分布
+- 上传区域内边距在移动端收紧
+- 数据表格优化：首列固定支持、触摸滚动优化
+- 侧边栏移动端抽屉式适配
+- 步骤指示器横向滚动支持
+- 触摸设备优化：移除 hover 残留、添加 active 缩放反馈
+- 底部安全区域适配（iPhone 刘海/底部条）
+- iOS 输入框聚焦防缩放（font-size: 16px）
+- 甘特图/时间线横向滚动支持
+- 知识图谱 Canvas 移动端高度适配
+- 日志查看器移动端字体优化
+- 统计卡片网格移动端两列/单列自适应
+- 打印样式优化：隐藏导航栏
+
+#### 数据可视化增强
+- 通用图表库 chart-library.js 新增数据标签插件（不依赖外部库）
+- 新增数字格式化工具：formatNumber（千分位）、formatCompact（万/亿缩写）
+- 统一 tooltip 数字格式化，所有图表自动应用
+- Y 轴刻度自动缩写（k/万/亿），大数据量更清晰
+- data_viz 新增「显示数据标签」切换选项
+- 图表配色统一黑色系强调色，符合设计规范
+
+#### 工作流自动化修复
+- 修复 pipeline.js 变量名错误：logData → logResult，导致周报日志分析汇总失效
+- 修复 weekly_report.html JavaScript 语法错误：字符串未闭合，导致站会→周报数据流转完全失效
+- 验证会议纪要→项目计划数据流转正常
+- 验证站会助手→周报数据流转正常
+
+#### 可访问性优化
+- 新增跳过导航链接（Skip to content），键盘用户可快速到达主内容
+- 导航栏添加 role="navigation" aria-label="主导航"
+- 所有图标按钮添加 aria-label，SVG 添加 aria-hidden="true"
+- 用户信息区域支持键盘操作（role="button" tabindex="0" Enter/Space 触发）
+- 新增减少动画偏好支持（prefers-reduced-motion），尊重用户系统设置
+- 焦点状态样式已存在并统一：2px 实线轮廓 + 偏移
+
+#### 技术统计
+- 修改文件：8 个（1 app.py + 1 CHANGELOG + 2 模板 + 4 CSS/JS）
+- 新增代码：约 500 行
+- 版本号：6.0.0 → 7.0.0
+
+## v6.0.0 — 2026-08-25
+
+### 阶段六：最终打磨与发布
+
+#### UI/UX 统一
+- 为全部 18 个工具页面补全导航栏标题（nav_title），导航栏不再空白
+- 全站清除紫色/靛色主题残留，统一为黑色系强调色（符合黑色按钮白字规范）
+- 移除所有装饰性玻璃拟态效果：theme.css 的 .tb-header / .tb-nav-bar、mobile.css 导航栏、excel_analysis.css / md2pdf.css / de-ai.css 的 header
+- 上传进度条紫蓝渐变改为纯黑色
+- test_report.css 独立紫/靛主题整体改为黑色系
+- 修复首页 JS 动态生成卡片的硬编码白色背景，改用 CSS 变量自动适配暗黑模式
+
+#### Bug 修复与验证
+- 验证 localStorage 数据隔离：所有 key 均带 `u{user_id}_` 前缀，无遗漏
+- 验证暗黑模式覆盖：14 个 CSS 文件完整覆盖 [data-theme="dark"]，暗色模式链接色调整为蓝色以提升可读性
+- 修复 ux-enhancements.css 中 toast 默认边框色和拖拽高亮色的紫色残留
+
+#### 技术统计
+- 修改文件：12 个（1 路由 + 1 模板 + 9 CSS + 1 app.py）
+- 版本号：5.4.0 → 6.0.0
+
+## v5.3.0 — 2026-08-21
+
+### 迭代3：移动端 + 协作
+
+#### 移动端响应式适配
+- 新增统一 Apple 风格导航栏（`_navbar.html`），应用到全部 21 个页面
+- 新增 `mobile.css`，覆盖 768px / 480px / 360px 三档断点
+- 导航栏支持：主题切换（明/暗/跟随系统）、用户信息、设置入口、登录入口
+- 移动端优化：触摸区域 ≥44px、iOS 防缩放、表格横向滚动、模态框全宽、安全区域适配
+- 横屏适配、超小屏（≤360px）适配、减少动画无障碍支持
+
+#### 协作功能
+- 共享工作空间：8位分享码、权限设置（查看/编辑）、7天过期、成员管理
+- 评论系统：实时评论、Ctrl+Enter 快捷发送、评论删除权限控制
+- 实时同步：5秒轮询机制，新评论和成员变化实时更新
+- 分享面板：一键创建分享链接、复制链接、权限选择
+- 评论侧边栏：滑入式面板、在线协作者列表、成员角色标识
+- 自动注入：所有工具页面自动添加「分享」按钮，无需手动配置
+- 数据库新增 3 张表：`shared_workspaces` / `workspace_comments` / `workspace_members`
+- 12 个 API 端点：创建/获取/加入/更新/删除工作空间、评论 CRUD、轮询同步
+- 共享页面 `/share/<code>` 支持匿名访问
+
+### 迭代4：打磨 + 上线
+
+#### UI/UX 打磨
+- 新增 `polish.css`：自定义滚动条、文本选区、平滑滚动、焦点状态
+- 页面入场动画（fade-in-up）、卡片交错动画
+- 按钮按下反馈（scale 0.97）、链接预取、骨架屏加载动画
+- 工具类：flex 布局、间距、文字截断（1/2/3行）、文字样式
+- 打印样式优化、高对比度模式支持、减少动画偏好支持
+- 首页保留原有导航，其他页面统一使用新导航栏
+
+#### 性能优化
+- 新增 `performance.js`：图片懒加载（IntersectionObserver）、链接预取（悬停150ms）
+- 滚动事件 rAF 节流、全局防抖/节流工具函数
+- 服务端：HTML 页面 60s 短缓存、静态资源缓存策略优化
+- 安全头：新增 `Permissions-Policy`、`X-Content-Type-Options`、HSTS 等
+
+#### Bug 修复
+- `/share/` 路径加入公开访问列表，共享链接无需登录即可查看
+- 分享按钮注入增强：支持 10 种选择器兜底，无 header 时创建浮动按钮
+- 模板语法全部通过 Jinja2 编译验证（23 个模板）
+- 所有路由注册验证通过（11 个协作路由）
+
+### 技术统计
+- 新增文件：8 个（2 模板 + 1 蓝图 + 2 CSS + 2 JS + 1 变更日志）
+- 修改文件：23 个（21 模板 + app.py + db.py）
+- 新增代码：约 3500 行
+- 数据库表：新增 3 张
+- API 端点：新增 12 个

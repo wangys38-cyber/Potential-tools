@@ -1,0 +1,182 @@
+/* ============================================================
+   tokens.css — Potential Tools UI 设计基座（unslop 方法论，P0）
+   冷灰 Ink 深色 ramp · 4px 栅格 · 6 档字号 · 嵌套圆角 · 统一动效
+   依据 unslop by @heydamir（CC BY 4.0）
+   ============================================================ */
+
+:root {
+  /* ---- 颜色：Ink 深色 ramp（中性色全走这套，表面不显色） ---- */
+  --pt-bg-deepest: #07080d;   /* 侧栏/最深面 */
+  --pt-bg-page:    #0b0d14;   /* 页面背景 */
+  --pt-bg-card:    #11141c;   /* 卡片 */
+  --pt-bg-raised:  #1a1e28;   /* 抬升面/输入框/选中行 */
+  --pt-bg-hover:   #191d26;   /* hover 表面 */
+
+  --pt-text-1: #eef0f5;       /* 主文字 */
+  --pt-text-2: #a3a9b8;       /* 次级文字/图标 */
+  --pt-text-3: #7a8296;       /* muted（仅 meta 与 caption，≥4.5:1） */
+  --pt-hairline: rgba(238, 240, 245, 0.08);   /* 发丝线 = 主文字 8% */
+
+  /* ---- 唯一 accent（品牌紫，只做 accent，离开所有表面） ---- */
+  --pt-accent: #8b7cf6;       /* on #11141c = 5.53:1；on #0b0d14 更高 */
+  --pt-accent-text: #9a8cff;  /* 浅一档，用于强调性文字 on 深底 6.64:1 */
+  --pt-accent-focus: rgba(139, 124, 246, 0.35);
+
+  /* ---- 语义色（只两档，收敛进 ramp） ---- */
+  --pt-positive: #4cc38a;
+  --pt-negative: #e5484d;
+  --pt-positive-soft: rgba(76, 195, 138, 0.14);
+  --pt-negative-soft: rgba(229, 72, 77, 0.14);
+
+  /* ---- 间距：4px 栅格 ---- */
+  --pt-space-1: 4px;
+  --pt-space-2: 8px;
+  --pt-space-3: 12px;
+  --pt-space-4: 16px;
+  --pt-space-5: 20px;
+  --pt-space-6: 24px;
+  --pt-space-7: 32px;
+  --pt-space-8: 40px;
+  --pt-space-9: 48px;
+  --pt-space-10: 64px;
+
+  /* ---- 行高 ---- */
+  --pt-row-sm: 32px;
+  --pt-row-md: 36px;
+  --pt-row-lg: 44px;
+
+  /* ---- 圆角（嵌套：内 = 外 − padding，≥4px） ---- */
+  --pt-radius-tag: 5px;
+  --pt-radius-control: 9px;
+  --pt-radius-card: 14px;
+  --pt-radius-panel: 17px;
+
+  /* ---- 字体 ---- */
+  --pt-font-ui: 'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --pt-font-mono: 'JetBrains Mono', 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  /* ---- 字号（6 档） ---- */
+  --pt-text-xs: 12px;
+  --pt-text-sm: 14px;
+  --pt-text-md: 16px;
+  --pt-text-lg: 20px;
+  --pt-text-xl: 28px;
+  --pt-text-2xl: 32px;
+
+  /* ---- 动效：一套缓动，三段时长 ---- */
+  --pt-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --pt-t-fast: 160ms;
+  --pt-t-med: 220ms;
+  --pt-t-slow: 400ms;
+
+  /* ---- 阴影：只用于弹窗/浮层，中性；表面深度靠阶梯+发丝线 ---- */
+  --pt-shadow-pop: 0 20px 60px rgba(0, 0, 0, 0.55);
+  --pt-shadow-float: 0 8px 24px rgba(0, 0, 0, 0.4);
+
+  /* ---- 布局 ---- */
+  --pt-sidebar-w: 248px;
+  --pt-content-max: 1480px;
+  --pt-topbar-h: 60px;
+}
+
+/* ---- 基线：全站深色，数字等宽，统一字体与平滑 ---- */
+html { background: var(--pt-bg-page) !important; }
+body {
+  background: var(--pt-bg-page) !important;
+  color: var(--pt-text-1) !important;
+  font-family: var(--pt-font-ui);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ---- 数字统一等宽 ---- */
+.stat, .kpi, .metric, .count, .number, [class*="num"],
+.pt-num { font-variant-numeric: tabular-nums; }
+
+/* ---- 唯一装饰：分区标题左侧 1px 刻度线（signature） ---- */
+.pt-section {
+  position: relative;
+  padding-left: 16px;
+}
+.pt-section::before {
+  content: "";
+  position: absolute;
+  left: 0; top: 4px; bottom: 4px;
+  width: 1px;
+  background: var(--pt-hairline);
+}
+.pt-section .pt-section-title { color: var(--pt-text-1); }
+.pt-section .pt-section-count {
+  font-family: var(--pt-font-mono);
+  font-size: var(--pt-text-xs);
+  color: var(--pt-text-3);
+  text-align: right;
+}
+
+/* ---- 通用表面与控件（无渐变、无发光、无玻璃堆叠） ---- */
+.pt-card {
+  background: var(--pt-bg-card);
+  border: 1px solid var(--pt-hairline);
+  border-radius: var(--pt-radius-card);
+  padding: var(--pt-space-6);
+}
+.pt-card + .pt-card { margin-top: var(--pt-space-4); }
+
+.pt-input, .pt-select, .pt-textarea {
+  background: var(--pt-bg-raised);
+  border: 1px solid var(--pt-hairline);
+  border-radius: var(--pt-radius-control);
+  color: var(--pt-text-1);
+  padding: 8px 14px;
+  font-size: var(--pt-text-sm);
+  font-family: inherit;
+}
+.pt-input:focus, .pt-select:focus, .pt-textarea:focus {
+  outline: none;
+  border-color: var(--pt-accent);
+  box-shadow: 0 0 0 3px var(--pt-accent-focus);
+}
+.pt-input::placeholder { color: var(--pt-text-3); }
+
+/* 主按钮：米白底深字（白字压紫仅 3.33:1，不合格，故不用紫底） */
+.pt-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--pt-row-md);
+  padding: 0 16px;
+  border-radius: var(--pt-radius-control);
+  border: 1px solid var(--pt-hairline);
+  background: var(--pt-bg-raised);
+  color: var(--pt-text-1);
+  font-size: var(--pt-text-sm);
+  font-weight: 500;
+  cursor: pointer;
+  transition: color var(--pt-t-fast) var(--pt-ease),
+              background-color var(--pt-t-fast) var(--pt-ease),
+              border-color var(--pt-t-fast) var(--pt-ease),
+              transform var(--pt-t-fast) var(--pt-ease);
+}
+.pt-btn:hover { background: var(--pt-bg-hover); }
+.pt-btn:active { transform: scale(0.98); }
+
+.pt-btn-primary {
+  background: var(--pt-text-1);
+  color: var(--pt-bg-deepest);
+  border-color: var(--pt-text-1);
+}
+.pt-btn-primary:hover { background: #ffffff; }
+
+/* 次级/ghost */
+.pt-btn-secondary { background: var(--pt-bg-raised); }
+.pt-btn-ghost { background: transparent; color: var(--pt-text-2); }
+
+/* accent 只落在：选中态 / 当期数据点 / 关键数字 */
+.pt-accent-text { color: var(--pt-accent-text); }
+.pt-accent-figure { color: var(--pt-accent-text); font-family: var(--pt-font-mono); }
+.pt-selected { background: var(--pt-bg-raised); border-color: var(--pt-accent); }
+
+/* ---- 动效基线：循环动画一律停用 ---- */
+[class*="animate-pulse"], [class*="animate-ping"],
+[class*="animate-bounce"], [class*="animate-float"],
+[class*="floatUp"], [class*="breathe"] { animation: none !important; }

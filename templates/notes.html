@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>牛马笔记</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231d1d1f' stroke-width='2'><path d='M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z'/><polyline points='14 2 14 8 20 8'/><line x1='16' y1='13' x2='8' y2='13'/><line x1='16' y1='17' x2='8' y2='17'/></svg>">
+    <link rel="stylesheet" href="/static/css/theme.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/ux-enhancements.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/de-ai.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/components.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/mobile.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/design-system.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/noteNB/v6-premium.css?v={{ STATIC_VERSION }}">
+
+
+<link rel="stylesheet" href="/static/css/page/notes.css?v={{ STATIC_VERSION }}">
+    <style>
+        /* ===== 牛马笔记统一深色（unslop · Ink ramp） ===== */
+        html, body, body.nb-centered { background: #0b0d14 !important; background-image: none !important; }
+        .nb-app { background: #0b0d14 !important; color: #eef0f5; }
+        .nb-sidebar { background: #07080d !important; border-right-color: rgba(238,240,245,0.08) !important; }
+        .nb-sidebar-header { border-bottom-color: rgba(238,240,245,0.08) !important; }
+        .nb-btn-primary { background: #eef0f5 !important; color: #0b0d14 !important; }
+        .nb-btn-primary:hover { background: #ffffff !important; transform: none; }
+        .nb-btn-ghost, .nb-edit-btn, .nb-icon-btn, .nb-sort-select { background: #1a1e28 !important; color: #eef0f5 !important; border-color: rgba(238,240,245,0.08) !important; }
+        .nb-btn-ghost:hover, .nb-edit-btn:hover, .nb-icon-btn:hover { background: #191d26 !important; }
+        .nb-search-input { background: #1a1e28 !important; color: #eef0f5 !important; }
+        .nb-search-input:focus { background: #1a1e28 !important; border-color: #eef0f5 !important; box-shadow: 0 0 0 3px rgba(238,240,245,0.24) !important; }
+        .nb-search-input::placeholder { color: #7a8296; }
+        .nb-template-menu { background: #11141c !important; border-color: rgba(238,240,245,0.08) !important; box-shadow: none !important; }
+        .nb-template-item { color: #eef0f5 !important; }
+        .nb-template-item:hover { background: #1a1e28 !important; }
+        .nb-category-tag { background: #1a1e28 !important; color: #eef0f5 !important; }
+        .nb-category-tag:hover { background: #191d26 !important; }
+        .nb-category-tag.active { background: #eef0f5 !important; color: #0b0d14 !important; }
+        .nb-note-item:hover { background: #1a1e28 !important; }
+        .nb-note-item.active { background: #191d26 !important; border-color: rgba(238,240,245,0.24) !important; box-shadow: none !important; }
+        .nb-note-title { color: #eef0f5 !important; font-weight: 500 !important; }
+        .nb-note-preview { color: #a3a9b8 !important; }
+        .nb-note-meta { color: #7a8296 !important; }
+        .nb-note-category-tag { background: #1a1e28 !important; color: #a3a9b8 !important; }
+        .nb-editor { background: #0b0d14 !important; }
+        .nb-editor-header, .nb-meta-bar, .nb-toolbar, .nb-editor-footer, .nb-stats-bar { border-color: rgba(238,240,245,0.08) !important; }
+        .nb-title-input { color: #eef0f5 !important; font-weight: 600 !important; }
+        .nb-title-input::placeholder { color: #7a8296; }
+        .nb-category-input, .nb-tags-input { background: #1a1e28 !important; color: #eef0f5 !important; border-color: rgba(238,240,245,0.08) !important; }
+        .nb-category-input:focus, .nb-tags-input:focus { background: #1a1e28 !important; border-color: #eef0f5 !important; }
+        .nb-tool-btn { color: #a3a9b8 !important; }
+        .nb-tool-btn:hover { background: #1a1e28 !important; color: #eef0f5 !important; }
+        .nb-tool-btn.active { background: #eef0f5 !important; color: #0b0d14 !important; }
+        .nb-tool-sep { background: rgba(238,240,245,0.08) !important; }
+        .nb-edit-pane { border-right-color: rgba(238,240,245,0.08) !important; }
+        .nb-content-textarea { background: #0b0d14 !important; color: #eef0f5 !important; }
+        .nb-content-textarea::placeholder { color: #7a8296; }
+        .nb-preview-pane { background: #11141c !important; color: #eef0f5 !important; }
+        .nb-preview-pane svg { color: #eef0f5; }
+        .nb-preview-pane h1, .nb-preview-pane h2, .nb-preview-pane h3, .nb-preview-pane h4 { color: #eef0f5 !important; }
+        .nb-preview-pane strong, .nb-preview-pane b { color: #eef0f5 !important; }
+        .nb-preview-pane tbody tr:nth-child(even) { background: #191d26 !important; }
+        .nb-preview-pane tbody tr:hover { background: #1a1e28 !important; }
+        .nb-preview-pane h1 { border-bottom-color: rgba(238,240,245,0.08) !important; }
+        .nb-preview-pane p { color: #a3a9b8 !important; }
+        .nb-preview-pane code { background: #1a1e28 !important; color: #eef0f5 !important; }
+        .nb-preview-pane blockquote { background: #1a1e28 !important; border-left-color: #eef0f5 !important; color: #a3a9b8 !important; }
+        .nb-preview-pane th { background: #1a1e28 !important; }
+        .nb-preview-pane td, .nb-preview-pane th { border-color: rgba(238,240,245,0.08) !important; }
+        .nb-preview-pane a { color: #eef0f5 !important; }
+        .nb-modal-content { background: #11141c !important; border: 1px solid rgba(238,240,245,0.08) !important; }
+        .nb-modal-content h3 { color: #eef0f5 !important; }
+        .nb-modal-content p { color: #a3a9b8 !important; }
+        .nb-empty-list, .nb-empty-state, .nb-editor-empty { color: #7a8296 !important; }
+        .nb-save-status.saved { color: #4cc38a !important; }
+        .nb-save-status.saving { color: #a3a9b8 !important; }
+        .nb-toolbar { background: #0b0d14 !important; }
+
+        /* ===== 列表行：勾选圈与标题同一行，筛选可辨认 ===== */
+        .nb-note-item { display: grid !important; grid-template-columns: 24px minmax(0, 1fr) !important; column-gap: 10px !important; align-items: start !important; min-height: 0 !important; padding: 12px 14px !important; }
+        .nb-note-complete-btn { grid-column: 1 !important; grid-row: 1 !important; margin: 0 !important; align-self: center !important; }
+        .nb-note-item-header { grid-column: 2 !important; grid-row: 1 !important; margin-bottom: 4px !important; min-width: 0 !important; display: flex !important; align-items: center !important; gap: 6px !important; }
+        .nb-note-preview { grid-column: 2 !important; grid-row: 2 !important; min-width: 0 !important; display: -webkit-box !important; -webkit-line-clamp: 2 !important; -webkit-box-orient: vertical !important; overflow: hidden !important; }
+        .nb-note-meta { grid-column: 2 !important; grid-row: 3 !important; min-width: 0 !important; display: flex !important; align-items: center !important; gap: 8px !important; }
+        .nb-note-meta > span { white-space: nowrap !important; }
+        .nb-note-meta > span:first-child { flex: 0 0 auto !important; }
+        .nb-note-meta > span:last-child { margin-left: auto !important; }
+        .nb-note-title { white-space: normal !important; overflow: hidden !important; display: -webkit-box !important; -webkit-line-clamp: 2 !important; -webkit-box-orient: vertical !important; line-height: 1.45 !important; }
+        .nb-category-list { padding: 0 12px 10px !important; gap: 6px !important; }
+        .nb-category-list { display: flex !important; flex-wrap: wrap !important; gap: 6px !important; padding: 0 12px 12px !important; }
+        .nb-category-chip { padding: 5px 11px !important; font-size: 12px !important; line-height: 1 !important; border-radius: 999px !important; border: 1px solid rgba(238,240,245,.18) !important; background: rgba(238,240,245,.04) !important; color: #a3a9b8 !important; cursor: pointer !important; transition: color .16s ease, border-color .16s ease, background-color .16s ease !important; }
+        .nb-category-chip:hover { color: #eef0f5 !important; border-color: rgba(238,240,245,.34) !important; }
+        #nbCategoryList .nb-category-chip.active { background: #eef0f5 !important; border-color: #eef0f5 !important; color: #0b0d14 !important; font-weight: 500 !important; }
+        .nb-category-tag { padding: 5px 11px !important; font-size: 12px !important; line-height: 1 !important; border-radius: 999px !important; border: 1px solid rgba(238,240,245,.18) !important; background: rgba(238,240,245,.04) !important; color: #a3a9b8 !important; cursor: pointer !important; transition: color .16s ease, border-color .16s ease, background-color .16s ease !important; }
+        .nb-category-tag:hover { color: #eef0f5 !important; border-color: rgba(238,240,245,.34) !important; }
+        .nb-category-list .nb-category-tag.active { background: #eef0f5 !important; border-color: #eef0f5 !important; color: #0b0d14 !important; font-weight: 500 !important; }
+        .nb-sort-select { height: 34px !important; padding: 0 10px !important; }
+        .nb-icon-btn { width: 34px !important; height: 34px !important; }
+    </style>
+    <meta name="theme-color" content="#0b0d14">
+    <meta name="msapplication-TileColor" content="#0b0d14">
+    <meta name="msapplication-navbutton-color" content="#0b0d14">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+</head>
+<body style="background:#0b0d14 !important; background-image:none !important;">
+{% include '_navbar.html' %}
+
+<div class="nb-app" id="nbApp">
+    <!-- 侧边栏 -->
+    <aside class="nb-sidebar" id="nbSidebar">
+        <div class="nb-sidebar-header">
+            <button class="nb-btn nb-btn-primary nb-btn-block" id="nbNewBtn" onclick="NB.newNote()">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                <span>新建笔记</span>
+            </button>
+        </div>
+
+        <div class="nb-search-wrap">
+            <svg class="nb-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+            <input type="text" class="nb-search-input" id="nbSearchInput" placeholder="搜索笔记..." oninput="NB.onSearch(this.value)">
+        </div>
+
+        <div class="nb-filter-bar">
+            <select class="nb-sort-select" id="nbSortSelect" onchange="NB.setSort(this.value)">
+                <option value="updated">按修改时间</option>
+                <option value="created">按创建时间</option>
+                <option value="title">按标题</option>
+            </select>
+            <button class="nb-icon-btn" id="nbTemplateBtn" onclick="NB.toggleTemplateMenu()" title="模板">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+            </button>
+        </div>
+
+        <div class="nb-template-menu" id="nbTemplateMenu" style="display:none;">
+            <div class="nb-template-item" onclick="NB.useTemplate('meeting')">会议纪要</div>
+            <div class="nb-template-item" onclick="NB.useTemplate('todo')">待办清单</div>
+            <div class="nb-template-item" onclick="NB.useTemplate('project')">项目笔记</div>
+            <div class="nb-template-item" onclick="NB.useTemplate('study')">学习笔记</div>
+        </div>
+
+        <div class="nb-category-list" id="nbCategoryList"></div>
+
+        <div class="nb-notes-list" id="nbNotesList"></div>
+    </aside>
+
+    <!-- 移动端遮罩 -->
+    <div class="nb-sidebar-overlay" id="nbSidebarOverlay" onclick="NB.toggleSidebar()"></div>
+
+    <!-- 编辑区 -->
+    <main class="nb-editor" id="nbEditor">
+        <div class="nb-editor-empty" id="nbEditorEmpty">
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+            <p>选择或新建一篇笔记开始记录</p>
+        </div>
+
+        <div class="nb-editor-content" id="nbEditorContent" style="display:none;">
+            <div class="nb-editor-header">
+                <button class="nb-icon-btn nb-mobile-menu-btn" onclick="NB.toggleSidebar()" title="菜单">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+                </button>
+                <input type="text" class="nb-title-input" id="nbTitleInput" placeholder="笔记标题..." oninput="NB.onTitleInput(this.value)">
+                <div class="nb-editor-actions">
+                    <button class="nb-btn nb-btn-primary nb-done-btn" id="nbDoneBtn" onclick="NB.doneEditing()" style="display:none;">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                        <span>完成</span>
+                    </button>
+                    <button class="nb-btn nb-btn-ghost nb-edit-btn" id="nbEditBtn" onclick="NB.startEditing()">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                        <span>编辑</span>
+                    </button>
+                    <button class="nb-icon-btn" id="nbPinBtn" onclick="NB.togglePin()" title="置顶">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+                    </button>
+                    <button class="nb-icon-btn" id="nbCompleteBtn" onclick="NB.toggleComplete()" title="标记完成">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                    </button>
+                    <button class="nb-icon-btn" onclick="NB.copyTables()" title="复制表格（粘贴到邮件/Word 为带格式表格）">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
+                    </button>
+                    <button class="nb-icon-btn" onclick="NB.copyChart()" title="复制 CR 趋势图（图片）">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                    </button>
+                    <button class="nb-icon-btn" onclick="NB.exportMarkdown()" title="导出 Markdown">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    </button>
+                    <button class="nb-icon-btn" onclick="NB.openVersionHistory()" title="历史版本">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v5h5"/><path d="M3.05 13A9 9 0 1 0 6 5.3L3 8"/><path d="M12 7v5l4 2"/></svg>
+                    </button>
+                    <button class="nb-icon-btn nb-danger-btn" onclick="NB.deleteCurrentNote()" title="删除">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                    </button>
+                </div>
+            </div>
+
+            <div class="nb-meta-bar">
+                <input type="text" class="nb-category-input" id="nbCategoryInput" placeholder="分类" oninput="NB.onCategoryInput(this.value)">
+                <input type="text" class="nb-tags-input" id="nbTagsInput" placeholder="标签（逗号分隔）" oninput="NB.onTagsInput(this.value)">
+                <span class="nb-save-status" id="nbSaveStatus">已保存</span>
+            </div>
+
+            <div class="nb-toolbar" id="nbToolbar">
+                <button class="nb-tool-btn" onclick="NB.insertFormat('**', '**')" title="加粗">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h8a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z"/><path d="M6 12h9a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z"/></svg>
+                </button>
+                <button class="nb-tool-btn" onclick="NB.insertFormat('*', '*')" title="斜体">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="4" x2="10" y2="4"/><line x1="14" y1="20" x2="5" y2="20"/><line x1="15" y1="4" x2="9" y2="20"/></svg>
+                </button>
+                <button class="nb-tool-btn" onclick="NB.insertFormat('~~', '~~')" title="删除线">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/><line x1="3" y1="12" x2="21" y2="12"/></svg>
+                </button>
+                <span class="nb-tool-sep"></span>
+                <button class="nb-tool-btn" onclick="NB.insertFormat('# ', '')" title="标题">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12h12"/><path d="M6 4v16"/><path d="M18 4v16"/></svg>
+                </button>
+                <button class="nb-tool-btn" onclick="NB.insertLine('- [ ] ')" title="待办">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 12l2 2 4-4"/></svg>
+                </button>
+                <button class="nb-tool-btn" onclick="NB.insertLine('- ')" title="无序列表">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
+                </button>
+                <button class="nb-tool-btn" onclick="NB.insertLine('1. ')" title="有序列表">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="10" y1="6" x2="21" y2="6"/><line x1="10" y1="12" x2="21" y2="12"/><line x1="10" y1="18" x2="21" y2="18"/><path d="M4 6h1v4"/><path d="M4 10h2"/><path d="M6 18H4c0-1 2-2 2-3s-1-1.5-2-1"/></svg>
+                </button>
+                <span class="nb-tool-sep"></span>
+                <button class="nb-tool-btn" onclick="NB.insertFormat('`', '`')" title="行内代码">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+                </button>
+                <button class="nb-tool-btn" onclick="NB.insertFormat('\n```\n', '\n```\n')" title="代码块">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 7h10M7 12h10M7 17h6"/></svg>
+                </button>
+                <button class="nb-tool-btn" onclick="NB.insertFormat('[', '](url)')" title="链接">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                </button>
+                <button class="nb-tool-btn" onclick="NB.insertImageFromFile()" title="插入图片">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+                </button>
+                <button class="nb-tool-btn nb-mobile-only" onclick="NB.takePhoto()" title="拍照">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                </button>
+                <input type="file" id="nbCameraInput" accept="image/*" capture="environment" style="display:none;">
+                <span class="nb-tool-sep"></span>
+                <button class="nb-tool-btn nb-mode-btn active" id="nbEditModeBtn" onclick="NB.setMode('edit')" title="编辑模式">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                </button>
+                <button class="nb-tool-btn nb-mode-btn" id="nbPreviewModeBtn" onclick="NB.setMode('preview')" title="预览模式">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                </button>
+                <button class="nb-tool-btn nb-mode-btn" id="nbSplitModeBtn" onclick="NB.setMode('split')" title="分屏模式">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
+                </button>
+            </div>
+
+            <div class="nb-editor-body" id="nbEditorBody">
+                <div class="nb-edit-pane" id="nbEditPane">
+                    <textarea class="nb-content-textarea" id="nbContentTextarea" placeholder="开始记录（支持 Markdown）..." oninput="NB.onContentInput(this.value)"></textarea>
+                </div>
+                <div class="nb-preview-pane" id="nbPreviewPane" style="display:none;">
+                    <div class="nb-markdown-body" id="nbPreviewContent"></div>
+                </div>
+            </div>
+
+            <div class="nb-editor-footer">
+                <span class="nb-stats" id="nbStats">0 字 · 0 行</span>
+                <span class="nb-updated-time" id="nbUpdatedTime"></span>
+            </div>
+        </div>
+    </main>
+</div>
+
+<!-- 确认删除弹窗 -->
+<div class="nb-modal" id="nbDeleteModal" style="display:none;">
+    <div class="nb-modal-content">
+        <h3>确认删除</h3>
+        <p>确定要删除这篇笔记吗？此操作不可撤销。</p>
+        <div class="nb-modal-actions">
+            <button class="nb-btn nb-btn-ghost" onclick="NB.closeDeleteModal()">取消</button>
+            <button class="nb-btn nb-btn-danger" onclick="NB.confirmDelete()">删除</button>
+        </div>
+    </div>
+</div>
+
+<script src="/static/vendor/marked.min.js?v={{ STATIC_VERSION }}"></script>
+<script>
+window.NB_CONFIG = {
+    isLoggedIn: {% if current_user %}true{% else %}false{% endif %},
+    userId: {% if current_user %}{{ current_user.id }}{% else %}0{% endif %}
+};
+</script>
+<script src="/static/noteNB/app.js?v={{ STATIC_VERSION }}"></script>
+
+
+
+
+<script src="/static/js/page/notes.js?v={{ STATIC_VERSION }}"></script>
+</body>
+</html>

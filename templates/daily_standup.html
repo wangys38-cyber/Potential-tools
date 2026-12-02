@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>每日站会助手 - Potential Tools</title>
+    <link rel="stylesheet" href="/static/css/theme.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/ux-enhancements.css?v={{ STATIC_VERSION }}">
+    
+    <link rel="stylesheet" href="/static/css/de-ai.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/components.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/mobile.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/design-system.css?v={{ STATIC_VERSION }}">
+<link rel="stylesheet" href="/static/css/page/daily_standup.css?v={{ STATIC_VERSION }}">
+    <meta name="theme-color" content="#0b0d14">
+    <meta name="msapplication-TileColor" content="#0b0d14">
+    <meta name="msapplication-navbutton-color" content="#0b0d14">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+</head>
+<body>
+{% include '_navbar.html' %}
+
+    <div class="container sd-page">
+        <!-- 昨日完成 -->
+        <div class="panel">
+            <div class="panel-title">
+                昨日完成
+                <span class="badge" id="yesterdayCount">0 项</span>
+                <button class="action-btn" style="margin-left:auto;padding:4px 10px;font-size:12px;" onclick="toggleJiraImport()">从Jira导入</button>
+                <button class="action-btn" style="padding:4px 10px;font-size:12px;" onclick="importMeetingTodos()">从会议纪要导入</button>
+            </div>
+            <div class="jira-panel" id="jiraPanel">
+                <div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;">输入Jira过滤器URL或JQL，导入昨日已解决的问题</div>
+                <div class="input-row">
+                    <input type="text" id="jiraUrl" placeholder="Jira过滤器URL 或 JQL（如：project=XXX AND status changed to Done after -1d）">
+                    <button class="action-btn primary" style="flex:0 0 auto;" onclick="importFromJira()">导入</button>
+                </div>
+            </div>
+            <div class="input-row">
+                <input type="text" id="yesterdayInput" placeholder="输入一项完成的工作，回车添加..." onkeydown="if(event.key==='Enter'){addItem('yesterday');}">
+                <button class="action-btn primary" onclick="addItem('yesterday')">添加</button>
+            </div>
+            <div class="tag-list" id="yesterdayTags"></div>
+        </div>
+
+        <!-- 今日计划 -->
+        <div class="panel">
+            <div class="panel-title">
+                今日计划
+                <span class="badge" id="todayCount">0 项</span>
+            </div>
+            <div class="input-row">
+                <input type="text" id="todayInput" placeholder="输入今日计划项，回车添加..." onkeydown="if(event.key==='Enter'){addItem('today');}">
+                <button class="action-btn primary" onclick="addItem('today')">添加</button>
+            </div>
+            <div class="tag-list" id="todayTags"></div>
+        </div>
+
+        <!-- 阻塞项 -->
+        <div class="panel">
+            <div class="panel-title">
+                阻塞项
+                <span class="badge" id="blockerCount">0 项</span>
+                <button class="action-btn" style="margin-left:auto;padding:4px 10px;font-size:12px;" onclick="syncBlockersToDashboard()"> 同步Dashboard</button>
+            </div>
+            <div class="input-row">
+                <input type="text" id="blockerInput" placeholder="输入阻塞项，回车添加..." onkeydown="if(event.key==='Enter'){addItem('blocker');}">
+                <button class="action-btn primary" onclick="addItem('blocker')">添加</button>
+            </div>
+            <div class="tag-list" id="blockerTags"></div>
+        </div>
+
+        <!-- 自动化设置 -->
+        <div class="panel">
+            <div class="panel-title" style="cursor:pointer;" onclick="toggleSettings()">
+                自动化设置
+                <span class="badge" id="autoStatus">未配置</span>
+                <span style="margin-left:auto;font-size:12px;" id="settingsToggle">▼</span>
+            </div>
+            <div id="settingsPanel" style="display:none;margin-top:12px;">
+                <div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;">保存后，页面加载时自动拉取Jira数据并生成站会</div>
+                <div class="input-row">
+                    <input type="text" id="cfgJiraUrl" placeholder="Jira过滤器URL 或 JQL（每日自动拉取昨日已解决）">
+                </div>
+                <div class="input-row">
+                    <input type="text" id="cfgFeishuWebhook" placeholder="飞书Webhook URL（可选，自动推送用）">
+                </div>
+                <div style="display:flex;gap:12px;align-items:center;margin:8px 0;font-size:13px;flex-wrap:wrap;">
+                    <label><input type="checkbox" id="cfgAutoFetch"> 页面加载时自动拉取Jira</label>
+                    <label><input type="checkbox" id="cfgAutoGenerate"> 拉取后自动生成站会文本</label>
+                    <label><input type="checkbox" id="cfgAutoPush"> 生成后自动推送到飞书</label>
+                </div>
+                <div class="input-row">
+                    <input type="time" id="cfgReminderTime" value="09:30" style="flex:0 0 120px;">
+                    <label style="font-size:13px;display:flex;align-items:center;gap:6px;"><input type="checkbox" id="cfgReminder"> 每日提醒写站会</label>
+                </div>
+                <div class="btn-group">
+                    <button class="action-btn primary" onclick="saveSettings()">保存设置</button>
+                    <button class="action-btn" onclick="clearSettings()">清除</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 生成按钮 -->
+        <div class="standup-actions">
+            <button class="action-btn primary" onclick="generateStandup()" id="generateBtn">生成站会文本</button>
+            <button class="action-btn" onclick="aiGenerateStandup()" id="aiBtn">AI润色</button>
+            <button class="action-btn" onclick="fullAuto()" id="autoBtn">一键全自动</button>
+            <button class="action-btn" onclick="generateWeeklyReport()" id="weeklyBtn">生成周报</button>
+        </div>
+
+        <!-- 输出 -->
+        <div class="panel">
+            <div class="panel-title">
+                站会文本
+                <div style="margin-left:auto;display:flex;gap:6px;">
+                    <button class="action-btn" style="padding:4px 10px;font-size:12px;" onclick="copyStandup()">复制</button>
+                    <button class="action-btn primary" style="padding:4px 10px;font-size:12px;" onclick="pushToFeishu()">推飞书</button>
+                    <button class="action-btn" style="padding:4px 10px;font-size:12px;" onclick="saveStandup()">保存</button>
+                </div>
+            </div>
+            <div class="output-area empty" id="outputArea">填写上方内容后点击"生成站会文本"</div>
+        </div>
+
+        <!-- 历史记录 -->
+        <div class="panel">
+            <div class="panel-title">历史记录 <span class="badge" id="historyCount">0 条</span></div>
+            <div id="historyList"></div>
+        </div>
+    </div>
+
+    <script>
+        // 按用户隔离存储 key
+        const _USER_PREFIX = {% if current_user %}'u{{ current_user.id }}_'{% else %}''{% endif %};
+        const STORAGE_KEY = _USER_PREFIX + 'standup_history';
+        let items = { yesterday: [], today: [], blocker: [] };
+        let currentStandup = '';
+
+        function addItem(type) {
+            const input = document.getElementById(type + 'Input');
+            const val = input.value.trim();
+            if (!val) return;
+            items[type].push(val);
+            input.value = '';
+            renderTags(type);
+        }
+        function removeItem(type, idx) { items[type].splice(idx, 1); renderTags(type); }
+        function renderTags(type) {
+            const container = document.getElementById(type + 'Tags');
+            const count = document.getElementById(type + 'Count');
+            count.textContent = items[type].length + ' 项';
+            container.innerHTML = items[type].map((item, i) =>
+                `<span class="tag">${escapeHtml(item)} <span class="remove" onclick="removeItem('${type}',${i})">×</span></span>`
+            ).join('');
+        }
+
+        function toggleJiraImport() { document.getElementById('jiraPanel').classList.toggle('show'); }
+
+        async function importFromJira() {
+            const url = document.getElementById('jiraUrl').value.trim();
+            if (!url) { showToast('请输入Jira URL或JQL', 'warning'); return; }
+            showToast('正在从Jira导入...', 'info');
+            try {
+                const resp = await fetch('/api/jira-search', {
+                    method: 'POST', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ jira_url: url, max_results: 20 })
+                });
+                const data = await resp.json();
+                if (data.error) throw new Error(data.error);
+                const issues = data.issues || data.data?.issues || [];
+                issues.forEach(issue => {
+                    const summary = issue.summary || issue.fields?.summary || issue.key;
+                    items.yesterday.push(`[${issue.key}] ${summary}`);
+                });
+                renderTags('yesterday');
+                showToast(`已导入 ${issues.length} 条Jira记录`, 'success');
+            } catch(e) { showToast('Jira导入失败: ' + e.message, 'error'); }
+        }
+
+        function importMeetingTodos() {
+            try {
+                const raw = sessionStorage.getItem('v5_plan_transfer');
+                if (raw) {
+                    const data = JSON.parse(raw);
+                    if (data.todos) {
+                        const lines = data.todos.split('\n').filter(l => l.trim());
+                        lines.forEach(l => items.yesterday.push(l.replace(/^[-*•\d.)\s]+/, '').trim()));
+                        renderTags('yesterday');
+                        showToast(`已从会议纪要导入 ${lines.length} 条待办`, 'success');
+                        return;
+                    }
+                }
+                showToast('暂无可导入的会议待办', 'info');
+            } catch(e) { showToast('导入失败: ' + e.message, 'error'); }
+        }
+
+        function generateStandup() {
+            const today = new Date().toLocaleDateString('zh-CN');
+            let text = `【每日站会】${today}\n\n`;
+            text += `昨日完成：\n`;
+            if (items.yesterday.length > 0) { items.yesterday.forEach((item, i) => text += `${i+1}. ${item}\n`); }
+            else { text += `（无）\n`; }
+            text += `\n今日计划：\n`;
+            if (items.today.length > 0) { items.today.forEach((item, i) => text += `${i+1}. ${item}\n`); }
+            else { text += `（无）\n`; }
+            text += `\n阻塞项：\n`;
+            if (items.blocker.length > 0) { items.blocker.forEach((item, i) => text += `${i+1}. ${item}\n`); }
+            else { text += `（无）\n`; }
+            currentStandup = text;
+            const output = document.getElementById('outputArea');
+            output.textContent = text;
+            output.classList.remove('empty');
+            showToast('站会文本已生成', 'success');
+        }
+
+        async function aiGenerateStandup() {
+            if (items.yesterday.length === 0 && items.today.length === 0) {
+                showToast('请先填写内容', 'warning'); return;
+            }
+            generateStandup();
+            const btn = document.getElementById('aiBtn');
+            btn.disabled = true; btn.textContent = 'AI润色中...';
+            try {
+                const resp = await fetch('/api/generate-minutes', {
+                    method: 'POST', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        transcript: currentStandup, title: '每日站会', attendees: '',
+                        prompt: '请将以下站会内容润色为简洁专业的站会汇报文本，保持三点结构（昨日完成/今日计划/阻塞项），语言精炼，适合在团队群发送。'
+                    })
+                });
+                const data = await resp.json();
+                if (data.result || data.data) {
+                    currentStandup = data.result || data.data;
+                    document.getElementById('outputArea').textContent = currentStandup;
+                    showToast('AI润色完成', 'success');
+                } else { showToast('AI返回为空，使用原始文本', 'info'); }
+            } catch(e) { showToast('AI润色失败: ' + e.message, 'error'); }
+            finally { btn.disabled = false; btn.textContent = 'AI润色'; }
+        }
+
+        function copyStandup() {
+            if (!currentStandup) { showToast('请先生成站会文本', 'warning'); return; }
+            navigator.clipboard.writeText(currentStandup).then(() =>
+                showToast('已复制到剪贴板', 'success')
+            ).catch(() => showToast('复制失败', 'error'));
+        }
+
+        async function pushToFeishu() {
+            if (!currentStandup) { showToast('请先生成站会文本', 'warning'); return; }
+            try {
+                showToast('正在推送到飞书...', 'info');
+                const resp = await fetch('/api/feishu/push', {
+                    method: 'POST', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        type: 'standup',
+                        title: '每日站会 ' + new Date().toLocaleDateString('zh-CN'),
+                        content: currentStandup,
+                        summary: currentStandup.substring(0, 200)
+                    })
+                });
+                const data = await resp.json();
+                if (data.error) throw new Error(data.error);
+                showToast('已推送到飞书', 'success');
+            } catch(e) { showToast('推送失败: ' + e.message, 'error'); }
+        }
+
+        function saveStandup() {
+            if (!currentStandup) { showToast('请先生成站会文本', 'warning'); return; }
+            const history = getHistory();
+            history.unshift({ date: new Date().toISOString(), text: currentStandup, items: JSON.parse(JSON.stringify(items)) });
+            if (history.length > 30) history.pop();
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(history));
+            renderHistory();
+            showToast('已保存到历史记录', 'success');
+        }
+
+        function getHistory() { try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch(e) { return []; } }
+
+        function generateWeeklyReport() {
+            const history = getHistory();
+            const oneWeekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+            const recent = history.filter(function(h) { return new Date(h.date).getTime() >= oneWeekAgo; });
+            if (recent.length === 0) { showToast('最近一周暂无站会记录，请先保存站会', 'warning'); return; }
+            var completed = [], inProgress = [], nextPlan = [], risks = [];
+            recent.forEach(function(h) {
+                var its = h.items || {};
+                (its.yesterday || []).forEach(function(t) { if (t && t.text) completed.push(t.text); });
+                (its.today || []).forEach(function(t) { if (t && t.text) inProgress.push(t.text); });
+                (its.blocker || []).forEach(function(t) { if (t && t.text) risks.push(t.text); });
+            });
+            function uniq(arr) { return Array.from(new Set(arr)); }
+            var transferData = {
+                source: 'daily-standup',
+                week_range: new Date(oneWeekAgo).toISOString().split('T')[0] + ' ~ ' + new Date().toISOString().split('T')[0],
+                completed: uniq(completed), in_progress: uniq(inProgress), next_plan: uniq(inProgress),
+                risks: uniq(risks), standup_count: recent.length, timestamp: new Date().toISOString()
+            };
+            try {
+                var prefix = window._USER_PREFIX || '';
+                var key = prefix + 'pipeline_daily-standup_' + Date.now();
+                localStorage.setItem(key, JSON.stringify(transferData));
+                showToast('正在跳转到周报生成器...', 'info');
+                setTimeout(function() { window.location.href = '/weekly-report'; }, 500);
+            } catch(e) { showToast('数据传递失败: ' + e.message, 'error'); }
+        }
+
+        function renderHistory() {
+            const history = getHistory();
+            document.getElementById('historyCount').textContent = history.length + ' 条';
+            const list = document.getElementById('historyList');
+            if (history.length === 0) {
+                list.innerHTML = '<div style="text-align:center;padding:16px;color:var(--text-secondary);font-size:13px;">暂无历史记录</div>';
+                return;
+            }
+            list.innerHTML = history.map((h, i) => {
+                const d = new Date(h.date);
+                const dateStr = d.toLocaleDateString('zh-CN') + ' ' + d.toLocaleTimeString('zh-CN', {hour:'2-digit',minute:'2-digit'});
+                const preview = h.text.replace(/\n/g, ' ').substring(0, 60);
+                return `<div class="history-item" onclick="loadHistory(${i})">
+                    <span class="history-date">${dateStr}</span>
+                    <span class="history-preview">${escapeHtml(preview)}</span>
+                    <span style="color:#ef4444;cursor:pointer;font-size:12px;" onclick="event.stopPropagation();deleteHistory(${i})">删除</span>
+                </div>`;
+            }).join('');
+        }
+
+        function loadHistory(idx) {
+            const history = getHistory();
+            const h = history[idx];
+            if (!h) return;
+            items = h.items || { yesterday: [], today: [], blocker: [] };
+            currentStandup = h.text;
+            renderTags('yesterday'); renderTags('today'); renderTags('blocker');
+            const output = document.getElementById('outputArea');
+            output.textContent = h.text;
+            output.classList.remove('empty');
+            showToast('已加载历史记录', 'info');
+        }
+
+        function deleteHistory(idx) {
+            const history = getHistory();
+            history.splice(idx, 1);
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(history));
+            renderHistory();
+            showToast('已删除', 'success');
+        }
+
+        function escapeHtml(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+        function showToast(msg, type) {
+            if (typeof ToolboxToast !== 'undefined') { ToolboxToast.show(msg, type || 'info'); return; }
+            console.log(msg);
+        }
+
+        // ==================== 自动化设置 ====================
+        const CFG_KEY = 'standup_auto_config';
+        let autoConfig = {};
+
+        function toggleSettings() {
+            const panel = document.getElementById('settingsPanel');
+            const toggle = document.getElementById('settingsToggle');
+            if (panel.style.display === 'none') { panel.style.display = 'block'; toggle.textContent = '▲'; }
+            else { panel.style.display = 'none'; toggle.textContent = '▼'; }
+        }
+
+        function saveSettings() {
+            autoConfig = {
+                jiraUrl: document.getElementById('cfgJiraUrl').value.trim(),
+                feishuWebhook: document.getElementById('cfgFeishuWebhook').value.trim(),
+                autoFetch: document.getElementById('cfgAutoFetch').checked,
+                autoGenerate: document.getElementById('cfgAutoGenerate').checked,
+                autoPush: document.getElementById('cfgAutoPush').checked,
+                reminder: document.getElementById('cfgReminder').checked,
+                reminderTime: document.getElementById('cfgReminderTime').value,
+            };
+            localStorage.setItem(CFG_KEY, JSON.stringify(autoConfig));
+            updateAutoStatus();
+            if (autoConfig.reminder) setupReminder();
+            showToast('自动化设置已保存', 'success');
+        }
+
+        function loadSettings() {
+            try { autoConfig = JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); } catch(e) { autoConfig = {}; }
+            document.getElementById('cfgJiraUrl').value = autoConfig.jiraUrl || '';
+            document.getElementById('cfgFeishuWebhook').value = autoConfig.feishuWebhook || '';
+            document.getElementById('cfgAutoFetch').checked = !!autoConfig.autoFetch;
+            document.getElementById('cfgAutoGenerate').checked = !!autoConfig.autoGenerate;
+            document.getElementById('cfgAutoPush').checked = !!autoConfig.autoPush;
+            document.getElementById('cfgReminder').checked = !!autoConfig.reminder;
+            document.getElementById('cfgReminderTime').value = autoConfig.reminderTime || '09:30';
+            updateAutoStatus();
+        }
+
+        function clearSettings() {
+            localStorage.removeItem(CFG_KEY);
+            autoConfig = {};
+            document.getElementById('cfgJiraUrl').value = '';
+            document.getElementById('cfgFeishuWebhook').value = '';
+            document.getElementById('cfgAutoFetch').checked = false;
+            document.getElementById('cfgAutoGenerate').checked = false;
+            document.getElementById('cfgAutoPush').checked = false;
+            document.getElementById('cfgReminder').checked = false;
+            updateAutoStatus();
+            showToast('设置已清除', 'success');
+        }
+
+        function updateAutoStatus() {
+            const status = document.getElementById('autoStatus');
+            const features = [];
+            if (autoConfig.autoFetch) features.push('自动拉取');
+            if (autoConfig.autoGenerate) features.push('自动生成');
+            if (autoConfig.autoPush) features.push('自动推送');
+            if (autoConfig.reminder) features.push('提醒');
+            status.textContent = features.length > 0 ? features.join('+') : '未配置';
+        }
+
+        // 一键全自动
+        async function fullAuto() {
+            const btn = document.getElementById('autoBtn');
+            btn.disabled = true;
+            const originalText = btn.textContent;
+            try {
+                if (autoConfig.jiraUrl || document.getElementById('jiraUrl').value) {
+                    btn.textContent = '拉取Jira中...';
+                    const url = document.getElementById('jiraUrl').value.trim() || autoConfig.jiraUrl;
+                    if (url) { document.getElementById('jiraUrl').value = url; await importFromJira(); }
+                }
+                btn.textContent = '生成中...';
+                generateStandup();
+                await new Promise(r => setTimeout(r, 500));
+                if (autoConfig.autoPush || autoConfig.feishuWebhook) {
+                    btn.textContent = '推送飞书中...';
+                    await pushToFeishu();
+                }
+                saveStandup();
+                showToast('全自动完成！站会已生成并推送', 'success');
+            } catch(e) { showToast('全自动执行失败: ' + e.message, 'error'); }
+            finally { btn.disabled = false; btn.textContent = originalText; }
+        }
+
+        // 每日提醒
+        let reminderTimer = null;
+        function setupReminder() {
+            if (!autoConfig.reminder || !autoConfig.reminderTime) return;
+            if (reminderTimer) clearInterval(reminderTimer);
+            if ('Notification' in window && Notification.permission === 'default') { Notification.requestPermission(); }
+            reminderTimer = setInterval(() => {
+                const now = new Date();
+                const [h, m] = autoConfig.reminderTime.split(':').map(Number);
+                if (now.getHours() === h && now.getMinutes() === m && now.getSeconds() < 5) {
+                    if ('Notification' in window && Notification.permission === 'granted') {
+                        new Notification('每日站会提醒', { body: '该写今天的站会了！点击打开站会助手', icon: '/static/favicon.ico' });
+                    }
+                    showToast('站会提醒：该写今天的站会了！', 'info');
+                }
+            }, 30000);
+        }
+
+        // 页面加载时自动执行
+        async function autoRunOnLoad() {
+            loadSettings();
+            if (autoConfig.autoFetch && autoConfig.jiraUrl) {
+                showToast('正在自动拉取Jira数据...', 'info');
+                document.getElementById('jiraUrl').value = autoConfig.jiraUrl;
+                try {
+                    await importFromJira();
+                    if (autoConfig.autoGenerate) {
+                        generateStandup();
+                        if (autoConfig.autoPush) { setTimeout(() => pushToFeishu(), 1000); }
+                    }
+                } catch(e) { showToast('自动拉取失败: ' + e.message, 'warning'); }
+            }
+            if (autoConfig.reminder) setupReminder();
+        }
+
+        // 初始化
+        renderTags('yesterday');
+        renderTags('today');
+        renderTags('blocker');
+        renderHistory();
+        autoRunOnLoad();
+
+        // v6.0: 阻塞项同步到Dashboard
+        function syncBlockersToDashboard() {
+            if (items.blocker.length === 0) {
+                showToast('暂无阻塞项可同步', 'warning');
+                return;
+            }
+            var dashboardData = {
+                source: 'daily-standup',
+                date: new Date().toLocaleDateString('zh-CN'),
+                blockers: items.blocker.map(function(b) { return typeof b === 'string' ? b : (b.text || b); }),
+                blockerCount: items.blocker.length,
+                yesterdayCount: items.yesterday.length,
+                todayCount: items.today.length,
+                timestamp: Date.now()
+            };
+            try {
+                localStorage.setItem((_USER_PREFIX || '') + 'dashboard_blocker_data', JSON.stringify(dashboardData));
+                showToast('已同步' + items.blocker.length + '项阻塞到Dashboard', 'success');
+            } catch(e) {
+                showToast('同步失败: ' + e.message, 'error');
+            }
+        }
+    </script>
+    <script src="/static/js/pipeline.js?v={{ STATIC_VERSION }}"></script>
+    <script src="/static/js/components.js?v={{ STATIC_VERSION }}"></script>
+    <script src="/static/js/ux-enhancements.js?v={{ STATIC_VERSION }}"></script>
+</body>
+</html>

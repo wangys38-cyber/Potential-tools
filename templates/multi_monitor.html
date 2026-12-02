@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>多项目监控 · AIW&amp;IOT SW Dashboard</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237a8296' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><path d='M4 19V5'/><path d='M4 19h16'/><path d='M8 15v-4'/><path d='M12 15V7'/><path d='M16 15v-6'/><path d='M20 15v-2'/></svg>">
+    <link rel="stylesheet" href="/static/css/theme.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/mm.css?v={{ STATIC_VERSION }}">
+</head>
+<body class="mmp-body">
+    {% include '_navbar.html' %}
+
+    <main class="mmp-page" id="mmpPage">
+        <header class="mmp-head">
+            <div class="mmp-head-id">
+                <p class="mmp-eyebrow">项目组合 / 本地快照</p>
+                <h1 class="mmp-h1">AIW&amp;IOT SW Dashboard</h1>
+                <p class="mmp-lede">把在跟项目的健康、未解决 BC 与模块状态放在同一条刻度上。数据来自本地快照，不触网；需要新数据时再同步。</p>
+            </div>
+            <div class="mmp-head-actions">
+                <span class="mmp-stamp" id="mmpStamp">读取中</span>
+                <button class="mmp-btn" type="button" id="mmpRefresh">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+                    刷新快照
+                </button>
+                <button class="mmp-btn mmp-btn-primary" type="button" id="mmpSyncOpen">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+                    同步项目
+                </button>
+            </div>
+        </header>
+
+        <div class="mmp-banner" id="mmpBanner" role="alert"></div>
+
+        <section class="mmp-kpis" aria-label="项目组合关键指标">
+            <div class="mmp-kpi">
+                <p class="mmp-kpi-label">组合健康</p>
+                <p class="mmp-kpi-value" id="mmpKpiHealth">–</p>
+                <p class="mmp-kpi-note" id="mmpKpiHealthNote">等待快照</p>
+            </div>
+            <div class="mmp-kpi">
+                <p class="mmp-kpi-label">未解决 CR</p>
+                <p class="mmp-kpi-value" id="mmpKpiOpen">–</p>
+                <p class="mmp-kpi-note" id="mmpKpiOpenNote">跨项目合计</p>
+            </div>
+            <div class="mmp-kpi">
+                <p class="mmp-kpi-label">未解决 BC</p>
+                <p class="mmp-kpi-value" id="mmpKpiBc">–</p>
+                <p class="mmp-kpi-note" id="mmpKpiBcNote">按严重度统计</p>
+            </div>
+            <div class="mmp-kpi">
+                <p class="mmp-kpi-label">模块 FAIL</p>
+                <p class="mmp-kpi-value" id="mmpKpiFail">–</p>
+                <p class="mmp-kpi-note" id="mmpKpiFailNote">模块状态</p>
+            </div>
+            <div class="mmp-kpi mmp-kpi--plan mmp-kpi--link" id="mmpKpiPlanCard" role="button" tabindex="0" aria-label="查看软件计划达成明细">
+                <p class="mmp-kpi-label">软件计划达成</p>
+                <p class="mmp-kpi-value" id="mmpKpiPlan">–</p>
+                <p class="mmp-kpi-note" id="mmpKpiPlanNote">等待计划数据</p>
+            </div>
+        </section>
+
+        <section class="mmp-board" aria-labelledby="mmpLadderTitle">
+            <div>
+                <div class="mmp-section-head">
+                    <div>
+                        <h2 id="mmpLadderTitle">项目健康</h2>
+                    </div>
+                    <p class="mmp-ladder-key" aria-label="健康条颜色：红为差，白为正常，绿为好">
+                        <span><i class="mmp-key-dot negative"></i>差</span>
+                        <span><i class="mmp-key-dot warning"></i>正常</span>
+                        <span><i class="mmp-key-dot positive"></i>好</span>
+                    </p>
+                </div>
+
+                <div class="mmp-ladder">
+                    <div class="mmp-axis-row" aria-hidden="true">
+                        <span></span>
+                        <span></span>
+                        <div class="mmp-axis">
+                            <span class="at-0">0</span>
+                            <span class="at-60">60</span>
+                            <span class="at-80">80</span>
+                            <span class="at-100">100</span>
+                        </div>
+                        <span></span>
+                        <span></span>
+                        <span></span>
+                        <span></span>
+                        <span></span>
+                    </div>
+                    <div id="mmpRows">
+                        <div class="mmp-loading">正在读取本地快照</div>
+                    </div>
+                </div>
+            </div>
+
+            <aside class="mmp-watch" aria-labelledby="mmpWatchTitle">
+                <div class="mmp-section-head">
+                    <h2 id="mmpWatchTitle">需要关注</h2>
+                    <p class="mmp-section-meta" id="mmpWatchMeta">—</p>
+                </div>
+                <ol class="mmp-watch-list" id="mmpWatch">
+                    <li class="mmp-loading">正在读取</li>
+                </ol>
+                <p class="mmp-watch-note">健康分低于 60 视为风险，60–79 为关注，80 以上为健康。点按项目，左侧刻度会定位到它。</p>
+                <p class="mmp-watch-note">趋势取最近 4–7 次快照，按健康分首尾变化判定：+2 及以上向好，-2 及以下向差，其余持平；悬浮可看未解决 CR 的变化。</p>
+            </aside>
+        </section>
+
+        <section class="mmp-ebl" aria-labelledby="mmpEblTitle">
+            <div class="mmp-section-head">
+                <div>
+                    <h2 id="mmpEblTitle">EBL 续航</h2>
+                </div>
+                <p class="mmp-section-meta" id="mmpEblMeta">读取中</p>
+            </div>
+            <div class="mmp-ebl-head" aria-hidden="true">
+                <span>项目</span><span>EBL 75th</span><span>环比</span><span>近 8 版</span><span>数据时间</span><span></span>
+            </div>
+            <div class="mmp-ebl-list" id="mmpEbl">
+                <div class="mmp-loading">正在读取 EBL 数据</div>
+            </div>
+            <div class="mmp-plan-foot">
+                <p>EBL 75th 取自 Looker Studio 固件对比，按固件由旧到新取最新版本；环比为与上一版的差值，正值为续航变长。未配置的项目在 EBL 数据页点「数据源」补报表页链接。</p>
+            </div>
+        </section>
+
+        <section class="mmp-compare" aria-labelledby="mmpCompareTitle">
+            <div class="mmp-section-head">
+                <div>
+                    <h2 id="mmpCompareTitle">项目对比</h2>
+                </div>
+                <div class="mmp-head-actions" style="padding-top:0;">
+                    <p class="mmp-section-meta" id="mmpCompareMeta">读取中</p>
+                    <a class="mmp-btn mmp-btn-quiet" href="/project-info">批量维护</a>
+                </div>
+            </div>
+            <div class="mmp-compare-wrap">
+                <table class="mmp-compare" id="mmpCompare">
+                    <thead id="mmpCompareHead"></thead>
+                    <tbody id="mmpCompareBody">
+                        <tr><td class="mmp-loading">正在读取项目信息</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="mmp-plan-foot">
+                <p>点击任意单元格可直接输入数值，保存后写入「项目信息收集」的数据。抬腕亮屏时长单位为小时/天，DOU 为万，项目周期为周；项目周期也可由立项日期到计划上市日期自动折算。需要统一维护时点右上角「批量维护」。</p>
+            </div>
+        </section>
+
+        <section class="mmp-plans" aria-labelledby="mmpPlansTitle">
+            <div class="mmp-section-head">
+                <div>
+                    <h2 id="mmpPlansTitle">软件计划达成</h2>
+                </div>
+                <p class="mmp-section-meta" id="mmpPlansMeta">读取中</p>
+            </div>
+            <div class="mmp-plan-list" id="mmpPlans">
+                <div class="mmp-loading">正在读取项目计划</div>
+            </div>
+            <div class="mmp-plan-foot">
+                <p>按期 = 计划节点已完成且 Plan 不晚于 CWV（无 CWV 时按 Plan 日期）；逾期 = 日期已过但状态未完成。计划取自计划生成器保存的项目计划。</p>
+                <p id="mmpPlansUnlinked" class="mmp-plan-unlinked"></p>
+            </div>
+        </section>
+
+        <section class="mmp-detail" aria-labelledby="mmpDetailTitle">
+            <div class="mmp-section-head">
+                <div>
+                    <h2 id="mmpDetailTitle">项目明细</h2>
+                </div>
+                <div class="mmp-head-actions" style="padding-top:0;">
+                    <p class="mmp-section-meta" id="mmpDetailMeta">—</p>
+                    <button class="mmp-btn mmp-btn-quiet" type="button" id="mmpExport">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+                        复制 Markdown
+                    </button>
+                </div>
+            </div>
+
+            <div class="mmp-table-head" aria-hidden="true">
+                <span>项目</span>
+                <div class="mmp-table-head-metrics">
+                    <span>健康</span>
+                    <span>CR 总量</span>
+                    <span>未解决</span>
+                    <span>BC</span>
+                    <span>FAIL 模块</span>
+                    <span>解决率</span>
+                    <span>通过率</span>
+                    <span>快照</span>
+                </div>
+            </div>
+            <div id="mmpTable">
+                <div class="mmp-loading">正在读取本地快照</div>
+            </div>
+        </section>
+    </main>
+
+    <div class="mmp-modal" id="mmpSyncModal" aria-hidden="true">
+        <div class="mmp-modal-backdrop" data-close-sync></div>
+        <div class="mmp-modal-panel" role="dialog" aria-modal="true" aria-labelledby="mmpSyncTitle">
+            <div class="mmp-modal-head">
+                <div>
+                    <h2 id="mmpSyncTitle">同步项目</h2>
+                    <p>从 Jira 重新生成快照，只同步你点名的项目。</p>
+                </div>
+                <button class="mmp-icon-btn" type="button" aria-label="关闭" data-close-sync>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+                </button>
+            </div>
+            <div class="mmp-modal-body">
+                <label class="mmp-field-label" for="mmpKeys">项目 Key</label>
+                <input class="mmp-input" id="mmpKeys" type="text" autocomplete="off" spellcheck="false" placeholder="EKSANTOS, EKHARMONY, EKATLAS">
+                <p class="mmp-hint">用逗号、空格或分号分隔。已有快照会被更新。</p>
+                <div class="mmp-chips" id="mmpChips"></div>
+
+                <div class="mmp-switch-row">
+                    <div class="mmp-switch-copy">
+                        <b>忽略缓存，重新抓取</b>
+                        <small>仅当 Jira 上刚有更新时打开，耗时会变长。</small>
+                    </div>
+                    <label class="mmp-switch">
+                        <input type="checkbox" id="mmpForce">
+                        <i></i>
+                    </label>
+                </div>
+
+                <div class="mmp-progress" id="mmpSyncProgress">
+                    <div class="mmp-progress-line"><b id="mmpSyncFill"></b></div>
+                    <p class="mmp-progress-text" id="mmpSyncText">准备中</p>
+                </div>
+
+                <div class="mmp-modal-errors" id="mmpSyncErrors"></div>
+            </div>
+            <div class="mmp-modal-foot">
+                <button class="mmp-btn" type="button" data-close-sync>取消</button>
+                <button class="mmp-btn mmp-btn-primary" type="button" id="mmpSyncStart">开始同步</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="mmp-toast" id="mmpToast" role="status" aria-live="polite"></div>
+
+    <script src="/static/js/page/mm_dashboard.js?v={{ STATIC_VERSION }}"></script>
+</body>
+</html>

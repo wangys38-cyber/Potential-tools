@@ -1,0 +1,81 @@
+[
+  {
+    "id": "task_1790670790558",
+    "name": "EKSANTOS每日日报",
+    "type": "daily_report",
+    "project_key": "EKSANTOS",
+    "freq": "daily",
+    "time": "07:00",
+    "weekday": 4,
+    "interval_minutes": 60,
+    "email_recipients": [
+      "you@example.com"
+    ],
+    "enabled": true,
+    "created_at": "2026-09-29 16:33:10",
+    "next_run": "2026-11-07 07:00:00",
+    "feishu_notify": false
+  },
+  {
+    "id": "task_1790671263487",
+    "name": "EKSANTOS每周周报",
+    "type": "weekly_report",
+    "project_key": "EKSANTOS",
+    "freq": "weekly",
+    "time": "18:00",
+    "weekday": 4,
+    "interval_minutes": 60,
+    "email_recipients": [
+      "you@example.com"
+    ],
+    "enabled": true,
+    "created_at": "2026-09-29 16:41:03",
+    "next_run": "2026-11-13 18:00:00",
+    "feishu_notify": true
+  },
+  {
+    "id": "task_1790696451937",
+    "name": "Santos CR状态同步",
+    "type": "cr_timeout_alert",
+    "project_key": "EKSANTOS",
+    "freq": "interval",
+    "time": "18:00",
+    "weekday": 4,
+    "interval_minutes": 360,
+    "email_recipients": [],
+    "feishu_notify": true,
+    "enabled": true,
+    "created_at": "2026-09-29 23:40:51",
+    "next_run": "2026-11-06 23:56:22"
+  },
+  {
+    "id": "task_1790696502794",
+    "name": "Santos 模块状态",
+    "type": "fail_module_check",
+    "project_key": "EKSANTOS",
+    "freq": "daily",
+    "time": "09:50",
+    "weekday": 4,
+    "interval_minutes": 60,
+    "email_recipients": [],
+    "feishu_notify": true,
+    "enabled": true,
+    "created_at": "2026-09-29 23:41:42",
+    "next_run": "2026-11-07 09:50:00"
+  },
+  {
+    "id": "task_1790697525604",
+    "name": "Santos CR数据更新",
+    "type": "data_refresh",
+    "project_key": "EKSANTOS",
+    "freq": "interval",
+    "time": "18:00",
+    "weekday": 4,
+    "interval_minutes": 360,
+    "email_recipients": [],
+    "feishu_notify": true,
+    "enabled": true,
+    "created_at": "2026-09-29 23:58:45",
+    "next_run": "2026-11-06 23:56:22"
+  }
+]

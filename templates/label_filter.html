@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Labels 筛选分析 - Potential-tools</title>
+    <link rel="stylesheet" href="/static/css/design-system.css">
+    <link rel="stylesheet" href="/static/css/polish.css">
+    <link rel="dns-prefetch" href="//cdn.jsdelivr.net">
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <!-- v8.0: XLSX 为核心功能保留静态加载；Chart.js 改为生成图表时按需加载 -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<link rel="stylesheet" href="/static/css/page/label_filter.css?v={{ STATIC_VERSION }}">
+    <meta name="theme-color" content="#0b0d14">
+    <meta name="msapplication-TileColor" content="#0b0d14">
+    <meta name="msapplication-navbutton-color" content="#0b0d14">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+</head>
+<body>
+    {% include '_navbar.html' %}
+
+    <div class="page-container">
+        <div class="page-header">
+            <h1>Labels 筛选分析</h1>
+            <p class="page-subtitle">上传 CR 数据，按 Labels 筛选并查看统计分析</p>
+        </div>
+
+        <!-- 上传区域 -->
+        <div class="card upload-section" id="uploadSection">
+            <div class="upload-area" id="uploadArea">
+                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="17 8 12 3 7 8"/>
+                    <line x1="12" y1="3" x2="12" y2="15"/>
+                </svg>
+                <p class="upload-text">点击或拖拽上传 Excel/CSV 文件</p>
+                <p class="upload-hint">支持 .xlsx, .xls, .csv 格式</p>
+                <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" hidden>
+            </div>
+            <div style="text-align:center;margin-top:12px;margin-bottom:8px;">
+                <button type="button" class="btn btn-secondary btn-sm" onclick="edartOpen()">从 eDart / Jira 直连拉取（免手动导出 CSV）</button>
+            </div>
+            <div class="file-info" id="fileInfo" style="display:none;">
+                <span><span id="fileName"></span><span id="fileSize" style="color:#86868b;font-size:12px;margin-left:8px;"></span></span>
+                <button class="btn btn-secondary btn-sm" onclick="resetUpload()">重新上传</button>
+            </div>
+        </div>
+
+        <!-- 分析进度 -->
+        <div class="card progress-section" id="progressSection" style="display:none;">
+            <div class="progress-bar">
+                <div class="progress-fill" id="progressFill"></div>
+            </div>
+            <p id="progressText">正在分析...</p>
+        </div>
+
+        <!-- 筛选和结果区域 -->
+        <div id="resultSection" style="display:none;">
+            <!-- Labels 筛选 -->
+            <div class="card filter-card">
+                <div class="filter-header">
+                    <h3>筛选条件</h3>
+                    <button class="btn btn-secondary btn-sm" onclick="clearAllFilters()">清除全部</button>
+                </div>
+                <div class="filter-grid">
+                    <div class="filter-item">
+                        <label class="filter-label">Labels</label>
+                        <div class="label-selector">
+                            <div class="label-dropdown">
+                                <button class="dropdown-toggle" id="labelDropdownToggle" onclick="toggleDropdown()">
+                                    <span id="selectedLabelsText">选择 Labels...</span>
+                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                        <polyline points="6 9 12 15 18 9"/>
+                                    </svg>
+                                </button>
+                            </div>
+                            <div class="selected-labels" id="selectedLabels"></div>
+                        </div>
+                    </div>
+                    <div class="filter-item">
+                        <label class="filter-label">搜索</label>
+                        <input type="text" class="filter-input" id="searchInput" placeholder="搜索标题或ID..." oninput="debounceApplyFilter()">
+                    </div>
+                    <div class="filter-item">
+                        <label class="filter-label">状态</label>
+                        <select class="filter-select" id="statusFilter" onchange="applyFilter()">
+                            <option value="">全部状态</option>
+                            <option value="resolved">已解决</option>
+                            <option value="unresolved">未解决</option>
+                        </select>
+                    </div>
+                    <div class="filter-item">
+                        <label class="filter-label">严重级别</label>
+                        <select class="filter-select" id="severityFilter" onchange="applyFilter()">
+                            <option value="">全部级别</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="filter-mode">
+                    <label>
+                        <input type="radio" name="filterMode" value="any" checked onchange="applyFilter()">
+                        <span>匹配任一 Label</span>
+                    </label>
+                    <label>
+                        <input type="radio" name="filterMode" value="all" onchange="applyFilter()">
+                        <span>匹配所有 Label</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- 统计卡片 -->
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="stat-value" id="statTotal">0</div>
+                    <div class="stat-label">总问题数</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="statResolved">0</div>
+                    <div class="stat-label">已解决</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="statUnresolved">0</div>
+                    <div class="stat-label">未解决</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" id="statRate">0%</div>
+                    <div class="stat-label">解决率</div>
+                </div>
+            </div>
+
+            <!-- CR 趋势分析 -->
+            <div class="card trend-section">
+                <div class="trend-header">
+                    <div>
+                        <h3>CR 趋势分析</h3>
+                        <p class="trend-desc">跟踪 Bug 修复进度，对比实际与计划的差距</p>
+                    </div>
+                    <div class="trend-actions">
+                        <button class="btn btn-secondary btn-sm" onclick="exportTrendCSV()">导出 CSV</button>
+                    </div>
+                </div>
+                
+                <!-- 关键指标卡片 -->
+                <div class="trend-stats" id="trendStats">
+                    <div class="trend-stat-card">
+                        <div class="trend-stat-label">当前未解决</div>
+                        <div class="trend-stat-value" id="statCurrent">--</div>
+                        <div class="trend-stat-sub">实际积压</div>
+                    </div>
+                    <div class="trend-stat-card">
+                        <div class="trend-stat-label">计划剩余</div>
+                        <div class="trend-stat-value plan" id="statPlan">--</div>
+                        <div class="trend-stat-sub">按计划应剩余</div>
+                    </div>
+                    <div class="trend-stat-card">
+                        <div class="trend-stat-label">累计新增</div>
+                        <div class="trend-stat-value new" id="statNew">--</div>
+                        <div class="trend-stat-sub">期间新增 Bug</div>
+                    </div>
+                    <div class="trend-stat-card">
+                        <div class="trend-stat-label">累计解决</div>
+                        <div class="trend-stat-value resolved" id="statTrendResolved">--</div>
+                        <div class="trend-stat-sub">期间已解决</div>
+                    </div>
+                </div>
+                
+                <!-- 图例说明 -->
+                <div class="trend-legend-help">
+                    <div class="legend-item">
+                        <span class="legend-dot blue"></span>
+                        <strong>实际未解决（CR CWV）</strong>
+                        <span>：当前还有多少 Bug 没解决。上升=积压增加，下降=在清理</span>
+                    </div>
+                    <div class="legend-item">
+                        <span class="legend-dot red"></span>
+                        <strong>修复计划（CR fix Plan）</strong>
+                        <span>：理想的匀速修复进度线，用来对比实际是否落后</span>
+                    </div>
+                    <div class="legend-tip">蓝线在红线上方 = 进度落后；蓝线在红线下方 = 进度超前</div>
+                </div>
+                
+                <div class="trend-chart-container">
+                    <canvas id="trendChart"></canvas>
+                </div>
+                <div class="trend-table-container">
+                    <table class="trend-table">
+                        <thead>
+                            <tr>
+                                <th>日期</th>
+                                <th>未解决数</th>
+                                <th>计划数</th>
+                                <th>新增</th>
+                                <th>已解决</th>
+                            </tr>
+                        </thead>
+                        <tbody id="trendTableBody"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 图表区域 -->
+            <div class="charts-grid">
+                <div class="card chart-card">
+                    <h4>严重级别分布</h4>
+                    <canvas id="severityChart"></canvas>
+                </div>
+                <div class="card chart-card">
+                    <h4>模块分布</h4>
+                    <canvas id="moduleChart"></canvas>
+                </div>
+                <div class="card chart-card">
+                    <h4>负责人分布</h4>
+                    <canvas id="developerChart"></canvas>
+                </div>
+                <div class="card chart-card">
+                    <h4>状态分布</h4>
+                    <canvas id="statusChart"></canvas>
+                </div>
+            </div>
+
+            <!-- 问题列表 -->
+            <div class="card">
+                <div class="table-header">
+                    <h4>问题列表</h4>
+                    <div style="display:flex;align-items:center;gap:12px;">
+                        <span class="table-count" id="tableCount">共 0 条</span>
+                        <button class="btn btn-secondary btn-sm" onclick="exportFilteredCSV()">导出筛选结果</button>
+                    </div>
+                </div>
+                <div class="table-container" id="tableContainer">
+                    <table class="data-table" id="issueTable">
+                        <thead>
+                            <tr>
+                                <th>ID</th>
+                                <th>标题</th>
+                                <th>模块</th>
+                                <th>负责人</th>
+                                <th>严重级别</th>
+                                <th>状态</th>
+                                <th>Labels</th>
+                            </tr>
+                        </thead>
+                        <tbody id="issueTableBody"></tbody>
+                    </table>
+                    <div id="virtualTableWrap" style="display:none;">
+                        <div class="vt-head">
+                            <div class="vt-cell">ID</div>
+                            <div class="vt-cell">标题</div>
+                            <div class="vt-cell">模块</div>
+                            <div class="vt-cell">负责人</div>
+                            <div class="vt-cell">严重级别</div>
+                            <div class="vt-cell">状态</div>
+                            <div class="vt-cell">Labels</div>
+                        </div>
+                        <div class="vt-body" id="issueVirtualContainer"></div>
+                    </div>
+                </div>
+                <div class="pagination" id="pagination"></div>
+            </div>
+        </div>
+    </div>
+
+    
+
+    <script src="/static/js/page/label_filter.js?v={{ STATIC_VERSION }}"></script>
+
+<!-- eDart / Jira 直连数据源弹窗 -->
+<div id="edartModal" class="edart-mask" style="display:none;">
+  <div class="edart-dialog">
+    <div class="edart-head">
+      <span>eDart / Jira 直连拉取</span>
+      <button type="button" class="edart-x" onclick="edartClose()">&times;</button>
+    </div>
+    <div class="edart-body">
+      <label>站点地址 Base URL（填到域名即可，不要带 /rest/...）</label>
+      <input id="edtBase" placeholder="https://edart.your-company.com">
+      <div class="edart-row">
+        <div>
+          <label>认证类型</label>
+          <select id="edtMode">
+            <option value="dc">Data Center / 内网 eDart（PAT）</option>
+            <option value="cloud">Jira Cloud（邮箱 + API Token）</option>
+          </select>
+        </div>
+        <div>
+          <label>Project Key</label>
+          <input id="edtProject" placeholder="如 EKSANTOS">
+        </div>
+      </div>
+      <div class="edart-row" id="edtEmailRow" style="display:none;">
+        <div>
+          <label>登录邮箱（仅 Cloud）</label>
+          <input id="edtEmail" placeholder="you@company.com">
+        </div>
+      </div>
+      <label>Token / Personal Access Token</label>
+      <input id="edtToken" type="password" autocomplete="off" placeholder="Data Center 填 PAT；Cloud 填 API Token；留空表示不修改已保存的">
+      <div class="edart-row">
+        <div>
+          <label>增量天数（N 天内有更新）</label>
+          <input id="edtDays" type="number" value="7" min="1">
+        </div>
+        <div>
+          <label>&nbsp;</label>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:500;color:#1d1d1f;">
+            <input type="checkbox" id="edtInsecure" style="width:auto;"> 忽略证书校验（内网自签）
+          </label>
+        </div>
+      </div>
+      <label>高级：自定义 JQL（可选，填写后覆盖 Project / 增量条件）</label>
+      <input id="edtJql" placeholder="如 project = EKSANTOS AND status != Closed ORDER BY updated DESC">
+      <div id="edtTestResult" class="edart-test-result"></div>
+    </div>
+    <div class="edart-foot">
+      <button type="button" class="btn btn-secondary" onclick="edartSave()">保存配置</button>
+      <button type="button" class="btn btn-secondary" onclick="edartTest()">测试连接</button>
+      <button type="button" class="btn btn-secondary" onclick="edartFetch('incremental')">增量拉取（近 N 天）</button>
+      <button type="button" class="btn btn-primary" onclick="edartFetch('full')">全量拉取并分析</button>
+    </div>
+  </div>
+</div>
+<script src="/static/js/edart_source.js?v={{ STATIC_VERSION }}" defer></script>
+
+    <!-- Labels 下拉菜单（移到 body 末尾，避免父容器 transform 影响 fixed 定位） -->
+    <div class="dropdown-menu" id="dropdownMenu" style="display:none;">
+        <div class="dropdown-search">
+            <input type="text" id="labelSearch" placeholder="搜索 Labels..." oninput="filterLabels()">
+        </div>
+        <div class="dropdown-list" id="labelList"></div>
+    </div>
+</body>
+</html>

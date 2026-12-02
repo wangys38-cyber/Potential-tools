@@ -1,0 +1,2498 @@
+"""
+知识库路由
+"""
+import os
+os.environ['HF_ENDPOINT'] = 'https://hf-mirror.com'
+os.environ['HF_HUB_DISABLE_XET'] = '1'
+import csv
+import io
+import logging
+import re
+import secrets
+import sqlite3
+import threading
+import time
+from datetime import datetime
+from flask import Blueprint, request, jsonify, render_template, g, Response, current_app, redirect, session, url_for
+from werkzeug.exceptions import RequestEntityTooLarge
+from services.ai.knowledge_base import (get_knowledge_base, analyze_image_with_ai,
+                                       get_llm_response, build_suggestions)
+from services import kb_synthesis
+
+logger = logging.getLogger(__name__)
+
+def _resolve_db_path():
+    """知识库元数据库必须跟主库走同一个 DB_DIR，不能写死旧部署路径。"""
+    base = (os.environ.get('DB_DIR') or '').strip()
+    if not base:
+        base = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'data')
+    return os.path.join(os.path.abspath(base), 'users.db')
+
+
+DB_PATH = _resolve_db_path()
+
+# 知识库依赖的元数据表：新部署 / 迁移过的库可能没有，首次连接时补齐
+_KB_SCHEMA = """
+CREATE TABLE IF NOT EXISTS knowledge_docs (
+    doc_id TEXT PRIMARY KEY,
+    user_id INTEGER DEFAULT 1,
+    title TEXT,
+    category TEXT,
+    tags TEXT DEFAULT '',
+    file_hash TEXT DEFAULT '',
+    chunk_count INTEGER DEFAULT 0,
+    file_path TEXT DEFAULT '',
+    file_name TEXT DEFAULT '',
+    file_mtime INTEGER DEFAULT 0,
+    file_size INTEGER DEFAULT 0,
+    version INTEGER DEFAULT 1,
+    created_at DATETIME,
+    updated_at DATETIME
+);
+CREATE TABLE IF NOT EXISTS kb_chat_history (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER DEFAULT 1,
+    question TEXT,
+    answer TEXT,
+    created_at DATETIME
+);
+CREATE TABLE IF NOT EXISTS kb_feedback (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER DEFAULT 1,
+    question TEXT,
+    feedback TEXT,
+    created_at DATETIME
+);
+CREATE TABLE IF NOT EXISTS user_facts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER DEFAULT 1,
+    fact TEXT,
+    created_at DATETIME
+);
+CREATE INDEX IF NOT EXISTS idx_knowledge_docs_user ON knowledge_docs(user_id);
+CREATE INDEX IF NOT EXISTS idx_kb_chat_user ON kb_chat_history(user_id);
+CREATE INDEX IF NOT EXISTS idx_kb_feedback_user ON kb_feedback(user_id);
+CREATE INDEX IF NOT EXISTS idx_user_facts_user ON user_facts(user_id);
+"""
+
+_KB_TABLES_READY = False
+
+
+def _ensure_kb_tables(conn):
+    global _KB_TABLES_READY
+    if _KB_TABLES_READY:
+        return
+    conn.executescript(_KB_SCHEMA)
+    # 老库补列：目录源靠入库时的 mtime/size 判断文件是否被外部更新过
+    cols = {row[1] for row in conn.execute('PRAGMA table_info(knowledge_docs)').fetchall()}
+    for name, ddl in (('file_mtime', 'INTEGER DEFAULT 0'), ('file_size', 'INTEGER DEFAULT 0')):
+        if name not in cols:
+            conn.execute('ALTER TABLE knowledge_docs ADD COLUMN %s %s' % (name, ddl))
+    conn.commit()
+    _KB_TABLES_READY = True
+
+
+# ==================== 跨项目状态 / PPT ====================
+_CROSS_PROJECT_WORDS = ('所有项目', '全部项目', '各项目', '全项目', '多个项目',
+                        '所有产品', '全部产品')
+_PPT_WORDS = ('ppt', '幻灯片', '演示文稿', 'slides', 'slide')
+
+
+def _wants_all_projects(question):
+    """「所有项目」类问题必须走跨项目汇总，不能交给单项目检索。"""
+    q = (question or '').lower()
+    if any(w in q for w in _CROSS_PROJECT_WORDS):
+        return True
+    return bool(re.search(r'\d+\s*个项目', q))
+
+
+def _wants_ppt(question):
+    return any(w in (question or '').lower() for w in _PPT_WORDS)
+
+
+def _all_projects_answer(question):
+    """确定性的全项目状态回答；要 PPT 时真实生成 .pptx。返回 (answer, contexts)。"""
+    from services.kb_sources import cr_projects
+    rows = cr_projects()
+    if not rows:
+        return ('项目助手还没有项目快照，暂时无法汇总所有项目状态。'
+                '请先在「数据源」页同步 CR 数据。', [])
+
+    total = sum(int(r.get('total') or 0) for r in rows)
+    unresolved = sum(int(r.get('unresolved') or 0) for r in rows)
+    overall = round((total - unresolved) / total * 100, 1) if total else 0
+    label_map = {'good': '健康', 'warning': '关注', 'danger': '风险'}
+
+    table = ['| 项目 | 总 Bug | 未解决 | 解决率 | 健康分 | 更新时间 |',
+             '|:---|---:|---:|---:|---:|---|']
+    for r in rows:
+        score = r.get('health_score')
+        score_txt = f"{int(round(float(score)))}" if score is not None else '—'
+        table.append('| %s · `%s` | %s | %s | %.1f%% | %s %s | %s |' % (
+            r.get('project') or r.get('key') or '', r.get('key') or '',
+            f"{int(r.get('total') or 0):,}", f"{int(r.get('unresolved') or 0):,}",
+            float(r.get('rate') or 0), score_txt,
+            label_map.get(r.get('health_label') or '', ''), r.get('update_time') or ''))
+    table_txt = '\n'.join(table)
+
+    ppt_block = ''
+    if _wants_ppt(question):
+        try:
+            from services.project_status_ppt import build_all_projects_pptx
+            path, filename, count = build_all_projects_pptx()
+            ppt_block = ('\n\n[下载 PPT · 所有项目状态总览](/static/generated/%s)\n' % filename)
+            intro = ('已生成《所有项目状态总览》PPT，共 %d 页，覆盖 %d 个项目，'
+                     '含组合风险分布与逐项目页。\n\n' % (count + 3, count))
+        except Exception as e:
+            logger.error('生成项目状态 PPT 失败: %s', e, exc_info=True)
+            intro = ('PPT 生成失败（%s）。下面是可直接使用的全项目状态汇总。\n\n' % e)
+    else:
+        intro = ('当前 %d 个项目的状态如下（按未解决数量排序）。\n\n' % len(rows))
+
+    summary = ('合计 %s 个 Bug，%s 个未解决，整体解决率 %.1f%%；'
+               '未解决最多的是 %s（%s 个），其次是 %s（%s 个）。\n\n' % (
+                   f'{total:,}', f'{unresolved:,}', overall,
+                   rows[0].get('project') or rows[0].get('key') or '', f"{int(rows[0].get('unresolved') or 0):,}",
+                   (rows[1].get('project') if len(rows) > 1 else '—') or '—',
+                   f"{int(rows[1].get('unresolved') or 0):,}" if len(rows) > 1 else '0'))
+
+    tail = '' if _wants_ppt(question) else '\n\n需要的话，我可以把这份汇总生成一份 PPT。'
+    return intro + summary + table_txt + ppt_block + tail, []
+
+
+# ==================== 单项目 CR / 状态（走项目助手快照，不走文档检索） ====================
+_CR_STATUS_WORDS = ('未解决', '解决率', '健康', '状态', '进展', '情况', '怎么样',
+                    '多少', '几个', '风险', '问题', '质量')
+
+# 指标类措辞：性能/功耗/续航等问题不能走 CR 快照，必须走文档检索
+_METRIC_WORDS = ('性能', '功耗', '续航', '待机', '发热', '温度', '电流', '耗电', 'thermal',
+                 'power', 'battery', 'ebl', '内存', 'cpu', 'fps', '跑分', '卡顿', '流畅')
+
+
+def _wants_project_cr(question):
+    """项目名 + CR/状态类措辞 → 用快照直接回答，避免检索到无关文档。"""
+    q = (question or '').lower()
+    # 指标类措辞（性能/功耗/续航…）优先：用户要的是这项指标的实测情况，
+    # 「功耗问题多吗」里的"问题"不该把它带回 CR 汇总；点名了 CR/Blocker/未解决 的除外
+    if any(w in q for w in _METRIC_WORDS) and not re.search(
+            r'\bcrs?\b|\bbugs?\b|blocker|critical|未解决|解决率', q):
+        return False
+    if re.search(r'\bcrs?\b|\bbugs?\b', q):
+        return True
+    return any(w in q for w in _CR_STATUS_WORDS)
+
+
+def _match_project_row(rows, question):
+    """按显示名 / Key / 去 EK 前缀的 Key 匹配项目，返回最佳行。"""
+    q = ' ' + re.sub(r'\s+', ' ', (question or '').lower().replace('_', ' ')) + ' '
+    best, best_rank = None, None
+    for r in rows:
+        name = (r.get('project') or '').lower().replace('_', ' ').strip()
+        key = (r.get('key') or '').lower().strip()
+        rank = None
+        if name and (' %s ' % name) in q:
+            rank = 0          # 显示名整词命中
+        elif key and (' %s ' % key) in q:
+            rank = 1          # Key 整词命中
+        elif name and name in q:
+            rank = 2
+        elif key and key in q:
+            rank = 3
+        elif key.startswith('ek') and len(key) > 2 and (' %s ' % key[2:]) in q:
+            rank = 4          # EKSANTOS -> santos 兜底
+        if rank is not None and (best_rank is None or rank < best_rank):
+            best, best_rank = r, rank
+    return best
+
+
+def _project_cr_answer(row):
+    """单项目 CR 状态的确定性回答。"""
+    from services.pa_snapshot import load_snapshot
+    label_map = {'good': '健康', 'warning': '关注', 'danger': '风险'}
+    name = row.get('project') or row.get('key') or '该项目'
+    key = row.get('key') or ''
+    total = int(row.get('total') or 0)
+    unresolved = int(row.get('unresolved') or 0)
+    rate = float(row.get('rate') or 0)
+    score = row.get('health_score')
+    score_txt = str(int(round(float(score)))) if score is not None else '—'
+    label = label_map.get(row.get('health_label') or '', '')
+    updated = row.get('update_time') or ''
+    head = ('%s（%s）当前未解决 %s 个：总 Bug %s，解决率 %.1f%%，健康分 %s%s，数据时间 %s。' % (
+        name, key or '—', f'{unresolved:,}', f'{total:,}', rate, score_txt,
+        (' · ' + label) if label else '', updated))
+
+    snap = load_snapshot(key) if key else None
+    lines = []
+    if snap:
+        sev = snap.get('unresolved_severity_counts') or {}
+        parts = ['%s %s' % (k.capitalize(), v) for k, v in (
+            ('blocker', sev.get('blocker', 0)), ('critical', sev.get('critical', 0)),
+            ('major', sev.get('major', 0))) if v]
+        if parts:
+            lines.append('未解决严重度：' + '，'.join(parts) + '。')
+        stats = snap.get('stats') or {}
+        if stats.get('fail') is not None:
+            lines.append('模块状态：FAIL %s 个，PASS %s 个。' % (stats.get('fail'), stats.get('pass')))
+        bc = snap.get('unresolved_bc') or []
+        if bc:
+            lines.append('Top 未解决 Blocker / Critical：')
+            for it in bc[:5]:
+                title = str(it.get('title') or '').strip()
+                if len(title) > 60:
+                    title = title[:60] + '…'
+                lines.append('- [%s] %s（%s，%s）' % (
+                    it.get('id') or '', title, it.get('module') or '',
+                    (it.get('sev') or '').capitalize()))
+    lines.append('口径与「项目助手」一致：状态未关闭即计入未解决（含 Verified）。'
+                 '要看全部项目对比，可以问"所有项目状态"。')
+    return head + '\n\n' + '\n'.join(lines), []
+
+
+def _project_status_answer(question):
+    """单项目 CR/状态问题；未匹配到项目时返回 None（继续走原问答链路）。"""
+    row = _status_row(question)
+    return _project_cr_answer(row) if row else None
+
+
+def _compare_rows(question):
+    """问题里同时点名两个及以上项目、且在问对比 → 返回这几行。"""
+    if not kb_synthesis.is_compare_question(question):
+        return []
+    from services.kb_sources import cr_projects
+    rows = cr_projects() or []
+    q = (question or '').lower()
+    hits = []
+    for r in rows:
+        nm = (r.get('project') or '').lower()
+        key = (r.get('key') or '').lower()
+        if (nm and nm in q) or (key and key in q):
+            hits.append(r)
+    return hits[:2] if len(hits) >= 2 else []
+
+
+def _clarify_projects(question):
+    """状态类问题但没点名项目 → 反问是哪几个项目里的哪一个。"""
+    if not kb_synthesis.is_summary_question(question):
+        return None
+    # 指标类问题（性能/功耗/续航…）本来就不该走项目状态澄清，直接检索文档
+    q = (question or '').lower()
+    if any(w in q for w in _METRIC_WORDS):
+        return None
+    from services.kb_sources import cr_projects
+    rows = cr_projects() or []
+    if len(rows) < 2:
+        return None
+    # 问题里已经点名了某个项目（显示名 / Key / EKSANTOS 这种），就不该反问「哪个项目」
+    if _match_project_row(rows, question):
+        return None
+    names = '、'.join('%s（%s）' % (r.get('project') or '', r.get('key') or '') for r in rows[:6])
+    return ('你问的是哪个项目？当前有实时数据的项目：%s。\n\n'
+            '点名项目后我就能给出带来源的状态综述；如果问的是通用流程/规范，请把问题写具体一点。' % names)
+
+
+def _status_row(question):
+    """问题点名了某个项目且在问 CR / 状态 → 返回该项目在项目助手里的行，否则 None。"""
+    if not _wants_project_cr(question):
+        return None
+    from services.kb_sources import cr_projects
+    rows = cr_projects()
+    if not rows:
+        return None
+    return _match_project_row(rows, question)
+
+
+# ==================== LLM 结果缓存 ====================
+# 知识洞察 / 图谱每次请求都要调 LLM，单次 40~60s。
+# 这里按「用户 + 文档集合签名 + 结果类型」缓存结果：
+#   文档集合没变且缓存新鲜 -> 直接返回；
+#   文档集合没变但缓存过期 -> 先返回旧结果，后台线程刷新（stale-while-revalidate）；
+#   文档集合变了 -> 同步重算（保证新文档立刻能被反映）。
+_KN_LLM_CACHE = {}
+_KN_LLM_LOCK = threading.Lock()
+_KN_LLM_TTL = 900  # 15 分钟
+
+
+def _kb_signature(docs):
+    """文档集合签名：标题/分类/片段数量任一变化即视为知识库变了"""
+    return (
+        len(docs),
+        tuple(sorted(
+            (str(d.get('title', '')), str(d.get('category', '')), int(d.get('chunk_count', 0) or 0))
+            for d in docs
+        )),
+    )
+
+
+def _cached_llm_payload(kind, user_id, docs, compute):
+    """取缓存或计算。返回 (payload, cached_flag)。"""
+    key = (kind, user_id)
+    sig = _kb_signature(docs)
+    now = time.time()
+    with _KN_LLM_LOCK:
+        entry = _KN_LLM_CACHE.get(key)
+
+    if entry and entry['sig'] == sig:
+        if now - entry['ts'] < _KN_LLM_TTL:
+            return entry['payload'], True
+
+        def _refresh():
+            try:
+                payload = compute()
+            except Exception as e:  # 后台刷新失败不影响已返回的旧结果
+                logger.warning(f"知识库 {kind} 后台刷新失败: {e}")
+                return
+            with _KN_LLM_LOCK:
+                _KN_LLM_CACHE[key] = {'sig': sig, 'ts': time.time(), 'payload': payload}
+
+        threading.Thread(target=_refresh, daemon=True).start()
+        return entry['payload'], True
+
+    payload = compute()
+    with _KN_LLM_LOCK:
+        _KN_LLM_CACHE[key] = {'sig': sig, 'ts': time.time(), 'payload': payload}
+    return payload, False
+
+def _get_db():
+    """打开知识库元数据库；表缺失时自动补齐，避免整条入库链路 500。"""
+    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
+    conn = sqlite3.connect(DB_PATH, timeout=15)
+    conn.row_factory = sqlite3.Row
+    _ensure_kb_tables(conn)
+    return conn
+
+def save_doc_meta(doc_id, title, category, tags='', file_hash='', chunk_count=0, user_id=1):
+    conn = _get_db()
+    c = conn.cursor()
+    c.execute('SELECT version FROM knowledge_docs WHERE doc_id=?', (doc_id,))
+    row = c.fetchone()
+    if row:
+        c.execute('UPDATE knowledge_docs SET title=?, category=?, tags=?, file_hash=?, chunk_count=?, updated_at=? WHERE doc_id=?',
+                  (title, category, tags, file_hash, chunk_count, datetime.now(), doc_id))
+    else:
+        c.execute('INSERT INTO knowledge_docs (doc_id, title, category, tags, file_hash, chunk_count, user_id) VALUES (?,?,?,?,?,?,?)',
+                  (doc_id, title, category, tags, file_hash, chunk_count, user_id))
+    conn.commit()
+    conn.close()
+
+def save_chat_history(user_id, question, answer):
+    conn = _get_db()
+    c = conn.cursor()
+    c.execute('INSERT INTO kb_chat_history (user_id, question, answer) VALUES (?,?,?)', (user_id, question, answer))
+    conn.commit()
+    conn.close()
+
+def _get_chat_history_from_db(user_id, limit=20):
+    conn = _get_db()
+    c = conn.cursor()
+    c.execute('SELECT question, answer, created_at FROM kb_chat_history WHERE user_id=? ORDER BY id DESC LIMIT ?', (user_id, limit))
+    rows = [dict(r) for r in c.fetchall()]
+    conn.close()
+    return rows
+
+
+def parse_csv_file(file_obj) -> str:
+    """CSV 文件结构化解析，转为易理解的文本"""
+    try:
+        # 读取内容
+        raw = file_obj.read()
+        # 尝试多种编码
+        for encoding in ['utf-8', 'gbk', 'gb2312', 'latin-1']:
+            try:
+                text = raw.decode(encoding)
+                break
+            except Exception:
+                continue
+        
+        # 用 csv 模块解析
+        reader = csv.reader(io.StringIO(text))
+        rows = list(reader)
+        
+        if len(rows) < 2:
+            return f"CSV 文件内容:\n{text[:2000]}"
+        
+        headers = rows[0]
+        data_rows = rows[1:]
+        
+        # 生成结构化描述
+        result_parts = [
+            f"【CSV 表格数据】",
+            f"文件共 {len(data_rows)} 行数据，{len(headers)} 个字段",
+            f"字段列表: {', '.join(headers)}",
+            f"",
+            f"=== 数据概览 ==="
+        ]
+        
+        # 如果行数不多，逐行描述
+        if len(data_rows) <= 50:
+            for i, row in enumerate(data_rows[:50]):
+                row_dict = {}
+                for j, h in enumerate(headers):
+                    if j < len(row):
+                        row_dict[h] = row[j]
+                # 转成易读格式
+                line = " | ".join([f"{k}: {v}" for k, v in row_dict.items() if v.strip()])
+                result_parts.append(f"第{i+1}行: {line}")
+        else:
+            # 行数多，统计关键字段分布
+            result_parts.append(f"（数据较多，以下为前 20 行 + 字段统计）")
+            for i, row in enumerate(data_rows[:20]):
+                row_dict = {}
+                for j, h in enumerate(headers):
+                    if j < len(row):
+                        row_dict[h] = row[j]
+                line = " | ".join([f"{k}: {v}" for k, v in row_dict.items() if v.strip()])
+                result_parts.append(f"第{i+1}行: {line}")
+            
+            # 统计每个字段的唯一值数量
+            from collections import Counter
+            for j, h in enumerate(headers):
+                values = [row[j] for row in data_rows if j < len(row) and row[j].strip()]
+                unique = len(set(values))
+                result_parts.append(f"字段「{h}」: 共 {len(values)} 条有效数据，{unique} 个不同值")
+                
+                # 如果是分类字段（唯一值不多），统计每个值的数量
+                if unique <= 20:
+                    counter = Counter(values)
+                    result_parts.append(f"  分布: " + "、".join([f"{k}={v}个" for k, v in counter.most_common()]))
+        
+        return "\n".join(result_parts)
+    except Exception as e:
+        logger.error(f"CSV 解析失败: {e}")
+        # 降级为纯文本
+        raw = file_obj.read()
+        return raw.decode('utf-8', errors='ignore')
+
+
+
+def parse_excel_file(file_obj) -> str:
+    """Excel 文件结构化解析 - 识别甘特图/排计划格式"""
+    try:
+        import pandas as pd
+        xls = pd.ExcelFile(file_obj)
+        
+        result_parts = [
+            f"【Excel 表格数据】",
+            f"文件包含 {len(xls.sheet_names)} 个工作表: {', '.join(xls.sheet_names)}",
+            ""
+        ]
+        
+        for sheet_name in xls.sheet_names:
+            try:
+                df = pd.read_excel(xls, sheet_name=sheet_name, header=None)
+                result_parts.append(f"=== 工作表: {sheet_name} ===")
+                
+                if len(df) == 0:
+                    result_parts.append("（空表，无数据）")
+                    result_parts.append("")
+                    continue
+                
+                # 尝试识别甘特图格式（前几行是时间节点表头）
+                gantt_keywords = ['TR', 'EVB', 'EVT', 'DVT', 'PVT', 'CP1', 'CP2', 'SR5', 'SR6', 'Plan', 'CWV', 'Bring', 'launch', 'FC', 'CF', 'LC']
+                header_row = None
+                for i in range(min(5, len(df))):
+                    row_vals = [str(v).strip() for v in df.iloc[i].values if pd.notna(v)]
+                    match_count = sum(1 for kw in gantt_keywords if any(kw in v for v in row_vals))
+                    if match_count >= 3:
+                        header_row = i
+                        break
+                
+                if header_row is not None:
+                    # 甘特图格式：横向时间节点，纵向模块
+                    file_name = os.path.basename(file_obj.name) if hasattr(file_obj, 'name') else 'Excel文件'
+                    result_parts.append(f"【{file_name} - {sheet_name}工作表 - 项目计划/排期/Schedule】")
+                    result_parts.append("（识别为甘特图/排计划格式）")
+                    result_parts.append("")
+                    
+                    # 第一步：从表头行读取时间节点名
+                    header_row_vals = df.iloc[header_row]
+                    time_nodes = []  # [(col_idx, node_name)]
+                    for j in range(2, df.shape[1]):
+                        if pd.notna(header_row_vals.iloc[j]):
+                            node_name = str(header_row_vals.iloc[j]).strip()
+                            if node_name and node_name != 'nan':
+                                time_nodes.append((j, node_name))
+                    
+                    # 第二步：逐行读取数据，模块名是合并单元格，向下继承
+                    current_module = ""
+                    
+                    for i in range(header_row + 1, len(df)):
+                        row = df.iloc[i]
+                        
+                        # 第一列：模块名（合并单元格，向下继承）
+                        if pd.notna(row.iloc[0]):
+                            current_module = str(row.iloc[0]).strip()
+                            if current_module == 'nan':
+                                current_module = ""
+                        
+                        # 第二列：Plan/CWV/Bring up 等行名
+                        row_type = str(row.iloc[1]).strip() if len(row) > 1 and pd.notna(row.iloc[1]) else ""
+                        if row_type == 'nan':
+                            row_type = ""
+                        
+                        if not current_module:
+                            continue
+                        
+                        # 第三列开始是日期值，用表头行的节点名对应
+                        tasks = []
+                        for col_idx, node_name in time_nodes:
+                            if col_idx < len(row) and pd.notna(row.iloc[col_idx]):
+                                val = row.iloc[col_idx]
+                                # 格式化日期
+                                if hasattr(val, 'strftime'):
+                                    val_str = val.strftime('%Y-%m-%d')
+                                else:
+                                    val_str = str(val).strip()
+                                if val_str and val_str != 'nan' and val_str != '':
+                                    tasks.append(f"{node_name}: {val_str}")
+                        
+                        if tasks:
+                            label = f"{current_module} - {row_type}" if row_type else current_module
+                            result_parts.append(f"【{label}】")
+                            result_parts.append("  " + "、".join(tasks))
+                            result_parts.append("")
+                else:
+                    # 普通表格格式
+                    result_parts.append(f"共 {len(df)} 行，{len(df.columns)} 列")
+                    result_parts.append("")
+                    
+                    # 完整数据
+                    result_parts.append("完整数据:")
+                    for idx, row in df.iterrows():
+                        row_str = " | ".join([f"{df.columns[j] if j < len(df.columns) else f'列{j}'}: {row.iloc[j]}" for j in range(len(row)) if pd.notna(row.iloc[j])])
+                        if row_str.strip():
+                            result_parts.append(f"第{idx+1}行: {row_str}")
+                
+                result_parts.append("")
+            except Exception as sheet_err:
+                result_parts.append(f"=== 工作表: {sheet_name}（读取失败: {str(sheet_err)[:50]}）===")
+                result_parts.append("")
+        
+        return "\n".join(result_parts)
+    except Exception as e:
+        logger.error(f"Excel 解析失败: {e}")
+        return f"Excel 解析失败: {str(e)}"
+
+kb_bp = Blueprint('knowledge_base', __name__, url_prefix='/knowledge-base')
+
+
+@kb_bp.route('/')
+def index():
+    """知识库主页"""
+    return render_template('knowledge_base.html', nav_title='智能知识库')
+
+
+@kb_bp.route('/api/archive', methods=['GET'])
+def list_archive_versions():
+    """列出某个文档的历史版本；不传 doc_id 时列出所有有归档的文档。"""
+    import re
+    from services import project_status_sync as sync
+
+    doc_id = (request.args.get('doc_id') or '').strip()
+    try:
+        if doc_id:
+            if not re.match(r'^[A-Za-z0-9_\-]+$', doc_id):
+                return jsonify({"status": "error", "error": "doc_id 非法"}), 400
+            versions = sync.list_archived(doc_id)
+            return jsonify({"status": "success", "doc_id": doc_id, "versions": versions})
+
+        base = sync.ARCHIVE_DIR
+        docs = []
+        if os.path.isdir(base):
+            for name in sorted(os.listdir(base)):
+                if not re.match(r'^[A-Za-z0-9_\-]+$', name):
+                    continue
+                versions = sync.list_archived(name)
+                if versions:
+                    docs.append({"doc_id": name, "count": len(versions), "latest": versions[0]["date"]})
+        return jsonify({"status": "success", "documents": docs})
+    except Exception as e:
+        logger.error(f"列出历史版本失败: {e}")
+        return jsonify({"status": "error", "error": str(e)}), 500
+
+
+@kb_bp.route('/api/archive/<doc_id>/<date>', methods=['GET'])
+def read_archive_version(doc_id, date):
+    """读取某天的历史版本正文。"""
+    import re
+    from services import project_status_sync as sync
+
+    if not re.match(r'^[A-Za-z0-9_\-]+$', doc_id) or not re.match(r'^\d{4}-\d{2}-\d{2}$', date):
+        return jsonify({"status": "error", "error": "参数非法"}), 400
+    try:
+        datetime.strptime(date, '%Y-%m-%d')
+    except ValueError:
+        return jsonify({"status": "error", "error": "日期非法"}), 400
+
+    base = os.path.abspath(sync.ARCHIVE_DIR)
+    path = os.path.abspath(os.path.join(base, doc_id, date + '.md'))
+    # 防目录穿越：解析后的绝对路径必须仍在归档目录内
+    if not path.startswith(base + os.sep) or not os.path.isfile(path):
+        return jsonify({"status": "error", "error": "历史版本不存在"}), 404
+    try:
+        with open(path, 'r', encoding='utf-8') as f:
+            content = f.read()
+        return jsonify({"status": "success", "doc_id": doc_id, "date": date,
+                        "size": len(content), "content": content})
+    except Exception as e:
+        logger.error(f"读取历史版本失败: {e}")
+        return jsonify({"status": "error", "error": str(e)}), 500
+
+
+@kb_bp.route('/api/documents', methods=['GET'])
+def list_documents():
+    """列出所有文档（含版本/标签）"""
+    try:
+        user_id = getattr(g, 'user_id', 1) or 1
+        kb = get_knowledge_base(user_id)
+        docs = kb.list_documents()
+        # 合并数据库元数据
+        conn = _get_db()
+        c = conn.cursor()
+        for d in docs:
+            c.execute('SELECT version, tags, updated_at FROM knowledge_docs WHERE doc_id=?', (d['doc_id'],))
+            row = c.fetchone()
+            if row:
+                d['version'] = row['version']
+                d['tags'] = row['tags'] or ''
+                d['updated_at'] = row['updated_at']
+            else:
+                d['version'] = 1
+                d['tags'] = ''
+        conn.close()
+        return jsonify({"status": "success", "documents": docs})
+    except Exception as e:
+        logger.error(f"列出文档失败: {e}")
+        return jsonify({"status": "error", "error": str(e)}), 500
+
+
+@kb_bp.route('/api/documents', methods=['POST'])
+def upload_document():
+    """上传文档"""
+    try:
+        title = request.form.get('title', '')
+        content = request.form.get('content', '')
+        
+        if not content:
+            return jsonify({"status": "error", "error": "内容不能为空"}), 400
+        
+        if not title:
+            title = f"文档_{len(content)}字"
+        
+        user_id = getattr(g, 'user_id', 1) or 1
+        kb = get_knowledge_base(user_id)
+        doc_id = f"doc_{os.urandom(4).hex()}"
+        success = kb.add_document(doc_id, title, content)
+        
+        if success:
+            return jsonify({
+                "status": "success",
+                "message": "文档上传成功",
+                "doc_id": doc_id,
+                "title": title
+            })
+        else:
+            return jsonify({"status": "error", "error": "文档处理失败"}), 500
+    except Exception as e:
+        logger.error(f"上传文档失败: {e}")
+        return jsonify({"status": "error", "error": str(e)}), 500
+
+
+@kb_bp.route('/api/documents/<doc_id>', methods=['DELETE'])
+def delete_document(doc_id):
+    """删除文档"""
+    try:
+        user_id = getattr(g, 'user_id', 1) or 1
+        kb = get_knowledge_base(user_id)
+        success = kb.delete_document(doc_id)
+        if success:
+            return jsonify({"status": "success", "message": "删除成功"})
+        else:
+            return jsonify({"status": "error", "error": "删除失败"}), 500
+    except Exception as e:
+        logger.error(f"删除文档失败: {e}")
+        return jsonify({"status": "error", "error": str(e)}), 500
+
+
+def detect_intent(question):
+    """快速判断用户意图：question/remember/forget/list"""
+    remember_keywords = ['记得', '记住', '要记得', '切记', '提醒我', '你要记住', '你要记得', '别忘了']
+    forget_keywords = ['忘记', '删掉', '忘了']
+    list_keywords = ['你记住了什么', '你记住了哪些', '你的记忆', '你知道什么']
+    
+    if any(kw in question for kw in forget_keywords):
+        fact = question.replace('忘记','').replace('删掉','').replace('忘了','').strip('，,：: ')
+        return 'forget', fact
+    if any(kw in question for kw in list_keywords):
+        return 'list', None
+    # 冲突选择："以1为准"/"选2"/"选A"
+    if any(kw in question for kw in remember_keywords) or '为准' in question or question.strip().startswith('选'):
+        fact = question
+        for prefix in ['你要记得', '你要记住', '要记得', '记住：', '记住:', '记住', '记得：', '记得:', '记得']:
+            if fact.startswith(prefix):
+                fact = fact[len(prefix):]
+                break
+        return 'remember', fact.strip('，,：: ')
+    return 'question', None
+
+
+@kb_bp.route('/api/ask', methods=['POST'])
+def ask():
+    """智能问答"""
+    try:
+        data = request.get_json()
+        question = data.get('question', '').strip()
+        
+        if not question:
+            return jsonify({"status": "error", "error": "问题不能为空"}), 400
+        
+        user_id = getattr(g, 'user_id', 1) or 1
+        # @ 引用：前端选中的文档 id 列表，检索只在指定文档内进行
+        doc_filter = [d for d in (data.get('doc_filter') or []) if isinstance(d, str) and d.strip()]
+        kb = get_knowledge_base(user_id)
+
+        if _wants_all_projects(question):
+            answer, contexts = _all_projects_answer(question)
+            save_chat_history(user_id, question, answer)
+            return jsonify({"status": "success", "answer": answer, "contexts": contexts,
+                            "citations": [], "insufficient": False,
+                            "suggestions": build_suggestions(question, contexts)})
+
+        # 多项目对比（Santos vs Pasha 谁风险更高）
+        cmp_rows = [] if doc_filter else _compare_rows(question)
+        if cmp_rows:
+            result = kb_synthesis.synthesize_compare(kb, question, cmp_rows)
+            save_chat_history(user_id, question, result["answer"])
+            return jsonify({"status": "success", "answer": result["answer"],
+                            "contexts": result["contexts"],
+                            "citations": result.get("citations", []),
+                            "insufficient": False,
+                            "suggestions": build_suggestions(question, result["contexts"])})
+
+        # 单项目 CR / 状态：纯查数秒回确定性答案；「最近状态 / 风险 / 进展」类走综述
+        row = _status_row(question)
+        if row is not None:
+            result = None
+            if kb_synthesis.is_summary_question(question):
+                result = kb_synthesis.synthesize(kb, question, row)
+            if result is None:
+                answer, contexts = _project_cr_answer(row)
+                result = {"answer": answer, "contexts": contexts, "citations": [], "insufficient": False}
+            save_chat_history(user_id, question, result["answer"])
+            return jsonify({"status": "success", "answer": result["answer"],
+                            "contexts": result["contexts"],
+                            "citations": result.get("citations", []),
+                            "insufficient": result.get("insufficient", False),
+                            "suggestions": build_suggestions(question, result["contexts"])})
+
+        # 状态类问题没点名项目 → 先反问，别乱猜一个项目
+        clarify = None if row is not None else _clarify_projects(question)
+        if clarify:
+            save_chat_history(user_id, question, clarify)
+            return jsonify({"status": "success", "answer": clarify, "contexts": [],
+                            "citations": [], "insufficient": False,
+                            "suggestions": build_suggestions(question, [])})
+
+        # 学习：LLM判断用户意图 + 智能提取
+        learn_match = None
+        forget_match = None
+        list_facts = False
+        
+        intent, fact_extracted = detect_intent(question)
+        # 关键词没命中时LLM兜底
+        if intent == 'question' and any(kw in question for kw in ['应该', '以后', '注意', '不要', '必须']):
+            try:
+                classify_prompt = ("判断意图：question/remember/forget/list。用户这句话：" + question + "。只回复一个词")
+                intent_raw = get_llm_response(classify_prompt, system="只回复一个英文词", temperature=0.1).strip().lower()
+                if 'remember' in intent_raw:
+                    intent = 'remember'
+                    fact_extracted = question
+            except Exception:
+                pass
+        
+        if 'remember' in intent:
+            fact = fact_extracted if fact_extracted else question
+            fact = fact.strip().rstrip('。.！!')
+            if fact:
+                conn = _get_db()
+                cur = conn.cursor()
+                cur.execute('SELECT fact FROM user_facts WHERE user_id=?', (user_id,))
+                existing = [r[0] for r in cur.fetchall()]
+                is_duplicate = False
+                is_conflict = False
+                def _ngram_sim(a, b):
+                    sa = set(a[i:i+2] for i in range(len(a)-1))
+                    sb = set(b[i:i+2] for i in range(len(b)-1))
+                    if not sa or not sb: return 0
+                    return len(sa & sb) / max(len(sa | sb), 1)
+                for old_f in existing:
+                    overlap = _ngram_sim(old_f, fact)
+                    if overlap > 0.5:
+                        is_duplicate = True
+                        if old_f != fact:
+                            is_conflict = True
+                            cur.execute('UPDATE user_facts SET fact=? WHERE user_id=? AND fact=?', (fact, user_id, old_f))
+                if not is_duplicate:
+                    cur.execute('INSERT INTO user_facts (user_id, fact) VALUES (?,?)', (user_id, fact))
+                conn.commit()
+                conn.close()
+                if is_conflict:
+                    learn_match = '已更新：' + fact
+                elif is_duplicate:
+                    learn_match = '已记住：' + fact
+                else:
+                    learn_match = fact
+        elif 'forget' in intent:
+            fact = fact_extracted if fact_extracted else question.replace('忘记', '').replace('删掉', '').strip('，,：: ')
+            if fact:
+                conn = _get_db()
+                cur = conn.cursor()
+                cur.execute('DELETE FROM user_facts WHERE user_id=? AND fact LIKE ?', (user_id, f'%{fact}%'))
+                deleted = cur.rowcount
+                conn.commit()
+                conn.close()
+                forget_match = fact if deleted > 0 else None
+        elif 'list' in intent:
+            list_facts = True
+        
+        # 把用户自定义事实加入上下文
+        conn = _get_db()
+        cur = conn.cursor()
+        cur.execute('SELECT fact FROM user_facts WHERE user_id=? ORDER BY id DESC LIMIT 50', (user_id,))
+        facts = [r[0] for r in cur.fetchall()]
+        conn.close()
+        
+        if learn_match:
+            if learn_match.startswith('已更新：'):
+                answer = '好的，我更新了这条记忆：' + learn_match[4:] + '。'
+            else:
+                answer = '好的，我记住了：' + learn_match + '。之后回答会参考这个信息。'
+            result = {'answer': answer, 'contexts': []}
+        elif forget_match:
+            answer = f'好的，我已经忘记了关于"{forget_match}"的记忆。'
+            result = {'answer': answer, 'contexts': []}
+        elif list_facts:
+            conn = _get_db()
+            cur = conn.cursor()
+            cur.execute('SELECT fact FROM user_facts WHERE user_id=? ORDER BY id DESC LIMIT 50', (user_id,))
+            facts_list = [r[0] for r in cur.fetchall()]
+            conn.close()
+            if facts_list:
+                answer = '我记住了以下事实：\n' + '\n'.join([f'{i+1}. {f}' for i, f in enumerate(facts_list)])
+            else:
+                answer = '目前还没有记住任何事实。你可以说"记住：XXX"来教我。'
+            result = {'answer': answer, 'contexts': []}
+        else:
+            # 检索用原始问题，facts只加到LLM prompt
+            recent = _get_chat_history_from_db(user_id, limit=10)
+            _lb = [b for b in (kb_synthesis.metric_block(question),
+                               kb_synthesis.ebl_block(question)) if b]
+            result = kb.ask(question, extra_facts=facts, history=recent,
+                            live_block='\n\n'.join(_lb) or None)
+        
+        # 保存到历史
+        save_chat_history(user_id, question, result['answer'])
+        
+        return jsonify({
+            "status": "success",
+            "answer": result['answer'],
+            "contexts": result['contexts'],
+            "citations": result.get('citations', []),
+            "insufficient": result.get('insufficient', False),
+            "suggestions": build_suggestions(question, result.get('contexts'))
+        })
+    except Exception as e:
+        logger.error(f"问答失败: {e}")
+        return jsonify({"status": "error", "error": str(e)}), 500
+
+
+@kb_bp.route('/api/ask-stream', methods=['POST'])
+def ask_stream_route():
+    """流式问答（SSE）：检索后逐token返回，首字延迟低"""
+    import json as _json
+    data = request.get_json(silent=True) or {}
+    question = (data.get('question') or '').strip()
+    if not question:
+        return jsonify({"status": "error", "error": "问题不能为空"}), 400
+    user_id = getattr(g, 'user_id', 1) or 1
+    # @ 引用：前端选中的文档 id 列表，检索只在指定文档内进行
+    doc_filter = [d for d in (data.get('doc_filter') or []) if isinstance(d, str) and d.strip()]
+    kb = get_knowledge_base(user_id)
+
+    def sse(obj):
+        return f"data: {_json.dumps(obj, ensure_ascii=False)}\n\n"
+
+    def generate():
+        try:
+            # 全项目状态 / PPT：确定性汇总，绕开单项目检索与五维模板
+            if _wants_all_projects(question):
+                answer, contexts = _all_projects_answer(question)
+                yield sse({"type": "token", "token": answer})
+                yield sse({"type": "done", "contexts": contexts, "citations": [],
+                           "insufficient": False,
+                           "suggestions": build_suggestions(question, contexts)})
+                save_chat_history(user_id, question, answer)
+                return
+
+            # 多项目对比：两个项目的实时数据块并排，按对比结构作答
+            cmp_rows = [] if doc_filter else _compare_rows(question)
+            if cmp_rows:
+                full = ''
+                for ev in kb_synthesis.synthesize_compare_stream(kb, question, cmp_rows):
+                    if ev.get("type") == "token":
+                        full += ev["token"]
+                    yield sse(ev)
+                save_chat_history(user_id, question, full)
+                return
+
+            # 单项目 CR / 状态：纯查数秒回确定性答案；「最近状态 / 风险 / 进展」类走综述。
+            # @ 引用了具体文档时不走这两条，交给通用检索在指定文档内回答。
+            row = None if doc_filter else _status_row(question)
+            if row is not None:
+                events = None
+                if kb_synthesis.is_summary_question(question):
+                    events = kb_synthesis.synthesize_stream(kb, question, row)
+                if events is not None:
+                    full = ''
+                    for ev in events:
+                        if ev.get("type") == "token":
+                            full += ev["token"]
+                        yield sse(ev)
+                    save_chat_history(user_id, question, full)
+                    return
+
+                answer, contexts = _project_cr_answer(row)
+                yield sse({"type": "token", "token": answer})
+                yield sse({"type": "done", "contexts": contexts, "citations": [],
+                           "insufficient": False,
+                           "suggestions": build_suggestions(question, contexts)})
+                save_chat_history(user_id, question, answer)
+                return
+
+            # 状态类问题没点名项目 → 反问哪个项目
+            clarify = None if (row is not None or doc_filter) else _clarify_projects(question)
+            if clarify:
+                yield sse({"type": "token", "token": clarify})
+                yield sse({"type": "done", "contexts": [], "citations": [], "insufficient": False,
+                           "suggestions": build_suggestions(question, [])})
+                save_chat_history(user_id, question, clarify)
+                return
+
+            # 学习意图识别（remember/forget/list），命中则直接返回整句
+            intent, fact_extracted = detect_intent(question)
+            direct_answer = None
+            if intent == 'question' and any(kw in question for kw in ['应该', '以后', '注意', '不要', '必须']):
+                try:
+                    raw = get_llm_response("判断意图：question/remember/forget/list。用户这句话：" + question + "。只回复一个词", system="只回复一个英文词", temperature=0.1).strip().lower()
+                    if 'remember' in raw:
+                        intent, fact_extracted = 'remember', question
+                except Exception as e:
+                    logger.debug('忽略异常: %s', e)
+
+            if 'remember' in intent:
+                fact = (fact_extracted or question).strip().rstrip('。.！!')
+                if fact:
+                    conn = _get_db(); cur = conn.cursor()
+                    cur.execute('SELECT fact FROM user_facts WHERE user_id=?', (user_id,))
+                    existing = [r[0] for r in cur.fetchall()]
+                    dup, conflict = False, False
+                    def _gsim(a, b):
+                        sa = set(a[i:i+2] for i in range(len(a)-1)); sb = set(b[i:i+2] for i in range(len(b)-1))
+                        return len(sa & sb)/max(len(sa | sb), 1) if sa and sb else 0
+                    for of in existing:
+                        if _gsim(of, fact) > 0.5:
+                            dup = True
+                            if of != fact:
+                                conflict = True
+                                cur.execute('UPDATE user_facts SET fact=? WHERE user_id=? AND fact=?', (fact, user_id, of))
+                    if not dup:
+                        cur.execute('INSERT INTO user_facts (user_id, fact) VALUES (?,?)', (user_id, fact))
+                    conn.commit(); conn.close()
+                    direct_answer = ('好的，我更新了这条记忆：' + fact + '。') if conflict else ('好的，我记住了：' + fact + '。之后回答会参考这个信息。')
+            elif 'forget' in intent:
+                fact = fact_extracted or question.replace('忘记', '').replace('删掉', '').strip('，,：: ')
+                if fact:
+                    conn = _get_db(); cur = conn.cursor()
+                    cur.execute('DELETE FROM user_facts WHERE user_id=? AND fact LIKE ?', (user_id, f'%{fact}%'))
+                    deleted = cur.rowcount; conn.commit(); conn.close()
+                    if deleted:
+                        direct_answer = f'好的，我已经忘记了关于"{fact}"的记忆。'
+            elif 'list' in intent:
+                conn = _get_db(); cur = conn.cursor()
+                cur.execute('SELECT fact FROM user_facts WHERE user_id=? ORDER BY id DESC LIMIT 50', (user_id,))
+                fl = [r[0] for r in cur.fetchall()]; conn.close()
+                direct_answer = ('我记住了以下事实：\n' + '\n'.join(f'{i+1}. {x}' for i, x in enumerate(fl))) if fl else '目前还没有记住任何事实。你可以说"记住：XXX"来教我。'
+
+            if direct_answer is not None:
+                yield sse({"type": "token", "token": direct_answer})
+                yield sse({"type": "done", "contexts": []})
+                save_chat_history(user_id, question, direct_answer)
+                return
+
+            conn = _get_db(); cur = conn.cursor()
+            cur.execute('SELECT fact FROM user_facts WHERE user_id=? ORDER BY id DESC LIMIT 50', (user_id,))
+            facts = [r[0] for r in cur.fetchall()]; conn.close()
+            recent = _get_chat_history_from_db(user_id, limit=10)
+
+            final_answer_parts = []
+            final_contexts = []
+            final_suggestions = []
+            _live_blocks = []
+            if not doc_filter:
+                # 指标类：项目助手快照里对应模块的未解决 CR；EBL/续航：EBL 页同步的真实曲线
+                for _blk in (kb_synthesis.metric_block(question), kb_synthesis.ebl_block(question)):
+                    if _blk:
+                        _live_blocks.append(_blk)
+            _live_block = '\n\n'.join(_live_blocks) or None
+
+            for ev in kb.ask_stream(question, extra_facts=facts, history=recent,
+                                    doc_filter=doc_filter,
+                                    live_block=_live_block):
+                et = ev.get("type")
+                if et == "status":
+                    yield sse(ev)
+                elif et == "token":
+                    final_answer_parts.append(ev["token"])
+                    yield sse(ev)
+                elif et == "empty":
+                    msg = "知识库中没有找到相关信息，请先上传文档。"
+                    final_answer_parts.append(msg)
+                    yield sse({"type": "token", "token": msg})
+                elif et == "done":
+                    final_contexts = ev.get("contexts", [])
+                    final_suggestions = ev.get("suggestions", [])
+                    yield sse({"type": "done", "contexts": final_contexts,
+                               "citations": ev.get("citations", []),
+                               "insufficient": ev.get("insufficient", False),
+                               "answer": ev.get("answer") or "".join(final_answer_parts),
+                               "suggestions": final_suggestions})
+            save_chat_history(user_id, question, "".join(final_answer_parts))
+        except Exception as e:
+            logger.error(f"流式问答失败: {e}")
+            msg = str(e)
+            if '401' in msg or 'Unauthorized' in msg:
+                msg = ('模型 API Key 无效或已过期（401），数据类问题可直接问我'
+                       '（如「所有项目状态」「Santos 未解决」），文档问答请先到「AI 助手」页更新 API Key。')
+            yield sse({"type": "error", "error": msg})
+
+    return Response(generate(), mimetype='text/event-stream',
+                    headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no', 'Connection': 'keep-alive'})
+
+
+@kb_bp.route('/api/upload-file', methods=['POST'])
+def upload_file():
+    """上传文件"""
+    try:
+        # 显式大小预检：给出清晰中文提示，避免 Werkzeug 原始 413 英文文本
+        _max_len = current_app.config.get('MAX_CONTENT_LENGTH') or 0
+        if _max_len and request.content_length and request.content_length > _max_len:
+            return jsonify({"status": "error",
+                            "error": f"文件过大（约 {request.content_length // 1024 // 1024}MB），最大支持 {_max_len // 1024 // 1024}MB。含大量截图的 Excel 建议先移除表内图片或拆分工作表后再上传。"}), 413
+        if 'file' not in request.files:
+            return jsonify({"status": "error", "error": "没有文件"}), 400
+
+        file = request.files['file']
+        if file.filename == '':
+            return jsonify({"status": "error", "error": "没有选择文件"}), 400
+        
+        filename = file.filename
+        ext = os.path.splitext(filename)[1].lower()
+        
+        # 图片文件 - 用多模态 AI 识别
+        if ext in ['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp']:
+            image_bytes = file.read()
+            image_format = ext[1:]  # 去掉点号
+            
+            # 调用多模态 AI 识别图片内容
+            recognized_content = analyze_image_with_ai(image_bytes, image_format)
+            
+            if not recognized_content or recognized_content.startswith('图片识别失败'):
+                return jsonify({"status": "error", "error": recognized_content}), 500
+            
+            content = f"【图片识别结果】\n文件: {filename}\n\n{recognized_content}"
+            title = os.path.splitext(filename)[0]
+        elif ext == '.csv':
+            # CSV 结构化解析
+            content = parse_csv_file(file)
+            title = os.path.splitext(filename)[0]
+        elif ext in ['.xlsx', '.xls']:
+            # Excel 结构化解析
+            content = parse_excel_file(file)
+            title = os.path.splitext(filename)[0]
+        elif ext in ['.txt', '.md']:
+            content = file.read().decode('utf-8', errors='ignore')
+            title = os.path.splitext(filename)[0]
+        elif ext == '.pdf':
+            try:
+                import PyPDF2
+                reader = PyPDF2.PdfReader(file)
+                content = "\n".join([page.extract_text() for page in reader.pages])
+            except ImportError:
+                return jsonify({"status": "error", "error": "PDF 解析库未安装"}), 500
+        elif ext in ['.doc', '.docx']:
+            try:
+                from docx import Document
+                doc = Document(file)
+                content = "\n".join([p.text for p in doc.paragraphs])
+            except ImportError:
+                return jsonify({"status": "error", "error": "Word 解析库未安装"}), 500
+        else:
+            return jsonify({"status": "error", "error": f"不支持的文件格式: {ext}"}), 400
+        
+        if not content.strip():
+            return jsonify({"status": "error", "error": "文件内容为空"}), 400
+        
+        user_id = getattr(g, 'user_id', 1) or 1
+        kb = get_knowledge_base(user_id)
+        doc_id = f"doc_{os.urandom(4).hex()}"
+        title = os.path.splitext(filename)[0]
+        success = kb.add_document(doc_id, title, content)
+        
+        # 保存原始文件到磁盘，供下载
+        saved_path = ""
+        try:
+            upload_dir = os.path.join('data', 'kb_files', f'user_{user_id}')
+            os.makedirs(upload_dir, exist_ok=True)
+            safe_name = filename.replace('/', '_').replace('\\', '_')
+            saved_path = os.path.join(upload_dir, f'{doc_id}_{safe_name}')
+            file.seek(0)
+            file.save(saved_path)
+        except Exception as e:
+            logger.warning(f"保存原始文件失败: {e}")
+        
+        if success:
+            # 记录文件路径到数据库
+            conn = _get_db()
+            cur = conn.cursor()
+            # 同名上传会替换旧文档，元数据也要同步清掉旧行，避免文档列表出现重复条目
+            cur.execute('DELETE FROM knowledge_docs WHERE user_id=? AND title=? AND doc_id<>?',
+                        (user_id, title, doc_id))
+            cur.execute('INSERT OR IGNORE INTO knowledge_docs (doc_id, user_id, title, file_path, file_name) VALUES (?,?,?,?,?)',
+                       (doc_id, user_id, title, saved_path, filename))
+            conn.commit()
+            conn.close()
+
+            # 异步备份到 OneDrive
+            if saved_path:
+                try:
+                    import threading as _th
+                    from services import onedrive as _onedrive
+                    def _sync_onedrive():
+                        try:
+                            if _onedrive.is_backup_available(user_id):
+                                _onedrive.upload_file(user_id, saved_path, f'{doc_id}_{filename}')
+                        except Exception as _exc:
+                            logger.warning('自动备份到 OneDrive 失败: %s', _exc)
+                    _th.Thread(target=_sync_onedrive, daemon=True).start()
+                except Exception as e:
+                    logger.debug('忽略异常: %s', e)
+
+            return jsonify({
+                "status": "success",
+                "message": "文件上传成功",
+                "doc_id": doc_id,
+                "title": title,
+                "size": len(content)
+            })
+        else:
+            return jsonify({"status": "error", "error": "文档处理失败"}), 500
+    except RequestEntityTooLarge:
+        _max_len = current_app.config.get('MAX_CONTENT_LENGTH') or 0
+        mb = _max_len // 1024 // 1024 if _max_len else 1024
+        return jsonify({"status": "error", "error": f"文件过大，最大支持 {mb}MB。含大量截图的 Excel 建议先移除表内图片或拆分工作表后再上传。"}), 413
+    except Exception as e:
+        logger.error(f"文件上传失败: {e}")
+        return jsonify({"status": "error", "error": str(e)}), 500
+
+
+@kb_bp.route('/api/sync-cr', methods=['POST'])
+def sync_cr_to_kb():
+    """将 CR 分析数据同步到数据源（每个项目一条，覆盖该项目最新一份）。"""
+    try:
+        data = request.get_json()
+        if not data:
+            return jsonify({"status": "error", "error": "没有数据"}), 400
+        user_id = getattr(g, 'user_id', 1) or 1
+        from services import kb_sources
+        result = kb_sources.upsert_cr(data, user_id)
+        if result.get('status') != 'success':
+            return jsonify({"status": "error",
+                            "error": result.get('error') or '同步失败'}), 500
+        return jsonify({
+            "status": "success",
+            "message": "CR 数据已同步到数据源",
+            "project": result['source']['name'],
+            "source_id": result['source']['id'],
+            "size": result.get('chars', 0),
+        })
+    except Exception as e:
+        logger.error(f"CR 同步失败: {e}")
+        return jsonify({"status": "error", "error": str(e)}), 500
+
+
+
+@kb_bp.route('/api/chat-history', methods=['GET'])
+def get_chat_history_api():
+    """获取历史问答记录"""
+    try:
+        user_id = getattr(g, 'user_id', 1) or 1
+        history = _get_chat_history_from_db(user_id, limit=50)
+        return jsonify({"status": "success", "history": history})
+    except Exception as e:
+        return jsonify({"status": "error", "error": str(e)}), 500
+
+
+@kb_bp.route('/api/export', methods=['GET'])
+def export_chat():
+    """导出对话历史为Markdown"""
+    try:
+        user_id = getattr(g, 'user_id', 1) or 1
+        history = _get_chat_history_from_db(user_id, limit=100)
+        md = "# 知识库问答记录\n\n"
+        for h in reversed(history):
+            md += f"## Q: {h['question']}\n\n{h['answer']}\n\n---\n\n"
+        return md, 200, {'Content-Type': 'text/markdown; charset=utf-8',
+                          'Content-Disposition': 'attachment; filename=chat_history.md'}
+    except Exception as e:
+        return str(e), 500
+
+
+@kb_bp.route('/api/insights', methods=['GET'])
+def get_insights():
+    """知识洞察：谁擅长什么、问题集中在哪、缺什么文档"""
+    try:
+        user_id = getattr(g, 'user_id', 1) or 1
+        kb = get_knowledge_base(user_id)
+        
+        # 获取所有文档列表
+        docs = kb.list_documents()
+        if not docs:
+            return jsonify({"status": "error", "error": "暂无文档"}), 400
+        
+        # 获取文档分类统计
+        cat_count = {}
+        for d in docs:
+            cat = d.get('category', '其他')
+            cat_count[cat] = cat_count.get(cat, 0) + 1
+
+        def _compute():
+            # 用LLM生成洞察
+            doc_list_text = "\n".join([f"- {d['title']} ({d['category']}, {d['chunk_count']}片段)" for d in docs])
+
+            prompt = f"""你是研发知识库分析专家。根据以下已上传的文档列表，分析：
+
+{doc_list_text}
+
+请输出JSON格式：
+{{
+  "coverage": "一句话总结文档覆盖情况",
+  "gaps": ["缺失的文档类型，比如没有SOP、没有测试报告等"],
+  "suggestions": ["建议补充的文档"],
+  "entities": [
+    {{"type": "模块/负责人/项目", "name": "xxx", "doc": "来自哪个文档"}}
+  ]
+}}
+
+只输出JSON，不要其他内容。"""
+
+            import json as json_lib
+            result = get_llm_response(prompt, system="你是知识库分析专家，只输出JSON。", temperature=0.1)
+
+            try:
+                payload = json_lib.loads(result)
+            except Exception:
+                payload = {"coverage": f"共{len(docs)}个文档", "gaps": [], "suggestions": [], "entities": []}
+
+            payload['doc_count'] = len(docs)
+            payload['categories'] = cat_count
+            return payload
+
+        insights, cached = _cached_llm_payload('insights', user_id, docs, _compute)
+        return jsonify({"status": "success", "insights": insights, "cached": cached})
+    except Exception as e:
+        logger.error(f"洞察分析失败: {e}")
+        return jsonify({"status": "error", "error": str(e)}), 500
+
+
+@kb_bp.route('/api/stats', methods=['GET'])
+def get_stats():
+    """知识库统计看板"""
+    try:
+        user_id = getattr(g, 'user_id', 1) or 1
+        kb = get_knowledge_base(user_id)
+        docs = kb.list_documents()
+        total_chunks = sum(d.get('chunk_count', 0) for d in docs)
+        
+        # 问答数
+        conn = _get_db()
+        c = conn.cursor()
+        c.execute('SELECT COUNT(*) FROM kb_chat_history WHERE user_id=?', (user_id,))
+        qa_count = c.fetchone()[0]
+        conn.close()
+        
+        # 分类统计
+        cats = {}
+        for d in docs:
+            cat = d.get('category', '其他')
+            cats[cat] = cats.get(cat, 0) + 1
+        
+        return jsonify({
+            "status": "success",
+            "stats": {
+                "doc_count": len(docs),
+                "chunk_count": total_chunks,
+                "qa_count": qa_count,
+                "categories": cats
+            }
+        })
+    except Exception as e:
+        return jsonify({"status": "error", "error": str(e)}), 500
+
+
+@kb_bp.route('/api/feedback', methods=['POST'])
+def save_feedback():
+    """用户反馈：点赞/点踩，影响后续检索权重"""
+    try:
+        data = request.get_json()
+        user_id = getattr(g, 'user_id', 1) or 1
+        question = data.get('question', '')
+        answer = data.get('answer', '')
+        feedback = data.get('feedback', '')
+
+        # 记录反馈
+        conn = _get_db()
+        c = conn.cursor()
+        c.execute('INSERT INTO kb_feedback (user_id, question, feedback) VALUES (?,?,?)', (user_id, question, feedback))
+        conn.commit()
+        conn.close()
+        # 带回答全文再落一份 JSONL：把点踩的坏案例转成评测集用例
+        try:
+            import json as _json
+            from datetime import datetime as _dt
+            base = os.environ.get('DB_DIR') or os.path.dirname(DB_PATH) or '.'
+            rec = {'at': _dt.now().strftime('%Y-%m-%d %H:%M:%S'), 'user': user_id,
+                   'question': question, 'feedback': feedback, 'answer': (answer or '')[:4000]}
+            with open(os.path.join(base, 'kb_feedback.jsonl'), 'a', encoding='utf-8') as f:
+                f.write(_json.dumps(rec, ensure_ascii=False) + '\n')
+        except Exception as _e:
+            logger.warning('反馈落盘失败: %s', _e)
+
+        # 学习：点踩时降低相关chunk的权重
+        if feedback == 'down' and question:
+            try:
+                kb = get_knowledge_base(user_id)
+                # 找到和这个问题相关的chunk
+                results = kb.query(question, top_k=5)
+                for r in results:
+                    did = r.get('_did', '')
+                    if did:
+                        meta = r.get('metadata', {})
+                        old_score = meta.get('feedback_score', 0)
+                        new_score = old_score - 1  # 每次点踩-1
+                        # 更新metadata
+                        kb.collection.update(
+                            ids=[did],
+                            metadatas=[{**meta, 'feedback_score': new_score}]
+                        )
+                logger.info(f"反馈学习: 问题'{question[:30]}...' 点踩，{len(results)}个chunk降权")
+            except Exception as e:
+                logger.warning(f"反馈学习失败: {e}")
+        
+        return jsonify({"status": "success"})
+    except Exception as e:
+        return jsonify({"status": "error", "error": str(e)}), 500
+
+
+# 系统麦克风录音（不依赖浏览器权限）
+import threading as _threading
+import numpy as _np
+try:
+    import sounddevice as _sd
+except Exception:  # Linux/CI 无 PortAudio，麦克风能力降级，不影响其它路由
+    _sd = None
+import tempfile as _tempfile
+import os as _os
+
+_mic_state = {
+    "recording": False,
+    "frames": [],
+    "samplerate": 16000,
+    "stream": None,
+    "result": None,
+    "error": None
+}
+
+def _audio_callback(indata, frames, time, status):
+    if _mic_state["recording"]:
+        _mic_state["frames"].append(indata.copy())
+
+@kb_bp.route('/api/mic-start', methods=['POST'])
+def mic_start():
+    """开始系统麦克风录音"""
+    try:
+        if _sd is None:
+            return jsonify({"status": "unavailable", "error": "当前环境缺少 PortAudio，无法使用系统麦克风"}), 503
+        if _mic_state["recording"]:
+            return jsonify({"status": "already"})
+        _mic_state["recording"] = True
+        _mic_state["frames"] = []
+        _mic_state["result"] = None
+        _mic_state["error"] = None
+        _mic_state["stream"] = _sd.InputStream(
+            samplerate=16000, channels=1, dtype='float32',
+            callback=_audio_callback
+        )
+        _mic_state["stream"].start()
+        return jsonify({"status": "recording"})
+    except Exception as e:
+        return jsonify({"status": "error", "error": str(e)}), 500
+
+@kb_bp.route('/api/mic-stop', methods=['POST'])
+def mic_stop():
+    """停止录音并识别"""
+    try:
+        if not _mic_state["recording"]:
+            return jsonify({"status": "error", "error": "未在录音"}), 400
+        _mic_state["recording"] = False
+        if _mic_state["stream"]:
+            _mic_state["stream"].stop()
+            _mic_state["stream"].close()
+            _mic_state["stream"] = None
+        
+        if not _mic_state["frames"]:
+            return jsonify({"status": "error", "error": "没有录到声音"}), 400
+        
+        audio = _np.concatenate(_mic_state["frames"], axis=0).flatten()
+        # 保存wav
+        import soundfile as sf
+        tmp = _tempfile.NamedTemporaryFile(suffix='.wav', delete=False)
+        sf.write(tmp.name, audio, 16000)
+        tmp.close()
+        
+        # whisper识别
+        os.environ['HF_ENDPOINT'] = 'https://hf-mirror.com'
+        os.environ['HF_HUB_DISABLE_XET'] = '1'
+        from faster_whisper import WhisperModel
+        if not hasattr(mic_stop, '_model'):
+            mic_stop._model = WhisperModel('medium', device='cpu', compute_type='int8')
+        segments, info = mic_stop._model.transcribe(tmp.name, language='zh')
+        text = ''.join([s.text for s in segments]).strip()
+        _os.unlink(tmp.name)
+        
+        return jsonify({"status": "success", "text": text})
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return jsonify({"status": "error", "error": str(e)}), 500
+
+
+@kb_bp.route('/api/speech-to-text', methods=['POST'])
+def speech_to_text():
+    """语音识别：接收webm音频，返回文字"""
+    try:
+        if 'audio' not in request.files:
+            return jsonify({"status": "error", "error": "没有音频文件"}), 400
+        audio_file = request.files['audio']
+        # 保存临时文件
+        import tempfile, os
+        tmp = tempfile.NamedTemporaryFile(suffix='.webm', delete=False)
+        audio_file.save(tmp.name)
+        tmp.close()
+        
+        from faster_whisper import WhisperModel
+        model = WhisperModel('medium', device='cpu', compute_type='int8')
+        segments, info = model.transcribe(tmp.name, language='zh')
+        text = ''.join([s.text for s in segments]).strip()
+        os.unlink(tmp.name)
+        
+        return jsonify({"status": "success", "text": text})
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return jsonify({"status": "error", "error": str(e)}), 500
+
+
+@kb_bp.route('/api/export-report', methods=['GET'])
+def export_weekly_report():
+    """导出为周报格式（Markdown）"""
+    try:
+        user_id = getattr(g, 'user_id', 1) or 1
+        conn = _get_db()
+        c = conn.cursor()
+        c.execute('SELECT question, answer, created_at FROM kb_chat_history WHERE user_id=? ORDER BY id DESC LIMIT 20', (user_id,))
+        rows = c.fetchall()
+        conn.close()
+        
+        from datetime import datetime
+        report = f"# 知识库周报\n\n生成时间: {datetime.now().strftime('%Y-%m-%d %H:%M')}\n\n"
+        report += "## 近期问答摘要\n\n"
+        for q, a, t in reversed(rows):
+            report += f"### Q: {q}\n\n{a[:500]}\n\n---\n\n"
+        
+        return jsonify({"status": "success", "report": report})
+    except Exception as e:
+        return jsonify({"status": "error", "error": str(e)}), 500
+
+
+@kb_bp.route('/api/health', methods=['GET'])
+def kb_health():
+    """知识库健康度：过期文档/重复检测/统计"""
+    try:
+        user_id = getattr(g, 'user_id', 1) or 1
+        kb = get_knowledge_base(user_id)
+        docs = kb.list_documents()
+        
+        import time
+        now = time.time()
+        stale_days = 30 * 86400
+        stale_docs = []
+        for d in docs:
+            created = d.get('created_at', '')
+            try:
+                if isinstance(created, str):
+                    ct = time.mktime(time.strptime(created[:19], '%Y-%m-%d %H:%M:%S'))
+                else:
+                    ct = float(created)
+                if now - ct > stale_days:
+                    stale_docs.append({
+                        'title': d.get('title', ''),
+                        'days_old': int((now - ct) / 86400)
+                    })
+            except Exception:
+                pass
+        
+        return jsonify({
+            "status": "success",
+            "health": {
+                "total_docs": len(docs),
+                "stale_docs": stale_docs,
+                "stale_count": len(stale_docs),
+                "categories": list(set(d.get('category', '其他') for d in docs))
+            }
+        })
+    except Exception as e:
+        return jsonify({"status": "error", "error": str(e)}), 500
+
+
+@kb_bp.route('/api/daily-brief', methods=['GET'])
+def daily_brief():
+    """每日自动分析：生成CR简报"""
+    try:
+        user_id = getattr(g, 'user_id', 1) or 1
+        kb = get_knowledge_base(user_id)
+        # 检索CR最新数据
+        results = kb.query("CR问题总数 未解决 严重 性能 MTTF 本周新增", top_k=5)
+        if not results:
+            return jsonify({"status": "error", "error": "无CR数据"}), 400
+        
+        context = "\n".join([r['content'] for r in results[:3]])
+        prompt = f"""根据以下知识库数据，生成今日CR简报：
+1. 总体概览（总问题/未解决/解决率）
+2. 严重问题未解决数
+3. 性能/MTTF未解决数
+4. 需要关注的Top3问题
+5. 今日建议
+
+内容：
+{context}
+
+简洁专业，不要废话。"""
+        brief = get_llm_response(prompt, system="你是项目质量分析师。", temperature=0.3)
+        
+        # 存到对话历史
+        save_chat_history(user_id, "[系统] 每日自动分析", brief)
+        
+        return jsonify({"status": "success", "brief": brief})
+    except Exception as e:
+        return jsonify({"status": "error", "error": str(e)}), 500
+
+
+@kb_bp.route('/api/graph', methods=['GET'])
+def knowledge_graph():
+    """知识图谱：提取实体和关系"""
+    try:
+        user_id = getattr(g, 'user_id', 1) or 1
+        kb = get_knowledge_base(user_id)
+        docs = kb.list_documents()
+        
+        # 收集文档标题和分类作为节点
+        def _compute():
+            nodes = []
+            edges = []
+            node_set = set()
+
+            for d in docs:
+                cat = d.get('category', '其他')
+                # 分类节点
+                if cat not in node_set:
+                    nodes.append({"id": cat, "type": "category", "label": cat})
+                    node_set.add(cat)
+                # 文档节点
+                title = d.get('title', '')
+                if title not in node_set:
+                    nodes.append({"id": title, "type": "document", "label": title})
+                    node_set.add(title)
+                edges.append({"source": cat, "target": title})
+
+            # 用LLM提取关键实体
+            if docs:
+                doc_list = "\n".join([f"- {d['title']} ({d['category']})" for d in docs])
+                prompt = f"""从以下文档列表中提取关键实体（人名、模块名、项目名），输出JSON：
+{{
+  "entities": [
+    {{"name": "实体名", "type": "人/模块/项目", "from": "来源文档"}}
+  ]
+}}
+
+文档：
+{doc_list}
+
+只输出JSON。"""
+                result = get_llm_response(prompt, system="只输出JSON。", temperature=0.1)
+                import json as j
+                try:
+                    data = j.loads(result)
+                    for e in data.get('entities', []):
+                        name = e.get('name', '')
+                        if name and name not in node_set:
+                            nodes.append({"id": name, "type": e.get('type', '其他'), "label": name})
+                            node_set.add(name)
+                            # 连到来源文档
+                            frm = e.get('from', '')
+                            if frm in node_set:
+                                edges.append({"source": frm, "target": name})
+                except Exception as e:
+                    logger.debug('忽略异常: %s', e)
+
+            return {"nodes": nodes, "edges": edges}
+
+        graph, cached = _cached_llm_payload('graph', user_id, docs, _compute)
+        return jsonify({"status": "success", "graph": graph, "cached": cached})
+    except Exception as e:
+        return jsonify({"status": "error", "error": str(e)}), 500
+
+
+@kb_bp.route('/api/cr-summary', methods=['GET'])
+def cr_summary():
+    """从知识库提取CR周报摘要（供邮件助手/趋势看板调用）"""
+    try:
+        user_id = getattr(g, 'user_id', 1) or 1
+        kb = get_knowledge_base(user_id)
+        # 检索CR数据
+        results = kb.query("CR问题总数 未解决 严重 性能 MTTF", top_k=5)
+        if not results:
+            return jsonify({"status": "error", "error": "知识库中无CR数据"}), 400
+        
+        # 提取关键数字
+        context = "\n".join([r['content'] for r in results[:3]])
+        prompt = f"""从以下知识库内容提取CR周报关键数字，输出JSON：
+{{
+  "total": 总问题数,
+  "unresolved": 未解决数,
+  "resolved": 已解决数,
+  "rate": 解决率,
+  "critical_unresolved": 严重/致命未解决数,
+  "performance_unresolved": 性能未解决数,
+  "mttr_unresolved": MTTF未解决数,
+  "top_issues": ["Top3未解决问题简述"]
+}}
+
+内容：
+{context}
+
+只输出JSON。"""
+        result = get_llm_response(prompt, system="你是数据分析专家，只输出JSON。", temperature=0.1)
+        import json as j
+        try:
+            data = j.loads(result)
+        except Exception:
+            data = {"raw": result}
+        return jsonify({"status": "success", "summary": data})
+    except Exception as e:
+        return jsonify({"status": "error", "error": str(e)}), 500
+
+
+@kb_bp.route('/api/feedback-report', methods=['GET'])
+def feedback_report():
+    """学习报告：分析用户反馈"""
+    try:
+        user_id = getattr(g, 'user_id', 1) or 1
+        conn = _get_db()
+        c = conn.cursor()
+        # 统计
+        c.execute('SELECT feedback, COUNT(*) as cnt FROM kb_feedback WHERE user_id=? GROUP BY feedback', (user_id,))
+        stats = {row[0]: row[1] for row in c.fetchall()}
+        # 最近点踩的问题
+        c.execute('SELECT question, created_at FROM kb_feedback WHERE user_id=? AND feedback=\'down\' ORDER BY id DESC LIMIT 10', (user_id,))
+        down_questions = [{'question': row[0], 'time': row[1]} for row in c.fetchall()]
+        conn.close()
+        return jsonify({
+            "status": "success",
+            "report": {
+                "total_up": stats.get('up', 0),
+                "total_down": stats.get('down', 0),
+                "down_questions": down_questions
+            }
+        })
+    except Exception as e:
+        return jsonify({"status": "error", "error": str(e)}), 500
+
+
+@kb_bp.route('/api/export-answer', methods=['POST'])
+def export_answer():
+    """导出单条回答为xlsx/docx/md"""
+    try:
+        data = request.get_json()
+        text = data.get('text', '')
+        fmt = data.get('format', 'md')
+        from flask import send_file
+        import io
+        
+        if fmt == 'xlsx':
+            from openpyxl import Workbook
+            wb = Workbook()
+            ws = wb.active
+            ws.title = "回答"
+            for i, line in enumerate(text.split('\n'), 1):
+                ws.cell(row=i, column=1, value=line)
+            buf = io.BytesIO()
+            wb.save(buf)
+            buf.seek(0)
+            return send_file(buf, mimetype='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                           as_attachment=True, download_name='answer.xlsx')
+        
+        elif fmt == 'docx':
+            from docx import Document
+            doc = Document()
+            for line in text.split('\n'):
+                doc.add_paragraph(line)
+            buf = io.BytesIO()
+            doc.save(buf)
+            buf.seek(0)
+            return send_file(buf, mimetype='application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                           as_attachment=True, download_name='answer.docx')
+        
+        else:
+            buf = io.BytesIO(text.encode('utf-8'))
+            return send_file(buf, mimetype='text/markdown', as_attachment=True, download_name='answer.md')
+    
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        return jsonify({"status": "error", "error": str(e)}), 500
+
+
+@kb_bp.route('/api/download/<doc_id>', methods=['GET'])
+def download_doc(doc_id):
+    """下载原始文件"""
+    try:
+        user_id = getattr(g, 'user_id', 1) or 1
+        conn = _get_db()
+        c = conn.cursor()
+        c.execute('SELECT file_path, file_name FROM knowledge_docs WHERE doc_id=?', (doc_id,))
+        row = c.fetchone()
+        conn.close()
+        if not row or not row[0]:
+            return jsonify({"status": "error", "error": "文件不存在"}), 404
+        return send_file(row[0], as_attachment=True, download_name=row[1] or 'file')
+    except Exception as e:
+        return jsonify({"status": "error", "error": str(e)}), 500
+
+
+@kb_bp.route('/api/clear-history', methods=['POST'])
+def clear_history():
+    """清空对话历史"""
+    kb = get_knowledge_base(g.user_id if hasattr(g, 'user_id') else 1)
+    kb.clear_history()
+    return jsonify({"status": "success", "message": "对话历史已清空"})
+
+
+@kb_bp.route('/api/clear-cache', methods=['POST'])
+def clear_cache():
+    """清空回答缓存"""
+    kb = get_knowledge_base(g.user_id if hasattr(g, 'user_id') else 1)
+    kb.clear_cache()
+    return jsonify({"status": "success", "message": "缓存已清空"})
+
+_reindex_status = {"running": False, "done": 0, "total": 0, "failed": [], "current": ""}
+
+def _do_reindex(user_id):
+    global _reindex_status
+    conn = _get_db()
+    cur = conn.cursor()
+    cur.execute('SELECT doc_id, title, file_path, file_name FROM knowledge_docs WHERE user_id=?', (user_id,))
+    docs = cur.fetchall()
+    conn.close()
+    _reindex_status = {"running": True, "done": 0, "total": len(docs), "failed": [], "current": ""}
+
+    kb = get_knowledge_base(user_id)
+    kb.clear_cache()
+
+    for doc_id, title, file_path, file_name in docs:
+        _reindex_status["current"] = title
+        try:
+            if not file_path or not os.path.exists(file_path):
+                _reindex_status["failed"].append(f"{title}(文件不存在)")
+                continue
+            ext = os.path.splitext(file_path)[1].lower()
+            with open(file_path, 'rb') as f:
+                if ext in ['.xlsx', '.xls']:
+                    content = parse_excel_file(f)
+                elif ext == '.csv':
+                    content = parse_csv_file(f)
+                elif ext in ['.txt', '.md']:
+                    content = f.read().decode('utf-8', errors='ignore')
+                elif ext == '.pdf':
+                    import PyPDF2
+                    reader = PyPDF2.PdfReader(f)
+                    content = "\n".join([p.extract_text() for p in reader.pages])
+                elif ext in ['.doc', '.docx']:
+                    from docx import Document
+                    doc = Document(f)
+                    content = "\n".join([p.text for p in doc.paragraphs])
+                else:
+                    _reindex_status["failed"].append(f"{title}(不支持{ext})")
+                    continue
+            if not content or not content.strip():
+                _reindex_status["failed"].append(f"{title}(内容为空)")
+                continue
+            kb.delete_document(doc_id)
+            kb.add_document(doc_id, title, content, replace_same_title=False)
+            _reindex_status["done"] += 1
+        except Exception as e:
+            _reindex_status["failed"].append(f"{title}({str(e)[:50]})")
+    _reindex_status["running"] = False
+    _reindex_status["current"] = ""
+
+
+@kb_bp.route('/api/reindex-all', methods=['POST'])
+def reindex_all():
+    """后台重新索引所有文档"""
+    if _reindex_status["running"]:
+        return jsonify({"status": "running", "message": "索引进行中", "done": _reindex_status["done"], "total": _reindex_status["total"]})
+    import threading
+    user_id = g.user_id if hasattr(g, 'user_id') else 1
+    t = threading.Thread(target=_do_reindex, args=(user_id,), daemon=True)
+    t.start()
+    return jsonify({"status": "started", "message": "开始重新索引"})
+
+
+@kb_bp.route('/api/reindex-status', methods=['GET'])
+def reindex_status():
+    return jsonify(_reindex_status)
+
+
+@kb_bp.route('/api/search', methods=['GET'])
+def full_search():
+    """全文精确搜索（不经过AI）"""
+    keyword = request.args.get('q', '').strip()
+    if not keyword:
+        return jsonify({"status": "error", "error": "请输入搜索关键词"}), 400
+    kb = get_knowledge_base(g.user_id if hasattr(g, 'user_id') else 1)
+    results = kb.full_text_search(keyword, top_k=20)
+    return jsonify({"status": "success", "results": results, "count": len(results)})
+
+# ========== OneDrive 云盘集成（Microsoft Graph OAuth） ==========
+
+_CLOUD_SUPPORTED_EXT = ('.xlsx', '.xls', '.csv', '.txt', '.md', '.pdf', '.doc', '.docx',
+                        '.pptx', '.html', '.htm',
+                        '.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp')
+
+
+def _extract_local_file(path):
+    """按扩展名解析本地文件为知识库正文。"""
+    ext = os.path.splitext(path)[1].lower()
+    if ext in ('.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp'):
+        with open(path, 'rb') as f:
+            content = analyze_image_with_ai(f.read(), ext[1:])
+        if not content or content.startswith('图片识别失败'):
+            raise ValueError(content or '图片识别失败')
+        return '【图片识别结果】\n' + content
+    with open(path, 'rb') as f:
+        if ext in ('.xlsx', '.xls'):
+            return parse_excel_file(f)
+        if ext == '.csv':
+            return parse_csv_file(f)
+        if ext in ('.txt', '.md'):
+            return f.read().decode('utf-8', errors='ignore')
+        if ext == '.pdf':
+            import PyPDF2
+            return "\n".join([p.extract_text() for p in PyPDF2.PdfReader(f).pages])
+        if ext in ('.doc', '.docx'):
+            from docx import Document
+            return "\n".join([p.text for p in Document(f).paragraphs])
+        if ext == '.pptx':
+            from pptx import Presentation
+            prs = Presentation(f)
+            parts = []
+            for idx, slide in enumerate(prs.slides, 1):
+                parts.append('【第 %d 页】' % idx)
+                for shape in slide.shapes:
+                    if shape.has_text_frame and shape.text_frame.text.strip():
+                        parts.append(shape.text_frame.text.strip())
+                    if getattr(shape, 'has_table', False) and shape.has_table:
+                        for row in shape.table.rows:
+                            cells = [c.text.strip() for c in row.cells]
+                            if any(cells):
+                                parts.append(' | '.join(cells))
+                if slide.has_notes_slide and slide.notes_slide.notes_text_frame.text.strip():
+                    parts.append('备注：' + slide.notes_slide.notes_text_frame.text.strip())
+            return "\n".join(parts)
+        if ext in ('.html', '.htm'):
+            from bs4 import BeautifulSoup
+            raw = f.read().decode('utf-8', errors='ignore')
+            soup = BeautifulSoup(raw, 'html.parser')
+            for tag in soup(['script', 'style', 'noscript']):
+                tag.decompose()
+            return soup.get_text('\n', strip=True)
+    raise ValueError('不支持的文件格式: %s' % ext)
+
+
+def _indexed_chunks_by_doc(user_id):
+    """直接读 Chroma 元数据统计每个文档的片段数，避免把整库向量载入内存。"""
+    kb_path = os.path.join(
+        os.path.abspath(os.environ.get('DB_DIR', r'D:\app\data')),
+        'knowledge_base', 'user_%s' % user_id, 'chroma.sqlite3')
+    if os.path.exists(kb_path):
+        try:
+            conn = sqlite3.connect('file:%s?mode=ro' % kb_path.replace('\\', '/'), uri=True, timeout=5)
+            rows = conn.execute(
+                "SELECT string_value, COUNT(*) FROM embedding_metadata "
+                "WHERE key='doc_id' GROUP BY string_value").fetchall()
+            conn.close()
+            return {r[0]: int(r[1]) for r in rows if r[0]}
+        except Exception as e:
+            logger.warning('读取 Chroma 元数据统计失败，回退 list_documents: %s', e)
+    return {d.get('doc_id'): int(d.get('chunk_count') or 0)
+            for d in get_knowledge_base(user_id).list_documents()}
+
+
+def _indexed_file_meta(user_id):
+    """每个已入库文件入库时的 mtime / size，用于判断目录源里的文件是否被改过。"""
+    conn = _get_db()
+    try:
+        rows = conn.execute(
+            'SELECT doc_id, file_mtime, file_size FROM knowledge_docs WHERE user_id=?',
+            (user_id,)).fetchall()
+        return {r['doc_id']: (int(r['file_mtime'] or 0), int(r['file_size'] or 0)) for r in rows}
+    except Exception as e:
+        logger.warning('读取文件指纹失败: %s', e)
+        return {}
+    finally:
+        conn.close()
+
+
+def _cloud_file_rows(user_id):
+    """本地 OneDrive 备份目录里的文件清单与索引状态。"""
+    from services import onedrive
+    folder = onedrive.get_local_folder()
+    if not folder or not os.path.isdir(folder):
+        return [], folder
+    indexed = _indexed_chunks_by_doc(user_id)
+    rows = []
+    for root, _dirs, files in os.walk(folder):
+        for name in files:
+            path = os.path.join(root, name)
+            ext = os.path.splitext(name)[1].lower()
+            doc_id = ''
+            if name.startswith('doc_') and '_' in name:
+                candidate = name.split('_', 1)[0] + '_' + name.split('_', 1)[1][:8]
+                if len(candidate) == 12:
+                    doc_id = candidate
+            display = name
+            if doc_id and name.startswith(doc_id + '_'):
+                display = name[len(doc_id) + 1:]
+            try:
+                size = os.path.getsize(path)
+            except OSError:
+                size = 0
+            chunks = indexed.get(doc_id, 0)
+            rows.append({
+                'file_name': display,
+                'stored_name': name,
+                'relative_path': os.path.relpath(path, folder),
+                'doc_id': doc_id,
+                'size': size,
+                'supported': ext in _CLOUD_SUPPORTED_EXT,
+                'indexed': chunks > 0,
+                'chunks': chunks,
+            })
+    rows.sort(key=lambda x: x['file_name'].lower())
+    return rows, folder
+
+
+@kb_bp.route('/cloud/files', methods=['GET'])
+def cloud_files():
+    user_id = getattr(g, 'user_id', 1) or 1
+    rows, folder = _cloud_file_rows(user_id)
+    return jsonify({
+        'status': 'success',
+        'folder': folder,
+        'total': len(rows),
+        'indexed': sum(1 for r in rows if r['indexed']),
+        'missing': sum(1 for r in rows if not r['indexed']),
+        'files': rows,
+    })
+
+
+@kb_bp.route('/cloud/index-files', methods=['POST'])
+def cloud_index_files():
+    """把 OneDrive 目录中尚未索引的文件补入知识库。"""
+    user_id = getattr(g, 'user_id', 1) or 1
+    rows, _folder = _cloud_file_rows(user_id)
+    kb = get_knowledge_base(user_id)
+    existing = {d.get('doc_id'): d for d in kb.list_documents()}
+    titles = {str(d.get('title') or '') for d in existing.values()}
+
+    done, failed = 0, []
+    for row in rows:
+        if row['indexed'] or not row['supported']:
+            continue
+        path = os.path.join(_folder, row['relative_path'])
+        doc_id = row['doc_id']
+        if not doc_id or doc_id in existing:
+            import hashlib
+            doc_id = 'doc_' + hashlib.md5(path.encode('utf-8')).hexdigest()[:8]
+        try:
+            content = _extract_local_file(path)
+            if not content or not content.strip():
+                failed.append(f"{row['file_name']}(内容为空)")
+                continue
+            title = os.path.splitext(row['file_name'])[0]
+            if title in titles:
+                title = f'{title} · {doc_id}'
+            if not kb.add_document(doc_id, title, content, replace_same_title=False):
+                failed.append(f"{row['file_name']}(建立索引失败)")
+                continue
+            conn = _get_db()
+            cur = conn.cursor()
+            cur.execute('SELECT 1 FROM knowledge_docs WHERE doc_id=?', (doc_id,))
+            if cur.fetchone():
+                cur.execute('UPDATE knowledge_docs SET title=?, file_path=?, file_name=?, updated_at=? WHERE doc_id=?',
+                            (title, path, row['file_name'], datetime.now(), doc_id))
+            else:
+                cur.execute('INSERT INTO knowledge_docs (doc_id, user_id, title, file_path, file_name) VALUES (?,?,?,?,?)',
+                            (doc_id, user_id, title, path, row['file_name']))
+            conn.commit()
+            conn.close()
+            titles.add(title)
+            existing[doc_id] = {'doc_id': doc_id, 'title': title}
+            done += 1
+        except Exception as e:
+            logger.warning('导入 OneDrive 文件失败 %s: %s', row['file_name'], e)
+            failed.append(f"{row['file_name']}({str(e)[:60]})")
+    return jsonify({'status': 'success', 'done': done, 'failed': failed})
+
+
+# ========== OneDrive 工作目录数据源（递归扫描 + 后台导入） ==========
+
+@kb_bp.route('/workspace/files', methods=['GET'])
+def workspace_files():
+    """扫描真实 OneDrive 工作目录，返回逐文件索引状态。"""
+    from services import kb_workspace
+    rows, sources = kb_workspace.scan(force=request.args.get('force') == '1')
+    data = kb_workspace.summary(rows)
+    data.update({
+        'status': 'success',
+        'sources': [{'label': s[0], 'path': s[1]} for s in sources],
+        'source_config': kb_workspace.get_source_config(),
+        'files': [{k: r.get(k) for k in ('file_name', 'relative_path', 'folder', 'sub_folder',
+                                         'doc_id', 'size', 'supported', 'indexed', 'chunks',
+                                         'selected', 'duplicate_of')}
+                  for r in rows],
+        'job': kb_workspace.job_state(),
+    })
+    return jsonify(data)
+
+
+@kb_bp.route('/workspace/source', methods=['GET', 'POST'])
+def workspace_source():
+    """读取/修改要索引的目录（由用户在页面上输入）。"""
+    from services import kb_workspace
+    if request.method == 'GET':
+        return jsonify({'status': 'success', 'config': kb_workspace.get_source_config()})
+    payload = request.get_json(silent=True) or {}
+    result = kb_workspace.set_source_dir(payload.get('dir') or '')
+    if result.get('status') == 'success':
+        # 目录变了，旧队列作废
+        kb_workspace.stop_index()
+    return jsonify(result)
+
+
+@kb_bp.route('/workspace/index', methods=['POST'])
+def workspace_index():
+    """把未索引的工作目录文件放入后台队列逐个入库。"""
+    from services import kb_workspace
+    payload = request.get_json(silent=True) or {}
+    folder = (payload.get('folder') or '').strip()
+    started = kb_workspace.start_index(folder_filter=folder)
+    return jsonify({'status': 'success', 'started': started.get('started'),
+                    'job': kb_workspace.job_state()})
+
+
+@kb_bp.route('/workspace/index-status', methods=['GET'])
+def workspace_index_status():
+    from services import kb_workspace
+    return jsonify({'status': 'success', 'job': kb_workspace.job_state()})
+
+
+@kb_bp.route('/workspace/index-stop', methods=['POST'])
+def workspace_index_stop():
+    from services import kb_workspace
+    return jsonify({'status': 'success', 'job': kb_workspace.stop_index()})
+
+
+@kb_bp.route('/sources', methods=['GET', 'POST'])
+def kb_sources_api():
+    """数据源：列表 / 新增（目录、链接、手动输入）。"""
+    from services import kb_sources
+    user_id = getattr(g, 'user_id', 1) or 1
+    if request.method == 'GET':
+        items = kb_sources.list_sources(user_id)
+        # 首次进入页面时补一条目录源（仅首次；用户删除后不再自动重建）
+        source = kb_sources.dir_source(user_id)
+        if source and not any(s['id'] == source['id'] for s in items):
+            items.insert(0, source)
+        kb_sources.ensure_dir_metadata_async(user_id)
+        from services.ai.knowledge_base import get_knowledge_base
+        docs = get_knowledge_base(user_id).list_documents()
+        stats = {}
+        for doc in docs:
+            sid = doc.get('source_id')
+            if sid:
+                stats[sid] = stats.get(sid, 0) + 1
+        dir_stats, dir_jobs = {}, {}
+        for src in items:
+            if src['type'] != 'dir':
+                continue
+            info = kb_sources.dir_scan(src['id'], user_id, force=False)
+            if info.get('status') == 'success':
+                dir_stats[src['id']] = {
+                    'path': info.get('path'),
+                    'supported': info.get('supported', 0),
+                    'indexed': info.get('indexed', 0),
+                    'missing': info.get('missing', 0),
+                    'superseded': info.get('superseded', 0),
+                    'total_files': info.get('total_files', 0),
+                }
+            else:
+                dir_stats[src['id']] = {'path': (src.get('config') or {}).get('path'),
+                                        'error': info.get('error') or '',
+                                        'supported': 0, 'indexed': 0, 'missing': 0,
+                                        'superseded': 0, 'total_files': 0}
+            dir_jobs[src['id']] = info.get('job') or {}
+        return jsonify({'status': 'success', 'sources': items, 'stats': stats,
+                        'dir_stats': dir_stats, 'dir_jobs': dir_jobs,
+                        'cr_stats': kb_sources.cr_stats(user_id),
+                        'cr_projects': kb_sources.cr_projects(user_id),
+                        'docs_dir': kb_sources.docs_dir(),
+                        'scheduler': kb_sources.scheduler_state()})
+    payload = request.get_json(silent=True) or {}
+    stype = (payload.get('type') or '').strip().lower()
+    if stype == 'note':
+        result = kb_sources.add_note(payload.get('title') or '', payload.get('content') or '',
+                                     payload.get('source_id') or None, user_id)
+    elif stype == 'dir':
+        result = kb_sources.create_source('dir', payload.get('name') or '',
+                                          {'path': payload.get('path') or ''}, user_id)
+    else:
+        config = {'url': (payload.get('url') or '').strip(),
+                  'name': payload.get('name') or ''}
+        result = kb_sources.create_source(stype, payload.get('name') or config['url'],
+                                          config, user_id)
+        if result.get('status') == 'success':
+            kb_sources.sync_source(result['source']['id'], user_id)
+            result['source'] = kb_sources.get_source(result['source']['id'], user_id)
+    code = 200 if result.get('status') == 'success' else 400
+    return jsonify(result), code
+
+
+@kb_bp.route('/sources/<int:source_id>', methods=['GET', 'PATCH', 'DELETE'])
+def kb_source_api(source_id):
+    from services import kb_sources
+    user_id = getattr(g, 'user_id', 1) or 1
+    if request.method == 'GET':
+        source = kb_sources.get_source(source_id, user_id)
+        if not source:
+            return jsonify({'status': 'error', 'error': '数据源不存在'}), 404
+        return jsonify({'status': 'success', 'source': source,
+                        'docs': kb_sources.docs_of_source(source_id, user_id)})
+    if request.method == 'DELETE':
+        result = kb_sources.delete_source(source_id, user_id)
+        return jsonify(result)
+    payload = request.get_json(silent=True) or {}
+    before = kb_sources.get_source(source_id, user_id) or {}
+    result = kb_sources.update_source(source_id, user_id, **{
+        k: v for k, v in payload.items() if k in ('name', 'config', 'enabled')})
+    if result.get('status') == 'success' and before.get('type') == 'dir':
+        old_path = (before.get('config') or {}).get('path') or ''
+        new_path = (result.get('source', {}).get('config') or {}).get('path') or ''
+        if old_path and os.path.normcase(os.path.abspath(old_path)) != os.path.normcase(os.path.abspath(new_path or old_path)):
+            from services import kb_workspace
+            kb_workspace.stop_index(source_id)
+            kb_workspace.invalidate(old_path)
+            kb_workspace.invalidate(new_path)
+    return jsonify(result)
+
+
+@kb_bp.route('/sources/<int:source_id>/sync', methods=['POST'])
+def kb_source_sync_api(source_id):
+    from services import kb_sources
+    user_id = getattr(g, 'user_id', 1) or 1
+    result = kb_sources.sync_source(source_id, user_id)
+    return jsonify(result)
+
+
+@kb_bp.route('/sources/<int:source_id>/scan', methods=['POST'])
+def kb_source_scan_api(source_id):
+    """目录源：重新扫描，返回文件统计。"""
+    from services import kb_sources
+    user_id = getattr(g, 'user_id', 1) or 1
+    result = kb_sources.dir_scan(source_id, user_id, force=True)
+    code = 200 if result.get('status') == 'success' else 400
+    return jsonify(result), code
+
+
+@kb_bp.route('/sources/<int:source_id>/import', methods=['POST'])
+def kb_source_import_api(source_id):
+    """目录源：后台导入未索引文件（每个源独立队列）。"""
+    from services import kb_sources
+    user_id = getattr(g, 'user_id', 1) or 1
+    payload = request.get_json(silent=True) or {}
+    result = kb_sources.dir_import(source_id, user_id,
+                                   (payload.get('folder') or '').strip())
+    code = 200 if result.get('status') == 'success' else 400
+    return jsonify(result), code
+
+
+@kb_bp.route('/sources/<int:source_id>/job', methods=['GET'])
+def kb_source_job_api(source_id):
+    from services import kb_sources
+    user_id = getattr(g, 'user_id', 1) or 1
+    result = kb_sources.dir_job(source_id, user_id)
+    code = 200 if result.get('status') == 'success' else 404
+    return jsonify(result), code
+
+
+@kb_bp.route('/sources/<int:source_id>/stop', methods=['POST'])
+def kb_source_stop_api(source_id):
+    from services import kb_sources
+    user_id = getattr(g, 'user_id', 1) or 1
+    return jsonify(kb_sources.dir_stop(source_id, user_id))
+
+
+@kb_bp.route('/sources/<int:source_id>/docs', methods=['GET'])
+def kb_source_docs_api(source_id):
+    from services import kb_sources
+    user_id = getattr(g, 'user_id', 1) or 1
+    docs = kb_sources.docs_of_source(source_id, user_id)
+    source = kb_sources.get_source(source_id, user_id)
+    return jsonify({'status': 'success', 'source': source, 'documents': docs})
+
+
+@kb_bp.route('/sources/pull', methods=['POST'])
+def kb_sources_pull_api():
+    """手动触发一次每日拉取（排查用）。"""
+    from services import kb_sources
+    user_id = getattr(g, 'user_id', 1) or 1
+    return jsonify({'status': 'success', 'result': kb_sources.run_daily_pull(user_id)})
+
+
+@kb_bp.route('/cloud/status', methods=['GET'])
+def cloud_status():
+    from services import onedrive
+    user_id = g.user_id if hasattr(g, 'user_id') else 1
+    return jsonify(onedrive.get_status(user_id))
+
+
+@kb_bp.route('/onedrive/authorize', methods=['GET'])
+def onedrive_authorize():
+    """跳转到 Microsoft 授权页。"""
+    from services import onedrive
+    if not onedrive.is_configured():
+        return redirect(url_for('knowledge_base.index', onedrive='not_configured'))
+    state = secrets.token_urlsafe(24)
+    session['onedrive_oauth_state'] = state
+    return redirect(onedrive.get_auth_url(state))
+
+
+@kb_bp.route('/onedrive/callback', methods=['GET'])
+def onedrive_callback():
+    """Microsoft OAuth 回调：校验 state、换 token、绑定当前用户。"""
+    from services import onedrive
+    error = (request.args.get('error') or '').strip()
+    if error:
+        logger.warning('OneDrive 授权被拒绝: %s', error)
+        return redirect(url_for('knowledge_base.index', onedrive='error'))
+
+    state = (request.args.get('state') or '').strip()
+    expected = session.pop('onedrive_oauth_state', '')
+    if not expected or state != expected:
+        logger.warning('OneDrive OAuth state 校验失败')
+        return redirect(url_for('knowledge_base.index', onedrive='invalid_state'))
+
+    code = (request.args.get('code') or '').strip()
+    if not code:
+        return redirect(url_for('knowledge_base.index', onedrive='error'))
+
+    user_id = g.user_id if hasattr(g, 'user_id') else session.get('user_id', 1)
+    try:
+        tokens = onedrive.exchange_code(code)
+        onedrive.save_tokens(user_id, tokens)
+    except Exception as exc:
+        logger.warning('OneDrive 授权回调失败: %s', exc)
+        return redirect(url_for('knowledge_base.index', onedrive='error'))
+    return redirect(url_for('knowledge_base.index', onedrive='connected'))
+
+
+@kb_bp.route('/cloud/unbind', methods=['POST'])
+def cloud_unbind():
+    from services import onedrive
+    user_id = g.user_id if hasattr(g, 'user_id') else 1
+    onedrive.unbind(user_id)
+    return jsonify({"status": "success", "message": "已解绑 OneDrive"})
+
+
+@kb_bp.route('/cloud/sync', methods=['POST'])
+def cloud_sync():
+    """将本地所有原始文档上传到 OneDrive。"""
+    from services import onedrive
+    user_id = g.user_id if hasattr(g, 'user_id') else 1
+    if not onedrive.is_backup_available(user_id):
+        return jsonify({"status": "error", "error": "未找到可用 OneDrive（未绑定 OAuth，且本机无 OneDrive 同步目录）"}), 400
+
+    conn = _get_db()
+    cur = conn.cursor()
+    cur.execute('SELECT doc_id, title, file_path, file_name FROM knowledge_docs WHERE user_id=? AND file_path != ""', (user_id,))
+    docs = cur.fetchall()
+    conn.close()
+
+    success = 0
+    failed = []
+    for doc_id, title, file_path, file_name in docs:
+        try:
+            if file_path and os.path.exists(file_path):
+                remote_name = f'{doc_id}_{file_name}'
+                file_id = onedrive.upload_file(user_id, file_path, remote_name)
+                if file_id:
+                    success += 1
+                else:
+                    failed.append(title)
+        except Exception as e:
+            logger.warning('同步 OneDrive 失败 %s: %s', title, e)
+            failed.append(f'{title}')
+
+    return jsonify({"status": "success", "message": f"同步完成: {success}个成功, {len(failed)}个失败", "failed": failed})
+
+
+# ========== 本地文件夹扫描导入 ==========
+
+@kb_bp.route('/api/scan-folder', methods=['POST'])
+def scan_folder():
+    """扫描本地文件夹，自动导入新文件（用户可直接复制文件到该目录）"""
+    import shutil
+    data = request.get_json(silent=True) or {}
+    user_id = getattr(g, 'user_id', 1) or 1
+
+    # 默认扫描目录，也可自定义
+    default_dir = os.path.abspath(os.path.join('data', 'kb_files', f'user_{user_id}'))
+    watch_dir = os.path.abspath(data.get('folder', '') or default_dir)
+    inbox_dir = os.path.abspath(os.path.join('data', 'kb_inbox', f'user_{user_id}'))
+
+    results = {'added': [], 'skipped': [], 'failed': [], 'watch_dir': '', 'inbox_dir': inbox_dir}
+
+    # 确保收件箱目录存在
+    os.makedirs(inbox_dir, exist_ok=True)
+    results['watch_dir'] = inbox_dir
+
+    supported = {'.txt', '.md', '.pdf', '.docx', '.xlsx', '.xls', '.csv', '.png', '.jpg', '.jpeg'}
+
+    # 查询已入库文件名
+    conn = _get_db()
+    cur = conn.cursor()
+    cur.execute('SELECT file_name FROM knowledge_docs WHERE user_id=?', (user_id,))
+    existing = {row[0] for row in cur.fetchall()}
+    conn.close()
+
+    kb = get_knowledge_base(user_id)
+    upload_dir = default_dir
+    os.makedirs(upload_dir, exist_ok=True)
+
+    def _import_file(fpath, original_name):
+        """解析并导入单个文件"""
+        ext = os.path.splitext(original_name)[1].lower()
+        doc_id = f"doc_{os.urandom(4).hex()}"
+        title = os.path.splitext(original_name)[0]
+        content = ''
+
+        if ext == '.csv':
+            with open(fpath, 'rb') as f:
+                content = parse_csv_file(f)
+        elif ext in ('.xlsx', '.xls'):
+            with open(fpath, 'rb') as f:
+                content = parse_excel_file(f)
+        elif ext in ('.txt', '.md'):
+            with open(fpath, 'r', encoding='utf-8', errors='ignore') as f:
+                content = f.read()
+        elif ext == '.pdf':
+            import PyPDF2
+            reader = PyPDF2.PdfReader(fpath)
+            content = "\n".join([p.extract_text() or '' for p in reader.pages])
+        elif ext in ('.doc', '.docx'):
+            from docx import Document
+            doc = Document(fpath)
+            content = "\n".join([p.text for p in doc.paragraphs])
+        elif ext in ('.png', '.jpg', '.jpeg'):
+            # 图片走多模态
+            content = analyze_image_with_ai(fpath) or f'图片: {original_name}'
+        else:
+            return False, '不支持的格式'
+
+        if not content or not content.strip():
+            return False, '内容为空'
+
+        ok = kb.add_document(doc_id, title, content)
+        if not ok:
+            return False, '索引失败'
+
+        # 复制到正式目录并登记
+        safe_name = original_name.replace('/', '_').replace('\\', '_')
+        saved_path = os.path.join(upload_dir, f'{doc_id}_{safe_name}')
+        if os.path.abspath(fpath) != os.path.abspath(saved_path):
+            shutil.copy2(fpath, saved_path)
+
+        conn = _get_db()
+        cur = conn.cursor()
+        cur.execute('INSERT OR IGNORE INTO knowledge_docs (doc_id, user_id, title, file_path, file_name) VALUES (?,?,?,?,?)',
+                   (doc_id, user_id, title, saved_path, original_name))
+        conn.commit()
+        conn.close()
+        return True, doc_id
+
+    # 扫描收件箱目录
+    for scan_dir in [inbox_dir]:
+        if not os.path.isdir(scan_dir):
+            continue
+        for fname in sorted(os.listdir(scan_dir)):
+            fpath = os.path.join(scan_dir, fname)
+            if not os.path.isfile(fpath):
+                continue
+            ext = os.path.splitext(fname)[1].lower()
+            if ext not in supported:
+                continue
+            # 去掉doc_id前缀来比对原始文件名
+            base_name = fname
+            if base_name in existing:
+                results['skipped'].append(base_name)
+                continue
+            try:
+                ok, info = _import_file(fpath, base_name)
+                if ok:
+                    results['added'].append(base_name)
+                    existing.add(base_name)
+                else:
+                    results['failed'].append(f'{base_name}({info})')
+            except Exception as e:
+                results['failed'].append(f'{base_name}({str(e)[:50]})')
+
+    return jsonify({"status": "success", **results})

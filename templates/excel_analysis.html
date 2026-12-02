@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CR问题分析工具</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231d1d1f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><line x1='18' y1='20' x2='18' y2='10'/><line x1='12' y1='20' x2='12' y2='4'/><line x1='6' y1='20' x2='6' y2='14'/></svg>">
+    <link rel="stylesheet" href="/static/css/theme.css?v={{ STATIC_VERSION }}">
+    <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <!-- v8.0: Chart.js 不再首屏同步加载，首次出图/切换图表时由 PTLoader 按需加载 -->
+    <link rel="stylesheet" href="/static/css/excel_analysis.css?v={{ STATIC_VERSION }}">
+    <script>
+        window.__APP_CONFIG__ = {
+            isCloudEnv: {{ 'true' if is_cloud_env else 'false' }},
+            maxUploadMb: {{ max_upload_mb if max_upload_mb is defined and max_upload_mb else (config.MAX_CONTENT_LENGTH // 1024 // 1024) }}
+        };
+    </script>
+    <link rel="stylesheet" href="/static/css/ux-enhancements.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/de-ai.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/components.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/mobile.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/design-system.css?v={{ STATIC_VERSION }}">
+    <meta name="theme-color" content="#0b0d14">
+    <meta name="msapplication-TileColor" content="#0b0d14">
+    <meta name="msapplication-navbutton-color" content="#0b0d14">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<!-- first-screen-compose -->
+<style>
+/* 页首不留垂直断档：内容从顶部排起，不足一屏时在底部自然收尾 */
+@media (min-height: 640px) {
+  .container { min-height: calc(100vh - 116px); display: flex; flex-direction: column; justify-content: flex-start; }
+}
+body .container.xa-page { max-width: 1120px !important; margin: 0 auto !important; padding: 24px 24px 48px !important; }
+.upload-area { max-width: 880px; margin: 0 auto; padding: 40px 32px !important; }
+.upload-area + * { max-width: 880px; margin-left: auto; margin-right: auto; }
+</style>
+</head>
+<body>
+{% include '_navbar.html' %}
+
+    <div id="cloudEnvBanner" style="display:none;background: var(--ds-bg-elevated);border-left:4px solid var(--ds-warning);padding:10px 18px;font-size:13px;color:var(--ds-text-secondary);">
+        <strong style="color:var(--ds-text);">云端模式</strong>：当前部署在共享云环境。大文件（>20MB 的 HTML 格式 xls）可能因内存不足解析失败，建议<a href="https://github.com/wangys38-cyber/CR-tools" target="_blank" style="color:var(--ds-link);text-decoration:underline;">本地部署</a>获得最佳体验。
+    </div>
+
+    <!-- 历史记录面板 -->
+    <div id="historyPanel" style="display:none;position:fixed;top:60px;right:20px;width:380px;max-height:70vh;background:var(--ds-bg-elevated);border-radius:var(--ds-radius-xl);box-shadow:var(--ds-shadow-lg);z-index:10000;overflow:hidden;border:1px solid var(--ds-border-light);">
+        <div style="padding:14px 18px;border-bottom:1px solid var(--ds-border-light);display:flex;justify-content:space-between;align-items:center;">
+            <h3 style="margin:0;font-size:15px;font-weight:600;color:var(--ds-text);">最近分析记录</h3>
+            <button onclick="toggleHistoryPanel()" style="background:none;border:none;cursor:pointer;font-size:18px;color:var(--ds-text-secondary);padding:0 4px;">×</button>
+        </div>
+        <div id="historyList" style="max-height:calc(70vh - 50px);overflow-y:auto;padding:8px;"></div>
+    </div>
+
+    <div class="container xa-page">
+        <!-- Step 1: Upload -->
+        <div class="card" id="uploadCard">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+                <h3 style="margin:0;color:var(--ds-text);">CR问题分析</h3>
+                <button class="btn btn-secondary btn-sm" onclick="toggleHistoryPanel()">历史记录</button>
+            </div>
+            <div class="upload-area" id="uploadArea">
+                <div class="icon" style="background:var(--ds-bg);border:none;">
+                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--ds-text)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                </div>
+                <h3>上传Excel/CSV文件</h3>
+                <p>支持 .xlsx / .xls / .csv 格式，包含模块、研发、状态、日期等字段的问题列表</p>
+                <input type="file" id="fileInput" accept=".xlsx,.xls,.csv">
+            </div>
+            <div style="text-align:center;margin-top:12px;">
+                <button type="button" class="btn btn-secondary btn-sm" onclick="edartOpen()">从 eDart / Jira 直连拉取（免手动导出 CSV）</button>
+            </div>
+
+            <div class="file-info" id="fileInfo">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                <span class="name" id="fileName"></span>
+                <button class="remove" onclick="removeFile()">×</button>
+            </div>
+
+            <div class="error-msg" id="errorMsg"></div>
+
+            <div class="analyzing" id="analyzing">
+                <div class="spinner"></div>
+                <p>正在解析Excel数据...</p>
+                <div class="progress-bar" id="analysisProgressBar" style="display:none;width:200px;height:6px;background:var(--ds-bg-secondary);border-radius:3px;margin-top:12px;overflow:hidden;">
+                    <div id="analysisProgressFill" style="height:100%;width:0%;background:var(--ds-accent);border-radius:3px;transition:width 0.3s ease;"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Step 2: Sheet & Column Config -->
+        <div class="card columns-config" id="columnConfigCard">
+            <h3 style="color:var(--ds-text);">字段映射确认</h3>
+            <p style="color: var(--ds-text-secondary); font-size: 13px; margin-bottom: 12px;">
+                系统已自动识别关键字段，请确认或手动调整映射关系。悬停可查看系统检测的列：
+            </p>
+            <div id="sheetSelector" style="display:none; margin-bottom: 16px; padding: 14px 18px; background: var(--ds-bg-elevated); border: 1px solid var(--ds-border-light); border-radius: var(--ds-radius-lg);">
+                <label style="font-size: 13px; color: var(--ds-text); margin-right: 12px; font-weight: 600;">选择工作表：</label>
+                <select id="sheetSelect" style="padding: 8px 12px; border: 1px solid var(--ds-border); border-radius: var(--ds-radius-md); font-size: 13px; background: var(--ds-bg); color:var(--ds-text); min-width: 220px; cursor: pointer;"></select>
+            </div>
+            <div class="detected-info" id="detectedInfo"></div>
+            <div class="column-grid" id="columnGrid"></div>
+            <div class="btn-group">
+                <button class="btn btn-secondary" onclick="resetAll()">重新选择文件</button>
+                <button class="btn btn-primary" onclick="confirmColumns()">开始分析</button>
+            </div>
+        </div>
+
+        <!-- v8.0: 流式预览卡片（后台全量分析期间先展示前100行 + 总行数） -->
+        <div class="card" id="streamPreviewCard" style="display:none;">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;gap:12px;flex-wrap:wrap;">
+                <h3 style="margin:0;font-size:16px;font-weight:600;color:var(--ds-text);">数据预览</h3>
+                <span id="streamPreviewMeta" style="font-size:12px;color:var(--ds-text-secondary);"></span>
+            </div>
+            <div id="streamPreviewTableWrap" style="max-height:420px;overflow:auto;border:1px solid var(--ds-border-light);border-radius:var(--ds-radius-md);"></div>
+            <p style="font-size:12px;color:var(--ds-text-secondary);margin:10px 2px 0;">后台正在进行全量分析，预览数据不影响分析进度；分析完成后本预览自动收起。</p>
+        </div>
+
+        <!-- Step 3: Results -->
+        <div class="card result-section" id="resultCard">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px;flex-wrap:wrap;gap:12px;">
+                <h2 style="font-size:20px;font-weight:600;margin:0;display:flex;align-items:center;gap:8px;color:var(--ds-text);">
+                    CR 分析报告
+                    <span id="reportFileName" style="font-size:13px;font-weight:400;color:var(--ds-text-secondary);"></span>
+                </h2>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    <button class="btn btn-secondary" id="exportTrendBtn" onclick="exportToBugTrend()" style="display:none;padding:8px 16px;font-size:13px;">
+                        导入趋势看板
+                    </button>
+                    <button class="btn btn-secondary" id="generateFixPlanBtn" onclick="generateFixPlan()" style="display:none;padding:8px 16px;font-size:13px;">
+                        生成修复计划
+                    </button>
+                    <button class="btn btn-primary" id="pushFeishuBtn" onclick="pushToFeishu()" style="display:none;padding:8px 16px;font-size:13px;">
+                        推送到飞书
+                    </button>
+                    <button class="btn btn-secondary" id="exportCsvBtn" onclick="exportAnalysisToCSV()" style="display:none;padding:8px 16px;font-size:13px;">
+                        导出CSV
+                    </button>
+                    <button class="btn btn-secondary" id="exportEmailBtn" onclick="pushToEmail()" style="display:none;padding:8px 16px;font-size:13px;">
+                        生成邮件
+                    </button>
+                    <button class="btn btn-secondary" onclick="extractToKnowledgeGraph()" style="display:none;padding:8px 16px;font-size:13px;" id="extractKgBtn">
+                        抽取到知识图谱
+                    </button>
+                    <button class="btn btn-secondary" onclick="syncToKnowledgeBase()" style="display:none;padding:8px 16px;font-size:13px;" id="syncKbBtn">
+                        同步到知识库
+                    </button>
+                </div>
+            </div>
+            <div id="severityInfo" class="util-hidden"></div>
+            <div class="summary-grid" id="summaryGrid"></div>
+
+            <!-- Labels 筛选栏 -->
+            <div id="labelFilterBar" style="display:none;margin:20px 0;padding:16px 20px;background:var(--ds-bg-elevated);border:1px solid var(--ds-border-light);border-radius:var(--ds-radius-lg);">
+                <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+                    <span style="font-size:13px;font-weight:600;color:var(--ds-text);white-space:nowrap;">Labels 筛选：</span>
+                    <div style="position:relative;flex:1;min-width:240px;max-width:480px;">
+                        <button type="button" id="labelFilterToggle" onclick="toggleLabelDropdown()" style="width:100%;padding:8px 12px;border:1px solid var(--ds-border);border-radius:var(--ds-radius-md);background:var(--ds-bg);color:var(--ds-text);font-size:13px;text-align:left;cursor:pointer;display:flex;justify-content:space-between;align-items:center;">
+                            <span id="labelFilterText" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">全部 Labels</span>
+                            <span style="margin-left:8px;flex-shrink:0;">&#9662;</span>
+                        </button>
+                        <div id="labelDropdown" style="display:none;position:absolute;top:100%;left:0;right:0;margin-top:4px;background:var(--ds-bg);border:1px solid var(--ds-border);border-radius:var(--ds-radius-md);box-shadow:var(--ds-shadow-lg);max-height:280px;overflow-y:auto;z-index:100;padding:8px 0;">
+                            <div id="labelDropdownList"></div>
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-primary" id="labelFilterClearBtn" onclick="clearLabelFilter()" style="padding:8px 16px;font-size:13px;display:none;">清除筛选</button>
+                    <span id="labelFilterCount" style="font-size:12px;color:var(--ds-text-secondary);white-space:nowrap;"></span>
+                </div>
+            </div>
+
+            <div class="tabs">
+                <button class="tab active" data-tab="suggestions" onclick="switchTab('suggestions')">智能分析</button>
+                <button class="tab" data-tab="modules" onclick="switchTab('modules')">模块统计</button>
+                <button class="tab" data-tab="stability" onclick="switchTab('stability')">稳定性分析</button>
+                <button class="tab" data-tab="developers" onclick="switchTab('developers')">研发统计</button>
+                <button class="tab" data-tab="daily" onclick="switchTab('daily')">每日趋势</button>
+                <button class="tab" data-tab="version-compare" onclick="switchTab('version-compare')">版本对比</button>
+                <button class="tab" data-tab="prediction" onclick="switchTab('prediction')">趋势预测</button>
+                <button class="tab" data-tab="developer-load" onclick="switchTab('developer-load')">负载分析</button>
+            </div>
+
+            <div class="tab-content active" id="tab-suggestions">
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:28px;">
+                    <div class="chart-card" style="background: var(--ds-bg-elevated);border-radius:var(--ds-radius-lg);padding:24px;box-shadow:var(--ds-shadow-sm);border:1px solid var(--ds-border-light);">
+                        <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;color:var(--ds-text);">模块问题分布</h3>
+                        <canvas id="modulePieChart" style="max-height:280px;"></canvas>
+                    </div>
+                    <div class="chart-card" style="background: var(--ds-bg-elevated);border-radius:var(--ds-radius-lg);padding:24px;box-shadow:var(--ds-shadow-sm);border:1px solid var(--ds-border-light);">
+                        <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;color:var(--ds-text);">模块问题柱状图</h3>
+                        <div id="moduleBarWrap" style="height:280px;position:relative;"><canvas id="moduleBarChart"></canvas></div>
+                    </div>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:28px;">
+                    <div class="chart-card" style="background: var(--ds-bg-elevated);border-radius:var(--ds-radius-lg);padding:24px;box-shadow:var(--ds-shadow-sm);border:1px solid var(--ds-border-light);">
+                        <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;color:var(--ds-text);">严重程度分布（模块×严重度）</h3>
+                        <div id="severityStackedWrap" style="height:280px;position:relative;"><canvas id="severityStackedChart"></canvas></div>
+                    </div>
+                    <div class="chart-card" style="background: var(--ds-bg-elevated);border-radius:var(--ds-radius-lg);padding:24px;box-shadow:var(--ds-shadow-sm);border:1px solid var(--ds-border-light);">
+                        <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;color:var(--ds-text);">研发解决效率散点图</h3>
+                        <div id="rdEfficiencyWrap" style="height:280px;position:relative;"><canvas id="rdEfficiencyChart"></canvas></div>
+                    </div>
+                </div>
+                <div class="chart-card" style="background: var(--ds-bg-elevated);border-radius:var(--ds-radius-lg);padding:24px;box-shadow:var(--ds-shadow-sm);border:1px solid var(--ds-border-light);margin-bottom:28px;">
+                    <h3 style="font-size:15px;font-weight:600;margin-bottom:16px;color:var(--ds-text);">每日趋势与累计Bug曲线</h3>
+                    <div id="dailyCumulativeWrap" style="height:320px;position:relative;"><canvas id="dailyCumulativeChart"></canvas></div>
+                </div>
+                <div id="suggestionsList"></div>
+                <div id="unverifiedSection"></div>
+                <!-- 历史相似 Bug 对比 -->
+                <div id="similarBugSection" style="margin-top:24px;padding:20px;background:var(--ds-bg-elevated);border-radius:var(--ds-radius-lg);border:1px solid var(--ds-border-light);display:none;">
+                    <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--ds-text)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+                        <h3 style="margin:0;font-size:16px;font-weight:600;color:var(--ds-text);">历史相似 Bug 对比</h3>
+                        <button class="btn btn-secondary" onclick="analyzeSimilarBugs()" style="margin-left:auto;padding:6px 14px;font-size:12px;">分析相似 Bug</button>
+                    </div>
+                    <div id="similarBugResult" style="font-size:13px;line-height:1.7;color:var(--ds-text-secondary);"></div>
+                </div>
+            </div>
+
+            <div class="tab-content" id="tab-modules">
+                <div id="modulesTable"></div>
+            </div>
+
+            <div class="tab-content" id="tab-stability">
+                <div style="background:var(--ds-bg-elevated);border-radius:var(--ds-radius-lg);padding:16px;margin-bottom:16px;border:1px solid var(--ds-border-light);">
+                    <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">
+                        <span style="font-weight:600;color:var(--ds-text);">稳定性模块筛选关键字：</span>
+                        <input type="text" id="stabilityKeywords" placeholder="MTTF"
+                               style="flex:1;padding:8px 12px;border:1px solid var(--ds-border);border-radius:var(--ds-radius-md);font-size:13px;background:var(--ds-bg);color:var(--ds-text);"
+                               oninput="filterStabilityModules()">
+                        <button class="btn btn-primary" style="padding:8px 16px;font-size:12px;" onclick="filterStabilityModules()">筛选</button>
+                    </div>
+                    <div style="font-size:12px;color:var(--ds-text-secondary);">
+                        默认使用 MTTF 关键字从 Component/s 筛选稳定性模块，可输入其他关键字自定义筛选
+                    </div>
+                </div>
+                <div id="stabilitySection"></div>
+                <div id="stabilityIssuesSection"></div>
+            </div>
+
+            <div class="tab-content" id="tab-developers">
+                <!-- 研发个人解决趋势 -->
+                <div id="developerTrendSection" style="margin-bottom:24px;padding:20px;background:var(--ds-bg-elevated);border-radius:var(--ds-radius-lg);border:1px solid var(--ds-border-light);">
+                    <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px;">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--ds-text)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+                        <h3 style="margin:0;font-size:16px;font-weight:600;color:var(--ds-text);">研发个人解决趋势</h3>
+                        <span style="font-size:12px;color:var(--ds-text-tertiary);">输入研发名字，查看解决趋势曲线</span>
+                    </div>
+                    <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:16px;">
+                        <input type="text" id="developerTrendInput" list="developerList" placeholder="输入或选择研发名字..." style="flex:1;min-width:200px;padding:10px 16px;border:1px solid var(--ds-border);border-radius:var(--ds-radius-md);font-size:14px;background:var(--ds-bg);color:var(--ds-text);">
+                        <datalist id="developerList"></datalist>
+                        <button class="btn btn-primary" onclick="renderDeveloperTrend()" style="padding:10px 20px;">查询</button>
+                    </div>
+                    <div id="developerTrendStats" style="display:none;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin-bottom:16px;"></div>
+                    <div id="developerTrendChart" style="display:none;background:var(--ds-bg);border-radius:var(--ds-radius-md);padding:16px;">
+                        <canvas id="devTrendCanvas" width="800" height="300" style="width:100%;height:auto;"></canvas>
+                    </div>
+                    <div id="developerTrendEmpty" style="text-align:center;padding:30px;color:var(--ds-text-tertiary);font-size:14px;">
+                        输入研发名字后点击查询，查看近30天解决趋势
+                    </div>
+                </div>
+                <div id="developersTable"></div>
+            </div>
+
+            <div class="tab-content" id="tab-daily">
+                <div id="dailyTable"></div>
+            </div>
+
+            <div class="tab-content" id="tab-version-compare">
+                <div id="versionCompareSection"></div>
+            </div>
+
+            <div class="tab-content" id="tab-prediction">
+                <div id="bugPredictionSection"></div>
+            </div>
+
+            <div class="tab-content" id="tab-developer-load">
+                <div id="developerLoadSection"></div>
+            </div>
+
+            <div class="watermark-config" id="watermarkConfig">
+                <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px;">
+                    <label style="white-space:nowrap;color:var(--ds-text);">报告标题：</label>
+                    <input type="text" id="reportTitleInput" placeholder="自定义报告标题（同时作为文件名）" class="util-flex-1">
+                </div>
+                <div style="display:flex;align-items:center;gap:10px;">
+                    <label style="white-space:nowrap;color:var(--ds-text);">水印文字：</label>
+                    <input type="text" id="watermarkInput" placeholder="输入水印文字" class="util-flex-1">
+                    <button class="btn btn-secondary" style="padding:8px 16px;font-size:12px;" onclick="resetWatermark()">恢复默认</button>
+                </div>
+            </div>
+
+            <div class="btn-group">
+                <button class="btn btn-secondary" onclick="resetAll()">重新分析</button>
+                <button class="btn btn-primary" onclick="generatePDF(this)">生成PDF报告</button>
+            </div>
+
+            <!-- v8.0 AI 增强分析 -->
+            <div style="margin-top: 20px; padding: 24px; background: var(--ds-bg-elevated); border-radius: var(--ds-radius-lg); border: 1px solid var(--ds-border-light); box-shadow: var(--ds-shadow-sm);" id="aiCard">
+                <div style="font-size: 18px; font-weight: 600; margin-bottom: 16px; display: flex; align-items: center; gap: 8px;color:var(--ds-text);">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--ds-text)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a4 4 0 0 1 4 4v1a4 4 0 0 1-8 0V6a4 4 0 0 1 4-4z"/><path d="M16 14h.01"/><path d="M8 14h.01"/><path d="M12 18v4"/><path d="M8 22h8"/></svg>
+                    AI 智能分析
+                    <span style="font-size: 12px; color: var(--ds-text-tertiary); font-weight: normal;">v8.0 增强</span>
+                </div>
+                <div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;">
+                    <button class="btn btn-primary" id="enhancedAIBtn" onclick="runFullAIAnalysis()" style="padding:8px 16px;font-size:13px;">
+                        一键全量分析
+                    </button>
+                    <button class="btn btn-secondary" onclick="runEnhancedAIAnalysis()" style="padding:8px 16px;font-size:13px;">
+                        智能归因
+                    </button>
+                    <button class="btn btn-secondary" onclick="loadBugPrediction();switchTab('prediction')" style="padding:8px 16px;font-size:13px;">
+                        趋势预测
+                    </button>
+                    <button class="btn btn-secondary" onclick="generateAIAnalysis()" style="padding:8px 16px;font-size:13px;">
+                        根因分类（旧版）
+                    </button>
+                </div>
+                <div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap;padding:12px;background:var(--ds-bg-secondary);border-radius:10px;">
+                    <span style="font-size:13px;font-weight:500;color:var(--ds-text);align-self:center;">一键流转:</span>
+                    <button class="btn btn-secondary" onclick="pushToTrend()" style="padding:6px 14px;font-size:12px;">导入趋势看板</button>
+                    <button class="btn btn-secondary" onclick="pushToEmail()" style="padding:6px 14px;font-size:12px;">生成邮件</button>
+                    <button class="btn btn-secondary" onclick="pushToTasks()" style="padding:6px 14px;font-size:12px;">创建任务</button>
+                    <button class="btn btn-primary" onclick="pushFullWorkflow()" style="padding:6px 14px;font-size:12px;">完整工作流</button>
+                    <button class="btn btn-secondary" onclick="syncStatusNote(this)" style="padding:6px 14px;font-size:12px;">同步状态笔记</button>
+                </div>
+                <div id="enhancedAIContent" style="min-height:60px;margin-bottom:16px;">
+                    <div style="text-align:center;padding:20px;color:var(--ds-text-tertiary);font-size:13px;">
+                        点击上方按钮开始 AI 分析<br>
+                        <span style="font-size:12px;">全量分析 = 智能归因 + 趋势预测 + 改进建议</span>
+                    </div>
+                </div>
+                <div style="border-top:1px solid var(--ds-border-light);padding-top:16px;">
+                    <div style="font-size:13px;font-weight:500;margin-bottom:10px;color:var(--ds-text);">根因分类（v4.0）</div>
+                </div>
+                <div id="aiContent" style="min-height: 60px;">
+                    <div style="text-align: center; padding: 20px;">
+                        <button class="btn btn-primary" id="aiBtn" onclick="generateAIAnalysis()">
+                            生成 AI 根因分析
+                        </button>
+                        <div style="font-size: 12px; color: var(--ds-text-tertiary); margin-top: 8px;">
+                            AI 将基于问题数据生成根因分析、高风险领域和改进建议
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>window._USER_PREFIX='{% if current_user %}u{{ current_user.id }}_{% endif %}';</script>
+    <!-- v8.0: 全部外部脚本 defer，不阻塞首屏解析，执行顺序与文档顺序一致 -->
+    <script src="/static/js/components.js?v={{ STATIC_VERSION }}" defer></script>
+    <script src="/static/js/worker-manager.js?v={{ STATIC_VERSION }}" defer></script>
+    <script src="/static/js/pipeline.js?v={{ STATIC_VERSION }}" defer></script>
+    <script src="/static/js/excel_analysis.js?v={{ STATIC_VERSION }}" defer></script>
+    <script src="/static/js/cr_deep_analysis.js?v={{ STATIC_VERSION }}" defer></script>
+    <script src="/static/js/cr_phase2.js?v={{ STATIC_VERSION }}" defer></script>
+    <script src="/static/js/cr_enhancement.js?v={{ STATIC_VERSION }}" defer></script>
+    <script src="/static/js/chart-library.js?v={{ STATIC_VERSION }}" defer></script>
+    <script src="/static/js/cr_viz_enhancement.js?v={{ STATIC_VERSION }}" defer></script>
+    <script src="/static/js/v5-ux.js?v={{ STATIC_VERSION }}" defer></script>
+    <script src="/static/js/v5-sync.js?v={{ STATIC_VERSION }}" defer></script>
+    <script src="/static/js/ux-enhancements.js?v={{ STATIC_VERSION }}" defer></script>
+    
+
+    <!-- 知识图谱抽取模态框 -->
+    <div id="kgExtractModal" style="display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.5);z-index:10000;align-items:center;justify-content:center;">
+        <div style="background:#fff;border-radius:16px;padding:24px;max-width:600px;width:90%;max-height:80vh;overflow-y:auto;box-shadow:0 20px 60px rgba(0,0,0,0.15);">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+                <h3 style="font-size:18px;font-weight:600;margin:0;color:#1d1d1f;">抽取到知识图谱</h3>
+                <button onclick="closeKgExtractModal()" style="background:none;border:none;font-size:20px;cursor:pointer;color:#86868b;">&times;</button>
+            </div>
+            <div id="kgExtractModalBody" style="margin-bottom:16px;">
+                <div style="text-align:center;padding:40px 0;color:#86868b;">准备抽取...</div>
+            </div>
+            <div style="display:flex;gap:10px;justify-content:flex-end;">
+                <button onclick="closeKgExtractModal()" style="padding:10px 20px;background:#f5f5f7;color:#1d1d1f;border:none;border-radius:10px;font-size:14px;cursor:pointer;">取消</button>
+                <button id="kgExtractConfirmBtn" onclick="confirmKgExtract()" disabled style="padding:10px 20px;background:#1d1d1f;color:#fff;border:none;border-radius:10px;font-size:14px;cursor:pointer;opacity:0.5;">确认添加</button>
+            </div>
+        </div>
+    </div>
+<script src="/static/js/data_pipeline.js?v={{ STATIC_VERSION }}"></script>
+<script src="/static/js/cr_ai_enhancement.js?v={{ STATIC_VERSION }}"></script>
+<script>
+// v8.0 跨工具数据联动函数
+function getCRDataForPipeline() {
+    // currentAnalysisData 是用 let 声明的全局变量，不在 window 上
+    const data = (typeof currentAnalysisData !== 'undefined' ? currentAnalysisData : null)
+                 || (typeof window.currentAnalysisData !== 'undefined' ? window.currentAnalysisData : null)
+                 || {};
+    // 获取 AI 分析结果（如果有）
+    const aiAnalysis = (typeof window.crAIAnalysisResult !== 'undefined' ? window.crAIAnalysisResult : null) || {};
+    // 获取日维度统计数据（安全访问，避免 TDZ 错误）
+    let dailyStats = data.daily_stats || data.dailyStats || [];
+    try {
+        if (window.dailyStats) dailyStats = window.dailyStats;
+    } catch(e) {}
+    return {
+        issues: data.all_issues || data.issues || data.allIssues || data.rows || data.bugs || [],
+        dailyTrend: data.daily_trend || data.dailyTrend || data.daily_data || dailyStats || [],
+        moduleStats: data.module_stats || data.moduleStats || {},
+        summary: data.summary || {},
+        aiAnalysis: aiAnalysis,
+    };
+}
+
+function pushToTrend() {
+    const data = getCRDataForPipeline();
+    if (!data.issues || data.issues.length === 0) {
+        if (!silent) alert('请先完成 CR 分析');
+        return;
+    }
+    window.pushToPipeline('cr_to_trend', data, 'CR 分析趋势数据');
+}
+
+function pushToEmail() {
+    try {
+        const data = getCRDataForPipeline();
+        if (!data.issues || data.issues.length === 0) {
+            alert('请先完成 CR 分析');
+            return;
+        }
+        // 获取趋势图 base64 图片
+        const chartCanvas = document.getElementById('dailyCumulativeChart');
+        if (chartCanvas) {
+            try {
+                data.trend_image = chartCanvas.toDataURL('image/png');
+            } catch(e) {
+                console.warn('获取趋势图失败:', e);
+            }
+        }
+        window.pushToPipeline('cr_to_email', data, 'CR 分析邮件').then(function(result) {
+            if (result && result.status === 'success') {
+                setTimeout(function() {
+                    window.location.href = '/email-assistant?import=1';
+                }, 800);
+            } else {
+                alert('推送失败: ' + (result && result.error ? result.error : '未知错误'));
+            }
+        }).catch(function(err) {
+            alert('推送失败: ' + err.message);
+        });
+    } catch(e) {
+        alert('生成邮件出错: ' + e.message + '\n' + e.stack);
+    }
+}
+
+function syncToKnowledgeBase(silent) {
+    const data = getCRDataForPipeline();
+    if (!data.issues || data.issues.length === 0) {
+        alert('请先完成 CR 分析');
+        return;
+    }
+    
+    const btn = document.getElementById('syncKbBtn');
+    const originalText = btn.textContent;
+    btn.textContent = '同步中...';
+    btn.disabled = true;
+    
+    try {
+        // 构建同步数据
+        const syncData = {
+            project_name: (typeof currentFileName !== 'undefined' ? currentFileName : '') || '',
+            summary: data.summary || {},
+            module_stats: data.module_stats || [],
+            developer_stats: data.developer_stats || [],
+            severity_stats: data.severity_stats || {},
+            weekly_stats: data.weekly_stats || [],
+            issues: (data.issues || []).slice(0, 200),
+            update_time: new Date().toLocaleString('zh-CN')
+        };
+        
+        fetch('/knowledge-base/api/sync-cr', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(syncData)
+        })
+        .then(r => r.json())
+        .then(result => {
+            if (!silent) {
+                if (result.status === 'success') {
+                    alert(result.message + '\n现在可以在智能知识库中提问 CR 相关问题了');
+                } else {
+                    alert('同步失败: ' + result.error);
+                }
+            }
+        })
+        .catch(e => {
+            if (!silent) alert('同步失败: ' + e.message);
+        })
+        .finally(() => {
+            btn.textContent = originalText;
+            btn.disabled = false;
+        });
+    } catch (e) {
+        btn.textContent = originalText;
+        btn.disabled = false;
+        alert('同步出错: ' + e.message);
+    }
+}
+
+function pushToTasks() {
+    const data = getCRDataForPipeline();
+    if (!data.issues || data.issues.length === 0) {
+        alert('请先完成 CR 分析');
+        return;
+    }
+    window.pushToPipeline('cr_to_task', data, 'CR 分析修复任务');
+}
+
+function pushFullWorkflow() {
+    const data = getCRDataForPipeline();
+    if (!data.issues || data.issues.length === 0) {
+        alert('请先完成 CR 分析');
+        return;
+    }
+    if (!confirm('将执行完整工作流：导入趋势看板 + 生成邮件 + 创建任务，确定继续？')) return;
+    window.executeFullWorkflow(data);
+}
+
+function getCRProjectName() {
+    var fn = (typeof currentFileName !== 'undefined' ? currentFileName : '') || '';
+    var known = ['Santos','Andes','Arceau','Harmony','Madison','Qira','CWV','Lite','MotoPIN'];
+    for (var i = 0; i < known.length; i++) {
+        if (fn.toLowerCase().indexOf(known[i].toLowerCase()) >= 0) return known[i];
+    }
+    var m = fn.split(/[\s_\-\.()]/)[0];
+    return (m && m.length <= 20) ? m : 'Santos';
+}
+
+function syncStatusNote(btn) {
+    var data = getCRDataForPipeline();
+    if (!data.issues || data.issues.length === 0) { alert('请先完成 CR 分析'); return; }
+    var orig = btn ? btn.textContent : '';
+    if (btn) { btn.disabled = true; btn.textContent = '同步中...'; }
+    // 附带「每日趋势与累计Bug曲线」图，供牛马笔记一键复制图表
+    var trendImage = '';
+    var chartCanvas = document.getElementById('dailyCumulativeChart');
+    if (chartCanvas) {
+        try { trendImage = chartCanvas.toDataURL('image/png'); } catch (e) { console.warn('趋势图获取失败', e); }
+    }
+    fetch('/api/cr/sync-status-note', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            issues: data.issues,
+            project_name: getCRProjectName(),
+            date: new Date().toISOString().slice(0, 10),
+            trend_image: trendImage
+        })
+    }).then(function(r){ return r.json(); })
+    .then(function(res){
+        if (res.status === 'success') {
+            alert(res.message + '\n已同步到牛马笔记（置顶，固定一条，每日覆盖更新）');
+        } else {
+            alert('同步失败：' + (res.error || '未知错误'));
+        }
+    }).catch(function(e){
+        alert('同步失败：' + e.message);
+    }).finally(function(){
+        if (btn) { btn.disabled = false; btn.textContent = orig; }
+    });
+}
+</script>
+<script src="/static/js/page/excel_analysis.js?v={{ STATIC_VERSION }}"></script>
+
+<script>
+// 自动同步到知识库：CR分析完成后静默同步一次
+(function(){
+    let synced = false;
+    setInterval(function(){
+        if (synced) return;
+        try {
+            var data = getCRDataForPipeline();
+            if (data && data.issues && data.issues.length > 0) {
+                synced = true;
+                console.log('[自动同步] CR分析完成，同步到知识库...');
+                syncToKnowledgeBase(true);
+            }
+        } catch(e) {}
+    }, 3000);
+})();
+</script>
+
+<!-- eDart / Jira 直连数据源弹窗 -->
+<div id="edartModal" class="edart-mask" style="display:none;">
+  <div class="edart-dialog">
+    <div class="edart-head">
+      <span>eDart / Jira 直连拉取</span>
+      <button type="button" class="edart-x" onclick="edartClose()">&times;</button>
+    </div>
+    <div class="edart-body">
+      <label>站点地址 Base URL（填到域名即可，不要带 /rest/...）</label>
+      <input id="edtBase" placeholder="https://edart.your-company.com">
+      <div class="edart-row">
+        <div>
+          <label>认证类型</label>
+          <select id="edtMode">
+            <option value="dc">Data Center / 内网 eDart（PAT）</option>
+            <option value="cloud">Jira Cloud（邮箱 + API Token）</option>
+          </select>
+        </div>
+        <div>
+          <label>Project Key</label>
+          <input id="edtProject" placeholder="如 EKSANTOS">
+        </div>
+      </div>
+      <div class="edart-row" id="edtEmailRow" style="display:none;">
+        <div>
+          <label>登录邮箱（仅 Cloud）</label>
+          <input id="edtEmail" placeholder="you@company.com">
+        </div>
+      </div>
+      <label>Token / Personal Access Token</label>
+      <input id="edtToken" type="password" autocomplete="off" placeholder="Data Center 填 PAT；Cloud 填 API Token；留空表示不修改已保存的">
+      <div class="edart-row">
+        <div>
+          <label>增量天数（N 天内有更新）</label>
+          <input id="edtDays" type="number" value="7" min="1">
+        </div>
+        <div>
+          <label>&nbsp;</label>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:500;color:#1d1d1f;">
+            <input type="checkbox" id="edtInsecure" style="width:auto;"> 忽略证书校验（内网自签）
+          </label>
+        </div>
+      </div>
+      <label>高级：自定义 JQL（可选，填写后覆盖 Project / 增量条件）</label>
+      <input id="edtJql" placeholder="如 project = EKSANTOS AND status != Closed ORDER BY updated DESC">
+      <div id="edtTestResult" class="edart-test-result"></div>
+    </div>
+    <div class="edart-foot">
+      <button type="button" class="btn btn-secondary" onclick="edartSave()">保存配置</button>
+      <button type="button" class="btn btn-secondary" onclick="edartTest()">测试连接</button>
+      <button type="button" class="btn btn-secondary" onclick="edartFetch('incremental')">增量拉取（近 N 天）</button>
+      <button type="button" class="btn btn-primary" onclick="edartFetch('full')">全量拉取并分析</button>
+    </div>
+  </div>
+</div>
+<script src="/static/js/edart_source.js?v={{ STATIC_VERSION }}" defer></script>
+
+<script>
+(function(){
+  var area = document.getElementById('uploadArea'), input = document.getElementById('fileInput');
+  if (!area || !input) return;
+  area.setAttribute('data-v5-drop-local', '');
+  ['dragenter', 'dragover'].forEach(function (t) {
+    area.addEventListener(t, function (e) { e.preventDefault(); area.classList.add('is-dragover'); });
+  });
+  area.addEventListener('dragleave', function () { area.classList.remove('is-dragover'); });
+  area.addEventListener('drop', function (e) {
+    e.preventDefault();
+    area.classList.remove('is-dragover');
+    var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+    if (!f) return;
+    try {
+      var dt = new DataTransfer();
+      dt.items.add(f);
+      input.files = dt.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    } catch (err) { /* 老浏览器退化成点选 */ }
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>研发健康度看板</title>
+    <link rel="stylesheet" href="/static/css/theme.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/design-system.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/components.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/mobile.css?v={{ STATIC_VERSION }}">
+    
+<link rel="stylesheet" href="/static/css/page/dashboard.css?v={{ STATIC_VERSION }}">
+    <meta name="theme-color" content="#0b0d14">
+    <meta name="msapplication-TileColor" content="#0b0d14">
+    <meta name="msapplication-navbutton-color" content="#0b0d14">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+</head>
+<body>
+{% include '_navbar.html' %}
+
+<div class="page-wrap">
+    <div class="page-header">
+        <div class="page-head-l">
+            <h1>研发健康度看板</h1>
+            <div class="meta" id="updateTime">数据更新: -</div>
+        </div>
+    </div>
+
+    <div class="grid">
+        <!-- CR 智能分析（项目状态总览 + 单 CR 根因） -->
+        <div class="card col-12 pa-entry-card">
+            <div class="card-title">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                CR 智能分析
+                <span class="badge">eDart 直连 · AI 问答 · 日志根因</span>
+            </div>
+            <div class="pa-entry-grid">
+                <a class="pa-entry-item" href="/project-assistant">
+                    <div class="pa-entry-top">
+                        <div class="pa-entry-ic" style="background:#1a1e28;border:1px solid rgba(238,240,245,.08);display:flex;align-items:center;justify-content:center;color:#a3a9b8;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg></div>
+                        <div class="pa-entry-txt">
+                            <div class="pa-entry-h">项目状态总览</div>
+                            <div class="pa-entry-d">输入 Project Key（如 EKSANTOS），实时拉取 CR，生成模块 PASS / FAIL、Top BC 单、每日趋势与累计 BUG 曲线，可追问并一键生成放行报告 / 邮件 / 牛马笔记。</div>
+                        </div>
+                    </div>
+                    <div class="pa-entry-foot">
+                        <span class="pa-entry-go">打开 →</span>
+                    </div>
+                </a>
+                <div class="pa-entry-item">
+                    <div class="pa-entry-top">
+                        <div class="pa-entry-ic" style="background:#1a1e28;border:1px solid rgba(238,240,245,.08);display:flex;align-items:center;justify-content:center;color:#a3a9b8;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v5h5"/><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9l5 5v11a2 2 0 0 1-2 2z"/><circle cx="11.5" cy="13.5" r="2.5"/><path d="M13.5 15.5l2.5 2.5"/></svg></div>
+                        <div class="pa-entry-txt">
+                            <div class="pa-entry-h">单 CR 根因分析</div>
+                            <div class="pa-entry-d">输入 CR 单号，自动下载 bug2go / bugreport 日志，AI 定位 root cause，给出证据时间线、责任模块与修复建议。</div>
+                        </div>
+                    </div>
+                    <div class="pa-entry-foot">
+                        <form class="pa-entry-form" onsubmit="var k=this.rca.value.trim();if(k){location.href='/project-assistant?rca='+encodeURIComponent(k);}return false;">
+                            <input name="rca" type="text" placeholder="输入 CR 单号，如 EKSANTOS-9047" autocomplete="off"/>
+                            <button type="submit" class="btn btn-primary btn-sm">分析根因</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Bug 趋势卡片 -->
+        <div class="card col-8" onclick="window.location.href='/bug-trend'">
+            <div class="card-title">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
+                Bug 趋势
+                <span class="badge">最近4周</span>
+            </div>
+            <div class="chart-md" id="bugTrendWrap"><canvas id="bugTrendChart"></canvas></div>
+            <div class="stat-row" id="bugSummary"></div>
+        </div>
+
+        <!-- MTTF 卡片 -->
+        <div class="card col-4" onclick="window.location.href='/mttf-dashboard'">
+            <div class="card-title">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                MTTF 指标
+                <span class="badge">最近5次</span>
+            </div>
+            <div class="mttf-value" id="mttfValue">--<span class="mttf-unit"> h</span></div>
+            <div class="mttf-trend" id="mttfTrend" style="display:none;"></div>
+            <div class="chart-mini" style="margin-top:12px;" id="mttfTrendWrap"><canvas id="mttfTrendChart"></canvas></div>
+        </div>
+
+        <!-- 研发效能卡片 -->
+        <div class="card col-6" onclick="window.location.href='/excel-analysis'">
+            <div class="card-title">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+                研发效能
+                <span class="badge">团队整体</span>
+            </div>
+            <div class="eff-grid" id="effGrid"></div>
+            <div class="chart-sm" id="effTrendWrap"><canvas id="effTrendChart"></canvas></div>
+        </div>
+
+        <!-- 版本进度卡片（甘特图） -->
+        <div class="card col-6" onclick="window.location.href='/plan-generator'">
+            <div class="card-title">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+                版本进度
+                <span class="badge">甘特图</span>
+            </div>
+            <div class="gantt-wrap" id="ganttContainer"></div>
+        </div>
+
+        <!-- 项目概览卡片 -->
+        <div class="card col-12" onclick="window.location.href='/project-info'" style="cursor:default;">
+            <div class="card-title">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+                项目概览
+                <span class="badge">E62 / SR5 / SR6</span>
+            </div>
+            <div class="proj-list" id="projList"></div>
+        </div>
+    </div>
+</div>
+
+{# v8.0 目标4：Chart.js 与 chart-library 改为按需加载，首屏先渲染数字 #}
+
+<script src="/static/js/components.js?v={{ STATIC_VERSION }}"></script>
+<script src="/static/js/page/dashboard.js?v={{ STATIC_VERSION }}"></script>
+</body>
+</html>

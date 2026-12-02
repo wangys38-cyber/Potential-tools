@@ -1,0 +1,1032 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>工具集</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231a1a1a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='2' y='7' width='20' height='14' rx='2' ry='2'/><path d='M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16'/></svg>">
+    <link rel="manifest" href="/static/manifest.json">
+    <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="工具集">
+    <link rel="stylesheet" href="/static/css/theme.css?v={{ STATIC_VERSION }}">
+    <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
+    <link rel="preload" href="/static/js/components.js?v={{ STATIC_VERSION }}" as="script">
+    
+    <link rel="stylesheet" href="/static/css/ux-enhancements.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/de-ai.css?v={{ STATIC_VERSION }}"><link rel="stylesheet" href="/static/css/components.css?v={{ STATIC_VERSION }}">    <link rel="stylesheet" href="/static/css/mobile.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/design-system.css?v={{ STATIC_VERSION }}">
+
+<link rel="stylesheet" href="/static/css/page/index.css?v={{ STATIC_VERSION }}">
+<link rel="stylesheet" href="/static/css/page/index-hero.css?v={{ STATIC_VERSION }}">
+
+<!-- 页面过渡动画 - 防止白屏，提升丝滑度 -->
+<link rel="stylesheet" href="/static/css/page-transition.css?v={{ STATIC_VERSION }}">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Quicksand:wght@400;500;600;700&display=swap">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <meta name="theme-color" content="#0b0d14">
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: { sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'], quicksand: ['Quicksand', 'Inter', 'sans-serif'] },
+            colors: {
+              dark: { 900: '#0e0e12', 800: '#121216', 700: '#0b0d14', 600: '#222228' }
+            }
+          }
+        }
+      }
+    </script>
+    <style type="text/tailwindcss">
+      @layer utilities {
+        .glass { background: #07080d; border-bottom: 1px solid rgba(238,240,245,.08); }
+
+      }
+      body { background: #0b0d14 !important; min-height: 100vh; }
+      /* 首屏读数带使用 contain 隔离重绘 */
+</style>
+
+  <style>
+    /* 访问计数器基础层（细节样式在下文 Linear 段，勿重复定义） */
+</style>
+
+    
+    <!-- ========== Linear Design System 优化 - 基于 design-md-reference Skill ========== -->
+    <style>
+    /* Linear 色彩系统 - 单一色彩强调，安静的奢华 */
+    :root {
+        --linear-canvas: #010102;
+        --linear-surface-1: #0f1011;
+        --linear-surface-2: #141516;
+        --linear-surface-3: #18191a;
+        --linear-hairline: #23252a;
+        --linear-hairline-strong: #34343a;
+        --linear-primary: #8b7cf6;
+        --linear-primary-hover: #828fff;
+        --linear-primary-focus: #5e69d1;
+        --linear-ink: #f7f8f8;
+        --linear-ink-muted: #d0d6e0;
+        --linear-ink-subtle: #8a8f98;
+        --linear-ink-tertiary: #62666d;
+        --linear-success: #27a644;
+    }
+
+    /* 全局背景 - 更深的近黑色 */
+    body {
+        background: var(--linear-canvas) !important;
+        color: var(--linear-ink) !important;
+        font-family: 'Inter', 'Segoe UI Variable Text','Segoe UI Variable Display','Segoe UI',-apple-system,BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* 导航栏 - Linear 风格 */
+    #ptNavBar.pt-nav-bar {
+        background: rgba(1, 1, 2, 0.85) !important;
+        backdrop-filter: blur(20px) saturate(180%) !important;
+        -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+        border-bottom: 1px solid var(--linear-hairline) !important;
+        height: 56px !important;
+    }
+
+    #ptNavBar .pt-nav-title {
+        color: var(--linear-ink) !important;
+        font-weight: 600 !important;
+        font-size: 15px !important;
+        letter-spacing: -0.2px !important;
+    }
+
+    #ptNavBar .pt-nav-icon-btn {
+        color: var(--linear-ink-subtle) !important;
+        border-color: transparent !important;
+        background: transparent !important;
+        font-size: 13px !important;
+        font-weight: 500 !important;
+        border-radius: 6px !important;
+        transition: all 0.15s ease !important;
+    }
+
+    #ptNavBar .pt-nav-icon-btn:hover {
+        background: var(--linear-surface-1) !important;
+        color: var(--linear-ink) !important;
+    }
+
+    #ptNavBar .pt-nav-icon-btn.active {
+        background: var(--linear-surface-2) !important;
+        color: var(--linear-ink) !important;
+    }
+
+    /* Hero 区域 - Linear 排版风格 */
+    .hero-title {
+        font-size: 56px !important;
+        font-weight: 600 !important;
+        line-height: 1.1 !important;
+        letter-spacing: -1.8px !important;
+        color: var(--linear-ink) !important;
+        background: none !important;
+        -webkit-background-clip: initial !important;
+        -webkit-text-fill-color: initial !important;
+    }
+
+    .hero-subtitle {
+        font-size: 20px !important;
+        font-weight: 400 !important;
+        line-height: 1.4 !important;
+        letter-spacing: -0.2px !important;
+        color: var(--linear-ink-subtle) !important;
+    }
+
+    .hero-eyebrow {
+        font-size: 13px !important;
+        font-weight: 500 !important;
+        letter-spacing: 0.4px !important;
+        text-transform: uppercase !important;
+        color: var(--linear-primary) !important;
+    }
+
+    /* 卡片 - Linear 炭灰色面板 + 细线边框 */
+    .hero-card {
+        background: var(--linear-surface-1) !important;
+        border: 1px solid var(--linear-hairline) !important;
+        border-radius: 16px !important;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.2) !important;
+        transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+    }
+
+    .hero-card:hover {
+        border-color: var(--linear-hairline-strong) !important;
+        background: var(--linear-surface-2) !important;
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3) !important;
+    }
+
+
+    .hero-card-title {
+        font-size: 15px !important;
+        font-weight: 500 !important;
+        letter-spacing: -0.2px !important;
+        color: var(--linear-ink) !important;
+    }
+
+    .hero-card-desc {
+        font-size: 13px !important;
+        font-weight: 400 !important;
+        color: var(--linear-ink-subtle) !important;
+        line-height: 1.5 !important;
+    }
+
+    /* 工具标签 - Linear 风格 */
+    .tool-tag {
+        background: var(--linear-surface-1) !important;
+        border: 1px solid var(--linear-hairline) !important;
+        color: var(--linear-ink-muted) !important;
+        font-size: 13px !important;
+        font-weight: 400 !important;
+        padding: 6px 14px !important;
+        border-radius: 9999px !important;
+        transition: all 0.15s ease !important;
+    }
+
+    .tool-tag:hover {
+        background: var(--linear-surface-2) !important;
+        border-color: var(--linear-hairline-strong) !important;
+        color: var(--linear-ink) !important;
+    }
+
+    .tool-tag.featured {
+        background: rgba(94, 106, 210, 0.1) !important;
+        border-color: rgba(94, 106, 210, 0.3) !important;
+        color: var(--linear-primary-hover) !important;
+    }
+
+    .tool-tag.featured:hover {
+        background: rgba(94, 106, 210, 0.15) !important;
+        border-color: rgba(94, 106, 210, 0.5) !important;
+    }
+
+    /* 分类标题 - Linear 风格 */
+    .category-title {
+        font-size: 12px !important;
+        font-weight: 500 !important;
+        letter-spacing: 0.4px !important;
+        text-transform: uppercase !important;
+        color: var(--linear-ink-tertiary) !important;
+    }
+
+    /* 访问计数器 - Linear 风格 */
+    #visitCounter {
+        background: var(--linear-surface-1) !important;
+        border: 1px solid var(--linear-hairline) !important;
+        border-radius: 8px !important;
+        padding: 8px 12px !important;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3) !important;
+    }
+
+    #visitCounter .label {
+        color: var(--linear-ink-subtle) !important;
+        font-size: 12px !important;
+        font-weight: 500 !important;
+        letter-spacing: 0.2px !important;
+    }
+
+    #visitCounter .num {
+        color: var(--linear-ink) !important;
+        font-weight: 600 !important;
+        font-size: 14px !important;
+        margin-left: 6px !important;
+        font-variant-numeric: tabular-nums !important;
+    }
+
+    /* 按钮 - Linear 风格 */
+    .btn-primary {
+        background: var(--linear-primary) !important;
+        color: #eef0f5 !important;
+        font-size: 14px !important;
+        font-weight: 500 !important;
+        padding: 8px 14px !important;
+        border-radius: 8px !important;
+        border: none !important;
+        transition: background-color 0.15s ease, border-color 0.15s ease !important;
+    }
+
+    .btn-primary:hover {
+        background: var(--linear-primary-hover) !important;
+    }
+
+    .btn-secondary {
+        background: var(--linear-surface-1) !important;
+        color: var(--linear-ink) !important;
+        font-size: 14px !important;
+        font-weight: 500 !important;
+        padding: 8px 14px !important;
+        border-radius: 8px !important;
+        border: 1px solid var(--linear-hairline) !important;
+        transition: all 0.15s ease !important;
+    }
+
+    .btn-secondary:hover {
+        background: var(--linear-surface-2) !important;
+        border-color: var(--linear-hairline-strong) !important;
+    }
+
+    /* 分隔线 - Linear 风格 */
+    .divider {
+        background: var(--linear-hairline) !important;
+        height: 1px !important;
+        border: none !important;
+    }
+
+    /* 滚动条 - Linear 风格 */
+    ::-webkit-scrollbar {
+        width: 8px !important;
+        height: 8px !important;
+    }
+
+    ::-webkit-scrollbar-track {
+        background: var(--linear-canvas) !important;
+    }
+
+    ::-webkit-scrollbar-thumb {
+        background: var(--linear-hairline-strong) !important;
+        border-radius: 4px !important;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+        background: var(--linear-ink-tertiary) !important;
+    }
+
+    /* 选中文本 - Linear 风格 */
+    ::selection {
+        background: rgba(94, 106, 210, 0.3) !important;
+        color: var(--linear-ink) !important;
+    }
+
+    /* 首屏标题：窄屏不被全站 h1 规则压平，保持与正文的层级差 */
+    @media (max-width: 768px) {
+        .hero-headline { font-size: 30px !important; }
+    }
+    @media (max-width: 480px) {
+        .hero-headline { font-size: 26px !important; }
+    }
+
+    /* ===== 首屏：左侧陈述 + 右侧真实运行面板（产品自身的一刻） ===== */
+    .hero-wrap {
+        position: relative;
+        z-index: 2;
+        max-width: 1040px;
+        margin: 0 auto;
+        padding: 24px 20px 0;
+    }
+    .hero-split {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 440px;
+        gap: 56px;
+        align-items: center;
+    }
+    .hero-eyebrow {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        font-size: 12px;
+        color: #7a8296;
+        line-height: 18px;
+    }
+    .hero-headline {
+        margin: 20px 0 0;
+        font-size: clamp(30px, 3.6vw, 46px);
+        line-height: 1.14;
+        font-weight: 600;
+        letter-spacing: -0.03em;
+        color: #eef0f5;
+    }
+    .hero-sub {
+        margin: 16px 0 0;
+        font-size: 15px;
+        line-height: 24px;
+        color: #a3a9b8;
+        max-width: 440px;
+    }
+    .hero-actions {
+        margin-top: 32px;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+    }
+    .hero-btn-primary,
+    .hero-btn-secondary {
+        display: inline-flex;
+        align-items: center;
+        height: 40px;
+        padding: 0 18px;
+        border-radius: 8px;
+        font-size: 14px;
+        text-decoration: none;
+        transition: background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+                    border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+                    color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .hero-btn-primary {
+        background: #eef0f5;
+        color: #0b0d14 !important;
+        border: 1px solid #eef0f5;
+    }
+    .hero-btn-primary:hover { background: #d6dbe4; border-color: #d6dbe4; }
+    .hero-btn-secondary {
+        background: transparent;
+        color: #a3a9b8 !important;
+        border: 1px solid rgba(238, 240, 245, 0.12);
+    }
+    .hero-btn-secondary:hover { background: #1a1e28; color: #eef0f5 !important; border-color: rgba(238, 240, 245, 0.24); }
+
+    .hero-live {
+        background: #11141c;
+        border: 1px solid rgba(238, 240, 245, 0.10);
+        border-radius: 12px;
+        padding: 18px 20px 0;
+        min-height: 296px;
+    }
+    .hero-live.is-off { display: none; }
+    .live-head {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+        padding-bottom: 14px;
+        border-bottom: 1px solid rgba(238, 240, 245, 0.08);
+    }
+    .live-title {
+        font-size: 12px;
+        color: #7a8296;
+    }
+    .live-meta {
+        font-family: var(--pt-font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 12px;
+        color: #7a8296;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+    }
+    .live-list { padding: 4px 0 6px; }
+    .live-row {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: baseline;
+        gap: 12px;
+        padding: 11px 0;
+        border-bottom: 1px solid rgba(238, 240, 245, 0.06);
+    }
+    .live-row:last-child { border-bottom: none; }
+    .live-name {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        color: #cfd4de;
+        min-width: 0;
+    }
+    .live-name span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .live-pip {
+        width: 4px;
+        height: 4px;
+        border-radius: 1px;
+        flex-shrink: 0;
+    }
+    .live-stat {
+        font-family: var(--pt-font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 12px;
+        color: #7a8296;
+        text-align: right;
+        white-space: nowrap;
+    }
+    .live-foot {
+        padding: 10px 0 14px;
+        border-top: 1px solid rgba(238, 240, 245, 0.08);
+    }
+    .live-foot a {
+        font-size: 12px;
+        color: #7a8296;
+        text-decoration: none;
+        transition: color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .live-foot a:hover { color: #d6dbe4; }
+
+    @media (max-width: 900px) {
+        .hero-split { grid-template-columns: 1fr; gap: 32px; align-items: start; }
+        .hero-live { min-height: 0; }
+        .hero-sub { max-width: none; }
+    }
+    @media (max-width: 480px) {
+        .hero-sub { font-size: 14px; line-height: 23px; }
+        .hero-actions { margin-top: 24px; }
+        .hero-btn-primary, .hero-btn-secondary { height: 38px; padding: 0 14px; font-size: 13px; }
+        .hero-br { display: none; }
+    }
+
+    /* 关于：左对齐两栏，事实行代替同构卡片 */
+    #aboutSection {
+        position: relative;
+        z-index: 2;
+        max-width: 1040px;
+        margin: 0 auto;
+        padding: 0 20px 72px;
+    }
+    .about-inner {
+        border-top: 1px solid rgba(238, 240, 245, 0.10);
+        padding-top: 40px;
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 64px;
+    }
+    .about-eyebrow {
+        font-size: 12px;
+        color: #7a8296;
+        line-height: 18px;
+    }
+    .about-title {
+        margin: 12px 0 0;
+        font-size: 28px;
+        line-height: 1.2;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        color: #eef0f5;
+    }
+    .about-desc {
+        margin: 14px 0 0;
+        font-size: 14px;
+        line-height: 24px;
+        color: #a3a9b8;
+        max-width: 420px;
+    }
+    .about-fact {
+        padding: 14px 0;
+        border-bottom: 1px solid rgba(238, 240, 245, 0.06);
+    }
+    .about-fact:first-child { padding-top: 0; }
+    .about-fact:last-child { border-bottom: none; padding-bottom: 0; }
+    .about-fact-k {
+        font-size: 12px;
+        color: #7a8296;
+        line-height: 16px;
+        margin-bottom: 6px;
+    }
+    .about-fact-v {
+        font-size: 14px;
+        line-height: 22px;
+        color: #cfd4de;
+    }
+    @media (max-width: 860px) {
+        .about-inner { grid-template-columns: 1fr; gap: 32px; }
+    }
+
+    /* 工具索引：两列目录，替代原先的四列文本流 */
+    .tool-index {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0 32px;
+        align-items: start;
+    }
+    .tool-index .tool-group {
+        break-inside: avoid;
+        -webkit-column-break-inside: avoid;
+        margin: 0 0 24px;
+        min-width: 0;
+    }
+    .tool-index .tool-group:last-child { margin-bottom: 0; }
+    .tool-index .tool-col {
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+        min-width: 0;
+    }
+    .tool-index .tool-group-title {
+        margin: 0 0 4px;
+        font-size: 13px;
+        font-weight: 600;
+        color: #eef0f5;
+        line-height: 18px;
+    }
+    .tool-index .tool-group-list {
+        display: flex;
+        flex-direction: column;
+        gap: 0;
+    }
+    .tool-index .tool-link {
+        display: block;
+        padding: 4px 10px;
+        margin: 0 -10px;
+        border: 1px solid transparent;
+        border-radius: 6px;
+        font-size: 13px;
+        font-weight: 400;
+        line-height: 22px;
+        color: #a3a9b8;
+        text-decoration: none;
+        transition: color 160ms cubic-bezier(0.22,1,0.36,1),
+                    background-color 160ms cubic-bezier(0.22,1,0.36,1),
+                    border-color 160ms cubic-bezier(0.22,1,0.36,1);
+    }
+    .tool-index .tool-link:hover {
+        background: #1a1e28;
+        border-color: rgba(238, 240, 245, 0.10);
+        color: #eef0f5;
+    }
+    @media (max-width: 860px) {
+        .tool-index { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; row-gap: 24px; }
+    }
+    @media (max-width: 560px) {
+        .tool-index { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; row-gap: 20px; }
+    }
+    @media (max-width: 359px) {
+        .tool-index { grid-template-columns: 1fr; }
+    }
+
+    /* 窄屏顶栏：只保留当前页签，其余收起，避免文字竖排和按钮折行 */
+    @media (max-width: 480px) {
+        nav.glass { padding-left: 16px !important; padding-right: 16px !important; }
+        nav.glass > div:nth-child(1) { gap: 12px !important; }
+        nav.glass > div:nth-child(1) > div > button:nth-child(2),
+        nav.glass > div:nth-child(1) > div > button:nth-child(3) {
+            display: none !important;
+        }
+        nav.glass .text-lg { font-size: 15px !important; white-space: nowrap; }
+        nav.glass > div:nth-child(2) { gap: 8px !important; }
+        nav.glass > div:nth-child(2) > button:last-child {
+            padding-left: 14px !important;
+            padding-right: 14px !important;
+            white-space: nowrap;
+        }
+    }
+</style>
+    <!-- ========== End Linear Design System 优化 ========== -->
+</head>
+<body>
+
+    {% include '_navbar.html' %}
+
+    <nav class="glass fixed top-0 left-0 right-0 z-[1000] flex items-center justify-between h-14 px-8 border-b border-white/[0.08]">
+      <div class="flex items-center gap-8">
+        <span class="text-white text-lg font-semibold tracking-wide cursor-pointer hover:opacity-80 transition-opacity" onclick="window.scrollTo({top:0,behavior:'smooth'})">Potential Tools</span>
+        <div class="flex items-center gap-1">
+          <button onclick="switchNavTab(this,'home')" class="nav-tab-active text-[13px] font-medium px-4 py-2 rounded-lg transition-colors" style="background:#1a1e28;color:#eef0f5;box-shadow:none;border-bottom:1px solid rgba(238,240,245,.16);">首页</button>
+          <button onclick="switchNavTab(this,'explore')" class="text-white/65 text-[13px] font-medium px-4 py-2 rounded-lg hover:text-white hover:bg-white/[0.08] transition-all">全部工具</button>
+          <button onclick="switchNavTab(this,'about')" class="text-white/65 text-[13px] font-medium px-4 py-2 rounded-lg hover:text-white hover:bg-white/[0.08] transition-all">关于</button>
+        </div>
+      </div>
+      <div class="flex items-center gap-3">
+        <button onclick="scrollToTools()" class="w-9 h-9 flex items-center justify-center rounded-full bg-white/[0.06] border border-white/[0.08] text-white/60 hover:bg-white/[0.1] hover:text-white transition-all" title="搜索工具">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/></svg>
+        </button>
+        {% if is_logged_in and current_user %}
+        <div class="relative group">
+          <button class="flex items-center gap-2 bg-white/[0.1] border border-white/[0.15] px-4 py-2 rounded-full hover:bg-white/[0.15] transition-all">
+            <span class="w-7 h-7 rounded-full flex items-center justify-center text-[12px] font-medium" style="background:#1a1e28;color:#eef0f5;border:1px solid rgba(238,240,245,.12);">{{ (current_user.nickname or current_user.name or 'U')[:1] }}</span>
+            <span class="text-white text-[13px] font-medium max-w-[120px] truncate">{{ current_user.nickname or current_user.name or '用户' }}</span>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="text-white/60"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="absolute right-0 top-full mt-2 w-48 bg-[#1e1e24] border border-white/[0.1] rounded-xl shadow-xl py-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all z-[2000]">
+            <a href="/settings" class="block px-4 py-2 text-white/70 text-sm hover:bg-white/[0.06] hover:text-white transition-all">个人设置</a>
+            <a href="/my-activity" class="block px-4 py-2 text-white/70 text-sm hover:bg-white/[0.06] hover:text-white transition-all">我的活动</a>
+            <div class="border-t border-white/[0.08] my-1"></div>
+            <a href="/logout" class="block px-4 py-2 text-red-400 text-sm hover:bg-red-500/10 transition-all">退出登录</a>
+          </div>
+        </div>
+        {% else %}
+        <button onclick="window.location.href='/login'" class="text-[13px] font-medium px-5 py-2 rounded-lg transition-colors" style="background:#eef0f5;color:#0b0d14;">Sign in</button>
+        {% endif %}
+      </div>
+    </nav>
+
+    <div id="hero-section" class="relative overflow-hidden pt-20 pb-10">
+      <div class="hero-wrap">
+        <div class="hero-split">
+          <div class="hero-lead">
+            <div class="hero-eyebrow"><span>研发工作台</span></div>
+            <h1 class="hero-headline">把研发流程<br class="hero-br">收进一个工作台</h1>
+            <p class="hero-sub">项目状态、CR 风险、图表与知识检索，一屏看完</p>
+            <div class="hero-actions">
+              <a href="#heroMoreTools" class="hero-btn-primary" onclick="scrollToTools();return false;">查看全部工具</a>
+              <a href="/project/EKSANTOS" class="hero-btn-secondary">项目工作台</a>
+              <a href="/ebl?project=EKSANTOS" class="hero-btn-secondary">EBL 电池寿命</a>
+              <a href="/cr-reminder?project=EKSANTOS" class="hero-btn-secondary">CR 催办</a>
+            </div>
+          </div>
+          <div class="hero-live" id="heroLive" aria-live="polite">
+            <div class="live-head">
+              <span class="live-title">自动运行</span>
+              <span class="live-meta" id="heroLiveMeta"></span>
+            </div>
+            <div class="live-list" id="heroLiveList"></div>
+            <div class="live-foot"><a href="/scheduler">调度器</a></div>
+          </div>
+        </div>
+      </div>
+      <!-- 更多工具 -->
+      <div class="relative z-[2] max-w-[1040px] mx-auto px-5 pt-12 pb-12" id="heroMoreTools">
+        <div class="mb-6" style="display:flex;align-items:baseline;justify-content:space-between;">
+          <span style="font-size:14px;font-weight:600;color:#eef0f5;">全部工具</span>
+          <span style="font-size:12px;color:#7a8296;font-family:var(--pt-font-mono);">36</span>
+        </div>
+        <div id="heroMoreList" class="tool-index"></div>
+      </div>
+    </div>
+
+    <div class="container" id="toolsSourceContainer" style="display:none;">
+        <!-- 工具集成工作流 -->
+        <div id="workflow-section" style="margin-bottom:20px;display:none">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
+                <div style="font-size:14px;font-weight:600;color:#1d1d1f;display:flex;align-items:center;gap:8px">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3v18l7-5 7 5V3z"/></svg>
+                    工具联动
+                </div>
+            </div>
+            <div id="workflow-list" style="display:flex;gap:12px;overflow-x:auto;padding-bottom:8px;"></div>
+        </div>
+
+        <div id="fav-bar" class="tb-recent-bar" style="display:none">
+            <div class="tb-recent-title">我的收藏</div>
+            <div class="tb-recent-list" id="fav-list"></div>
+        </div>
+        <div id="recent-bar" class="tb-recent-bar" style="display:none">
+            <div class="tb-recent-title">最近使用 <a href="javascript:void(0)" onclick="clearRecent()" style="font-size:12px;font-weight:400;color:#86868b;margin-left:8px;text-decoration:none;">清除记录</a></div>
+            <div class="tb-recent-list" id="recent-list"></div>
+        </div>
+        <div class="tools-grid" id="tools-grid"></div>
+        <div class="no-results" id="no-results" style="display:none">
+            <div class="no-results-icon">
+                <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35" stroke-linecap="round"/></svg>
+            </div>
+            <p>没有找到匹配的工具</p>
+        </div>
+    </div>
+
+    <!-- 关于部分 -->
+    <div id="aboutSection">
+        <div class="about-inner">
+            <div>
+                <div class="about-eyebrow">关于</div>
+                <h2 class="about-title">关于 Potential Tools</h2>
+                <p class="about-desc">集成 CR 智能分析、智能知识库、邮件助手、牛马笔记、研发知识图谱等核心工具，把研发流程收进一个工作台。</p>
+            </div>
+            <div>
+                <div class="about-fact">
+                    <div class="about-fact-k">核心功能</div>
+                    <div class="about-fact-v">CR 智能分析 · 项目状态日报 · 智能知识库问答 · AI Agent 自主任务执行 · 邮件助手一键发送</div>
+                </div>
+                <div class="about-fact">
+                    <div class="about-fact-k">技术栈</div>
+                    <div class="about-fact-v">Flask · 原生 JavaScript · SQLite · LightRAG 知识库 · 多模型 AI 接入</div>
+                </div>
+                <div class="about-fact">
+                    <div class="about-fact-k">开源</div>
+                    <div class="about-fact-v">wangys38-cyber/Potential-tools · 欢迎提交 Issue 与 Pull Request</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="footer" style="background:#0b0d14;border-top:1px solid rgba(238,240,245,0.06);padding:24px 20px;text-align:center;">
+        <p style="color:rgba(238,240,245,0.45);font-size:13px;margin:0;">Potential Tools v{{ VERSION_SHORT }} · <a href="https://github.com/wangys38-cyber/Potential-tools" target="_blank" rel="noopener noreferrer" style="color:rgba(238,240,245,0.6);text-decoration:none;border-bottom:1px solid rgba(238,240,245,0.2);">GitHub</a> · Powered by Yongshuo</p>
+    </div>
+
+    <script>window._USER_PREFIX={{ ('u' ~ current_user.id ~ '_') if current_user else '' | tojson }};</script>
+    <script src="/static/js/components.js?v={{ STATIC_VERSION }}"></script>
+    
+    
+<script src="/static/js/v5-sync.js?v={{ STATIC_VERSION }}"></script>
+<script src="/static/js/ux-enhancements.js?v={{ STATIC_VERSION }}"></script>
+
+<!-- 访问次数 -->
+
+<div class="visit-counter" id="visitCounter">
+    <span class="label">访问</span>
+    <span class="num" id="visitNum">0</span>
+</div>
+
+
+<script>
+(function() {
+  // 五个主要工具（按 URL 关键词匹配）
+  var MAIN_TOOLS = ['ai-agent', 'project-assistant', 'email-assistant', 'knowledge-base', 'noteNB', 'knowledge-graph'];
+  var MAIN_COLORS = [
+    '#8b7cf6',
+    '#8b7cf6',
+    '#8b7cf6',
+    '#8b7cf6',
+    '#8b7cf6'
+  ];
+
+  function parseTool(tc) {
+    var nameEl = tc.querySelector('.tc-name') || tc.querySelector('[class*=name]');
+    var descEl = tc.querySelector('.tc-desc') || tc.querySelector('[class*=desc]');
+    var linkEl = tc.querySelector('a') || tc.closest('a');
+    var name = nameEl ? nameEl.textContent.trim() : tc.textContent.trim().slice(0, 10);
+    var desc = descEl ? descEl.textContent.trim() : '';
+    var url = linkEl ? linkEl.getAttribute('href') : (tc.getAttribute('data-url') || '');
+    if (!url) {
+      var onclick = tc.getAttribute('onclick') || '';
+      var m = onclick.match(/openTool\(['"]([^'"]+)['"]\)/);
+      if (m) url = m[1];
+      else {
+        var m2 = onclick.match(/location\.href=['"]([^'"]+)['"]/);
+        if (m2) url = m2[1];
+      }
+    }
+    if (!url) url = '#';
+    return { name: name, desc: desc, url: url };
+  }
+
+  // 导航栏Tab切换
+  function switchNavTab(btn, tab) {
+    console.log('[Nav] switchNavTab called:', tab);
+    // 切换按钮激活状态
+    var navContainer = btn.closest('nav') || btn.parentElement;
+    var tabs = navContainer.querySelectorAll('button');
+    tabs.forEach(function(t) {
+      t.classList.remove('nav-tab-active', 'text-white', 'font-semibold', 'bg-white/[0.08]', 'border-b-2', 'border-white/[0.16]');
+      t.classList.add('text-white/65', 'font-medium');
+    });
+    btn.classList.add('nav-tab-active', 'text-white', 'font-semibold', 'bg-white/[0.08]', 'border-b-2', 'border-white/[0.16]');
+    btn.classList.remove('text-white/65', 'font-medium');
+
+    // 滚动逻辑 - 使用更可靠的方式
+    function smoothScrollTo(element, offset) {
+      if (!element) {
+        console.warn('[Nav] element not found');
+        return;
+      }
+      var rect = element.getBoundingClientRect();
+      var targetY = rect.top + window.pageYOffset - (offset || 70);
+      console.log('[Nav] scrolling to:', targetY, 'element:', element.id);
+      // 优先使用原生smooth滚动
+      if ('scrollBehavior' in document.documentElement.style) {
+        window.scrollTo({top: targetY, behavior: 'smooth'});
+      } else {
+        // 降级：手动平滑滚动
+        var startY = window.pageYOffset;
+        var diff = targetY - startY;
+        var duration = 500;
+        var startTime = null;
+        function easeInOutCubic(t) {
+          return t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t+2, 3)/2;
+        }
+        function animate(currentTime) {
+          if (!startTime) startTime = currentTime;
+          var elapsed = currentTime - startTime;
+          var progress = Math.min(elapsed / duration, 1);
+          window.scrollTo(0, startY + diff * easeInOutCubic(progress));
+          if (progress < 1) requestAnimationFrame(animate);
+        }
+        requestAnimationFrame(animate);
+      }
+    }
+
+    if (tab === 'home') {
+      console.log('[Nav] scroll to top');
+      smoothScrollTo(document.body, 0);
+    } else if (tab === 'explore') {
+      var more = document.getElementById('heroMoreTools');
+      console.log('[Nav] explore element:', more);
+      if (more) {
+        smoothScrollTo(more, 70);
+      } else {
+        console.error('[Nav] heroMoreTools element not found!');
+      }
+    } else if (tab === 'about') {
+      var about = document.getElementById('aboutSection');
+      console.log('[Nav] about element:', about);
+      if (about) {
+        smoothScrollTo(about, 70);
+      } else {
+        console.error('[Nav] aboutSection element not found!');
+        smoothScrollTo(document.body, 0);
+      }
+    }
+  }
+  function scrollToTools() {
+    var more = document.getElementById('heroMoreTools');
+    if (more) more.scrollIntoView({behavior: 'smooth', block: 'center'});
+  }
+
+
+
+
+
+  // 首屏运行面板：只展示调度器真实返回的任务，取不到就整块隐藏，不留占位
+  function renderHeroLive() {
+    var live = document.getElementById('heroLive');
+    if (!live) return;
+    var esc = function (s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    };
+    fetch('/api/scheduler/health', { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (res) {
+        var d = res && res.data;
+        if (!d || !Array.isArray(d.tasks) || !d.tasks.length) {
+          live.classList.add('is-off');
+          return;
+        }
+        var total = d.total || d.tasks.length;
+        var unhealthy = d.unhealthy || 0;
+        var meta = document.getElementById('heroLiveMeta');
+        if (meta) {
+          meta.innerHTML = '<span class="live-pip" style="background:' +
+            (unhealthy ? '#e5484d' : '#4cc38a') + '"></span>' +
+            (unhealthy ? unhealthy + ' 个异常' : '正常') + ' · ' + total + ' 个任务';
+        }
+        var list = document.getElementById('heroLiveList');
+        if (list) {
+          list.innerHTML = d.tasks.map(function (t) {
+            var pct = '—';
+            if (typeof t.success_rate === 'number') {
+              pct = (t.success_rate % 1 === 0 ? String(t.success_rate) : t.success_rate.toFixed(1)) + '%';
+            }
+            var next = t.next_run ? String(t.next_run).slice(5, 16) : '—';
+            var pip = t.enabled === false ? '#7a8296' : (t.consecutive_failures > 0 ? '#e5484d' : '#4cc38a');
+            return '<div class="live-row">' +
+              '<div class="live-name"><span class="live-pip" style="background:' + pip + '"></span><span>' + esc(t.name) + '</span></div>' +
+              '<div class="live-stat">' + esc(next) + ' · ' + pct + '</div>' +
+              '</div>';
+          }).join('');
+        }
+      })
+      .catch(function () { live.classList.add('is-off'); });
+  }
+
+  function renderHeroCards() {
+    renderHeroLive();
+
+    // 渲染其他工具列表
+    var moreList = document.getElementById('heroMoreList');
+    if (moreList) {
+      var otherTools = [
+        { name: 'AI Agent', url: '/ai-agent', group: 'V{{ VERSION_SHORT }}新功能' },
+        { name: '工作流编辑器', url: '/workflow-editor', group: 'V{{ VERSION_SHORT }}新功能' },
+        { name: '项目工作台', url: '/project/EKSANTOS', group: 'V{{ VERSION_SHORT }}新功能' },
+        { name: 'EBL 电池寿命', url: '/ebl?project=EKSANTOS', group: 'V{{ VERSION_SHORT }}新功能' },
+        { name: 'CR 催办', url: '/cr-reminder?project=EKSANTOS', group: 'V{{ VERSION_SHORT }}新功能' },
+        { name: '项目助手', url: '/project-assistant', group: 'V{{ VERSION_SHORT }}新功能' },
+        { name: '多项目监控', url: '/multi-monitor', group: 'V{{ VERSION_SHORT }}新功能' },
+        { name: '智能预警', url: '/alerts', group: 'V{{ VERSION_SHORT }}新功能' },
+        { name: '定时任务', url: '/scheduler', group: 'V{{ VERSION_SHORT }}新功能' },
+        { name: 'Excel周报', url: '/excel-weekly', group: 'V{{ VERSION_SHORT }}新功能' },
+        { name: 'Excel分析', url: '/excel-analysis', group: '研发效能' },
+        { name: 'Bug趋势', url: '/bug-trend', group: '研发效能' },
+        { name: '标签筛选', url: '/label-filter', group: '研发效能' },
+        { name: '日志分析', url: '/log-analyzer', group: '研发效能' },
+        { name: '每日站会', url: '/daily-standup', group: '研发效能' },
+        { name: '周报', url: '/weekly-report', group: '研发效能' },
+        { name: '发布检查', url: '/release-checklist', group: '研发效能' },
+        { name: '测试报告', url: '/test-report', group: '研发效能' },
+        { name: '智能知识库', url: '/knowledge-base', group: 'AI助手' },
+        { name: '牛马笔记', url: '/notes', group: 'AI助手' },
+        { name: '研发知识图谱', url: '/knowledge-graph', group: 'AI助手' },
+        { name: 'AI报告', url: '/ai-reports', group: 'AI助手' },
+        { name: '会议纪要', url: '/meeting-minutes', group: 'AI助手' },
+        { name: 'HLD生成', url: '/hld-generator', group: 'AI助手' },
+        { name: '计划生成', url: '/plan-generator', group: 'AI助手' },
+        { name: '翻译器', url: '/translator', group: 'AI助手' },
+        { name: 'PDF快转', url: '/md2pdf', group: 'AI助手' },
+        { name: '数据看板', url: '/dashboard', group: '数据分析' },
+        { name: '数据可视化', url: '/data-viz', group: '数据分析' },
+        { name: 'MTTF看板', url: '/mttf-dashboard', group: '数据分析' },
+        { name: '邮件助手', url: '/email-assistant', group: '团队协作' },
+        { name: '团队', url: '/teams', group: '团队协作' },
+        { name: '工作区', url: '/workspaces', group: '团队协作' },
+        { name: '我的活动', url: '/my-activity', group: '团队协作' },
+        { name: '数据源', url: '/data-sources', group: '团队协作' },
+        { name: '设置', url: '/settings', group: '团队协作' }
+      ];
+
+      // 按分组渲染
+      var groups = {};
+      otherTools.forEach(function(t) {
+        if (!groups[t.group]) groups[t.group] = [];
+        groups[t.group].push(t);
+      });
+
+
+      moreList.innerHTML = '';
+
+      // 分组颜色 - 字面标签
+      var groupStyle = {
+        'V{{ VERSION_SHORT }}新功能': { label: 'V9.0 新功能' },
+        '研发效能': { label: '研发效能' },
+        'AI助手': { label: 'AI 助手' },
+        '数据分析': { label: '数据分析' },
+        '团队协作': { label: '团队协作' }
+      };
+
+      // 两列目录：左列放新功能与研发效能，右列放 AI / 数据 / 协作
+      function buildGroup(groupName) {
+        var gs = groupStyle[groupName] || { label: groupName };
+        var groupDiv = document.createElement('div');
+        groupDiv.className = 'tool-group';
+
+        var title = document.createElement('div');
+        title.className = 'tool-group-title';
+        title.textContent = gs.label;
+        groupDiv.appendChild(title);
+
+        var toolsDiv = document.createElement('div');
+        toolsDiv.className = 'tool-group-list';
+
+        groups[groupName].forEach(function(t) {
+          var link = document.createElement('a');
+          link.href = t.url;
+          link.textContent = t.name;
+          link.className = 'tool-link';
+          toolsDiv.appendChild(link);
+        });
+
+        groupDiv.appendChild(toolsDiv);
+        return groupDiv;
+      }
+
+      // 四列目录：按组精确分配，四列项数 7 / 8 / 9 / 9，底部基本齐平
+      var groupNames = Object.keys(groups);
+      var layout = [[0], [1], [2], [3, 4]];
+      layout.forEach(function(idxs) {
+        var col = document.createElement('div');
+        col.className = 'tool-col';
+        idxs.forEach(function(i) {
+          if (groupNames[i]) col.appendChild(buildGroup(groupNames[i]));
+        });
+        if (col.childElementCount) moreList.appendChild(col);
+      });
+
+      console.log('[renderHeroCards] 其他工具渲染完成，共', otherTools.length, '个工具');
+    }}
+
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', renderHeroCards);
+  } else {
+    requestAnimationFrame(renderHeroCards);
+  }
+
+  // 暴露全局函数（IIFE内部函数需要供内联onclick调用）
+  window.switchNavTab = switchNavTab;
+  window.scrollToTools = scrollToTools;
+  if (typeof clearRecent === 'function') window.clearRecent = clearRecent;
+})();
+</script>
+
+<script src="/static/js/page/index.js?v={{ STATIC_VERSION }}"></script>
+</body>
+</html>
+

@@ -1,0 +1,1755 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>软件计划生成器</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231d1d1f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='4' width='18' height='18' rx='2' ry='2'/><line x1='16' y1='2' x2='16' y2='6'/><line x1='8' y1='2' x2='8' y2='6'/><line x1='3' y1='10' x2='21' y2='10'/></svg>">
+    <link rel="stylesheet" href="/static/css/theme.css?v={{ STATIC_VERSION }}">
+
+    <link rel="stylesheet" href="/static/css/ux-enhancements.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/de-ai.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/components.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/mobile.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/design-system.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/page/plan_generator.css?v={{ STATIC_VERSION }}">
+    <meta name="theme-color" content="#0b0d14">
+    <meta name="msapplication-TileColor" content="#0b0d14">
+    <meta name="msapplication-navbutton-color" content="#0b0d14">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+</head>
+<body class="pg-body">
+{% include '_navbar.html' %}
+
+<div class="pg-wrap">
+    <!-- 左：计划库 -->
+    <aside class="pg-rail">
+        <div class="pg-rail-head">
+            <span class="pg-rail-title">计划库</span>
+            <span class="pg-rail-count" id="planCountBadge">0</span>
+        </div>
+        <div class="pg-rail-list" id="plansContainer"></div>
+        <div class="pg-rail-empty" id="emptyPlans">
+            <p>还没有计划</p>
+            <p class="pg-rail-empty-hint">截图、表格或文本都能生成</p>
+        </div>
+        <div class="pg-rail-foot">
+            <button class="pg-btn-ghost pg-btn-block" onclick="newPlan()">新建空计划</button>
+            <div class="pg-rail-sync" id="railSyncNote">未登录，仅保存在本机</div>
+        </div>
+    </aside>
+
+    <!-- 右：工作区 -->
+    <main class="pg-main">
+    <div class="pg-workspace">
+        <section class="pg-compose is-open" id="composeSection">
+            <button type="button" class="pg-compose-bar" id="composeBar" aria-expanded="true" aria-controls="composeBody">
+                <span class="pg-compose-bar-l"><span class="pg-compose-plus" aria-hidden="true">＋</span><span class="pg-compose-title">新建计划</span></span>
+                <span class="pg-compose-bar-r">
+                    <span class="pg-compose-drag">松手即可识别</span>
+                    <span class="pg-compose-hint">拖入截图或表格 · Ctrl+V 可直接粘贴</span>
+                    <span class="pg-compose-act">收起</span>
+                    <svg class="pg-compose-chev" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>
+                </span>
+            </button>
+            <div class="pg-compose-body" id="composeBody"><div class="pg-compose-inner">
+            <div class="pg-compose-head">
+                <div class="pg-seg" id="modeSeg">
+                    <button class="pg-seg-btn on" data-mode="image" onclick="setMode('image')">截图</button>
+                    <button class="pg-seg-btn" data-mode="sheet" onclick="setMode('sheet')">表格</button>
+                    <button class="pg-seg-btn" data-mode="text" onclick="setMode('text')">文本</button>
+                    <button class="pg-seg-btn" data-mode="template" onclick="setMode('template')">模板</button>
+                </div>
+                <input type="text" class="pg-name-input" id="composeName" placeholder="计划名称（可留空）" autocomplete="off">
+            </div>
+
+            <!-- 截图 -->
+            <div class="pg-mode" id="mode-image">
+                <div class="pg-drop" id="ocrUploadArea" onclick="document.getElementById('ocrFileInput').click()">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+                    <div class="pg-drop-main">拖入截图，或 Ctrl+V 粘贴</div>
+                    <div class="pg-drop-sub">识别项目名与节点后自动排期</div>
+                    <input type="file" id="ocrFileInput" accept="image/*" onchange="handleOCRFile(this.files[0])" class="pg-hidden">
+                </div>
+                <div class="pg-ocr-loading pg-hidden" id="ocrLoading"><span class="pg-spin"></span><span>正在识别图片</span></div>
+                <div class="pg-ocr-result pg-hidden" id="ocrResult">
+                    <div class="pg-panel-head"><span>识别文字</span><button class="pg-x" onclick="clearOCRResult()">×</button></div>
+                    <div class="pg-ocr-text" id="ocrResultContent"></div>
+                </div>
+                <div class="pg-mode-foot">
+                    <span class="pg-mode-hint" id="imageHint">PNG / JPG，10MB 以内</span>
+                    <div class="pg-mode-actions"><button class="pg-btn-primary" onclick="runBuild()">识别并生成</button></div>
+                </div>
+            </div>
+
+            <!-- 表格 -->
+            <div class="pg-mode pg-hidden" id="mode-sheet">
+                <div class="pg-drop" id="sheetUploadArea" onclick="document.getElementById('sheetFileInput').click()">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 3v18"/></svg>
+                    <div class="pg-drop-main">拖入 xlsx / csv，或点击选择</div>
+                    <div class="pg-drop-sub">首行表头需含「节点名称」，可带工期 / 日期 / 负责人 / 状态 / 备注</div>
+                    <input type="file" id="sheetFileInput" accept=".xlsx,.xlsm,.csv,.txt" onchange="handleSheetFile(this.files[0])" class="pg-hidden">
+                </div>
+                <div class="pg-panel pg-hidden" id="sheetInfo">
+                    <div class="pg-panel-head"><span id="sheetInfoName">已解析</span><button class="pg-x" onclick="clearSheet()">×</button></div>
+                    <div class="pg-sheet-cols" id="sheetInfoBody"></div>
+                </div>
+                <div class="pg-mode-foot">
+                    <span class="pg-mode-hint" id="sheetHint">支持 .xlsx / .csv，20MB 以内</span>
+                    <div class="pg-mode-actions"><button class="pg-btn-primary" onclick="runBuild()">导入并生成</button></div>
+                </div>
+            </div>
+
+            <!-- 文本 -->
+            <div class="pg-mode pg-hidden" id="mode-text">
+                <textarea class="pg-textarea" id="planText" placeholder="粘贴计划文本，或按行写：&#10;Bring up | 2 | 2026-11-09&#10;CP0 | 2 | 2026-11-23&#10;也支持 Markdown 表格与「节点名 - 日期」"></textarea>
+                <div class="pg-mode-foot">
+                    <span class="pg-mode-hint">自由文本会先交给模型结构化，失败时按行解析</span>
+                    <div class="pg-mode-actions">
+                        <button class="pg-btn-ghost" onclick="fillTextSample()">填入示例</button>
+                        <button class="pg-btn-primary" onclick="runBuild()">从文本生成</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 模板 -->
+            <div class="pg-mode pg-hidden" id="mode-template">
+                <div class="pg-form-row">
+                    <label class="pg-field">
+                        <span>项目类型</span>
+                        <select id="projectType">
+                            <option value="IOT-watch">IOT-watch</option>
+                            <option value="TWS">TWS</option>
+                            <option value="AIW-PIN">AIW-PIN</option>
+                            <option value="AIW-Glasses">AIW-Glasses</option>
+                        </select>
+                    </label>
+                    <label class="pg-field">
+                        <span>第一个节点日期</span>
+                        <input type="date" id="firstNode" value="">
+                    </label>
+                </div>
+                <div class="pg-mode-foot">
+                    <span class="pg-mode-hint">11 个固定评审节点，跳周末与法定节假日</span>
+                    <div class="pg-mode-actions"><button class="pg-btn-primary" onclick="generatePlan()">按模板生成</button></div>
+                </div>
+            </div>
+
+            <div class="pg-status pg-hidden" id="composeStatus"></div>
+            <p class="pg-compose-note">也可以在 AI Agent 窗口丢截图或表格，生成结果会进左侧计划库</p>
+            </div></div>
+        </section>
+
+        <!-- 画布 -->
+        <section class="pg-canvas is-empty" id="canvasSection">
+            <div class="pg-canvas-head">
+                <div class="pg-canvas-id">
+                    <div class="pg-plan-name-wrap">
+                        <span class="pg-plan-name" id="projectNameDisplay" onclick="toggleEditName()">新计划</span>
+                        <input type="text" class="pg-plan-name-input pg-hidden" id="projectNameInput" onkeydown="if(event.key==='Enter')saveProjectName();if(event.key==='Escape')toggleEditName()" onblur="saveProjectName()">
+                    </div>
+                    <div class="pg-plan-meta">
+                        <span id="displayProjectType">—</span>
+                        <span class="pg-meta-dot"></span>
+                        <span id="displayStartDate">—</span>
+                        <span class="pg-meta-dot"></span>
+                        <span id="displayNodeCount">还没有节点</span>
+                        <span class="pg-meta-dot"></span>
+                        <label class="pg-plan-link" for="projectKeySelect">
+                            <span>关联项目</span>
+                            <select id="projectKeySelect" aria-label="关联项目" onchange="setProjectKey(this.value)"></select>
+                        </label>
+                        <span class="pg-save-state" id="saveState"></span>
+                    </div>
+                </div>
+                <div class="pg-canvas-actions pg-hidden">
+                    <button class="pg-btn-ghost" onclick="pushToFeishu()">推送飞书</button>
+                    <div class="pg-more">
+                        <button class="pg-btn-ghost" onclick="toggleMore(event)">更多</button>
+                        <div class="pg-more-menu pg-hidden" id="moreMenu" onclick="if(event.target.closest('button'))this.classList.add('pg-hidden')">
+                            <button onclick="aiAdjustPlan()">调整建议</button>
+                            <button onclick="downloadPlan()">导出 CSV</button>
+                            <button onclick="printPlan()">打印</button>
+                            <button onclick="copyPlan()">复制表格</button>
+                            <button onclick="V12.saveVersion('plan','default',document.getElementById('planTable').outerHTML)">保存版本快照</button>
+                            <button onclick="V12.openHistory('plan','default',function(c){var t=document.getElementById('planTable');if(t){t.outerHTML=c;}})">历史版本</button>
+                            <button onclick="toggleEditMode()" id="editModeBtn">编辑节点</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div id="aiSuggestionPanel" class="pg-panel pg-hidden" style="margin-bottom:16px;">
+                <div class="pg-panel-head">
+                    <span>调整建议</span>
+                    <button class="pg-x" onclick="document.getElementById('aiSuggestionPanel').classList.add('pg-hidden')">×</button>
+                </div>
+                <div id="aiSuggestionList" class="pg-suggest-list"></div>
+            </div>
+
+            <div class="pg-compare pg-hidden" id="planCompare">
+                <div class="pg-compare-item"><span class="pg-compare-label">节点</span><span class="pg-compare-value" id="cmpTotal">—</span></div>
+                <div class="pg-compare-item"><span class="pg-compare-label">已填</span><span class="pg-compare-value" id="cmpSame">—</span></div>
+                <div class="pg-compare-item"><span class="pg-compare-label">平均工期</span><span class="pg-compare-value pg-mono" id="cmpLate">—</span></div>
+                <div class="pg-compare-item"><span class="pg-compare-label">最短</span><span class="pg-compare-value pg-mono" id="cmpEarly">—</span></div>
+                <div class="pg-compare-item"><span class="pg-compare-label">最长</span><span class="pg-compare-value pg-mono" id="cmpMax">—</span></div>
+            </div>
+
+            <table class="plan-table" id="planTable">
+                <thead>
+                    <tr><th style="width:56px;">序号</th><th>节点</th><th style="width:96px;">工期</th><th style="width:116px;">开始日期</th><th style="width:116px;">完成日期</th><th style="width:72px;">周数</th><th style="width:100px;">状态</th><th style="width:24px;"></th><th class="pg-col-pad"></th></tr>
+                </thead>
+                <tbody>
+                    <tr class="pg-skel-row"><td class="pg-seq">01</td><td class="node-name">—</td><td class="pg-diff">—</td><td class="pg-date">—</td><td class="pg-date">—</td><td class="pg-week">—</td><td><span class="status-badge pending">待开始</span></td><td class="pg-detail-cell"></td><td class="pg-col-pad"></td></tr>
+                    <tr class="pg-skel-row"><td class="pg-seq">02</td><td class="node-name">—</td><td class="pg-diff">—</td><td class="pg-date">—</td><td class="pg-date">—</td><td class="pg-week">—</td><td><span class="status-badge pending">待开始</span></td><td class="pg-detail-cell"></td><td class="pg-col-pad"></td></tr>
+                    <tr class="pg-skel-row"><td class="pg-seq">03</td><td class="node-name">—</td><td class="pg-diff">—</td><td class="pg-date">—</td><td class="pg-date">—</td><td class="pg-week">—</td><td><span class="status-badge pending">待开始</span></td><td class="pg-detail-cell"></td><td class="pg-col-pad"></td></tr>
+                    <tr class="pg-empty-row"><td colspan="9">识别或导入后，节点会按分类分组出现在这里</td></tr>
+                </tbody>
+            </table>
+
+            <div class="pg-scaffold pg-hidden" id="canvasScaffold">
+                <div class="pg-scaffold-head">
+                    <span>时间轴</span>
+                    <span class="pg-scaffold-hint">生成后按节点工期排到这一列周上</span>
+                </div>
+                <div class="pg-ruler" id="pgRuler"></div>
+            </div>
+
+            <div class="pg-timeline pg-hidden" id="timelineSection">
+                <div class="pg-section-label">开始 / 完成日期</div>
+                <div class="pg-section-note">每个点是一个节点：空心是开始，实心是完成，横线就是这段工期</div>
+                <div class="timeline-container"><div class="timeline" id="timeline"></div></div>
+            </div>
+
+            <div class="pg-enhance pg-hidden" id="planEnhancementSection">
+                <div class="pg-seg pg-seg-sm">
+                    <button class="pg-seg-btn on" onclick="PlanEnhancement.switchSubTab('dependency')" id="subtab-dependency">依赖</button>
+                    <button class="pg-seg-btn" onclick="PlanEnhancement.switchSubTab('resource')" id="subtab-resource">资源</button>
+                    <button class="pg-seg-btn" onclick="PlanEnhancement.switchSubTab('milestone')" id="subtab-milestone">里程碑</button>
+                    <button class="pg-seg-btn" onclick="PlanEnhancement.switchSubTab('baseline')" id="subtab-baseline">基线</button>
+                </div>
+                <div id="dependencySection" class="pg-enhance-body"></div>
+                <div id="resourceSection" class="pg-enhance-body pg-hidden"></div>
+                <div id="milestoneSection" class="pg-enhance-body pg-hidden"></div>
+                <div id="baselineSection" class="pg-enhance-body pg-hidden"></div>
+            </div>
+        </section>
+    </div>
+    </main>
+</div>
+
+<!-- 节点详情抽屉 -->
+<div class="pg-drawer-mask pg-hidden" id="drawerMask" onclick="closeNodeDrawer()"></div>
+<aside class="pg-drawer pg-hidden" id="nodeDrawer">
+    <div class="pg-drawer-head">
+        <div>
+            <div class="pg-drawer-kicker" id="drawerKicker">节点</div>
+            <div class="pg-drawer-title" id="drawerTitle">—</div>
+        </div>
+        <button class="pg-x" onclick="closeNodeDrawer()">×</button>
+    </div>
+    <div class="pg-drawer-body">
+        <label class="pg-field pg-field-block"><span>节点名称</span><input type="text" id="dn_name"></label>
+        <div class="pg-form-row">
+            <label class="pg-field"><span>分类</span><input type="text" id="dn_category" placeholder="如 Device HW"></label>
+            <label class="pg-field"><span>负责人</span><input type="text" id="dn_owner" placeholder="留空表示待定"></label>
+        </div>
+        <div class="pg-form-row">
+            <label class="pg-field"><span>状态</span>
+                <select id="dn_status" onchange="refreshDoneBasis()">
+                    <option value="pending">待开始</option>
+                    <option value="in-progress">进行中</option>
+                    <option value="done">已完成</option>
+                    <option value="delayed">已延期</option>
+                </select>
+            </label>
+            <label class="pg-field"><span>工期（天）</span><input type="text" id="dn_diff" readonly placeholder="两边都填才有工期"></label>
+            <input type="hidden" id="dn_duration">
+        </div>
+        <div class="pg-form-row">
+            <label class="pg-field"><span>开始日期</span><input type="date" id="dn_date" onchange="refreshDrawerDiff()"></label>
+            <label class="pg-field"><span>完成日期</span><input type="date" id="dn_cwv" onchange="refreshDrawerDiff()"></label>
+        </div>
+        <div class="pg-form-row">
+            <label class="pg-field"><span>实际完成日期</span><input type="date" id="dn_done" title="只有状态为“已完成”时才参与达成计算" onchange="refreshDoneBasis()"></label>
+            <label class="pg-field"><span>完成口径</span><input type="text" id="dn_basis" readonly placeholder="填写后按实际完成日计算"></label>
+        </div>
+        <label class="pg-field pg-field-block"><span>依赖节点（逗号分隔）</span><input type="text" id="dn_deps" placeholder="如 CP0, FC"></label>
+        <label class="pg-field pg-field-block"><span>说明</span><textarea id="dn_note" rows="4" placeholder="验收标准、风险、上下游约定…"></textarea></label>
+        <div class="pg-subtasks">
+            <div class="pg-subtasks-head">
+                <span>子任务</span>
+                <button class="pg-btn-mini" onclick="addSubtaskRow()">添加</button>
+            </div>
+            <div id="dn_subtasks" class="pg-subtasks-list"></div>
+        </div>
+    </div>
+    <div class="pg-drawer-foot">
+        <button class="pg-btn-danger-ghost" onclick="deleteCurrentNode()">删除节点</button>
+        <div class="pg-drawer-foot-right">
+            <button class="pg-btn-ghost" onclick="closeNodeDrawer()">取消</button>
+            <button class="pg-btn-primary" onclick="saveNodeDetail()">保存</button>
+        </div>
+    </div>
+</aside>
+
+<div class="pg-modal-mask pg-hidden" id="pgModalMask">
+    <div class="pg-modal" role="dialog" aria-modal="true" aria-labelledby="pgModalTitle">
+        <div class="pg-modal-mark" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+        </div>
+        <div class="pg-modal-title" id="pgModalTitle">删除</div>
+        <div class="pg-modal-text" id="pgModalText">—</div>
+        <div class="pg-modal-actions">
+            <button type="button" class="pg-btn-ghost" id="pgModalCancel">取消</button>
+            <button type="button" class="pg-btn-danger" id="pgModalOk">删除</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    function showToast(msg, type) {
+        if (typeof ToolboxToast !== 'undefined') { ToolboxToast.show(msg, type || 'info'); } else { console.log(msg); }
+    }
+
+    // 站内确认框：系统 confirm 是浅色原生弹窗，和这套深色界面完全不搭
+    let _pgConfirmDone = null;
+    function pgConfirm(opts) {
+        const mask = document.getElementById('pgModalMask');
+        if (!mask) return Promise.resolve(window.confirm(opts.text));
+        document.getElementById('pgModalTitle').textContent = opts.title || '确认';
+        document.getElementById('pgModalText').innerHTML = opts.text || '';
+        const okBtn = document.getElementById('pgModalOk');
+        okBtn.textContent = opts.confirmText || '确定';
+        mask.classList.remove('pg-hidden');
+        requestAnimationFrame(() => mask.classList.add('is-open'));
+        setTimeout(() => document.getElementById('pgModalCancel').focus(), 30);
+        return new Promise(resolve => {
+            const finish = val => {
+                mask.classList.remove('is-open');
+                document.removeEventListener('keydown', onKey);
+                _pgConfirmDone = null;
+                setTimeout(() => { mask.classList.add('pg-hidden'); resolve(val); }, 160);
+            };
+            const onKey = e => {
+                if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+                else if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+            };
+            _pgConfirmDone = finish;
+            mask.onclick = e => { if (e.target === mask) finish(false); };
+            okBtn.onclick = () => finish(true);
+            document.getElementById('pgModalCancel').onclick = () => finish(false);
+            document.addEventListener('keydown', onKey);
+        });
+    }
+
+    const IS_LOGGED_IN = {{ 'true' if current_user else 'false' }};
+    const USER_PREFIX = '{% if current_user %}u{{ current_user.id }}_{% endif %}';
+    let MODE = 'image';
+
+    const projectConfigs = {
+        'IOT-watch': { name: 'IOT-watch', nodes: [
+            { name: 'Bring up', duration: 0, isMilestone: true }, { name: 'finish', duration: 2, isMilestone: false },
+            { name: 'CP0', duration: 2, isMilestone: true }, { name: 'CPI', duration: 2, isMilestone: true },
+            { name: 'CP2', duration: 2, isMilestone: true }, { name: 'FC', duration: 2, isMilestone: true },
+            { name: 'SR4 Exit', duration: 0, isMilestone: false }, { name: 'SR5 Exit', duration: 5, isMilestone: false },
+            { name: 'SR6 Exit', duration: 4, isMilestone: false }, { name: 'CF', duration: 3, isMilestone: true },
+            { name: 'RRR&TA', duration: 2, isMilestone: true }
+        ]},
+        'TWS': { name: 'TWS', nodes: [
+            { name: 'Bring up', duration: 0, isMilestone: true }, { name: 'finish', duration: 2, isMilestone: false },
+            { name: 'CP0', duration: 2, isMilestone: true }, { name: 'CPI', duration: 2, isMilestone: true },
+            { name: 'CP2', duration: 2, isMilestone: true }, { name: 'FC', duration: 2, isMilestone: true },
+            { name: 'SR4 Exit', duration: 0, isMilestone: false }, { name: 'SR5 Exit', duration: 5, isMilestone: false },
+            { name: 'SR6 Exit', duration: 4, isMilestone: false }, { name: 'CF', duration: 3, isMilestone: true },
+            { name: 'RRR&TA', duration: 2, isMilestone: true }
+        ]},
+        'AIW-PIN': { name: 'AIW-PIN', nodes: [
+            { name: 'Bring up', duration: 0, isMilestone: true }, { name: 'finish', duration: 2, isMilestone: false },
+            { name: 'CP0', duration: 2, isMilestone: true }, { name: 'CPI', duration: 2, isMilestone: true },
+            { name: 'CP2', duration: 2, isMilestone: true }, { name: 'FC', duration: 2, isMilestone: true },
+            { name: 'SR4 Exit', duration: 2, isMilestone: false }, { name: 'SR5 Exit', duration: 5, isMilestone: false },
+            { name: 'SR6 Exit', duration: 4, isMilestone: false }, { name: 'CF', duration: 3, isMilestone: true },
+            { name: 'RRR&TA', duration: 2, isMilestone: true }
+        ]},
+        'AIW-Glasses': { name: 'AIW-Glasses', nodes: [
+            { name: 'Bring up', duration: 0, isMilestone: true }, { name: 'finish', duration: 2, isMilestone: false },
+            { name: 'CP0', duration: 2, isMilestone: true }, { name: 'CPI', duration: 2, isMilestone: true },
+            { name: 'CP2', duration: 2, isMilestone: true }, { name: 'FC', duration: 2, isMilestone: true },
+            { name: 'SR4 Exit', duration: 2, isMilestone: false }, { name: 'SR5 Exit', duration: 5, isMilestone: false },
+            { name: 'SR6 Exit', duration: 4, isMilestone: false }, { name: 'CF', duration: 3, isMilestone: true },
+            { name: 'RRR&TA', duration: 2, isMilestone: true }
+        ]}
+    };
+
+    let currentPlan = [];
+    let currentPlanId = null;
+    let currentProjectName = '未命名项目';
+    let currentProjectType = '';
+    let currentStartDate = '';
+    let currentProjectKey = '';
+    let currentPlanMeta = {};
+    let projectOptionsLoaded = false;
+    let projectOptions = [];
+    let defaultProjectKey = '';
+    let editMode = false;
+    let savedPlans = [];
+    let _draftSource = '';
+    let _sheetDraft = null;
+
+    // ==================== 日期工具 ====================
+    const holidays = {
+        2024: ['2024-01-01','2024-01-02','2024-01-03','2024-02-10','2024-02-11','2024-02-12','2024-02-13','2024-02-14','2024-04-04','2024-04-05','2024-05-01','2024-05-02','2024-05-03','2024-06-10','2024-09-15','2024-09-16','2024-10-01','2024-10-02','2024-10-03','2024-10-04','2024-10-05','2024-10-06','2024-10-07'],
+        2025: ['2025-01-01','2025-01-02','2025-01-03','2025-01-28','2025-01-29','2025-01-30','2025-01-31','2025-02-01','2025-04-05','2025-05-01','2025-05-02','2025-05-03','2025-05-29','2025-10-01','2025-10-02','2025-10-03','2025-10-04','2025-10-05','2025-10-06','2025-10-07','2025-10-08'],
+        2026: ['2026-01-01','2026-02-17','2026-02-18','2026-02-19','2026-02-20','2026-02-21','2026-04-04','2026-05-01','2026-05-02','2026-05-03','2026-06-19','2026-10-01','2026-10-02','2026-10-03','2026-10-04','2026-10-05','2026-10-06','2026-10-07'],
+        2027: ['2027-01-01','2027-02-06','2027-02-07','2027-02-08','2027-02-09','2027-02-10','2027-04-04','2027-05-01','2027-05-02','2027-05-03','2027-05-30','2027-10-01','2027-10-02','2027-10-03','2027-10-04','2027-10-05','2027-10-06','2027-10-07'],
+        2028: ['2028-01-01','2028-01-26','2028-01-27','2028-01-28','2028-01-29','2028-01-30','2028-04-04','2028-05-01','2028-05-02','2028-05-03','2028-06-16','2028-10-01','2028-10-02','2028-10-03','2028-10-04','2028-10-05','2028-10-06','2028-10-07']
+    };
+
+    function isHoliday(date) {
+        const dateStr = formatDate(date);
+        const year = date.getFullYear();
+        if (holidays[year] && holidays[year].includes(dateStr)) return true;
+        const day = date.getDay();
+        return day === 0 || day === 6;
+    }
+    function addWorkDays(date, days) {
+        const newDate = new Date(date);
+        let added = 0;
+        while (added < days) { newDate.setDate(newDate.getDate() + 1); if (!isHoliday(newDate)) added++; }
+        return newDate;
+    }
+    function addWeeks(date, weeks) { return addWorkDays(date, weeks * 5); }
+    function formatDate(date) {
+        const y = date.getFullYear();
+        const m = String(date.getMonth() + 1).padStart(2, '0');
+        const d = String(date.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+    }
+    function escapeHtml(str) { const div = document.createElement('div'); div.textContent = str == null ? '' : str; return div.innerHTML; }
+
+    // ==================== 模式切换 ====================
+    var MODE_MEMO_KEY = 'pg_last_mode';
+    function setMode(mode, opts) {
+        opts = opts || {};
+        MODE = mode;
+        document.querySelectorAll('#modeSeg .pg-seg-btn').forEach(b => b.classList.toggle('on', b.dataset.mode === mode));
+        ['image', 'sheet', 'text', 'template'].forEach(m => {
+            const el = document.getElementById('mode-' + m);
+            if (el) el.classList.toggle('pg-hidden', m !== mode);
+        });
+        // 用户手动切换才写记忆（粘贴等临时切模式不覆盖用户的上次选择）
+        if (!opts.transient) { try { localStorage.setItem(MODE_MEMO_KEY, mode); } catch (e) { } }
+    }
+    function restoreMode() {
+        var saved = null;
+        try { saved = localStorage.getItem(MODE_MEMO_KEY); } catch (e) { }
+        if (saved && ['image', 'sheet', 'text', 'template'].indexOf(saved) >= 0) { setMode(saved); return saved; }
+        setMode('image');
+        return 'image';
+    }
+
+    function setStatus(text, tone) {
+        const el = document.getElementById('composeStatus');
+        if (!text) { el.classList.add('pg-hidden'); return; }
+        el.className = 'pg-status' + (tone ? ' is-' + tone : '');
+        el.innerHTML = text;
+    }
+
+    // ==================== 新建计划：折叠 / 展开 ====================
+    var COMPOSE_MEMO_KEY = 'pg_compose_collapsed';
+    function pgComposeOpen() {
+        const sec = document.getElementById('composeSection');
+        return !!sec && sec.classList.contains('is-open');
+    }
+    // 一个意图四条通路（点条 / Esc / 拖文件 / 生成完）都走这里
+    function pgSetComposeOpen(open, remember) {
+        const ws = document.querySelector('.pg-workspace');
+        const sec = document.getElementById('composeSection');
+        const bar = document.getElementById('composeBar');
+        if (!ws || !sec || !bar) return;
+        ws.classList.toggle('is-bar', !open);
+        sec.classList.toggle('is-open', open);
+        bar.setAttribute('aria-expanded', open ? 'true' : 'false');
+        bar.classList.remove('is-dragover');
+        if (remember) {
+            try {
+                if (open) localStorage.removeItem(COMPOSE_MEMO_KEY);
+                else localStorage.setItem(COMPOSE_MEMO_KEY, '1');
+            } catch (e) { }
+        }
+    }
+    // 生成成功：结果已在画布上，输入区让位（不写记忆，免得「生成一次以后永远收起」）
+    function pgAutoCollapse() { pgSetComposeOpen(false, false); }
+
+    // ==================== 生成：四种入口 ====================
+    function runBuild() {
+        if (MODE === 'image') return buildFromImage();
+        if (MODE === 'sheet') return buildFromSheet();
+        if (MODE === 'text') return buildFromText();
+        return generatePlan();
+    }
+
+    async function buildFromImage() {
+        if (!_ocrText) { showToast('先上传一张计划截图', 'warning'); return; }
+        setStatus('正在把识别结果排成节点', 'busy');
+        try {
+            const resp = await fetch('/api/plans/parse', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ text: _ocrText, startDate: document.getElementById('firstNode').value, source: 'image', projectType: currentProjectType })
+            });
+            const data = await resp.json();
+            if (data.status !== 'success') throw new Error(data.error || '解析失败');
+            applyDraft(data.draft, 'image');
+            setStatus('');
+            showToast('已生成 ' + data.draft.nodes.length + ' 个节点', 'success');
+            pgAutoCollapse();
+        } catch (e) {
+            setStatus(escapeHtml(e.message), 'error');
+            showToast('生成失败：' + e.message, 'error');
+        }
+    }
+
+    async function buildFromSheet() {
+        if (!_sheetDraft) { showToast('先上传一个表格文件', 'warning'); return; }
+        applyDraft(_sheetDraft, 'sheet');
+        showToast('已生成 ' + _sheetDraft.nodes.length + ' 个节点', 'success');
+        pgAutoCollapse();
+    }
+
+    async function buildFromText() {
+        const textIn = document.getElementById('planText').value.trim();
+        if (!textIn) { showToast('先粘贴计划文本', 'warning'); return; }
+        setStatus('正在结构化文本', 'busy');
+        try {
+            const resp = await fetch('/api/plans/parse', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ text: textIn, startDate: document.getElementById('firstNode').value, source: 'text', projectType: currentProjectType })
+            });
+            const data = await resp.json();
+            if (data.status !== 'success') throw new Error(data.error || '解析失败');
+            applyDraft(data.draft, 'text');
+            setStatus('');
+            showToast('已生成 ' + data.draft.nodes.length + ' 个节点', 'success');
+            pgAutoCollapse();
+        } catch (e) {
+            setStatus(escapeHtml(e.message), 'error');
+            showToast('生成失败：' + e.message, 'error');
+        }
+    }
+
+    function generatePlan() {
+        const projectType = document.getElementById('projectType').value;
+        const firstNodeDate = document.getElementById('firstNode').value;
+        if (!firstNodeDate) { showToast('请选择第一个节点的日期'); return; }
+        const config = projectConfigs[projectType];
+        const startDate = new Date(firstNodeDate);
+        const nodes = [];
+        let currentDate = new Date(startDate);
+        let totalWeeks = 0;
+        config.nodes.forEach((node, index) => {
+            if (index > 0) { currentDate = addWeeks(currentDate, node.duration); totalWeeks += node.duration; }
+            nodes.push({
+                index: index + 1, name: node.name, duration: node.duration, date: formatDate(currentDate),
+                totalWeeks: totalWeeks, isMilestone: node.isMilestone, status: 'pending', owner: '', note: '', deps: [], subtasks: []
+            });
+        });
+        applyDraft({
+            projectName: document.getElementById('composeName').value.trim() || projectType + ' 计划',
+            projectType: projectType,
+            startDate: formatDate(startDate),
+            source: 'template',
+            nodes: nodes
+        }, 'template');
+        showToast('已按模板生成 ' + nodes.length + ' 个节点', 'success');
+        pgAutoCollapse();
+    }
+
+    function applyDraft(draft, source) {
+        currentPlanId = null;
+        _draftSource = source || '';
+        currentProjectName = (document.getElementById('composeName').value.trim()) || draft.projectName || '未命名项目';
+        currentProjectType = draft.projectType || '';
+        currentStartDate = draft.startDate || '';
+        currentPlanMeta = draft.meta || {};
+        // 从项目工作台进入时，新建草稿仍沿用 URL 上的项目 Key，不再被空 meta 清掉
+        const draftProjectKey = String(currentPlanMeta.projectKey || '').trim().toUpperCase();
+        currentProjectKey = draftProjectKey || defaultProjectKey || '';
+        syncProjectKeySelect();
+        const startInput = document.getElementById('firstNode');
+        if (currentStartDate && startInput) startInput.value = currentStartDate;
+        currentPlan = (draft.nodes || []).map((n, i) => ({
+            index: i + 1,
+            name: n.name,
+            category: n.category || '',
+            duration: Number(n.duration || 0),
+            date: n.date || '',
+            dateObj: n.date ? new Date(n.date) : new Date(),
+            planDate: n.planDate || (n.cwvDate ? '' : (n.date || '')),
+            cwvDate: n.cwvDate || '',
+            doneDate: n.doneDate || '',
+            totalWeeks: n.totalWeeks != null ? n.totalWeeks : 0,
+            isMilestone: !!n.isMilestone,
+            status: n.status || 'pending',
+            owner: n.owner || '',
+            note: n.note || '',
+            deps: n.deps || [],
+            subtasks: n.subtasks || []
+        }));
+        if (!currentPlan.length) { showToast('没有解析到节点', 'warning'); return; }
+        normalizeWeeks();
+        renderTable();
+        showCanvas();
+        // 生成即落库
+        savePlan(true);
+    }
+
+    function normalizeWeeks() {
+        // 有日期就按日期算周序号（W0 = 首个节点那周），没日期才退回按工期累加
+        const dated = currentPlan.filter(n => n.date && !isNaN(Date.parse(n.date)));
+        if (dated.length) {
+            const base = Math.min(...dated.map(n => Date.parse(n.date)));
+            currentPlan.forEach(n => {
+                const t = n.date ? Date.parse(n.date) : NaN;
+                n.totalWeeks = isNaN(t) ? (n.totalWeeks || 0) : Math.round((t - base) / (7 * 86400000));
+            });
+            return;
+        }
+        let acc = 0;
+        currentPlan.forEach((n, i) => {
+            if (i === 0) { n.totalWeeks = 0; return; }
+            acc += Number(currentPlan[i - 1].duration || 0);
+            n.totalWeeks = acc;
+        });
+    }
+
+    // ==================== 画布渲染 ====================
+    function renderScaffold() {
+        const ruler = document.getElementById('pgRuler');
+        if (!ruler || ruler.dataset.ready === '1') return;
+        ruler.dataset.ready = '1';
+        const start = new Date();
+        const dow = (start.getDay() + 6) % 7;
+        start.setDate(start.getDate() - dow);
+        let html = '';
+        for (let i = 0; i < 12; i++) {
+            const d = new Date(start);
+            d.setDate(d.getDate() + i * 7);
+            const md = String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+            html += '<div class="pg-tick"><span class="pg-tick-w">W' + (i + 1) + '</span><span class="pg-tick-d">' + md + '</span><i></i></div>';
+        }
+        ruler.innerHTML = html;
+    }
+
+    function showCanvas() {
+        const empty = currentPlan.length === 0;
+        document.getElementById('canvasSection').classList.toggle('is-empty', empty);
+        const actions = document.querySelector('.pg-canvas-actions');
+        if (actions) actions.classList.toggle('pg-hidden', empty);
+        document.getElementById('planEnhancementSection').classList.toggle('pg-hidden', empty);
+        const scaffold = document.getElementById('canvasScaffold');
+        if (scaffold) scaffold.classList.toggle('pg-hidden', !empty);
+        if (empty) renderScaffold();
+    }
+
+    const STATUS_TEXT = { pending: '待开始', 'in-progress': '进行中', done: '已完成', delayed: '已延期' };
+
+    function renderTable() {
+        const tbody = document.querySelector('#planTable tbody');
+        if (!tbody) return;
+        document.getElementById('displayProjectType').textContent = (projectConfigs[currentProjectType] && projectConfigs[currentProjectType].name) || currentProjectType || '自定义';
+        document.getElementById('displayStartDate').textContent = currentStartDate || (currentPlan[0] && currentPlan[0].date) || '—';
+        document.getElementById('displayNodeCount').textContent = currentPlan.length + ' 节点';
+        document.getElementById('projectNameDisplay').textContent = currentProjectName;
+
+        if (currentPlan.length === 0) {
+            document.getElementById('projectNameDisplay').textContent = '新计划';
+            document.getElementById('displayNodeCount').textContent = '还没有节点';
+            document.getElementById('planCompare').classList.add('pg-hidden');
+            tbody.innerHTML = Array.from({ length: 4 }, (_, i) =>
+                '<tr class="pg-skel-row">'
+                + '<td class="pg-seq">' + String(i + 1).padStart(2, '0') + '</td>'
+                + '<td class="node-name">—</td>'
+                + '<td class="pg-diff">—</td>'
+                + '<td class="pg-date">—</td>'
+                + '<td class="pg-date">—</td>'
+                + '<td class="pg-week">—</td>'
+                + '<td><span class="status-badge pending">待开始</span></td>'
+                + '<td class="pg-detail-cell"></td>'
+                + '</tr>').join('')
+                + '<tr class="pg-empty-row"><td colspan="9">识别或导入后，节点会按分类分组出现在这里</td></tr>';
+            document.getElementById('timelineSection').classList.add('pg-hidden');
+            showCanvas();
+            return;
+        }
+        // Plan 是开始日期，CWV 是完成日期，两列相减得到工期
+        const diffDays = item => {
+            const start = item.planDate || item.date;
+            if (!start || !item.cwvDate) return null;
+            const a = Date.parse(start), b = Date.parse(item.cwvDate);
+            if (isNaN(a) || isNaN(b)) return null;
+            return Math.round((b - a) / 86400000);
+        };
+        const allDiff = currentPlan.map(diffDays).filter(d => d !== null);
+        const avgDays = allDiff.length ? Math.round(allDiff.reduce((sum, d) => sum + d, 0) / allDiff.length) : null;
+        const minDays = allDiff.length ? Math.min(...allDiff) : null;
+        const maxDays = allDiff.length ? Math.max(...allDiff) : null;
+        const compareBar = document.getElementById('planCompare');
+        if (allDiff.length) {
+            compareBar.classList.remove('pg-hidden');
+            document.getElementById('cmpTotal').textContent = currentPlan.length;
+            document.getElementById('cmpSame').textContent = allDiff.length;
+            document.getElementById('cmpLate').textContent = avgDays + ' 天';
+            document.getElementById('cmpEarly').textContent = minDays + ' 天';
+            document.getElementById('cmpMax').textContent = maxDays + ' 天';
+        } else {
+            compareBar.classList.add('pg-hidden');
+        }
+        // 有分类就按分类分段渲染，没有分类（手输文本 / 模板）保持一张平表
+        const grouped = currentPlan.some(n => n.category);
+        const today = new Date(); today.setHours(0, 0, 0, 0);
+        const isDone = item => {
+            if (item.status) return item.status === 'done';
+            const d = Date.parse(item.date || item.planDate || '');
+            return !isNaN(d) && d < today.getTime();
+        };
+        let lastCat = null;
+        const rows = [];
+        currentPlan.forEach((item, i) => {
+            if (grouped) {
+                const cat = item.category || '未分类';
+                if (cat !== lastCat) {
+                    const members = currentPlan.filter(n => (n.category || '未分类') === cat);
+                    const diffs = members.map(diffDays).filter(d => d !== null);
+                    const gMax = diffs.length ? Math.max(...diffs) : null;
+                    rows.push('<tr class="pg-group-row"><td colspan="9">'
+                        + '<span class="pg-group-name">' + escapeHtml(cat) + '</span>'
+                        + '<span class="pg-group-count">' + members.length + ' 个节点</span>'
+                        + (gMax !== null ? '<span class="pg-group-diff">最长工期 ' + gMax + ' 天</span>' : '<span class="pg-group-diff is-quiet">未填日期</span>')
+                        + '</td></tr>');
+                    lastCat = cat;
+                }
+            }
+            const status = item.status || 'pending';
+            const detailFlag = (item.note || item.owner || (item.subtasks || []).length) ? '<span class="pg-detail-dot"></span>' : '';
+            const diff = diffDays(item);
+            const startDate = item.planDate || item.date || '';
+            const statusOptions = ['pending', 'in-progress', 'done', 'delayed'].map(value =>
+                '<option value="' + value + '"' + (status === value ? ' selected' : '') + '>' + (STATUS_TEXT[value] || value) + '</option>'
+            ).join('');
+            rows.push('<tr class="pg-node-row' + (item.isMilestone ? ' milestone' : '') + (isDone(item) ? ' is-done' : '') + '" onclick="openNodeDrawer(' + i + ')">'
+                + '<td class="pg-seq">' + String(i + 1).padStart(2, '0') + '</td>'
+                + '<td class="node-name">' + escapeHtml(item.name) + (item.owner ? '<span class="pg-owner">' + escapeHtml(item.owner) + '</span>' : '') + '</td>'
+                + '<td class="pg-diff pg-edit-cell"><div class="pg-duration-edit"><input class="pg-inline-duration" type="number" min="0" step="1" placeholder="—" value="' + (diff !== null && diff >= 0 ? diff : '') + '" onclick="event.stopPropagation()" onchange="updateNodeDuration(' + i + ', this.value)"><span>天</span></div></td>'
+                + '<td class="pg-date pg-edit-cell"><input class="pg-inline-date" type="text" inputmode="numeric" placeholder="YYYY-MM-DD" value="' + escapeHtml(startDate) + '" onclick="event.stopPropagation()" onchange="updateNodeStart(' + i + ', this.value)"></td>'
+                + '<td class="pg-date pg-edit-cell"><input class="pg-inline-date" type="text" inputmode="numeric" placeholder="YYYY-MM-DD" value="' + escapeHtml(item.cwvDate || '') + '" onclick="event.stopPropagation()" onchange="updateNodeEnd(' + i + ', this.value)"></td>'
+                + '<td class="pg-week pg-edit-cell"><span class="pg-week-prefix">W</span><input class="pg-inline-week" type="number" min="0" step="1" value="' + (item.totalWeeks || 0) + '" onclick="event.stopPropagation()" onchange="updateNodeWeek(' + i + ', this.value)"></td>'
+                + '<td class="pg-status-cell"><select class="pg-inline-status status-' + status + '" onclick="event.stopPropagation()" onchange="updateNodeStatus(' + i + ', this.value)">' + statusOptions + '</select></td>'
+                + '<td class="pg-detail-cell">' + detailFlag + '</td>'
+                + '<td class="pg-col-pad"></td>'
+                + '</tr>');
+        });
+        tbody.innerHTML = rows.join('');
+        renderTimeline();
+    }
+
+    function parseIsoDate(value) {
+        const text = String(value || '').trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
+        const parts = text.split('-').map(Number);
+        const d = new Date(parts[0], parts[1] - 1, parts[2]);
+        if (d.getFullYear() !== parts[0] || d.getMonth() !== parts[1] - 1 || d.getDate() !== parts[2]) return null;
+        return d;
+    }
+
+    function formatIsoDate(d) {
+        return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    }
+
+    function addDaysIso(value, days) {
+        const d = parseIsoDate(value);
+        if (!d) return '';
+        d.setDate(d.getDate() + Number(days || 0));
+        return formatIsoDate(d);
+    }
+
+    function updateNodeStart(i, value) {
+        const n = currentPlan[i];
+        if (!n) return;
+        const text = String(value || '').trim();
+        if (text && !parseIsoDate(text)) {
+            showToast('开始日期格式应为 YYYY-MM-DD', 'error');
+            renderTable();
+            return;
+        }
+        n.planDate = text;
+        n.date = text;
+        if (text && n.cwvDate && parseIsoDate(n.cwvDate) < parseIsoDate(text)) n.cwvDate = text;
+        normalizeWeeks();
+        renderTable();
+        scheduleAutoSave();
+    }
+
+    function updateNodeEnd(i, value) {
+        const n = currentPlan[i];
+        if (!n) return;
+        const text = String(value || '').trim();
+        if (text && !parseIsoDate(text)) {
+            showToast('完成日期格式应为 YYYY-MM-DD', 'error');
+            renderTable();
+            return;
+        }
+        const start = n.planDate || n.date;
+        if (text && start && parseIsoDate(text) < parseIsoDate(start)) {
+            showToast('完成日期不能早于开始日期', 'error');
+            renderTable();
+            return;
+        }
+        n.cwvDate = text;
+        renderTable();
+        scheduleAutoSave();
+    }
+
+    function updateNodeDuration(i, value) {
+        const n = currentPlan[i];
+        if (!n) return;
+        const text = String(value == null ? '' : value).trim();
+        if (!text) {
+            n.cwvDate = '';
+            renderTable();
+            scheduleAutoSave();
+            return;
+        }
+        const days = Number(text);
+        if (isNaN(days) || days < 0) {
+            showToast('工期应为不小于 0 的天数', 'error');
+            renderTable();
+            return;
+        }
+        const start = n.planDate || n.date;
+        if (!start) {
+            showToast('请先填写开始日期', 'warning');
+            renderTable();
+            return;
+        }
+        n.planDate = start;
+        n.date = start;
+        n.cwvDate = addDaysIso(start, Math.round(days));
+        normalizeWeeks();
+        renderTable();
+        scheduleAutoSave();
+    }
+
+    function updateNodeWeek(i, value) {
+        const n = currentPlan[i];
+        if (!n) return;
+        if (String(value == null ? '' : value).trim() === '') return;
+        const weeks = Math.max(0, Math.round(Number(value)));
+        if (isNaN(weeks)) return;
+        const dates = currentPlan.map(item => item.planDate || item.date).filter(Boolean).map(parseIsoDate).filter(Boolean);
+        const today = new Date(); today.setHours(0, 0, 0, 0);
+        const base = dates.length ? new Date(Math.min(...dates.map(d => d.getTime()))) : today;
+        const oldStart = n.planDate || n.date;
+        const newStart = addDaysIso(formatIsoDate(base), weeks * 7);
+        const oldDate = parseIsoDate(oldStart);
+        const newDate = parseIsoDate(newStart);
+        if (newDate && oldDate) {
+            const shift = Math.round((newDate - oldDate) / 86400000);
+            if (n.cwvDate) n.cwvDate = addDaysIso(n.cwvDate, shift);
+        }
+        n.planDate = newStart;
+        n.date = newStart;
+        if (n.cwvDate && parseIsoDate(n.cwvDate) < parseIsoDate(newStart)) n.cwvDate = newStart;
+        normalizeWeeks();
+        renderTable();
+        scheduleAutoSave();
+    }
+
+    function updateNodeStatus(i, value) {
+        const n = currentPlan[i];
+        if (!n) return;
+        n.status = value || 'pending';
+        renderTable();
+        scheduleAutoSave();
+    }
+
+    function renderTimeline() {
+        const section = document.getElementById('timelineSection');
+        const timeline = document.getElementById('timeline');
+        if (!section || !timeline || currentPlan.length === 0) return;
+        section.classList.remove('pg-hidden');
+        const dated = currentPlan.filter(n => n.planDate || n.date || n.cwvDate);
+        if (!dated.length) { timeline.innerHTML = '<div class="pg-drift-empty">这张表没有可用日期，先补开始 / 完成日期才能对比</div>'; return; }
+        const stamps = [];
+        dated.forEach(n => {
+            const start = n.planDate || n.date;
+            if (start) stamps.push(Date.parse(start));
+            if (n.cwvDate) stamps.push(Date.parse(n.cwvDate));
+        });
+        let min = Math.min(...stamps);
+        let max = Math.max(...stamps);
+        if (max - min < 7 * 86400000) max = min + 7 * 86400000;
+        const pct = t => ((t - min) / (max - min)) * 100;
+        // 月份刻度：整月起点，跨年头标出年份
+        const ticks = [];
+        const first = new Date(min);
+        let cursor = new Date(first.getFullYear(), first.getMonth(), 1);
+        while (cursor.getTime() <= max) {
+            ticks.push(new Date(cursor));
+            cursor = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1);
+        }
+        // 按分类分泳道，没有分类就一条
+        const laneMap = {};
+        dated.forEach(n => { const k = n.category || '全部节点'; (laneMap[k] = laneMap[k] || []).push(n); });
+        const lanes = Object.keys(laneMap);
+        let html = '<div class="pg-drift-axis">';
+        ticks.forEach(t => {
+            const p = pct(Math.max(t.getTime(), min));
+            const label = (t.getMonth() === 0 ? t.getFullYear() + '年' : '') + (t.getMonth() + 1) + '月';
+            html += '<span class="pg-drift-tick" style="left:' + p.toFixed(2) + '%">' + label + '</span>';
+        });
+        html += '</div>';
+        lanes.forEach(cat => {
+            html += '<div class="pg-drift-row"><span class="pg-drift-name">' + escapeHtml(cat) + '</span><div class="pg-drift-track">';
+            ticks.forEach(t => {
+                const p = pct(Math.max(t.getTime(), min));
+                if (p > 0 && p < 100) html += '<i class="pg-drift-grid" style="left:' + p.toFixed(2) + '%"></i>';
+            });
+            laneMap[cat].forEach(n => {
+                const start = n.planDate || n.date;
+                const a = start ? Date.parse(start) : NaN;
+                const b = n.cwvDate ? Date.parse(n.cwvDate) : NaN;
+                if (isNaN(a) && isNaN(b)) return;
+                const pa = isNaN(a) ? pct(b) : pct(a);
+                const pb = isNaN(b) ? pa : pct(b);
+                const cls = (isNaN(a) || isNaN(b)) ? ' is-none' : ' is-same';
+                const left = Math.min(pa, pb).toFixed(2), width = Math.abs(pb - pa).toFixed(2);
+                html += '<a class="pg-drift-item' + cls + '" style="left:' + left + '%;width:' + width + '%" title="'
+                    + escapeHtml(n.name) + ' · 开始 ' + (n.planDate || n.date || '—') + ' · 完成 ' + (n.cwvDate || '—') + '">'
+                    + (width > 2 ? '<i class="pg-drift-line"></i>' : '')
+                    + '<i class="pg-drift-plan" style="left:0"></i>'
+                    + (isNaN(b) ? '' : '<i class="pg-drift-cwv" style="left:100%"></i>')
+                    + '<b class="pg-drift-label">' + escapeHtml(n.name) + '</b>'
+                    + '</a>';
+            });
+            html += '</div></div>';
+        });
+        html += '<div class="pg-drift-legend"><span><i class="pg-drift-plan"></i>开始</span><span><i class="pg-drift-cwv is-late"></i>完成</span><span class="pg-drift-key">横线越长，工期越长</span></div>';
+        timeline.innerHTML = html;
+    }
+
+    function openNodeDrawer(i) {
+        if (editMode) { editNodePrompt(i); return; }
+        _openNodeIndex = i;
+        const n = currentPlan[i];
+        if (!n) return;
+        document.getElementById('drawerKicker').textContent = '节点 ' + (i + 1)
+            + (n.category ? ' · ' + n.category : '')
+            + (n.isMilestone ? ' · 里程碑' : '');
+        document.getElementById('drawerTitle').textContent = n.name;
+        document.getElementById('dn_name').value = n.name;
+        document.getElementById('dn_category').value = n.category || '';
+        document.getElementById('dn_owner').value = n.owner || '';
+        document.getElementById('dn_status').value = n.status || 'pending';
+        document.getElementById('dn_duration').value = n.duration || 0;
+        document.getElementById('dn_date').value = n.planDate || n.date || '';
+        document.getElementById('dn_cwv').value = n.cwvDate || '';
+        document.getElementById('dn_done').value = n.doneDate || '';
+        refreshDoneBasis();
+        refreshDrawerDiff();
+        document.getElementById('dn_deps').value = (n.deps || []).join(', ');
+        document.getElementById('dn_note').value = n.note || '';
+        renderSubtaskRows(n.subtasks || []);
+        document.getElementById('nodeDrawer').classList.remove('pg-hidden');
+        document.getElementById('drawerMask').classList.remove('pg-hidden');
+    }
+
+    function refreshDrawerDiff() {
+        const box = document.getElementById('dn_diff');
+        if (!box) return;
+        const a = document.getElementById('dn_date').value;
+        const b = document.getElementById('dn_cwv').value;
+        if (!a || !b) { box.value = '—'; box.className = ''; return; }
+        const d = Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+        box.value = d >= 0 ? d + ' 天' : '完成日期早于开始日期';
+        box.className = d >= 0 ? 'is-same' : 'is-early';
+    }
+
+    function refreshDoneBasis() {
+        const box = document.getElementById('dn_basis');
+        if (!box) return;
+        const status = document.getElementById('dn_status').value;
+        const done = document.getElementById('dn_done').value;
+        if (status !== 'done') {
+            box.value = '未完成，不参与达成';
+            return;
+        }
+        box.value = done ? '按实际完成日' : '按计划日期';
+    }
+
+    let _openNodeIndex = -1;
+    let _subtasksBuffer = [];
+
+    function renderSubtaskRows(list) {
+        _subtasksBuffer = (list || []).map(s => ({ title: s.title, done: !!s.done }));
+        paintSubtasks();
+    }
+    function paintSubtasks() {
+        const box = document.getElementById('dn_subtasks');
+        if (!_subtasksBuffer.length) {
+            box.innerHTML = '<div class="pg-subtask-empty">还没有子任务</div>';
+            return;
+        }
+        box.innerHTML = _subtasksBuffer.map((s, i) =>
+            '<div class="pg-subtask-row">'
+            + '<input type="checkbox" ' + (s.done ? 'checked' : '') + ' onchange="toggleSubtask(' + i + ',this.checked)">'
+            + '<input type="text" value="' + escapeHtml(s.title) + '" oninput="updateSubtask(' + i + ',this.value)" placeholder="子任务">'
+            + '<button class="pg-x" onclick="removeSubtask(' + i + ')">×</button>'
+            + '</div>').join('');
+    }
+    function addSubtaskRow() { _subtasksBuffer.push({ title: '', done: false }); paintSubtasks(); }
+    function toggleSubtask(i, v) { if (_subtasksBuffer[i]) _subtasksBuffer[i].done = v; }
+    function updateSubtask(i, v) { if (_subtasksBuffer[i]) _subtasksBuffer[i].title = v; }
+    function removeSubtask(i) { _subtasksBuffer.splice(i, 1); paintSubtasks(); }
+
+    function closeNodeDrawer() {
+        document.getElementById('nodeDrawer').classList.add('pg-hidden');
+        document.getElementById('drawerMask').classList.add('pg-hidden');
+        _openNodeIndex = -1;
+    }
+
+    function saveNodeDetail() {
+        const i = _openNodeIndex;
+        if (i < 0 || !currentPlan[i]) { closeNodeDrawer(); return; }
+        const n = currentPlan[i];
+        n.name = document.getElementById('dn_name').value.trim() || n.name;
+        n.category = document.getElementById('dn_category').value.trim();
+        n.owner = document.getElementById('dn_owner').value.trim();
+        n.status = document.getElementById('dn_status').value;
+        n.duration = Number(document.getElementById('dn_duration').value || 0);
+        n.date = document.getElementById('dn_date').value;
+        n.planDate = n.date;
+        n.cwvDate = document.getElementById('dn_cwv').value;
+        n.doneDate = document.getElementById('dn_done').value;
+        if (!n.date && n.cwvDate) n.date = n.cwvDate;
+        n.dateObj = n.date ? new Date(n.date) : new Date();
+        n.deps = document.getElementById('dn_deps').value.split(/[,，、]/).map(s => s.trim()).filter(Boolean);
+        n.note = document.getElementById('dn_note').value.trim();
+        n.subtasks = _subtasksBuffer.filter(s => s.title.trim()).map(s => ({ title: s.title.trim(), done: !!s.done }));
+        normalizeWeeks();
+        renderTable();
+        scheduleAutoSave();
+        closeNodeDrawer();
+        showToast('节点已保存', 'success');
+    }
+
+    async function deleteCurrentNode() {
+        const i = _openNodeIndex;
+        if (i < 0) return;
+        const ok = await pgConfirm({
+            title: '删除节点',
+            text: '节点「<b>' + escapeHtml(currentPlan[i].name) + '</b>」会从这张计划里移除。',
+            confirmText: '删除'
+        });
+        if (!ok) return;
+        currentPlan.splice(i, 1);
+        currentPlan.forEach((n, idx) => { n.index = idx + 1; });
+        normalizeWeeks();
+        renderTable();
+        scheduleAutoSave();
+        closeNodeDrawer();
+    }
+
+    function editNodePrompt(i) {
+        const n = currentPlan[i];
+        const name = prompt('节点名称', n.name);
+        if (name && name.trim()) { n.name = name.trim(); renderTable(); scheduleAutoSave(); }
+    }
+
+    // ==================== 计划库（服务端） ====================
+    const PLANS_STORAGE_KEY = USER_PREFIX + 'saved_plans';
+    let _saveTimer = null;
+
+    function scheduleAutoSave() {
+        if (!IS_LOGGED_IN) { persistLocal(); return; }
+        setSaveState('保存中…');
+        clearTimeout(_saveTimer);
+        _saveTimer = setTimeout(() => savePlan(true), 800);
+    }
+
+    function setSaveState(text) {
+        const el = document.getElementById('saveState');
+        if (!el) return;
+        el.textContent = text || '';
+        el.classList.toggle('is-visible', !!text);
+    }
+
+    async function loadSavedPlans() {
+        if (IS_LOGGED_IN) {
+            try {
+                const resp = await fetch('/api/plans');
+                if (resp.status === 401) throw new Error('未登录');
+                const data = await resp.json();
+                savedPlans = (data.plans || []).map(toClientPlan);
+                await migrateLocalPlans();
+                document.getElementById('railSyncNote').textContent = '已与服务端同步';
+            } catch (e) {
+                console.warn('计划库读取失败', e);
+                readLocalPlans();
+                document.getElementById('railSyncNote').textContent = '服务端不可用，仅本机';
+            }
+        } else {
+            readLocalPlans();
+            document.getElementById('railSyncNote').textContent = '未登录，仅保存在本机';
+        }
+        renderPlansList();
+    }
+
+    function toClientPlan(p) {
+        return {
+            id: p.id, projectName: p.projectName || '未命名项目', projectType: p.projectType || '',
+            startDate: p.startDate || '', source: p.source || '',
+            nodes: p.nodes || [], meta: p.meta || {},
+            updatedAt: (p.updatedAt || 0) * 1000, createdAt: (p.createdAt || 0) * 1000
+        };
+    }
+
+    function readLocalPlans() {
+        try { savedPlans = JSON.parse(localStorage.getItem(PLANS_STORAGE_KEY) || '[]'); } catch (e) { savedPlans = []; }
+        savedPlans.forEach(p => { if (!p.updatedAt) p.updatedAt = Date.now(); });
+    }
+
+    function persistLocal() {
+        try { localStorage.setItem(PLANS_STORAGE_KEY, JSON.stringify(savedPlans)); } catch (e) {}
+        renderPlansList();
+        window.dispatchEvent(new CustomEvent('v5-data-changed'));
+    }
+
+    // 老的本地计划一次性搬到服务端
+    async function migrateLocalPlans() {
+        let local = [];
+        try { local = JSON.parse(localStorage.getItem(PLANS_STORAGE_KEY) || '[]'); } catch (e) { local = []; }
+        if (!local.length) return;
+        for (const p of local) {
+            try {
+                await fetch('/api/plans', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ projectName: p.projectName, projectType: p.projectType, startDate: p.startDate, source: 'local-migrated', nodes: p.nodes || [] })
+                });
+            } catch (e) { return; }
+        }
+        localStorage.removeItem(PLANS_STORAGE_KEY);
+        try {
+            const resp = await fetch('/api/plans');
+            const data = await resp.json();
+            savedPlans = (data.plans || []).map(toClientPlan);
+        } catch (e) {}
+    }
+
+    function setProjectKey(value) {
+        currentProjectKey = String(value || '').trim().toUpperCase();
+        const select = document.getElementById('projectKeySelect');
+        if (select && select.value !== currentProjectKey) select.value = currentProjectKey;
+        if (currentPlan.length) savePlan(true);
+    }
+
+    function syncProjectKeySelect() {
+        const select = document.getElementById('projectKeySelect');
+        if (!select) return;
+        const current = currentProjectKey || '';
+        const hasCurrent = Array.prototype.some.call(select.options, function (opt) { return opt.value === current; });
+        if (current && !hasCurrent) {
+            const opt = document.createElement('option');
+            opt.value = current;
+            opt.text = current + '（未找到项目）';
+            select.appendChild(opt);
+        }
+        select.value = current;
+    }
+
+    async function loadProjectOptions() {
+        if (projectOptionsLoaded) return;
+        const select = document.getElementById('projectKeySelect');
+        if (!select) return;
+        try {
+            const resp = await fetch('/api/project/overview', { credentials: 'same-origin' });
+            const data = await resp.json();
+            const projects = ((data && data.data && data.data.projects) || []).filter(function (p) { return p && p.key; });
+            projectOptions = projects.map(function (p) {
+                return { key: String(p.key).trim().toUpperCase(), name: p.name || p.key };
+            });
+            select.innerHTML = '<option value="">不关联项目</option>' + projects.map(function (p) {
+                return '<option value="' + escapeHtml(p.key) + '">' + escapeHtml(p.key) + ' · ' + escapeHtml(p.name || p.key) + '</option>';
+            }).join('');
+            projectOptionsLoaded = true;
+        } catch (e) {
+            select.innerHTML = '<option value="">不关联项目</option>';
+        }
+        syncProjectKeySelect();
+        renderPlansList();
+    }
+
+    async function savePlan(silent) {
+        if (currentPlan.length === 0) { showToast('还没有可保存的计划', 'error'); return; }
+        const payload = {
+            projectName: currentProjectName,
+            projectType: currentProjectType,
+            startDate: currentStartDate || (currentPlan[0] && currentPlan[0].date) || '',
+            source: _draftSource,
+            nodes: currentPlan,
+            meta: Object.assign({}, currentPlanMeta, { projectKey: currentProjectKey || '' })
+        };
+        if (!IS_LOGGED_IN) {
+            const now = Date.now();
+            const local = {
+                id: currentPlanId || ('plan_' + now), projectName: payload.projectName, projectType: payload.projectType,
+                startDate: payload.startDate, source: payload.source, nodes: payload.nodes, meta: payload.meta,
+                createdAt: currentPlanId ? (savedPlans.find(x => x.id === currentPlanId) || {}).createdAt || now : now, updatedAt: now
+            };
+            const idx = savedPlans.findIndex(p => p.id === local.id);
+            if (idx >= 0) savedPlans[idx] = local; else savedPlans.unshift(local);
+            currentPlanId = local.id;
+            persistLocal();
+            return;
+        }
+        try {
+            const url = currentPlanId ? '/api/plans/' + encodeURIComponent(currentPlanId) : '/api/plans';
+            const resp = await fetch(url, {
+                method: currentPlanId ? 'PUT' : 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+            const data = await resp.json();
+            if (data.status !== 'success') throw new Error(data.error || '保存失败');
+            const plan = toClientPlan(data.plan);
+            currentPlanId = plan.id;
+            const idx = savedPlans.findIndex(p => p.id === plan.id);
+            if (idx >= 0) savedPlans[idx] = plan; else savedPlans.unshift(plan);
+            renderPlansList();
+            setSaveState('已保存');
+            setTimeout(() => setSaveState(''), 2500);
+            if (!silent) showToast('计划已保存', 'success');
+        } catch (e) {
+            setSaveState('保存失败');
+            showToast('保存失败：' + e.message, 'error');
+        }
+    }
+
+    function renderPlansList() {
+        const container = document.getElementById('plansContainer');
+        const empty = document.getElementById('emptyPlans');
+        const badge = document.getElementById('planCountBadge');
+        if (badge) badge.textContent = savedPlans.length;
+        if (!savedPlans.length) { container.innerHTML = ''; empty.style.display = 'block'; return; }
+        empty.style.display = 'none';
+
+        function planRow(plan) {
+            const nodes = plan.nodes || [];
+            const done = nodes.filter(n => n.status === 'done').length;
+            const pct = nodes.length ? Math.round(done / nodes.length * 100) : 0;
+            const cur = nodes.find(n => n.status === 'in-progress');
+            const when = plan.updatedAt ? formatRelDate(new Date(plan.updatedAt)) : '';
+            const active = plan.id === currentPlanId ? ' is-active' : '';
+            return '<div class="pg-plan-row' + active + '" onclick="openPlanById(\'' + plan.id + '\')">'
+                + '<div class="pg-plan-row-top"><span class="pg-plan-row-name">' + escapeHtml(plan.projectName) + '</span>'
+                + '<button class="pg-row-del" title="删除" onclick="deletePlanById(\'' + plan.id + '\',event)">×</button></div>'
+                + '<div class="pg-plan-row-meta">' + nodes.length + ' 节点 · ' + escapeHtml(cur ? cur.name : (done === nodes.length && nodes.length ? '已完成' : '未开始')) + ' · ' + when + '</div>'
+                + '<div class="pg-plan-row-bar"><i style="width:' + pct + '%"></i></div>'
+                + '</div>';
+        }
+
+        // 计划库按项目归组：同一项目 Key 下的多份计划放在一起，未关联的单独一组
+        const groups = new Map();
+        savedPlans.forEach(plan => {
+            const key = String((plan.meta || {}).projectKey || '').trim().toUpperCase();
+            if (!groups.has(key)) groups.set(key, []);
+            groups.get(key).push(plan);
+        });
+
+        const orderedKeys = [];
+        projectOptions.forEach(project => {
+            const key = String(project.key || '').trim().toUpperCase();
+            if (key && groups.has(key) && !orderedKeys.includes(key)) orderedKeys.push(key);
+        });
+        Array.from(groups.keys())
+            .filter(key => key && !orderedKeys.includes(key))
+            .sort()
+            .forEach(key => orderedKeys.push(key));
+        if (groups.has('')) orderedKeys.push('');
+
+        container.innerHTML = orderedKeys.map(key => {
+            const plans = groups.get(key) || [];
+            if (!plans.length) return '';
+            const project = projectOptions.find(item => String(item.key || '').trim().toUpperCase() === key);
+            const label = key ? (project ? (project.name || key) : key + '（未找到项目）') : '未关联项目';
+            return '<div class="pg-rail-group">'
+                + '<div class="pg-rail-group-head"><span class="pg-rail-group-name">' + escapeHtml(label) + '</span>'
+                + '<span class="pg-rail-group-count">' + plans.length + '</span></div>'
+                + plans.map(planRow).join('')
+                + '</div>';
+        }).join('');
+    }
+
+    function formatRelDate(d) {
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        // 带年份，与表格里的 2026-11-10 保持同一口径
+        return d.getFullYear() + '-' + m + '-' + day;
+    }
+
+    function openPlanById(id) {
+        const plan = savedPlans.find(p => p.id === id);
+        if (!plan) return;
+        currentPlanId = plan.id;
+        currentProjectName = plan.projectName;
+        currentProjectType = plan.projectType || '';
+        currentStartDate = plan.startDate || '';
+        currentPlanMeta = plan.meta || {};
+        currentProjectKey = String(currentPlanMeta.projectKey || '').trim().toUpperCase();
+        syncProjectKeySelect();
+        _draftSource = plan.source || '';
+        document.getElementById('composeName').value = plan.projectName;
+        const startInput = document.getElementById('firstNode');
+        if (currentStartDate && startInput) startInput.value = currentStartDate;
+        if (plan.projectType && projectConfigs[plan.projectType]) document.getElementById('projectType').value = plan.projectType;
+        currentPlan = (plan.nodes || []).map((n, i) => ({
+            index: i + 1, name: n.name, category: n.category || '', duration: Number(n.duration || 0), date: n.date || '',
+            dateObj: n.date ? new Date(n.date) : new Date(), totalWeeks: n.totalWeeks != null ? n.totalWeeks : 0,
+            planDate: n.planDate || (n.cwvDate ? '' : (n.date || '')),
+            cwvDate: n.cwvDate || '',
+            doneDate: n.doneDate || '',
+            isMilestone: !!n.isMilestone, status: n.status || 'pending', owner: n.owner || '', note: n.note || '',
+            deps: n.deps || [], subtasks: n.subtasks || []
+        }));
+        normalizeWeeks();
+        renderTable();
+        showCanvas();
+        renderPlansList();
+    }
+
+    async function deletePlanById(id, event) {
+        if (event) event.stopPropagation();
+        const plan = savedPlans.find(p => p.id === id);
+        const ok = await pgConfirm({
+            title: '删除计划',
+            text: '计划「<b>' + escapeHtml(plan ? plan.projectName : '') + '</b>」及其全部节点会一起删除。',
+            confirmText: '删除'
+        });
+        if (!ok) return;
+        if (IS_LOGGED_IN) {
+            try {
+                await fetch('/api/plans/' + encodeURIComponent(id), { method: 'DELETE' });
+            } catch (e) { showToast('删除失败：' + e.message, 'error'); return; }
+        }
+        savedPlans = savedPlans.filter(p => p.id !== id);
+        if (!IS_LOGGED_IN) persistLocal();
+        if (currentPlanId === id) {
+            currentPlanId = null; currentPlan = []; currentProjectName = '未命名项目';
+            currentProjectKey = ''; currentPlanMeta = {}; syncProjectKeySelect();
+            renderTable(); showCanvas();
+        }
+        renderPlansList();
+        showToast('计划已删除', 'success');
+    }
+
+    function newPlan() {
+        currentPlanId = null; currentPlan = []; currentProjectName = '未命名项目'; currentProjectType = ''; currentStartDate = '';
+        currentProjectKey = defaultProjectKey || ''; currentPlanMeta = {}; syncProjectKeySelect();
+        document.getElementById('composeName').value = '';
+        document.getElementById('planText').value = '';
+        clearOCRResult(); clearSheet();
+        pgSetComposeOpen(true, false);
+        renderTable(); showCanvas(); renderPlansList();
+    }
+
+    // 计划名内联编辑
+    function toggleEditName() {
+        const display = document.getElementById('projectNameDisplay');
+        const input = document.getElementById('projectNameInput');
+        if (input.classList.contains('pg-hidden')) {
+            input.value = currentProjectName; display.classList.add('pg-hidden');
+            input.classList.remove('pg-hidden'); input.focus(); input.select();
+        } else { saveProjectName(); }
+    }
+    function saveProjectName() {
+        const input = document.getElementById('projectNameInput');
+        const display = document.getElementById('projectNameDisplay');
+        if (input.classList.contains('pg-hidden')) return;
+        const name = input.value.trim() || '未命名项目';
+        currentProjectName = name; display.textContent = name;
+        display.classList.remove('pg-hidden'); input.classList.add('pg-hidden');
+        document.getElementById('composeName').value = name;
+        scheduleAutoSave();
+    }
+
+    function toggleEditMode() {
+        editMode = !editMode;
+        const btn = document.getElementById('editModeBtn');
+        if (btn) btn.textContent = editMode ? '退出编辑' : '编辑节点';
+        toggleMore();
+        showToast(editMode ? '点击节点行即可改名' : '已退出编辑', 'info');
+    }
+
+    function toggleMore(ev) {
+        if (ev) ev.stopPropagation();
+        document.getElementById('moreMenu').classList.toggle('pg-hidden');
+    }
+    document.addEventListener('click', function (e) {
+        const menu = document.getElementById('moreMenu');
+        if (menu && !menu.contains(e.target) && !e.target.closest('.pg-more')) menu.classList.add('pg-hidden');
+    });
+
+    function diffText(item) {
+        if (!item.planDate || !item.cwvDate) return '—';
+        const a = Date.parse(item.planDate), b = Date.parse(item.cwvDate);
+        if (isNaN(a) || isNaN(b)) return '—';
+        const d = Math.round((b - a) / 86400000);
+        return d > 0 ? '晚 ' + d + ' 天' : d < 0 ? '早 ' + Math.abs(d) + ' 天' : '一致';
+    }
+
+    // ==================== 导出 ====================
+    function copyPlan() {
+        if (currentPlan.length === 0) { showToast('请先生成计划'); return; }
+        let text = '序号\t分类\t节点名称\tPlan 日期\tCWV 日期\t偏差\t周数\t状态\t负责人\t说明\n';
+        currentPlan.forEach(item => {
+            text += [item.index, item.category || '', item.name, item.planDate || item.date || '', item.cwvDate || '', diffText(item), 'W' + item.totalWeeks, STATUS_TEXT[item.status] || '待开始', item.owner || '', (item.note || '').replace(/\n/g, ' ')].join('\t') + '\n';
+        });
+        navigator.clipboard.writeText(text).then(() => showToast('表格已复制', 'success')).catch(() => showToast('复制失败', 'error'));
+    }
+
+    function downloadPlan() {
+        if (currentPlan.length === 0) { showToast('请先生成计划'); return; }
+        let csv = '\uFEFF序号,分类,节点名称,Plan 日期,CWV 日期,偏差,周数,状态,负责人,说明\n';
+        const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+        currentPlan.forEach(item => {
+            csv += [item.index, q(item.category || ''), q(item.name), item.planDate || item.date || '', item.cwvDate || '', q(diffText(item)), 'W' + item.totalWeeks, q(STATUS_TEXT[item.status] || '待开始'), q(item.owner || ''), q((item.note || '').replace(/\n/g, ' '))].join(',') + '\n';
+        });
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url; link.download = (currentProjectName || '计划') + '_' + formatDate(new Date()) + '.csv';
+        document.body.appendChild(link); link.click(); document.body.removeChild(link); URL.revokeObjectURL(url);
+    }
+
+    function printPlan() { if (currentPlan.length === 0) { showToast('请先生成计划'); return; } window.print(); }
+
+    // ==================== 截图识别（结构化优先） ====================
+    let _ocrText = '';
+    let _ocrFile = null;
+
+    function handleOCRFile(file) {
+        if (!file || !file.type.startsWith('image/')) { showToast('请选择图片文件', 'warning'); return; }
+        if (file.size > 10 * 1024 * 1024) { showToast('图片不能超过 10MB', 'warning'); return; }
+        _ocrFile = file;
+        recognizeImage(file);
+    }
+
+    function _ocrBusy(on) {
+        document.getElementById('ocrLoading').classList.toggle('pg-hidden', !on);
+        document.getElementById('ocrUploadArea').classList.toggle('pg-hidden', on);
+        if (on) document.getElementById('ocrResult').classList.add('pg-hidden');
+    }
+
+    function _ocrPreview(text, hint) {
+        document.getElementById('ocrResultContent').textContent = text || '';
+        document.getElementById('ocrLoading').classList.add('pg-hidden');
+        document.getElementById('ocrResult').classList.remove('pg-hidden');
+        document.getElementById('imageHint').textContent = hint || '识别完成';
+    }
+
+    async function recognizeImage(file) {
+        _ocrBusy(true);
+        setStatus('正在按分类读这张节点表', 'busy');
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('startDate', document.getElementById('firstNode').value || '');
+        fd.append('projectType', currentProjectType || '');
+        try {
+            const resp = await fetch('/api/plans/parse-image', { method: 'POST', body: fd });
+            const data = await resp.json();
+            if (data.status === 'success' && data.draft) {
+                _ocrText = data.text || '';
+                _ocrPreview(_ocrText, '识别完成，已按分类排好');
+                setStatus('');
+                applyDraft(data.draft, 'image');
+                const groups = (data.draft.groups || []).map(g => g.name).filter(Boolean);
+                showToast('已识别 ' + data.draft.nodes.length + ' 个节点 · ' + (groups.length || 1) + ' 个分类', 'success');
+                return;
+            }
+            // 视觉结构化不可用时退回「OCR 文本 → 解析」，行为与旧版一致
+            await recognizeViaOcr(file, data.error);
+        } catch (err) {
+            await recognizeViaOcr(file, err.message);
+        }
+    }
+
+    async function recognizeViaOcr(file, reason) {
+        setStatus('正在识别截图文字', 'busy');
+        try {
+            const imageData = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = e => resolve(e.target.result);
+                reader.onerror = () => reject(new Error('图片读取失败'));
+                reader.readAsDataURL(file);
+            });
+            const resp = await fetch('/api/ocr', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ image: imageData, prompt: '识别图片中的项目计划内容：项目名称、每个节点名称与日期。按顺序一行一个节点，格式「节点名称 - 日期」；没有日期的只写节点名称。只输出内容本身。重要：图上日期没有写年份时，只输出「月/日」（如 10/30），绝对不要自己补年份，也不要写 2021、2022 这类猜测的年份。' })
+            });
+            const data = await resp.json();
+            if (data.status !== 'success' || !data.text) throw new Error(data.error || '识别失败');
+            _ocrText = data.text;
+            _ocrPreview(data.text, '识别完成（按文字排布，分类可能不准）');
+            setStatus('');
+            buildFromImage();
+        } catch (err) {
+            _ocrBusy(false);
+            document.getElementById('ocrLoading').classList.add('pg-hidden');
+            setStatus(escapeHtml('识别失败：' + err.message), 'error');
+            showToast('识别失败：' + err.message + (reason ? '（' + reason + '）' : ''), 'error');
+        }
+    }
+
+    function clearOCRResult() {
+        _ocrText = '';
+        const r = document.getElementById('ocrResult');
+        if (r) r.classList.add('pg-hidden');
+        const l = document.getElementById('ocrLoading');
+        if (l) l.classList.add('pg-hidden');
+        const a = document.getElementById('ocrUploadArea');
+        if (a) a.classList.remove('pg-hidden');
+        const f = document.getElementById('ocrFileInput');
+        if (f) f.value = '';
+    }
+
+    // ==================== 表格导入 ====================
+    function handleSheetFile(file) {
+        if (!file) return;
+        const ok = /\.(xlsx|xlsm|csv|txt)$/i.test(file.name);
+        if (!ok) { showToast('只支持 xlsx / csv', 'warning'); return; }
+        if (file.size > 20 * 1024 * 1024) { showToast('文件不能超过 20MB', 'warning'); return; }
+        const fd = new FormData();
+        fd.append('file', file);
+        fd.append('startDate', document.getElementById('firstNode').value || '');
+        fd.append('projectType', currentProjectType || '');
+        setStatus('正在解析 ' + escapeHtml(file.name), 'busy');
+        fetch('/api/plans/import', { method: 'POST', body: fd })
+            .then(r => r.json())
+            .then(data => {
+                if (data.status !== 'success') throw new Error(data.error || '解析失败');
+                _sheetDraft = data.draft;
+                if (!_sheetDraft.projectName || _sheetDraft.projectName === '未命名项目') {
+                    _sheetDraft.projectName = file.name.replace(/\.(xlsx|xlsm|csv|txt)$/i, '');
+                }
+                document.getElementById('sheetInfoName').textContent = file.name;
+                const cols = (data.sheet && data.sheet.columns) || {};
+                const map = Object.keys(cols).map(k => '<span class="pg-col-chip">' + escapeHtml(cols[k]) + '</span>').join('');
+                document.getElementById('sheetInfoBody').innerHTML =
+                    '<div class="pg-col-row">' + (map || '<span class="pg-col-chip">按首列取节点名</span>') + '</div>'
+                    + '<div class="pg-sheet-stat">' + data.draft.nodes.length + ' 行节点 · ' + ((data.meta && data.meta.rawRows) || 0) + ' 行原始数据' + (data.sheet && data.sheet.sheet ? ' · 工作表 ' + escapeHtml(data.sheet.sheet) : '') + '</div>';
+                document.getElementById('sheetInfo').classList.remove('pg-hidden');
+                document.getElementById('sheetUploadArea').classList.add('pg-hidden');
+                setStatus('');
+                // 解析即生成
+                buildFromSheet();
+            })
+            .catch(err => { setStatus(escapeHtml('解析失败：' + err.message), 'error'); showToast('解析失败：' + err.message, 'error'); });
+    }
+
+    function clearSheet() {
+        _sheetDraft = null;
+        const i = document.getElementById('sheetInfo'); if (i) i.classList.add('pg-hidden');
+        const a = document.getElementById('sheetUploadArea'); if (a) a.classList.remove('pg-hidden');
+        const f = document.getElementById('sheetFileInput'); if (f) f.value = '';
+    }
+
+    function fillTextSample() {
+        document.getElementById('planText').value =
+            'Bring up | 2 | 2026-11-09\nfinish | 2 | 2026-11-23\nCP0 | 2 | 2026-12-07\nCPI | 2 | 2026-12-21\nCP2 | 2 | 2027-01-04';
+    }
+
+    // ==================== 飞书推送 ====================
+    async function pushToFeishu() {
+        if (currentPlan.length === 0) { showToast('请先生成计划', 'error'); return; }
+        await pushPlanDataToFeishu({ projectName: currentProjectName, projectType: currentProjectType, nodes: currentPlan });
+    }
+    async function pushPlanToFeishuById(id, event) {
+        if (event) event.stopPropagation();
+        const plan = savedPlans.find(p => p.id === id);
+        if (!plan) return;
+        await pushPlanDataToFeishu(plan);
+    }
+    async function pushPlanDataToFeishu(plan) {
+        let md = '**项目类型**：' + ((projectConfigs[plan.projectType] || {}).name || plan.projectType || '自定义') + '\n\n';
+        md += '| 序号 | 节点 | 日期 | 周数 | 状态 | 负责人 |\n|------|------|------|------|------|------|\n';
+        plan.nodes.forEach(n => {
+            const milestone = n.isMilestone ? ' [里程碑]' : '';
+            md += '| ' + n.index + ' | ' + n.name + milestone + ' | ' + n.date + ' | W' + n.totalWeeks + ' | ' + (STATUS_TEXT[n.status || 'pending'] || '待开始') + ' | ' + (n.owner || '—') + ' |\n';
+        });
+        md += '\n> 共 ' + plan.nodes.length + ' 个节点，' + plan.nodes.filter(n => n.isMilestone).length + ' 个里程碑';
+        try {
+            showToast('正在推送飞书…', 'info');
+            const resp = await fetch('/api/feishu/push', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type: 'card', title: plan.projectName, content: md, url: window.location.origin + '/plan-generator' })
+            });
+            const data = await resp.json();
+            if (data.status === 'success') {
+                showToast('已推送到飞书', 'success');
+                if (window.ToolboxPush) window.ToolboxPush.record({ tool: '项目计划', title: plan.projectName || '未命名项目', status: 'success', summary: plan.nodes.length + ' 个节点 ' + plan.nodes.filter(n => n.isMilestone).length + ' 个里程碑' });
+            } else {
+                showToast('推送失败：' + (data.error || '未知错误'), 'error');
+            }
+        } catch (e) {
+            showToast('推送失败：' + e.message, 'error');
+        }
+    }
+
+    // ==================== AI 调整建议 ====================
+    function aiAdjustPlan() {
+        const panel = document.getElementById('aiSuggestionPanel');
+        const listEl = document.getElementById('aiSuggestionList');
+        if (!currentPlan || currentPlan.length === 0) { showToast('请先生成或导入计划', 'warning'); return; }
+        const suggestions = [];
+        const today = new Date(); today.setHours(0, 0, 0, 0);
+        currentPlan.forEach(function (node) {
+            if (node.status === 'delayed') {
+                suggestions.push({ title: '延期节点：' + (node.name || '未命名'), desc: '该节点已延期，建议后移一周并评估对后续节点的影响', action: function () { const d = new Date(node.date); d.setDate(d.getDate() + 7); node.date = d.toISOString().split('T')[0]; node.status = 'in-progress'; renderTable(); scheduleAutoSave(); showToast('已后移一周', 'success'); } });
+            }
+        });
+        const dateGroups = {};
+        currentPlan.forEach((node, idx) => { const d = node.date; (dateGroups[d] = dateGroups[d] || []).push(idx); });
+        Object.keys(dateGroups).forEach(function (d) {
+            if (dateGroups[d].length >= 2) {
+                const names = dateGroups[d].map(i => currentPlan[i].name).join('、');
+                suggestions.push({ title: '同一天排了 ' + dateGroups[d].length + ' 个节点', desc: '「' + names + '」都在 ' + d + '，建议分流到不同日期或明确并行', action: function () { dateGroups[d].forEach(function (idx, i) { if (i > 0) { const nd = new Date(d); nd.setDate(nd.getDate() + i); currentPlan[idx].date = nd.toISOString().split('T')[0]; } }); renderTable(); scheduleAutoSave(); showToast('已分流到不同日期', 'success'); } });
+            }
+        });
+        currentPlan.forEach(function (node) {
+            if (node.status !== 'done' && node.date) {
+                const nodeDate = new Date(node.date); nodeDate.setHours(0, 0, 0, 0);
+                if (nodeDate < today && node.status !== 'delayed') {
+                    suggestions.push({ title: '已过期未完成：' + node.name, desc: '计划日期已过，建议标记为延期或更新进度', action: function () { node.status = 'delayed'; renderTable(); scheduleAutoSave(); showToast('已标记为延期', 'success'); } });
+                }
+            }
+        });
+        if (!suggestions.length) {
+            listEl.innerHTML = '<div class="pg-suggest-empty">当前计划状态良好，暂无建议</div>';
+        } else {
+            listEl.innerHTML = suggestions.map(function (s, i) {
+                return '<div class="pg-suggest">'
+                    + '<div class="pg-suggest-title">' + escapeHtml(s.title) + '</div>'
+                    + '<div class="pg-suggest-desc">' + escapeHtml(s.desc) + '</div>'
+                    + '<div class="pg-suggest-act"><button class="pg-btn-mini is-solid" onclick="window.__aiAdopt(' + i + ')">采纳</button>'
+                    + '<button class="pg-btn-mini" onclick="this.closest(\'.pg-suggest\').remove()">忽略</button></div>'
+                    + '</div>';
+            }).join('');
+            window.__aiSuggestions = suggestions;
+            window.__aiAdopt = function (idx) { if (window.__aiSuggestions && window.__aiSuggestions[idx]) window.__aiSuggestions[idx].action(); };
+        }
+        panel.classList.remove('pg-hidden');
+        panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+
+    // ==================== 初始化 ====================
+    try {
+        const qKey = new URLSearchParams(location.search).get('project');
+        if (qKey) {
+            defaultProjectKey = String(qKey).trim().toUpperCase();
+            currentProjectKey = defaultProjectKey;
+        }
+    } catch (e) {}
+    restoreMode();  // 回到上次用的模式，没有记忆时才默认截图
+    document.getElementById('firstNode').valueAsDate = new Date();
+    loadSavedPlans();
+    loadProjectOptions();
+
+    document.addEventListener('DOMContentLoaded', function () {
+        window.addEventListener('v5-synced', function () { if (!IS_LOGGED_IN) loadSavedPlans(); });
+        const dropArea = document.getElementById('ocrUploadArea');
+        if (dropArea) { dropArea.setAttribute('data-v5-drop-local', '');
+            dropArea.addEventListener('dragover', e => { e.preventDefault(); dropArea.classList.add('dragover'); });
+            dropArea.addEventListener('dragleave', () => dropArea.classList.remove('dragover'));
+            dropArea.addEventListener('drop', e => { e.preventDefault(); dropArea.classList.remove('dragover'); const f = e.dataTransfer.files[0]; if (f && f.type.startsWith('image/')) handleOCRFile(f); });
+        }
+        const sheetArea = document.getElementById('sheetUploadArea');
+        if (sheetArea) { sheetArea.setAttribute('data-v5-drop-local', '');
+            sheetArea.addEventListener('dragover', e => { e.preventDefault(); sheetArea.classList.add('dragover'); });
+            sheetArea.addEventListener('dragleave', () => sheetArea.classList.remove('dragover'));
+            sheetArea.addEventListener('drop', e => { e.preventDefault(); sheetArea.classList.remove('dragover'); const f = e.dataTransfer.files[0]; if (f) handleSheetFile(f); });
+        }
+        document.addEventListener('paste', function (e) {
+            const items = e.clipboardData && e.clipboardData.items;
+            if (!items) return;
+            for (const item of items) {
+                if (item.type.startsWith('image/')) {
+                    const file = item.getAsFile();
+                    if (!file) continue;
+                    e.preventDefault();
+                    // 粘贴图片只是临时切到截图模式，不覆盖用户上次选的模式
+                    setMode('image', { transient: true });
+                    pgSetComposeOpen(true, false);
+                    handleOCRFile(file);
+                    break;
+                }
+            }
+        });
+
+        // 收起态：条本身是落点（整页级拖放由 v5-ux.js 负责「选工具」，只在这里拦掉冒泡）
+        const composeBar = document.getElementById('composeBar');
+        if (composeBar) { composeBar.setAttribute('data-v5-drop-local', '');
+            composeBar.addEventListener('click', function () { pgSetComposeOpen(!pgComposeOpen(), true); });
+            composeBar.addEventListener('dragenter', function (e) {
+                if (pgComposeOpen()) return;
+                e.preventDefault(); e.stopPropagation();
+                composeBar.classList.add('is-dragover');
+            });
+            composeBar.addEventListener('dragover', function (e) {
+                if (pgComposeOpen()) return;
+                e.preventDefault(); e.stopPropagation();
+                if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+                composeBar.classList.add('is-dragover');
+            });
+            composeBar.addEventListener('dragleave', function (e) {
+                if (pgComposeOpen()) return;
+                e.stopPropagation();
+                composeBar.classList.remove('is-dragover');
+            });
+            composeBar.addEventListener('drop', function (e) {
+                if (pgComposeOpen()) return;
+                e.preventDefault(); e.stopPropagation();
+                composeBar.classList.remove('is-dragover');
+                const files = e.dataTransfer && e.dataTransfer.files;
+                if (!files || !files.length) return;
+                pgSetComposeOpen(true, false);
+                const f = files[0];
+                if (f.type.startsWith('image/')) { setMode('image', { transient: true }); handleOCRFile(f); }
+                else { setMode('sheet', { transient: true }); handleSheetFile(f); }
+            });
+        }
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                closeNodeDrawer();
+                document.getElementById('moreMenu').classList.add('pg-hidden');
+                const ae = document.activeElement;
+                const inField = ae && (ae.tagName === 'TEXTAREA' || ae.id === 'composeName');
+                if (pgComposeOpen() && !inField) pgSetComposeOpen(false, true);
+            }
+        });
+        // 进页面时按上次的手动选择还原；没有记录就默认展开
+        try { if (localStorage.getItem(COMPOSE_MEMO_KEY) === '1') pgSetComposeOpen(false, false); } catch (err) { }
+        showCanvas();
+    });
+</script>
+
+<script>window._USER_PREFIX='{% if current_user %}u{{ current_user.id }}_{% endif %}';</script>
+<script src="/static/js/pipeline.js?v={{ STATIC_VERSION }}"></script>
+<script src="/static/js/components.js?v={{ STATIC_VERSION }}"></script>
+<script src="/static/js/v5-ux.js?v={{ STATIC_VERSION }}"></script>
+<script src="/static/js/v5-sync.js?v={{ STATIC_VERSION }}"></script>
+<script src="/static/js/ux-enhancements.js?v={{ STATIC_VERSION }}"></script>
+<script src="/static/js/gantt_chart.js?v={{ STATIC_VERSION }}"></script>
+<script src="/static/js/plan_enhancement.js?v={{ STATIC_VERSION }}"></script>
+</body>
+</html>

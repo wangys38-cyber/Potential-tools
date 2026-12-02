@@ -1,0 +1,136 @@
+__pycache__/
+*.pyc
+*.pyo
+uploads/
+pdfs/
+ai_config.json
+config_oauth.json
+.env
+test_*.py
+test_*.xlsx
+test_output*
+# 回归测试目录例外：tests/ 下的用例需要进仓库（10.0 P4），运行结果不跟踪
+!tests/
+!tests/test_*.py
+/tests/_last_run.txt
+/tests/_last_run_scheduler.txt
+create_*.py
+rebuild_exe.py
+simple_build.py
+switch_to_weasyprint.py
+*.spec
+.DS_Store
+*.log
+.jinja_cache/
+.venv/
+visit_count.json
+_patch_*.py
+_fix_*.py
+deploy_status.png
+node_modules/
+backups/
+*.db
+*.db-wal
+*.db-shm
+优化分析报告.html
+_extract_*.py
+_batch_*.py
+
+# 运行时数据
+data/kb_vector/
+data/kb_files/
+data/kb_inbox/
+*.log
+data/note_assets/
+data/edart_config.json
+
+# 项目状态助手快照缓存（含内部 CR 数据，不入库）
+data/project_cache/
+
+# CR 根因分析日志证据缓存
+data/rca_cache/
+# 知识库项目状态历史版本归档（每日一份，不入库）
+data/kb_archive/
+
+data/data_sources.json
+
+# AI Agent 配置与记忆数据（含用户信息，不入库）
+data/agent_config/
+data/agent_memory/
+
+# 临时测试文件
+test_*.txt
+check_*.txt
+verify_*.txt
+api_test.txt
+server_error.txt
+server_log.txt
+temp_*.txt
+style.json
+
+# 备份文件
+*.bak_*
+*.bak
+
+# 临时脚本
+check_*.py
+test_*.js
+test_*.html
+
+# UI设计运行缓存
+ui-design-runs/
+
+# nssm服务工具
+nssm/
+nssm.zip
+install_service_admin.bat
+start_server.bat
+
+# ===== 临时调试产物（仅限仓库根目录，避免误伤 __init__.py） =====
+/_*.py
+/_*.txt
+/_*.json
+/_*.js
+/test[0-9]*.txt
+
+# 临时脚本归档目录（根目录的 _*.py 已统一移入）
+/scratch/
+
+# 项目助手历史迭代版本（当前仅引用 project_assistant.js）
+/static/js/project_assistant_v*.js
+
+# 运行日志（watchdog / app runtime，含本机路径）
+/logs/
+
+/data/scheduler/logs.json
+/data/scheduler/tasks.json
+/data/scheduler/idempotency.json
+/data/milestone_config.json
+data/pa_csv_manifest.json
+data/pa_gc_*.json
+
+# EBL 登录态、浏览器 profile 与同步状态（含凭据/账号信息，不入库）
+data/ebl_auth_state.json
+data/ebl/
+data/ebl_browser_profile/
+data/ebl_history.json
+data/ebl_santos.json
+data/ebl_sync_state.json
+
+# 本地知识库与 CR 提醒联系人数据（含内部信息，不入库）
+data/knowledge_base/
+data/cr_reminder.json
+data/cr_reminder_contacts.json
+
+# 本地调试截图（不入库）
+/_*.png
+
+# ===== V12 基线：本地环境与构建产物 =====
+venv/
+releases/
+.pytest_cache/
+*.egg-info/
+# 迭代计划含内部排期信息，不入库
+data/plans.json
+# EBL 项目清单含内部报表链接
+data/ebl_projects.json

@@ -1,0 +1,325 @@
+{
+  "ts": 1795723574.8517082,
+  "projects": [
+    {
+      "key": "ADOBE",
+      "name": "MotCam and Adobe Scan Integration",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "BILADATA",
+      "name": "BIL Compliance ADATA",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "BILCALCOMP",
+      "name": "BIL Compliance CALCOMP",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "BILCIN",
+      "name": "BIL Compliance UFPE CIN",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "BILCM",
+      "name": "BIL Compliance CESAR Manaus",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "BILCR",
+      "name": "BIL Compliance CESAR Recife",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "BILDIGIBRD",
+      "name": "BIL Compliance DIGIBOARD",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "BILEC",
+      "name": "BIL Compliance Eldorado Campinas",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "BILEM",
+      "name": "BIL Compliance Eldorado Manaus",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "BILFIT",
+      "name": "BIL Compliance FIT Nacional",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "BILHANA",
+      "name": "BIL Compliance HANA",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "BILINDT",
+      "name": "BIL Compliance INDT",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "BILMOT",
+      "name": "BIL Compliance Motorola",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "BILUEAP",
+      "name": "BIL Compliance UEA",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "BILUFAC",
+      "name": "BIL Compliance UFAC",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "BILUFAM",
+      "name": "BIL Compliance UFAM",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "BILUNIR",
+      "name": "BIL Compliance UNIR",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "BILVNT",
+      "name": "BIL Compliance Venturus",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "BILVNTM",
+      "name": "BIL Compliance Venturus Manaus",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "CDM",
+      "name": "Carrier Deliverables Management",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "CVLAB",
+      "name": "External Carrier Validation Lab",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "DT",
+      "name": "Digital Turbine",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "EEHARMONY",
+      "name": "EE Harmony",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "EKALPSSDK",
+      "name": "ALPS SDK",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "EKANDES",
+      "name": "Andes",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "EKARCEAULT",
+      "name": "Arceau_lite",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "EKATLAS",
+      "name": "Atlas",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "EKHARMONY",
+      "name": "Harmony",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "EKINDUS",
+      "name": "EKINDUS",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "EKJUSTE",
+      "name": "Juste",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "EKLAMUC",
+      "name": "Lamu26",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "EKMPAY",
+      "name": "Motorola Digital Account",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "EKPASHA",
+      "name": "Pasha",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "EKPASHALOC",
+      "name": "Pasha Row",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "EKSANTOS",
+      "name": "Santos",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "ETCELLO",
+      "name": "Cello Test",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "ETIOTAIW",
+      "name": "IoT&AIW Test Template",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "FIT",
+      "name": "FIT",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "FITCN",
+      "name": "FIT China",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "FITLATAM",
+      "name": "FIT LATAM",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "FT",
+      "name": "FIT TEST",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "GOS",
+      "name": "GrapheneOS",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "JIR",
+      "name": "JIRAROADMAP",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "LCSDK",
+      "name": "SDK LC",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "META",
+      "name": "Meta",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "MIGRATE",
+      "name": "Moto Migrate",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "MOKEYBOARD",
+      "name": "Moto Keyboard",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "MOTO1WETHR",
+      "name": "MOTO1WEATHER",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "MOTOBRANCH",
+      "name": "Moto Branch",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "MOTOGLANCE",
+      "name": "MOTOGLANCE",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "MOTOINMOBI",
+      "name": "Moto InMobi",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "MOTOSAFE",
+      "name": "Moto SAFE",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "MOTTABOOLA",
+      "name": "MOTO-TABOOLA (LS0 and LS-1)",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "ODCSUPPORT",
+      "name": "ODC Support",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "REWARDS",
+      "name": "REWARDS",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "RPWOSADX",
+      "name": "RPWOSADX",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "RPWOSLL",
+      "name": "RPWOSLL",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "SUPPORT",
+      "name": "JIRA eDart Support",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "TAMLA",
+      "name": "TAM LATAM",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "TD",
+      "name": "Test Drive",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "TGGC",
+      "name": "Troubleshooting - GIGs / Global Connection",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "TWIOS",
+      "name": "TWS iOS",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "WCC",
+      "name": "Windows Cloud Connect",
+      "projectTypeKey": "software"
+    },
+    {
+      "key": "WOM",
+      "name": "WORK ORDER MANAGEMENT",
+      "projectTypeKey": "software"
+    }
+  ]
+}
