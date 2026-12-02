@@ -77,12 +77,12 @@ if (-not $SkipTests) {
 
 # 4. 打 tag（在打包前，保证 zip 对应 HEAD）
 $tag = "v$Version"
-$existing = & $Git tag --list $tag
-if ($existing -and -not $Force) {
-    Pop-Location
-    Fail "tag $tag 已存在；如需重打请先 git tag -d $tag（或 -Force）"
-}
 if (-not $SkipTag) {
+    $existing = & $Git tag --list $tag
+    if ($existing -and -not $Force) {
+        Pop-Location
+        Fail "tag $tag 已存在；如需重打请先 git tag -d $tag（或 -Force）"
+    }
     if ($existing) { & $Git tag -d $tag | Out-Null }
     & $Git tag -a $tag -m "Potential-tools $Version" HEAD
     if ($LASTEXITCODE -ne 0) { Pop-Location; Fail "创建 tag $tag 失败" }
