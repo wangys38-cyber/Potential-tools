@@ -1,5 +1,44 @@
 # Potential-tools 更新日志
 
+# v12.0.0 — 2026-12-03
+
+## Observable & Accountable：可追溯、可观测、可降级
+
+### 发布基线（P0-1）
+- Git 仓库初始化（`main`），首提交并打 `v11.1.0` 基线 tag；`.githooks/pre-commit` 做暂存文件密钥扫描。
+- 新增 `scripts/release.ps1`：版本/CHANGELOG 单源校验、工作区干净校验、`compileall`、`pytest`、`git archive` 出包、打 tag、SHA256。
+- `deploy_local.ps1` 新增 `-ExpectedTag`，部署前校验发布包 tag 与目标一致。
+- CI 增加 `ruff check` advisory（失败不阻塞）。
+
+### 任务归属与审计（P0-2）
+- 任务新增 `owner_id`，历史任务幂等迁移为 `owner_id=1`。
+- `list_tasks(user)` 按归属过滤，管理员可见全部；run/update/delete/resend/toggle 越权返回 403。
+- 创建、修改、删除、执行、补发、启停均写 `audit_logs`。
+
+### 通知配置前置校验（P0-3）
+- 新增 `services/notify_config.py`：按任务实际通道判断邮件/飞书配置是否完整。
+- 保存任务遇未配置返回 409 与 `missing`，前端可“仍保存”（标 `delivery_blocked`）或跳转设置页。
+- 新增 `POST /api/settings/smtp/test` 与设置页“发送测试邮件”；补发失败时引导去配置。
+
+### 运行可观测性（P1-1）
+- 新增 `services/observability.py` 与 `GET /api/system/metrics?days=7`：任务成功率、失败 Top3、接口 P50/P95/慢接口 Top5、watchdog 启动次数、通知投递成败。
+- 仪表盘新增“运行健康”卡片，异常项在卡片下方直接列出。
+
+### AI 多供应商降级（P1-2）
+- `capabilities.resolve_chain()` 支持主 + 备用；备用配置读设置页 `ai_fallback`，环境变量 `AI_FALLBACK_*` 兜底。
+- 非流式与流式调用仅在超时/5xx/429/额度错误时切备用一次；流式首字节后不再切换，避免重复输出。
+- 新增 `data/ai_usage.jsonl` 台账（provider/model/token/延迟/是否降级），`GET /api/ai-usage` 与设置页用量表。
+- 设置页新增“备用供应商”配置区，API Key 加密存储、只回掩码。
+
+### 数据质量门（P1-3）
+- 新增 `services/data_quality.py::check_snapshot`：新鲜度、总数与模块合计勾稽、BC 数量与清单一致性、关键字段缺失率。
+- 日报/周报生成前自动检查，不通过时在标题下标注“数据待核验（N 项）”，不阻断生成。
+- 新增 `GET /api/report/quality?project_key=` 供页面预检。
+
+### 验证
+- `pytest tests -q`：311 → 316 用例，0 失败，1 跳过。
+- 发布包 `releases/Potential-tools-12.0.0.zip` 由 `release.ps1` 生成并记录 SHA256。
+
 # v11.1.0 — 2026-12-03
 
 ## Reliable Delivery：跑得住、送得到、换得掉

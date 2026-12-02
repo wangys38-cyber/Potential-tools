@@ -388,6 +388,51 @@ def _atomic_write_json(path, obj):
     os.replace(tmp, path)
 
 
+DEFAULT_OWNER_ID = 1
+_OWNER_MIGRATION_DONE = False
+
+
+def _task_owner(task):
+    """任务的归属用户；历史任务没有该字段时视为 1 号账号。"""
+    try:
+        return int(task.get('owner_id') or DEFAULT_OWNER_ID)
+    except (TypeError, ValueError):
+        return DEFAULT_OWNER_ID
+
+
+def _is_admin(user):
+    return bool(user and (user.get('role') == 'admin' or user.get('is_admin')))
+
+
+def can_manage(task, user):
+    """当前用户能否管理该任务：本人或管理员。"""
+    if not task or not user:
+        return False
+    if _is_admin(user):
+        return True
+    return _task_owner(task) == user.get('id')
+
+
+def _migrate_task_owners():
+    """给历史任务补 owner_id=1（只在进程内做一次）。"""
+    global _OWNER_MIGRATION_DONE
+    if _OWNER_MIGRATION_DONE:
+        return
+    _OWNER_MIGRATION_DONE = True
+    try:
+        tasks = _load_tasks()
+        changed = 0
+        for task in tasks:
+            if not task.get('owner_id'):
+                task['owner_id'] = DEFAULT_OWNER_ID
+                changed += 1
+        if changed:
+            _save_tasks(tasks)
+            print(f"[Scheduler] 已为 {changed} 个任务补齐 owner_id")
+    except Exception as e:
+        print(f"[Scheduler] 任务归属迁移失败: {e}")
+
+
 def _load_tasks():
     """加载所有定时任务"""
     if not os.path.exists(TASKS_FILE):
@@ -486,22 +531,26 @@ def record_resend(task_id, started_at, channel, ok, message):
 
 def create_task(task_type, project_key, freq, time_str="18:00", weekday=4,
                  interval_minutes=60, email_recipients=None, enabled=True, name="",
-                 feishu_notify=False, feishu_webhook="", feishu_secret=""):
+                 feishu_notify=False, feishu_webhook="", feishu_secret="",
+                 owner_id=DEFAULT_OWNER_ID, delivery_blocked=None):
     """创建定时任务"""
     with _FILE_LOCK:
         return _create_task_locked(task_type, project_key, freq, time_str, weekday,
                                    interval_minutes, email_recipients, enabled, name,
-                                   feishu_notify, feishu_webhook, feishu_secret)
+                                   feishu_notify, feishu_webhook, feishu_secret,
+                                   owner_id, delivery_blocked)
 
 
 def _create_task_locked(task_type, project_key, freq, time_str, weekday,
                         interval_minutes, email_recipients, enabled, name,
-                        feishu_notify, feishu_webhook="", feishu_secret=""):
+                        feishu_notify, feishu_webhook="", feishu_secret="",
+                        owner_id=DEFAULT_OWNER_ID, delivery_blocked=None):
     tasks = _load_tasks()
     task_id = f"task_{int(time.time() * 1000)}"
     
     task = {
         "id": task_id,
+        "owner_id": int(owner_id or DEFAULT_OWNER_ID),
         "name": name or f"{task_type}_{project_key}",
         "type": task_type,
         "project_key": project_key,
@@ -521,6 +570,8 @@ def _create_task_locked(task_type, project_key, freq, time_str, weekday,
         "run_count": 0,
         "success_count": 0,
         "fail_count": 0,
+        # 保存时用户选择"仍要保存"而缺失的通知渠道，执行时便于定位
+        "delivery_blocked": delivery_blocked or None,
     }
     
     # 计算下次执行时间
@@ -538,7 +589,7 @@ def update_task(task_id, **kwargs):
         for task in tasks:
             if task["id"] == task_id:
                 for key, value in kwargs.items():
-                    if key in task or key in ("feishu_webhook", "feishu_secret"):
+                    if key in task or key in ("feishu_webhook", "feishu_secret", "delivery_blocked"):
                         task[key] = value
                 task["next_run"] = _calculate_next_run(task)
                 _save_tasks(tasks)
@@ -569,6 +620,15 @@ def get_task(task_id):
 def get_all_tasks():
     """获取所有定时任务"""
     return _load_tasks()
+
+
+def list_tasks(user=None):
+    """按归属过滤任务：管理员看全部，普通用户只看自己的。"""
+    tasks = _load_tasks()
+    if user is None or _is_admin(user):
+        return tasks
+    uid = user.get('id')
+    return [t for t in tasks if _task_owner(t) == uid]
 
 
 def get_task_logs(task_id=None, limit=20):
@@ -1440,11 +1500,11 @@ def stop_scheduler():
     return True
 
 
-def get_task_health():
+def get_task_health(user=None):
     """任务健康看板数据：成功率 / 连续失败 / 最近产物时间 / 数据新鲜度。"""
     from services import project_assistant as pa
 
-    tasks = _load_tasks()
+    tasks = list_tasks(user) if user is not None else _load_tasks()
     logs = _load_logs()
     for t in tasks:
         try:
@@ -1616,4 +1676,8 @@ def get_execution_stats(days=30):
         "daily_report": [daily_stats[d]["daily_report"] for d in sorted_dates],
         "weekly_report": [daily_stats[d]["weekly_report"] for d in sorted_dates],
     }
+
+
+# 模块加载时补齐历史任务归属（幂等，只写一次文件）
+_migrate_task_owners()
 

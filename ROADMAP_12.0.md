@@ -1,6 +1,7 @@
 # Potential-tools 12.0 迭代方案 — 可观测、可问责、可追溯
 
 计划发布：2027-01-15
+实施状态：**已完成**（2026-12-03，v12.0.0；316 tests / 0 failed / 1 skipped）
 基线：v11.1.0（267 tests / 0 failed / 1 skipped，`/health` 200，冷启动 `boot_seconds≈2s`）
 
 ## 一、为什么现在做 V12

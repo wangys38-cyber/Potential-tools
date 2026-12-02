@@ -25,6 +25,7 @@ from services import jira_client as jc
 from services import cr_rca as rca
 from services import mm_insights
 from services.health_score import health_score as compute_health_score
+from services.data_quality import check_snapshot
 
 logger = logging.getLogger(__name__)
 
@@ -236,6 +237,19 @@ def create_project_blueprint():
         snap.pop('_cached', None)
         snap['age_hours'] = pa.snapshot_age_hours(snap)
         return jsonify({'status': 'success', 'data': snap})
+
+    # ---------------- 数据质量门（V12 P1-3） ----------------
+    @bp.route('/api/report/quality', methods=['GET'])
+    @login_required_or_guest
+    def report_quality():
+        """报告生成前的非阻断体检：新鲜度、口径勾稽、关键字段缺失率。"""
+        project_key = (request.args.get('project_key') or '').strip()
+        if not project_key:
+            return jsonify({'status': 'error', 'error': '缺少 project_key'}), 400
+        snap = pa.load_snapshot(project_key)
+        if not snap:
+            return jsonify({'status': 'error', 'error': '该项目还没有生成状态'}), 404
+        return jsonify({'status': 'success', 'data': check_snapshot(snap)})
 
     # ---------------- 单个模块的未解决 CR 明细（模块榜抽屉） ----------------
     @bp.route('/api/project/module-crs/<path:project_key>', methods=['GET'])

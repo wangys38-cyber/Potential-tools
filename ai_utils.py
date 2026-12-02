@@ -143,20 +143,63 @@ def is_model_missing(status, body):
             or 'does not exist' in text)
 
 
-def call_ai(messages, model=None, max_tokens=2000, temperature=0.7, timeout=60):
-    """统一的 AI 文本生成调用（非流式），支持 DashScope 和 OpenAI 兼容格式"""
-    ai_config = get_ai_config()
-    if not ai_config.get('enabled'):
-        raise ValueError('AI功能未配置')
+# V12 P1-2：多供应商降级与用量台账 -------------------------------------------
 
-    base_url = ai_config.get('base_url', 'https://dashscope.aliyuncs.com/api/v1')
-    api_key = ai_config.get('api_key', '')
-    use_model = model or ai_config.get('model', 'qwen3.8-flash')
+class _AIHttpError(RuntimeError):
+    """带 HTTP 状态码的调用失败，供降级判断使用。"""
+
+    def __init__(self, status, body):
+        self.status = status
+        self.body = body or ''
+        super().__init__(f'AI服务返回错误({status}): {self.body[:300]}')
+
+
+def should_fallback(status, body):
+    """仅超时/5xx/429/额度类错误切换备用；400 参数错误切了也一样错。"""
+    return status >= 500 or is_quota_limited(status, body)
+
+
+_USAGE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'ai_usage.jsonl')
+_USAGE_LOCK = __import__('threading').Lock()
+
+
+def _record_usage(config, ok, latency_ms, fallback=False, usage=None, error=''):
+    """追加一条用量记录；任何异常都不能影响主调用。"""
+    try:
+        row = {
+            'ts': time.strftime('%Y-%m-%d %H:%M:%S'),
+            'provider': config.get('provider', ''),
+            'model': config.get('model', ''),
+            'role': config.get('role', 'primary'),
+            'fallback': bool(fallback),
+            'ok': bool(ok),
+            'latency_ms': int(latency_ms),
+            'tokens': {
+                'prompt': int((usage or {}).get('prompt_tokens') or 0),
+                'completion': int((usage or {}).get('completion_tokens') or 0),
+                'total': int((usage or {}).get('total_tokens') or 0),
+            },
+            'error': (error or '')[:200],
+        }
+        os.makedirs(os.path.dirname(_USAGE_PATH), exist_ok=True)
+        with _USAGE_LOCK:
+            if os.path.exists(_USAGE_PATH) and os.path.getsize(_USAGE_PATH) > 5 * 1024 * 1024:
+                os.replace(_USAGE_PATH, _USAGE_PATH + '.1')
+            with open(_USAGE_PATH, 'a', encoding='utf-8') as fh:
+                fh.write(json.dumps(row, ensure_ascii=False) + '\n')
+    except Exception as exc:
+        logger.debug('用量记录失败（不影响调用）: %s', exc)
+
+
+def _post_chat(config, messages, max_tokens=2000, temperature=0.7, timeout=60):
+    """按单个供应商配置发起一次非流式调用，返回 (content, usage)。"""
+    base_url = config.get('base_url', '')
+    api_key = config.get('api_key', '')
+    use_model = config.get('model', '')
     temperature = capabilities.temperature_for(base_url, use_model, temperature)
     is_openai = 'dashscope' not in base_url
 
     if is_openai:
-        # OpenAI 兼容格式（火山引擎/豆包等）
         # 免费模型高峰期会返回 1305（访问量过大），退避重试几次再放弃
         for attempt in range(3):
             response = requests.post(
@@ -179,8 +222,7 @@ def call_ai(messages, model=None, max_tokens=2000, temperature=0.7, timeout=60):
                 msg = choice.get('message', {}) or {}
                 content = (msg.get('content') or '').strip()
                 if not content:
-                    # 思考型模型（如 glm-4.7-flash）会先输出 reasoning_content，
-                    # max_tokens 太小时正文还没开始就被截断 —— 自动放大预算重试一次。
+                    # 思考型模型先输出 reasoning_content，正文被 max_tokens 截断时自动放大
                     if choice.get('finish_reason') == 'length' and msg.get('reasoning_content'):
                         if attempt < 2 and max_tokens < 1024:
                             max_tokens = 1024
@@ -188,7 +230,7 @@ def call_ai(messages, model=None, max_tokens=2000, temperature=0.7, timeout=60):
                             continue
                         raise RuntimeError('模型思考内容已占满 max_tokens，未产出正文；请调大 max_tokens 或换用非思考型模型')
                     content = (msg.get('reasoning_content') or '').strip()
-                return content
+                return content, result.get('usage') or {}
             if response.status_code == 400 and attempt < 2:
                 fixed = _allowed_temperature(temperature, response.text)
                 if fixed is not None and fixed != temperature:
@@ -198,133 +240,207 @@ def call_ai(messages, model=None, max_tokens=2000, temperature=0.7, timeout=60):
             if response.status_code == 429 and '1305' in response.text and attempt < 2:
                 time.sleep(3 if attempt == 0 else 6)
                 continue
-            raise RuntimeError(f'AI服务返回错误({response.status_code}): {response.text[:300]}')
-    else:
-        # DashScope 格式（阿里云百炼）
-        response = requests.post(
-            f"{base_url}/services/aigc/text-generation/generation",
-            headers={
-                'Authorization': f'Bearer {api_key}',
-                'Content-Type': 'application/json'
-            },
-            json={
-                'model': use_model,
-                'input': {'messages': messages},
-                'parameters': {
-                    'result_format': 'message',
-                    'max_tokens': max_tokens,
-                    'temperature': temperature
-                }
-            },
-            timeout=timeout
-        )
-        if response.status_code == 200:
-            result = response.json()
-            return result.get('output', {}).get('choices', [{}])[0].get('message', {}).get('content', '')
-        else:
-            raise RuntimeError(f'AI服务返回错误({response.status_code}): {response.text[:300]}')
+            raise _AIHttpError(response.status_code, response.text)
+
+    # DashScope 格式（阿里云百炼）
+    response = requests.post(
+        f"{base_url}/services/aigc/text-generation/generation",
+        headers={
+            'Authorization': f'Bearer {api_key}',
+            'Content-Type': 'application/json'
+        },
+        json={
+            'model': use_model,
+            'input': {'messages': messages},
+            'parameters': {
+                'result_format': 'message',
+                'max_tokens': max_tokens,
+                'temperature': temperature
+            }
+        },
+        timeout=timeout
+    )
+    if response.status_code == 200:
+        result = response.json()
+        content = result.get('output', {}).get('choices', [{}])[0].get('message', {}).get('content', '')
+        return content, result.get('usage') or {}
+    raise _AIHttpError(response.status_code, response.text)
+
+
+def call_ai(messages, model=None, max_tokens=2000, temperature=0.7, timeout=60):
+    """统一的 AI 文本生成调用（非流式），主供应商失败时自动切备用一次。"""
+    ai_config = get_ai_config()
+    if not ai_config.get('enabled'):
+        raise ValueError('AI功能未配置')
+    if model:
+        ai_config = dict(ai_config, model=model)
+
+    chain = capabilities.resolve_chain(ai_config)
+    for index, cfg in enumerate(chain):
+        started = time.time()
+        try:
+            content, usage = _post_chat(cfg, messages, max_tokens, temperature, timeout)
+            _record_usage(cfg, True, (time.time() - started) * 1000,
+                          fallback=index > 0, usage=usage)
+            return content
+        except _AIHttpError as exc:
+            _record_usage(cfg, False, (time.time() - started) * 1000,
+                          fallback=index > 0, error=str(exc))
+            if index == 0 and len(chain) > 1 and should_fallback(exc.status, exc.body):
+                logger.warning('AI 主供应商 %s 失败(%s)，切换备用 %s',
+                               cfg.get('provider'), exc.status, chain[1].get('provider'))
+                continue
+            raise RuntimeError(str(exc))
+        except (requests.Timeout, requests.ConnectionError) as exc:
+            _record_usage(cfg, False, (time.time() - started) * 1000,
+                          fallback=index > 0, error=str(exc))
+            if index == 0 and len(chain) > 1:
+                logger.warning('AI 主供应商 %s 超时/连接失败，切换备用 %s',
+                               cfg.get('provider'), chain[1].get('provider'))
+                continue
+            raise RuntimeError(f'AI服务连接失败: {exc}')
+    raise RuntimeError('AI服务不可用：主备供应商均失败')
+
 
 
 def call_ai_stream(messages, model=None, max_tokens=2000, temperature=0.7):
     """统一的 AI 文本生成调用（流式 SSE 生成器），支持 DashScope 和 OpenAI 兼容格式
 
     生成 SSE 格式数据：
-        data: {"output": {"choices": [{"message": {"content": "..."}}]}}\\n\\n
+        data: {"output": {"choices": [{"message": {"content": "..."}}]}}
     或错误：
-        data: {"error": "..."}\\n\\n
+        data: {"error": "..."}
+
+    主供应商在「首字节前」失败（超时/5xx/429/额度）时自动切换备用一次；
+    已经吐出内容后不再切换，避免用户看到重复文本。
     """
     ai_config = get_ai_config()
     if not ai_config.get('enabled'):
         yield 'data: {"error": "AI功能未配置"}\n\n'
         return
+    if model:
+        ai_config = dict(ai_config, model=model)
 
-    base_url = ai_config.get('base_url', 'https://dashscope.aliyuncs.com/api/v1')
-    api_key = ai_config.get('api_key', '')
-    use_model = model or ai_config.get('model', 'qwen3.8-flash')
-    temperature = capabilities.temperature_for(base_url, use_model, temperature)
-    is_openai = 'dashscope' not in base_url
+    chain = capabilities.resolve_chain(ai_config)
+    for index, cfg in enumerate(chain):
+        base_url = cfg.get('base_url', '')
+        api_key = cfg.get('api_key', '')
+        use_model = cfg.get('model', '')
+        temperature = capabilities.temperature_for(base_url, use_model, temperature)
+        is_openai = 'dashscope' not in base_url
+        emitted = False
+        started = time.time()
 
-    if is_openai:
-        # OpenAI 兼容格式流式
-        for attempt in range(2):
-            response = requests.post(
-                f"{base_url.rstrip('/')}/chat/completions",
-                headers={
-                    'Authorization': f'Bearer {api_key}',
-                    'Content-Type': 'application/json'
-                },
-                json={
-                    'model': use_model,
-                    'messages': messages,
-                    'max_tokens': max_tokens,
-                    'temperature': temperature,
-                    'stream': True
-                },
-                stream=True,
-                timeout=120
-            )
-            if response.status_code == 400 and attempt == 0:
-                fixed = _allowed_temperature(temperature, response.text)
-                if fixed is not None and fixed != temperature:
-                    logger.warning('流式调用：模型要求 temperature=%s，自动调整后重试', fixed)
-                    temperature = fixed
-                    response.close()
-                    continue
-            break
-        if response.status_code != 200:
-            err_text = response.text[:200] if hasattr(response, 'text') else ''
-            yield f'data: {json.dumps({"error": f"AI服务错误({response.status_code}): {err_text}"})}\n\n'
+        try:
+            if is_openai:
+                # OpenAI 兼容格式流式
+                response = None
+                for attempt in range(2):
+                    response = requests.post(
+                        f"{base_url.rstrip('/')}/chat/completions",
+                        headers={
+                            'Authorization': f'Bearer {api_key}',
+                            'Content-Type': 'application/json'
+                        },
+                        json={
+                            'model': use_model,
+                            'messages': messages,
+                            'max_tokens': max_tokens,
+                            'temperature': temperature,
+                            'stream': True
+                        },
+                        stream=True,
+                        timeout=120
+                    )
+                    if response.status_code == 400 and attempt == 0:
+                        fixed = _allowed_temperature(temperature, response.text)
+                        if fixed is not None and fixed != temperature:
+                            logger.warning('流式调用：模型要求 temperature=%s，自动调整后重试', fixed)
+                            temperature = fixed
+                            response.close()
+                            continue
+                    break
+                if response.status_code != 200:
+                    err_text = response.text[:200] if hasattr(response, 'text') else ''
+                    _record_usage(cfg, False, (time.time() - started) * 1000,
+                                  fallback=index > 0, error=err_text)
+                    if index == 0 and len(chain) > 1 and should_fallback(response.status_code, err_text):
+                        logger.warning('AI 流式主供应商 %s 失败(%s)，切换备用',
+                                       cfg.get('provider'), response.status_code)
+                        continue
+                    yield f'data: {json.dumps({"error": f"AI服务错误({response.status_code}): {err_text}"})}\n\n'
+                    return
+                for line in response.iter_lines():
+                    if not line:
+                        continue
+                    line_str = line.decode('utf-8') if isinstance(line, bytes) else line
+                    if not line_str.startswith('data:'):
+                        continue
+                    json_str = line_str[5:].strip()
+                    if json_str == '[DONE]':
+                        break
+                    try:
+                        data = json.loads(json_str)
+                        choices = data.get('choices', [])
+                        if choices:
+                            delta = choices[0].get('delta', {})
+                            content = delta.get('content', '')
+                            if content:
+                                emitted = True
+                                normalized = {'output': {'choices': [{'message': {'content': content}}]}}
+                                yield f'data: {json.dumps(normalized, ensure_ascii=False)}\n\n'
+                    except json.JSONDecodeError:
+                        continue
+            else:
+                # DashScope 格式流式
+                response = requests.post(
+                    f"{base_url}/services/aigc/text-generation/generation",
+                    headers={
+                        'Authorization': f'Bearer {api_key}',
+                        'Content-Type': 'application/json',
+                        'X-DashScope-SSE': 'enable'
+                    },
+                    json={
+                        'model': use_model,
+                        'input': {'messages': messages},
+                        'parameters': {
+                            'result_format': 'message',
+                            'max_tokens': max_tokens,
+                            'temperature': temperature,
+                            'incremental_output': True
+                        }
+                    },
+                    stream=True,
+                    timeout=120
+                )
+                if response.status_code != 200:
+                    err_text = response.text[:200] if hasattr(response, 'text') else ''
+                    _record_usage(cfg, False, (time.time() - started) * 1000,
+                                  fallback=index > 0, error=err_text)
+                    if index == 0 and len(chain) > 1 and should_fallback(response.status_code, err_text):
+                        logger.warning('AI 流式主供应商 %s 失败(%s)，切换备用',
+                                       cfg.get('provider'), response.status_code)
+                        continue
+                    yield f'data: {json.dumps({"error": f"AI服务错误({response.status_code})"})}\n\n'
+                    return
+                for line in response.iter_lines():
+                    if not line:
+                        continue
+                    line_str = line.decode('utf-8') if isinstance(line, bytes) else line
+                    if line_str.startswith('data:'):
+                        emitted = True
+                        yield line_str + '\n\n'
+                    elif line_str.startswith('{'):
+                        emitted = True
+                        yield f'data: {line_str}\n\n'
+        except (requests.Timeout, requests.ConnectionError) as exc:
+            _record_usage(cfg, False, (time.time() - started) * 1000,
+                          fallback=index > 0, error=str(exc))
+            if index == 0 and len(chain) > 1 and not emitted:
+                logger.warning('AI 流式主供应商 %s 超时/连接失败，切换备用', cfg.get('provider'))
+                continue
+            yield f'data: {json.dumps({"error": f"AI服务连接失败: {exc}"})}\n\n'
             return
-        for line in response.iter_lines():
-            if not line:
-                continue
-            line_str = line.decode('utf-8') if isinstance(line, bytes) else line
-            if not line_str.startswith('data:'):
-                continue
-            json_str = line_str[5:].strip()
-            if json_str == '[DONE]':
-                break
-            try:
-                data = json.loads(json_str)
-                choices = data.get('choices', [])
-                if choices:
-                    delta = choices[0].get('delta', {})
-                    content = delta.get('content', '')
-                    if content:
-                        normalized = {'output': {'choices': [{'message': {'content': content}}]}}
-                        yield f'data: {json.dumps(normalized, ensure_ascii=False)}\n\n'
-            except json.JSONDecodeError:
-                continue
-    else:
-        # DashScope 格式流式
-        response = requests.post(
-            f"{base_url}/services/aigc/text-generation/generation",
-            headers={
-                'Authorization': f'Bearer {api_key}',
-                'Content-Type': 'application/json',
-                'X-DashScope-SSE': 'enable'
-            },
-            json={
-                'model': use_model,
-                'input': {'messages': messages},
-                'parameters': {
-                    'result_format': 'message',
-                    'max_tokens': max_tokens,
-                    'temperature': temperature,
-                    'incremental_output': True
-                }
-            },
-            stream=True,
-            timeout=120
-        )
-        if response.status_code != 200:
-            yield f'data: {json.dumps({"error": f"AI服务错误({response.status_code})"})}\n\n'
-            return
-        for line in response.iter_lines():
-            if not line:
-                continue
-            line_str = line.decode('utf-8') if isinstance(line, bytes) else line
-            if line_str.startswith('data:'):
-                yield line_str + '\n\n'
-            elif line_str.startswith('{'):
-                yield f'data: {line_str}\n\n'
+
+        _record_usage(cfg, True, (time.time() - started) * 1000, fallback=index > 0)
+        return

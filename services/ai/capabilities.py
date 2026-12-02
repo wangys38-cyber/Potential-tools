@@ -3,6 +3,7 @@
 设计目标：供应商是可替换的。模型清单、别名迁移、temperature 上限都集中在
 本模块，不再散落在 ai_utils / bp_ai / settings.js 三处各写一份。
 """
+import os
 import threading
 import time
 
@@ -252,3 +253,57 @@ def list_models(base_url, api_key='', refresh=False):
         ids = {m['id'] for m in dynamic}
         return dynamic, (default_model if default_model in ids else dynamic[0]['id']), 'dynamic'
     return static_models, default_model, 'static'
+
+
+def _fallback_source():
+    """备用供应商配置：设置页 ai_fallback 优先，环境变量兜底。"""
+    config = {}
+    try:
+        import db
+        raw = db.get_config('ai_fallback', {}) or {}
+        if isinstance(raw, dict):
+            config = dict(raw)
+    except Exception:
+        config = {}
+    for key, env in (('base_url', 'AI_FALLBACK_BASE_URL'),
+                     ('api_key', 'AI_FALLBACK_KEY'),
+                     ('model', 'AI_FALLBACK_MODEL')):
+        value = (os.environ.get(env) or '').strip()
+        if value and not (config.get(key) or '').strip():
+            config[key] = value
+    return config
+
+
+def resolve_chain(config=None):
+    """返回主 + 备用供应商链（长度为 1 或 2），供调用方按顺序降级。
+
+    每项包含 role / base_url / api_key / model / provider。
+    主备相同时不重复追加。
+    """
+    config = config or {}
+    primary = {
+        'role': 'primary',
+        'base_url': (config.get('base_url') or '').strip(),
+        'api_key': (config.get('api_key') or '').strip(),
+        'model': (config.get('model') or '').strip(),
+    }
+    primary['provider'] = provider_of(primary['base_url'])
+    chain = [primary]
+
+    fallback = _fallback_source()
+    base_url = (fallback.get('base_url') or '').strip()
+    api_key = (fallback.get('api_key') or '').strip()
+    if not base_url or not api_key:
+        return chain
+    model = (fallback.get('model') or '').strip() or get_provider(base_url).get('default') or ''
+    model = resolve_alias(base_url, model) or model
+    if (base_url, model) == (primary['base_url'], primary['model']):
+        return chain
+    chain.append({
+        'role': 'fallback',
+        'base_url': base_url,
+        'api_key': api_key,
+        'model': model,
+        'provider': provider_of(base_url),
+    })
+    return chain

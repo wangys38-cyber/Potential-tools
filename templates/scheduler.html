@@ -1227,7 +1227,11 @@
             feishu_secret: feishuNotify ? document.getElementById('feishuSecret').value.trim() : ''
         };
         if (!data.project_key) { toast('请填写项目 Key', true); document.getElementById('projectKey').focus(); return; }
+        await submitTask(data);
+    }
 
+    async function submitTask(data) {
+        const taskId = document.getElementById('taskId').value;
         const btn = document.getElementById('saveBtn');
         btn.disabled = true;
         try {
@@ -1237,6 +1241,15 @@
                 body: JSON.stringify(data)
             });
             const body = await res.json().catch(() => ({}));
+            if (res.status === 409 && body.missing) {
+                const label = body.missing.map(m => m === 'smtp' ? 'SMTP 邮件' : '飞书机器人').join('、');
+                if (confirm(`通知渠道未配置：${label}。\n\n点“确定”仍然保存（任务会标记为投递受阻）；点“取消”现在去配置。`)) {
+                    data.allow_unconfigured = true;
+                    return submitTask(data);
+                }
+                location.href = body.missing.includes('smtp') ? '/settings#sec-mail' : '/settings#sec-feishu';
+                return;
+            }
             if (!res.ok || body.status !== 'success') throw new Error(body.error || ('HTTP ' + res.status));
             closeTaskDrawer();
             toast(taskId ? '任务已更新' : '任务已创建');
@@ -1308,7 +1321,14 @@
             const body = await res.json().catch(() => ({}));
             const r = ((body.data || {}).results || {})[channel] || {};
             const ok = !!r.ok;
-            toast(ok ? '补发成功' : ('补发失败：' + (r.message || body.error || '未知原因')), !ok);
+            const msg = r.message || body.error || '未知原因';
+            if (!ok && /smtp|未配置/i.test(msg)) {
+                if (confirm('补发失败：' + msg + '\n\n现在去配置邮件发送？')) {
+                    location.href = '/settings#sec-mail';
+                    return;
+                }
+            }
+            toast(ok ? '补发成功' : ('补发失败：' + msg), !ok);
             if (ok) loadData();
         } catch (e) {
             toast('补发失败：' + e.message, true);

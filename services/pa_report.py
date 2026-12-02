@@ -17,6 +17,7 @@ from services.pa_config import (
     get_project_dev_stage, get_project_milestones, _datetime_str_to_date,
 )
 from services.snapshot_contract import assert_report_structure
+from services.data_quality import check_snapshot, insert_notice
 from services.health_score import health_score
 from services import snapshot_history
 from services import ebl_data
@@ -2050,6 +2051,12 @@ def _render_daily(ctx):
 
     # 结构契约：缺段/乱序/表格断开直接抛错，不发出半成品日报
     _md = normalize_md_tables("\n".join(lines))
+    # V12 P1-3：数据质量门只标注不阻断，避免用户拿到「看起来很干净」的错误报告
+    _quality = check_snapshot(ctx.get("snap") or {})
+    if not _quality['ok']:
+        logger.warning('日报数据待核验 %s: %s', project_key,
+                       '；'.join(i['message'] for i in _quality['issues'][:5]))
+        _md = insert_notice(_md, _quality)
     if _bringup_enabled and _ebl_enabled:
         _sections = DAILY_REPORT_SECTIONS_WITH_BRINGUP_EBL
     elif _bringup_enabled:
@@ -2756,6 +2763,11 @@ def generate_weekly_report(project_key, reporter="", snap=None):
     lines.append("")
 
     _md = normalize_md_tables("\n".join(lines))
+    _quality = check_snapshot(snap)
+    if not _quality['ok']:
+        logger.warning('周报数据待核验 %s: %s', project_key,
+                       '；'.join(i['message'] for i in _quality['issues'][:5]))
+        _md = insert_notice(_md, _quality)
     assert_report_structure(_md, WEEKLY_REPORT_SECTIONS, target='周报 %s' % project_key)
     return _md, None
 

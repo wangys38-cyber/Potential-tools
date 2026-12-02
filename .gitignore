@@ -134,3 +134,7 @@ releases/
 data/plans.json
 # EBL 项目清单含内部报表链接
 data/ebl_projects.json
+# AI 用量台账属运行数据
+data/ai_usage.jsonl
+# pytest / 构建报告
+reports/

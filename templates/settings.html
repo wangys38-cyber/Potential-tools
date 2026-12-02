@@ -119,6 +119,41 @@
                 </div>
             </div>
             <div class="test-result" id="testResult"></div>
+
+            <div class="st-subsec" style="margin-top:22px;padding-top:18px;border-top:1px solid var(--pt-border);">
+                <div class="st-head-row">
+                    <h3 class="st-h" style="font-size:15px;">备用供应商</h3>
+                    <span id="fallbackStatus" class="st-inline-state"></span>
+                </div>
+                <p class="st-desc">主供应商超时、5xx、429 或额度不足时自动切换一次；留空 Base URL 即不启用。</p>
+                <div class="st-grid">
+                    <div class="st-field">
+                        <label class="st-label" for="fallbackBaseUrl">Base URL</label>
+                        <input type="text" class="form-input" id="fallbackBaseUrl" placeholder="https://api.deepseek.com/v1" autocomplete="off">
+                    </div>
+                    <div class="st-field">
+                        <label class="st-label" for="fallbackModel">模型</label>
+                        <input type="text" class="form-input" id="fallbackModel" placeholder="留空使用服务商默认模型" autocomplete="off">
+                    </div>
+                    <div class="st-field span2">
+                        <label class="st-label" for="fallbackKey">API Key</label>
+                        <input type="password" class="form-input" id="fallbackKey" placeholder="已保存则留空不修改" autocomplete="off">
+                    </div>
+                </div>
+                <div class="st-actions">
+                    <button class="btn btn-primary" onclick="saveAiFallback()">保存备用</button>
+                    <button class="btn btn-ghost" onclick="clearAiFallback()">清除</button>
+                    <span id="fallbackResult" class="st-inline-result"></span>
+                </div>
+            </div>
+
+            <div style="margin-top:22px;">
+                <div class="st-head-row">
+                    <h3 class="st-h" style="font-size:15px;">近 7 天 AI 用量</h3>
+                    <span id="aiUsageSummary" class="st-inline-state"></span>
+                </div>
+                <div id="aiUsageTable" class="st-desc">加载中…</div>
+            </div>
         </section>
 
         <!-- ========== 邮件发送 ========== -->
@@ -169,6 +204,7 @@
                 <div class="st-actions">
                     <button class="btn btn-primary" onclick="saveSmtpConfig()">保存配置</button>
                     <button class="btn btn-secondary" onclick="testSmtpConfig()">测试连接</button>
+                    <button class="btn btn-secondary" onclick="sendTestEmail()">发送测试邮件</button>
                     <span id="smtpTestResult" class="st-inline-result"></span>
                 </div>
             </div>
@@ -500,6 +536,98 @@ window.importBackup = function (ev) {
     };
     reader.readAsText(file);
 };
+</script>
+<script>
+(function () {
+    var fallbackResult = document.getElementById('fallbackResult');
+    var usageEl = document.getElementById('aiUsageTable');
+    var usageSummary = document.getElementById('aiUsageSummary');
+
+    function setFallbackResult(text, ok) {
+        if (!fallbackResult) return;
+        fallbackResult.textContent = text;
+        fallbackResult.style.color = ok ? 'var(--pt-positive)' : 'var(--pt-negative)';
+    }
+
+    function loadAiFallback() {
+        fetch('/api/ai-fallback').then(function (r) { return r.json(); }).then(function (b) {
+            if (b.status !== 'success') return;
+            var d = b.data || {};
+            document.getElementById('fallbackBaseUrl').value = d.base_url || '';
+            document.getElementById('fallbackModel').value = d.model || '';
+            var status = document.getElementById('fallbackStatus');
+            status.textContent = d.has_key ? ('已配置 ' + (d.key_masked || '')) : '未配置';
+            status.style.color = d.has_key ? 'var(--pt-text-3)' : 'var(--pt-text-3)';
+            var keyInput = document.getElementById('fallbackKey');
+            keyInput.placeholder = d.has_key ? '已保存，留空则不修改' : 'sk-xxxxxxxxxxxxxxxx';
+        }).catch(function () {});
+    }
+
+    function saveAiFallback() {
+        var baseUrl = document.getElementById('fallbackBaseUrl').value.trim();
+        var payload = {
+            base_url: baseUrl,
+            model: document.getElementById('fallbackModel').value.trim(),
+            api_key: document.getElementById('fallbackKey').value.trim()
+        };
+        fetch('/api/ai-fallback', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        }).then(function (r) { return r.json(); }).then(function (b) {
+            if (b.status === 'success') {
+                setFallbackResult('已保存', true);
+                document.getElementById('fallbackKey').value = '';
+                loadAiFallback();
+            } else {
+                setFallbackResult(b.error || '保存失败', false);
+            }
+        }).catch(function (e) { setFallbackResult('请求失败: ' + e.message, false); });
+    }
+
+    function clearAiFallback() {
+        if (!confirm('确定清除备用供应商配置？')) return;
+        fetch('/api/ai-fallback', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ base_url: '' })
+        }).then(function (r) { return r.json(); }).then(function (b) {
+            if (b.status === 'success') {
+                setFallbackResult('已清除', true);
+                document.getElementById('fallbackKey').value = '';
+                loadAiFallback();
+            } else {
+                setFallbackResult(b.error || '清除失败', false);
+            }
+        }).catch(function (e) { setFallbackResult('请求失败: ' + e.message, false); });
+    }
+
+    function loadAiUsage() {
+        fetch('/api/ai-usage?days=7').then(function (r) { return r.json(); }).then(function (b) {
+            if (b.status !== 'success') return;
+            var d = b.data || {};
+            var totals = d.totals || {};
+            usageSummary.textContent = totals.calls + ' 次调用 · 失败 ' + totals.failed +
+                ' · 降级 ' + totals.fallback + ' · 均值 ' + (totals.avg_latency_ms == null ? '--' : totals.avg_latency_ms + 'ms');
+            var rows = d.providers || [];
+            if (!rows.length) {
+                usageEl.textContent = '暂无调用记录（V12 起开始记录）';
+                return;
+            }
+            usageEl.innerHTML = '<table style="width:100%;border-collapse:collapse;font-size:12px;">' +
+                '<tr style="color:var(--pt-text-3);text-align:left;"><th style="padding:6px 0;">服务商 / 模型</th><th>调用</th><th>失败</th><th>降级</th><th>token</th><th>均值</th></tr>' +
+                rows.map(function (r) {
+                    return '<tr style="border-top:1px solid var(--pt-border);"><td style="padding:6px 0;">' +
+                        r.provider + ' / ' + r.model + '</td><td>' + r.calls + '</td><td>' + r.failed +
+                        '</td><td>' + r.fallback + '</td><td>' + r.tokens + '</td><td>' +
+                        (r.avg_latency_ms == null ? '--' : r.avg_latency_ms + 'ms') + '</td></tr>';
+                }).join('') + '</table>';
+        }).catch(function () { usageEl.textContent = '加载失败'; });
+    }
+
+    loadAiFallback();
+    loadAiUsage();
+})();
 </script>
 </body>
 </html>

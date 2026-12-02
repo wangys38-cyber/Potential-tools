@@ -251,6 +251,82 @@ def api_save_ai_config():
         return jsonify({'error': f'保存配置失败: {str(e)}'}), 500
 
 
+# ==================== 备用供应商与用量（V12 P1-2） ====================
+def _mask_key(value):
+    return (value[:3] + '****') if (value or '').strip() else ''
+
+
+@bp.route('/api/ai-fallback', methods=['GET'])
+def api_get_ai_fallback():
+    """查看备用供应商配置（Key 只回掩码）。"""
+    user = auth.get_current_user()
+    if not user:
+        return jsonify({'error': '请先登录', 'need_login': True}), 401
+    import crypto_utils
+    config = db.get_config('ai_fallback', {}) or {}
+    if not isinstance(config, dict):
+        config = {}
+    key = config.get('api_key', '')
+    if key and crypto_utils.is_encrypted(key):
+        key = crypto_utils.decrypt(key)
+    base_url = config.get('base_url', '')
+    return jsonify({
+        'status': 'success',
+        'data': {
+            'base_url': base_url,
+            'model': config.get('model', ''),
+            'has_key': bool((key or '').strip()),
+            'key_masked': _mask_key(key or ''),
+            'provider': capabilities.provider_of(base_url) if base_url else '',
+            'chain': [{'role': c['role'], 'provider': c['provider'], 'model': c['model'],
+                       'base_url': c['base_url']}
+                      for c in capabilities.resolve_chain(ai_utils.get_ai_config(user['id']))],
+        }
+    })
+
+
+@bp.route('/api/ai-fallback', methods=['POST'])
+def api_save_ai_fallback():
+    """保存备用供应商；base_url 留空即清除。api_key 加密入库。"""
+    user = auth.get_current_user()
+    if not user:
+        return jsonify({'error': '请先登录', 'need_login': True}), 401
+    data = request.get_json(silent=True) or {}
+    base_url = (data.get('base_url') or '').strip()
+    if not base_url:
+        db.delete_config('ai_fallback')
+        return jsonify({'status': 'success', 'message': '备用供应商已清除'})
+
+    import crypto_utils
+    config = db.get_config('ai_fallback', {}) or {}
+    if not isinstance(config, dict):
+        config = {}
+    api_key = (data.get('api_key') or '').strip()
+    if api_key:
+        config['api_key'] = crypto_utils.encrypt(api_key)
+    if not (config.get('api_key') or '').strip():
+        return jsonify({'error': '首次配置备用供应商需要填写 API Key'}), 400
+    config['base_url'] = base_url
+    model = (data.get('model') or '').strip()
+    config['model'] = model or capabilities.get_provider(base_url).get('default', '')
+    db.set_config('ai_fallback', config)
+    return jsonify({'status': 'success'})
+
+
+@bp.route('/api/ai-usage', methods=['GET'])
+def api_ai_usage():
+    """近 N 天 AI 调用用量与降级统计。"""
+    user = auth.get_current_user()
+    if not user:
+        return jsonify({'error': '请先登录', 'need_login': True}), 401
+    from services.ai import usage as ai_usage
+    try:
+        days = int(request.args.get('days', 7))
+    except (TypeError, ValueError):
+        days = 7
+    return jsonify({'status': 'success', 'data': ai_usage.summary(days)})
+
+
 # ==================== AI 连接测试 ====================
 @bp.route('/api/ai-test', methods=['POST'])
 def api_ai_test():

@@ -1,11 +1,56 @@
 """
 V9.2 定时任务路由
 """
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, g
+import db
 from services import scheduler as sched
+from services import notify_config as notify_cfg
 from feishu_push import normalize_webhook
 
 bp = Blueprint('scheduler', __name__, url_prefix='/api/scheduler')
+
+
+def _user():
+    return getattr(g, 'user', None)
+
+
+def _owner_guard(task):
+    """任务不存在返回 404，越权返回 403；通过返回 None。"""
+    if not task:
+        return jsonify({'status': 'error', 'error': '任务不存在'}), 404
+    if not sched.can_manage(task, _user()):
+        return jsonify({'status': 'error', 'error': '无权操作该任务'}), 403
+    return None
+
+
+def _audit(action, task, details=''):
+    user = _user()
+    db.add_audit_log(
+        user.get('id') if user else None,
+        action,
+        target_type='scheduler_task',
+        target_id=task.get('id', '') if task else '',
+        ip=request.remote_addr or '',
+        user_agent=request.headers.get('User-Agent', ''),
+        details=details,
+    )
+
+
+def _delivery_guard(candidate):
+    """返回 (409 响应, 拦截标记)；未配置且未放行时 409。"""
+    check = notify_cfg.check_task_delivery(candidate)
+    if check['ok']:
+        return None, None
+    if candidate.get('allow_unconfigured'):
+        return None, check['missing']
+    response = jsonify({
+        'status': 'error',
+        'error': '通知渠道未配置，任务未保存',
+        'missing': check['missing'],
+        'channels': {'email': check['email'], 'feishu': check['feishu']},
+        'hint': 'allow_unconfigured=true 可强制保存，任务会标记 delivery_blocked',
+    }), 409
+    return response, None
 
 
 def _validate_feishu_fields(data, feishu_notify):
@@ -78,9 +123,10 @@ def stop_scheduler():
 
 @bp.route('/tasks', methods=['GET'])
 def list_tasks():
-    """获取所有定时任务（只读，不推进 next_run）"""
+    """获取当前用户可见的定时任务（只读，不推进 next_run）"""
     try:
-        tasks = sched.get_all_tasks()
+        user = _user() or {'id': 0, 'role': 'member'}
+        tasks = sched.list_tasks(user)
         return jsonify({'status': 'success', 'data': {'tasks': tasks}})
     except Exception as e:
         return jsonify({'status': 'error', 'error': str(e)}), 200
@@ -107,6 +153,15 @@ def create_task():
         if not task_type or not project_key:
             return jsonify({'status': 'error', 'error': '任务类型和项目Key不能为空'}), 400
         
+        guard, blocked = _delivery_guard({
+            'email_recipients': email_recipients,
+            'feishu_notify': feishu_notify,
+            'feishu_webhook': feishu_fields.get('feishu_webhook', ''),
+            'allow_unconfigured': bool(data.get('allow_unconfigured')),
+        })
+        if guard:
+            return guard
+
         task = sched.create_task(
             task_type=task_type,
             project_key=project_key,
@@ -119,7 +174,11 @@ def create_task():
             feishu_notify=feishu_notify,
             feishu_webhook=feishu_fields.get('feishu_webhook', ''),
             feishu_secret=feishu_fields.get('feishu_secret', ''),
+            owner_id=(_user() or {}).get('id', sched.DEFAULT_OWNER_ID),
+            delivery_blocked=blocked,
         )
+        _audit('scheduler.task.create', task,
+               f"type={task_type} project={project_key} name={name}")
         return jsonify({'status': 'success', 'data': {'task': task}})
     except Exception as e:
         return jsonify({'status': 'error', 'error': str(e)}), 200
@@ -132,6 +191,8 @@ def get_task(task_id):
         task = sched.get_task(task_id)
         if not task:
             return jsonify({'status': 'error', 'error': '任务不存在'}), 404
+        if not sched.can_manage(task, _user()):
+            return jsonify({'status': 'error', 'error': '无权查看该任务'}), 403
         return jsonify({'status': 'success', 'data': {'task': task}})
     except Exception as e:
         return jsonify({'status': 'error', 'error': str(e)}), 200
@@ -142,17 +203,38 @@ def update_task(task_id):
     """更新定时任务"""
     try:
         data = request.get_json(silent=True) or {}
+        requested = set(data.keys())
         existing = sched.get_task(task_id)
-        if not existing:
-            return jsonify({'status': 'error', 'error': '任务不存在'}), 404
+        guard = _owner_guard(existing)
+        if guard:
+            return guard
+        # 归属与 id 不允许通过表单改写
+        data.pop('owner_id', None)
+        data.pop('id', None)
         feishu_notify = bool(data.get('feishu_notify', existing.get('feishu_notify', False)))
         feishu_fields, err = _validate_feishu_fields(data, feishu_notify)
         if err:
             return jsonify({'status': 'error', 'error': err}), 400
         data.update(feishu_fields)
+
+        # 只有改动通知相关字段时才检查配置，避免改名也被历史缺配置拦住
+        # （feishu 字段每次都会被 _validate_feishu_fields 注入，不能按更新后的 data 判断）
+        needs_check = ('email_recipients' in requested
+                       or bool(data.get('feishu_notify'))
+                       or bool(data.get('allow_unconfigured'))
+                       or bool(feishu_fields.get('feishu_webhook')))
+        if needs_check:
+            candidate = dict(existing)
+            candidate.update(data)
+            guard, blocked = _delivery_guard(candidate)
+            if guard:
+                return guard
+            data['delivery_blocked'] = blocked
+
         task = sched.update_task(task_id, **data)
         if not task:
             return jsonify({'status': 'error', 'error': '任务不存在'}), 404
+        _audit('scheduler.task.update', task, f"fields={','.join(sorted(data.keys()))}")
         return jsonify({'status': 'success', 'data': {'task': task}})
     except Exception as e:
         return jsonify({'status': 'error', 'error': str(e)}), 200
@@ -162,8 +244,14 @@ def update_task(task_id):
 def delete_task(task_id):
     """删除定时任务"""
     try:
+        existing = sched.get_task(task_id)
+        guard = _owner_guard(existing)
+        if guard:
+            return guard
         if not sched.delete_task(task_id):
             return jsonify({'status': 'error', 'error': '任务不存在或已被删除'}), 404
+        _audit('scheduler.task.delete', existing,
+               f"type={existing.get('type')} project={existing.get('project_key')}")
         return jsonify({'status': 'success', 'message': '任务已删除'})
     except Exception as e:
         return jsonify({'status': 'error', 'error': str(e)}), 500
@@ -173,11 +261,16 @@ def delete_task(task_id):
 def run_task_now(task_id):
     """立即执行任务"""
     try:
+        existing = sched.get_task(task_id)
+        guard = _owner_guard(existing)
+        if guard:
+            return guard
         task, msg = sched.run_task_now(task_id)
         if not task:
             return jsonify({'status': 'error', 'error': msg}), 404
         if msg.startswith('该任务正在执行中'):
             return jsonify({'status': 'busy', 'message': msg}), 409
+        _audit('scheduler.task.run', existing, f"manual run: {msg}")
         return jsonify({'status': 'success', 'message': msg})
     except Exception as e:
         return jsonify({'status': 'error', 'error': str(e)}), 200
@@ -191,10 +284,16 @@ def resend_task_notifications(task_id):
     if not isinstance(channels, list) or not channels:
         channels = ['email', 'feishu']
     try:
+        existing = sched.get_task(task_id)
+        guard = _owner_guard(existing)
+        if guard:
+            return guard
         results, err = sched.resend_notifications(task_id, channels)
         if err:
             return jsonify({'status': 'error', 'error': err}), 404
         ok_all = all(r.get('ok') for r in results.values()) if results else False
+        _audit('scheduler.task.resend', existing,
+               f"channels={','.join(channels)} ok={ok_all}")
         return jsonify({'status': 'success' if ok_all else 'partial',
                         'data': {'results': results}})
     except Exception as e:
@@ -206,10 +305,12 @@ def toggle_task(task_id):
     """启用/禁用任务"""
     try:
         task = sched.get_task(task_id)
-        if not task:
-            return jsonify({'status': 'error', 'error': '任务不存在'}), 404
+        guard = _owner_guard(task)
+        if guard:
+            return guard
         new_enabled = not task.get('enabled', True)
         task = sched.update_task(task_id, enabled=new_enabled)
+        _audit('scheduler.task.toggle', task, f"enabled={new_enabled}")
         return jsonify({'status': 'success', 'data': {'task': task, 'enabled': new_enabled}})
     except Exception as e:
         return jsonify({'status': 'error', 'error': str(e)}), 200
@@ -217,11 +318,17 @@ def toggle_task(task_id):
 
 @bp.route('/logs', methods=['GET'])
 def get_logs():
-    """获取执行日志"""
+    """获取执行日志（只返回当前用户可见任务的记录）"""
     try:
         task_id = request.args.get('task_id')
         limit = int(request.args.get('limit', 20))
+        user = _user() or {'id': 0, 'role': 'member'}
+        visible = {t.get('id') for t in sched.list_tasks(user)}
+        if task_id and task_id not in visible:
+            return jsonify({'status': 'error', 'error': '无权查看该任务'}), 403
         logs = sched.get_task_logs(task_id=task_id, limit=limit)
+        if not sched._is_admin(user):
+            logs = [l for l in logs if l.get('task_id') in visible]
         return jsonify({'status': 'success', 'data': {'logs': logs}})
     except Exception as e:
         return jsonify({'status': 'error', 'error': str(e)}), 200
@@ -242,7 +349,7 @@ def get_stats():
 def get_health():
     """任务健康看板：成功率、连续失败、最近产物时间、数据新鲜度"""
     try:
-        health = sched.get_task_health()
+        health = sched.get_task_health(user=_user() or {'id': 0, 'role': 'member'})
         return jsonify({'status': 'success', 'data': health})
     except Exception as e:
         return jsonify({'status': 'error', 'error': str(e)}), 200
