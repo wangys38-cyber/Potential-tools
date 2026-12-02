@@ -26,6 +26,14 @@
 - 守护被杀：≤100 秒恢复（目标 ≤5 分钟）
 - 冷启动：≤23 秒（目标 ≤20 秒端口就绪；进程自记 2.1 秒）
 
+## V12 发版演练（2026-12-03）
+
+- 发布流水线：`release.ps1` 校验 `version.py` / `CHANGELOG.md` 均为 12.0.0，全量 316 用例通过，产出 `releases/Potential-tools-12.0.0.zip`（3.62 MB，SHA256 `87f4b9e3…bfff9`），tag `v12.0.0` 指向 `6b3f5ba`。
+- 回滚演练：12.0.0 → 11.1.0（`-ExpectedTag v11.1.0`），数据自动备份 + 代码快照，健康校验 `version=11.1.0`，耗时 **40.9 秒**。
+- 升级演练：11.1.0 → 12.0.0（`-ExpectedTag v12.0.0`），健康校验 `version=12.0.0 boot_seconds=2.9`，耗时 **42.9 秒**。
+- 部署干跑：`deploy_local.ps1 -DryRun -ExpectedTag v12.0.0` 输出 `version check passed, no files changed`。
+- 跨用户隔离：`test_task_ownership.py` 13 例覆盖列表过滤、四类写操作 403、字段剔除与审计；`test_notify_config.py` 9 例覆盖 409 与放行标记。
+
 ## 已知限制
 
 计划任务“每 5 分钟重复触发”因当前会话未提权无法写入（`Set-ScheduledTask` 返回“拒绝访问”），现采用“登录触发 + 应用/守护互保”等效方案。如需系统级 5 分钟兜底，需以管理员身份执行一次：
