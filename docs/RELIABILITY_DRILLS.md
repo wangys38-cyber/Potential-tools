@@ -28,7 +28,7 @@
 
 ## V12 发版演练（2026-12-03）
 
-- 发布流水线：`release.ps1` 校验 `version.py` / `CHANGELOG.md` 均为 12.0.0，全量 316 用例通过，产出 `releases/Potential-tools-12.0.0.zip`（3.62 MB，SHA256 `87f4b9e3…bfff9`），tag `v12.0.0` 指向 `6b3f5ba`。
+- 发布流水线：`release.ps1` 校验 `version.py` / `CHANGELOG.md` 均为 12.0.0，全量 316 用例通过，产出 `releases/Potential-tools-12.0.0.zip`（3.62 MB），tag `v12.0.0` 打在最终发布提交上；SHA256 见 `release.ps1` 输出。
 - 回滚演练：12.0.0 → 11.1.0（`-ExpectedTag v11.1.0`），数据自动备份 + 代码快照，健康校验 `version=11.1.0`，耗时 **40.9 秒**。
 - 升级演练：11.1.0 → 12.0.0（`-ExpectedTag v12.0.0`），健康校验 `version=12.0.0 boot_seconds=2.9`，耗时 **42.9 秒**。
 - 部署干跑：`deploy_local.ps1 -DryRun -ExpectedTag v12.0.0` 输出 `version check passed, no files changed`。
