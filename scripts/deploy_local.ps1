@@ -6,6 +6,7 @@
 param(
     [Parameter(Mandatory = $true)][string]$Source,
     [string]$Version = '',
+    [string]$ExpectedTag = '',
     [switch]$DryRun,
     [switch]$SkipRestart
 )
@@ -61,12 +62,29 @@ if (Test-Path $Source -PathType Container) {
 } elseif (Test-Path $Source -PathType Leaf) {
     $temp = Join-Path $env:TEMP ("pt_deploy_" + [Guid]::NewGuid().ToString('N'))
     Expand-Archive -Path $Source -DestinationPath $temp -Force
-    $sourceDir = $temp
+    # release.ps1 生成的包带 Potential-tools-<version>/ 前缀，解压后向下钻一层
+    if (-not (Test-Path (Join-Path $temp 'version.py'))) {
+        $entries = @(Get-ChildItem -LiteralPath $temp)
+        if ($entries.Count -eq 1 -and $entries[0].PSIsContainer) {
+            $sourceDir = $entries[0].FullName
+        } else {
+            $sourceDir = $temp
+        }
+    } else {
+        $sourceDir = $temp
+    }
 } else {
     throw "source not found: $Source"
 }
 
 $newVersion = if ($Version) { $Version } else { Get-AppVersion $sourceDir }
+if ($ExpectedTag) {
+    $tagVersion = $ExpectedTag.TrimStart('v', 'V')
+    if ($tagVersion -ne $newVersion) {
+        throw "ExpectedTag $ExpectedTag 与源包版本 $newVersion 不一致，中止部署"
+    }
+    Write-Output "[deploy] tag check passed: $ExpectedTag"
+}
 $oldVersion = Get-AppVersion $Root
 Write-Output "[deploy] $oldVersion -> $newVersion  source=$sourceDir"
 
