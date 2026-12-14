@@ -56,6 +56,11 @@ jobs:
           PY
       - name: Secret scan (keys / internal domains)
         run: python scripts/scan_secrets.py --all
+      - name: Ruff (advisory, non-blocking)
+        continue-on-error: true
+        run: |
+          python -m pip install ruff
+          ruff check . --exclude .venv,venv,node_modules,data --output-format=concise
 
   test:
     name: test

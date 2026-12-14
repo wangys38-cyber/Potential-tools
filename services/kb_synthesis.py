@@ -651,6 +651,7 @@ def ebl_block(question):
             try:
                 v = round(float(s.get('ebl75_days')), 2)
             except Exception:
+                logger.debug("[silent] ebl_block 忽略异常", exc_info=True)
                 continue
             delta = None if prev is None else round(v - prev, 2)
             vals.append({'firmware': s.get('firmware') or '', 'value': v, 'delta': delta})

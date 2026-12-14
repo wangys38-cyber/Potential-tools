@@ -7,6 +7,8 @@ import logging
 from dataclasses import dataclass, field
 from typing import List, Dict, Optional, Generator, Any
 
+from .capabilities import resolve_alias
+
 logger = logging.getLogger(__name__)
 
 
@@ -45,11 +47,17 @@ class AIServiceBase:
     def __init__(self, config: Dict[str, Any]):
         self.config = config
         self.api_key = config.get('api_key', '')
-        self.model = config.get('model', 'gpt-3.5-turbo')
+        base_url = config.get('base_url', '') or config.get('provider', '')
+        self.model = resolve_alias(base_url, config.get('model', 'gpt-3.5-turbo'))
         self.temperature = config.get('temperature', 0.7)
         self.max_tokens = config.get('max_tokens', 2000)
         self.timeout = config.get('timeout', 60)
         self.provider_name = self.__class__.__name__.replace('Provider', '').lower()
+
+    def resolve_model(self, model: Optional[str] = None) -> str:
+        """把调用方传入的模型名也走一遍别名迁移，避免旧 ID 触发 404。"""
+        base_url = self.config.get('base_url', '') or self.provider_name
+        return resolve_alias(base_url, model or self.model)
 
     def chat(self, messages: List[ChatMessage], **kwargs) -> AIResponse:
         """

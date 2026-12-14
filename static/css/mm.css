@@ -1793,3 +1793,42 @@ body.mmp-body {
     padding-top: 0;
   }
 }
+
+/* ---------- 跨项目提示：Gate 撞周 / 同一负责人多项目逾期 ---------- */
+.mmp-collide {
+  margin-top: 28px;
+}
+
+.mmp-collide .mmp-section-head {
+  border-bottom: 1px solid var(--mmp-hair);
+  align-items: center;
+}
+
+.mmp-collide-list {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+}
+
+.mmp-collide-item {
+  border: 1px solid var(--mmp-hair);
+  border-radius: 10px;
+  padding: 14px 16px;
+}
+
+.mmp-collide-t {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--mmp-t1);
+  margin-bottom: 6px;
+}
+
+.mmp-collide-d {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--mmp-t3);
+}
+
+/* 明细行里的 Gate / 承诺警示 */
+.mmp-d-alert { color: var(--mmp-negative); }
+.mmp-d-warn { color: var(--mmp-warning); }

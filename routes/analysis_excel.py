@@ -4,6 +4,9 @@ from routes.analysis_common import *  # noqa: F401,F403
 from routes.analysis_common import (  # noqa: F401
     _CST, _ai_organize_excel, _analyze_issue_sheet, _analyze_issue_sheet_fast, _build_cr_analysis_report_html, _build_excel_report_html, _build_excel_selected_report_html, _build_excel_structured_report_html, _call_ai, _call_ai_stream, _categorize_headers, _detect_issue_columns, _get_cached_cr_result, _local_organize_excel, _log_mem, _normalize_mermaid, _prepare_excel_summary, _set_cached_cr_result,
 )
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 def api_excel_analyze():
@@ -827,7 +830,7 @@ def api_excel_organize_pdf():
         try:
             os.unlink(html_path)
         except Exception:
-            pass
+            logger.warning("[silent] api_excel_organize_pdf 忽略异常", exc_info=True)
         return jsonify({'status': 'success', 'filename': pdf_filename})
     except Exception as e:
         logger.error(f"Excel PDF生成失败: {traceback.format_exc()}")
@@ -862,7 +865,7 @@ def api_excel_pdf():
         try:
             os.unlink(html_path)
         except Exception:
-            pass
+            logger.warning("[silent] api_excel_pdf 忽略异常", exc_info=True)
         return jsonify({'status': 'success', 'filename': pdf_filename, 'download_name': download_name})
     except Exception as e:
         logger.error(f"Excel PDF生成失败: {traceback.format_exc()}")
@@ -898,7 +901,7 @@ def api_excel_select_pdf():
         try:
             os.unlink(html_path)
         except Exception:
-            pass
+            logger.warning("[silent] api_excel_select_pdf 忽略异常", exc_info=True)
         return jsonify({'status': 'success', 'filename': pdf_filename, 'download_name': download_name})
     except Exception as e:
         logger.error(f"Excel select PDF生成失败: {traceback.format_exc()}")
@@ -1223,7 +1226,7 @@ def api_excel_analyze_pdf():
         try:
             os.unlink(html_path)
         except Exception:
-            pass
+            logger.warning("[silent] api_excel_analyze_pdf 忽略异常", exc_info=True)
         return jsonify({'status': 'success', 'filename': pdf_filename, 'download_name': download_name})
     except Exception as e:
         logger.error(f"CR分析PDF生成失败: {traceback.format_exc()}")

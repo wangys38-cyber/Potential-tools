@@ -50,6 +50,31 @@ def _validate_webhook(webhook_url):
     return True, ''
 
 
+def normalize_webhook(raw):
+    """归一化并校验飞书 / Lark 机器人 Webhook。
+
+    返回 (normalized_url, error_msg)；空值返回 ('', None)。
+    容忍常见粘贴问题：缺协议、前后空格、引号或尖括号包裹、末尾斜杠。
+    """
+    if raw is None:
+        return '', None
+    if not isinstance(raw, str):
+        return '', '飞书 Webhook 必须是文本'
+    value = raw.strip().strip('<>').strip().strip('"\'').replace('\n', '').replace('\r', '').replace(' ', '')
+    if not value:
+        return '', None
+    if value.startswith('http://'):
+        value = 'https://' + value[len('http://'):]
+    elif not value.startswith('https://'):
+        value = 'https://' + value.lstrip('/')
+    valid, err = _validate_webhook(value)
+    if not valid:
+        return '', f'{err}，请粘贴以 https://open.feishu.cn/open-apis/bot/v2/hook/ 开头的完整地址'
+    from urllib.parse import urlparse
+    parsed = urlparse(value)
+    return f'https://{parsed.hostname}{parsed.path.rstrip("/")}', None
+
+
 def _gen_sign(secret):
     """
     生成飞书机器人签名

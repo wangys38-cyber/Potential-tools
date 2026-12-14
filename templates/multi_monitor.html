@@ -24,6 +24,10 @@
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
                     刷新快照
                 </button>
+                <button class="mmp-btn" type="button" id="mmpWeekly">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5"/><path d="M4 19h16"/><path d="M8 15v-4"/><path d="M12 15V7"/><path d="M16 15v-6"/></svg>
+                    组合周报
+                </button>
                 <button class="mmp-btn mmp-btn-primary" type="button" id="mmpSyncOpen">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
                     同步项目
@@ -107,6 +111,14 @@
                 <p class="mmp-watch-note">健康分低于 60 视为风险，60–79 为关注，80 以上为健康。点按项目，左侧刻度会定位到它。</p>
                 <p class="mmp-watch-note">趋势取最近 4–7 次快照，按健康分首尾变化判定：+2 及以上向好，-2 及以下向差，其余持平；悬浮可看未解决 CR 的变化。</p>
             </aside>
+        </section>
+
+        <section class="mmp-collide" id="mmpCollide" aria-labelledby="mmpCollideTitle" hidden>
+            <div class="mmp-section-head">
+                <h2 id="mmpCollideTitle">跨项目提示</h2>
+                <p class="mmp-section-meta" id="mmpCollideMeta">—</p>
+            </div>
+            <div class="mmp-collide-list" id="mmpCollideList"></div>
         </section>
 
         <section class="mmp-ebl" aria-labelledby="mmpEblTitle">

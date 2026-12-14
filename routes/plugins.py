@@ -713,7 +713,7 @@ def security_audit():
                         if 'eval(' in content:
                             findings.append(f'{fname}: 检测到 eval() 调用')
                     except Exception:
-                        pass
+                        logger.debug("[silent] security_audit 忽略异常", exc_info=True)
 
     # 评级
     if findings:

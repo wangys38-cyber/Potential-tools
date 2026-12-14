@@ -6,6 +6,7 @@ Looker Studio 报表需要 Google 登录，且页面数据在跨域 iframe 中�
 - 登录窗口用正常 Chrome 打开同一 profile，用户完成 Google 登录后 cookie 持久化。
 """
 import json
+import logging
 import os
 import re
 import socket
@@ -14,11 +15,13 @@ import time
 import urllib.request
 from datetime import datetime
 
+from services.ebl_data import PROJECTS  # noqa: E402
+
+logger = logging.getLogger(__name__)
+
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PROFILE_DIR = os.path.join(BASE_DIR, "data", "ebl_browser_profile")
 os.makedirs(PROFILE_DIR, exist_ok=True)
-
-from services.ebl_data import PROJECTS  # noqa: E402
 
 CHART_TITLE = "The improvement comparison of each firmware of EBL75th compared to the previous firmware"
 FIRMWARE_RE = re.compile(r"^v\d+(?:\.\d+)+$")
@@ -60,6 +63,7 @@ def profile_in_use():
             if key in cmdline and "--type=" not in cmdline:
                 return True
         except Exception:
+            logger.debug("读取进程信息失败，跳过 pid=%s", getattr(proc, "pid", "?"), exc_info=True)
             continue
     return False
 
@@ -73,7 +77,7 @@ def _normalize_update_time(raw):
     for fmt in ("%m/%d/%Y %I:%M:%S %p", "%m/%d/%Y %H:%M:%S", "%m/%d/%Y %I:%M %p", "%m/%d/%Y %H:%M"):
         try:
             return datetime.strptime(text, fmt).strftime("%Y-%m-%d %H:%M")
-        except Exception:
+        except ValueError:
             continue
     # 兜底：从任意前后缀里抠出 11/25/2026 4:51:50 PM
     match = re.search(r"(\d{1,2}/\d{1,2}/\d{4})\s+(\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM|am|pm)?)", text)
@@ -202,7 +206,7 @@ def _scroll_report(page, step=600):
             step,
         )
     except Exception:
-        pass
+        logger.debug("报表滚动失败，图表可能未完全加载", exc_info=True)
 
 
 def _vega_line_chart(page, project):
@@ -214,6 +218,7 @@ def _vega_line_chart(page, project):
         try:
             info = frame.evaluate(VEGA_LINE_JS)
         except Exception:
+            logger.debug("vega 图读取失败，跳过该 frame=%s", getattr(frame, "url", ""), exc_info=True)
             continue
         if not isinstance(info, dict):
             continue
@@ -267,6 +272,7 @@ def _chart_in_page(page, project=None):
         try:
             text = frame.locator("body").inner_text(timeout=2500) or ""
         except Exception:
+            logger.debug("frame 文本读取失败，跳过 frame=%s", getattr(frame, "url", ""), exc_info=True)
             continue
         if CHART_TITLE in text:
             parsed = parse_report_text(text)
@@ -402,7 +408,7 @@ def fetch_project(project_key, headless=True, timeout=50):
                 try:
                     context.close()
                 except Exception:
-                    pass
+                    logger.warning("关闭 Looker 浏览器上下文失败，可能残留进程", exc_info=True)
     except Exception as exc:
         return {
             "status": "error", "error_type": "source_unavailable",
@@ -482,6 +488,7 @@ def open_login_window(project_key, timeout_sec=600):
                                 page = item
                                 break
                         except Exception:
+                            logger.debug("读取登录窗口页面 URL 失败，跳过", exc_info=True)
                             continue
                     parsed, status, _text = _wait_for_chart(page, timeout=3, project=project)
                     if status == "ok":
@@ -497,7 +504,7 @@ def open_login_window(project_key, timeout_sec=600):
                 try:
                     browser.close()
                 except Exception:
-                    pass
+                    logger.debug("关闭登录浏览器失败", exc_info=True)
     except Exception as exc:
         message = f"等待登录时出错：{exc}"
     finally:
@@ -508,7 +515,8 @@ def open_login_window(project_key, timeout_sec=600):
                 try:
                     proc.wait(timeout=8)
                 except Exception:
+                    logger.debug("登录 Chrome 未在 8 秒内退出，强制结束", exc_info=True)
                     proc.kill()
         except Exception:
-            pass
+            logger.warning("终止登录 Chrome 进程失败，可能残留 pid=%s", proc.pid, exc_info=True)
     return {"ok": ok, "message": message}

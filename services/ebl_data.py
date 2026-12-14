@@ -12,6 +12,9 @@ import os
 import re
 import threading
 from datetime import datetime
+import logging
+
+logger = logging.getLogger(__name__)
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(BASE_DIR, "data")
@@ -155,6 +158,7 @@ def _parse_time(text):
         try:
             return datetime.strptime(str(text).strip(), fmt)
         except Exception:
+            logger.debug("[silent] _parse_time 忽略异常", exc_info=True)
             continue
     return None
 

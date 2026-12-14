@@ -4,6 +4,9 @@
 from flask import Blueprint, request, jsonify, render_template, session
 import auth
 import db
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 def create_notes_blueprint():
@@ -84,7 +87,7 @@ def create_notes_blueprint():
                         content=new_content, name='', note='自动保存', created_by=user_id
                     )
             except Exception:
-                pass
+                logger.debug("[silent] api_update_note 忽略异常", exc_info=True)
 
             success = db.update_note(
                 user_id=user_id,

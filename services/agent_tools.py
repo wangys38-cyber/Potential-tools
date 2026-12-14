@@ -404,6 +404,25 @@ def register_builtin_tools():
         if not rows:
             return {'error': '请提供 CR 标题（summary），例如：XXX 模块蓝牙偶发断连'}
 
+        # 负责人 / 截止日：支持单值，也支持与行对齐的数组（一张 Checklist 里每行负责人不同）
+        assignee_param = params.get('assignee')
+        duedate_param = params.get('duedate')
+
+        def _row_value(value, i):
+            if isinstance(value, list):
+                return str(value[i]).strip() if i < len(value) and value[i] is not None else ''
+            return str(value or '').strip()
+
+        def _norm_due(value):
+            import re as _re
+            s = str(value or '').strip()
+            if not s:
+                return ''
+            m = _re.match(r'^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})', s)
+            if not m:
+                return ''
+            return f"{m.group(1)}-{int(m.group(2)):02d}-{int(m.group(3)):02d}"
+
         # 公共字段（EKARCEAULT 已被 _normalize_cr_params 规范化）
         module = (params.get('module') or '').strip()
         affects_version = (params.get('affects_version') or '').strip() or 'n/a'
@@ -443,6 +462,15 @@ def register_builtin_tools():
                         break
                 if not desc and isinstance(dparam, str) and dparam.strip() and len(todo) == 1:
                     desc = dparam.strip()
+                # 每行单独构造 extra_fields：负责人和截止日按原表行号取，
+                # 不能挂在循环外，否则整批会串成同一个负责人
+                row_extra = dict(extra)
+                _assignee = _row_value(assignee_param, i)
+                if _assignee:
+                    row_extra['assignee'] = {'name': _assignee}
+                _due = _norm_due(_row_value(duedate_param, i))
+                if _due:
+                    row_extra['duedate'] = _due
                 created = client.create_issue(
                     project_key=project_key,
                     summary=s,
@@ -452,14 +480,17 @@ def register_builtin_tools():
                     issuetype=issuetype,
                     labels=labels,
                     priority=priority,
-                    extra_fields=extra,
+                    extra_fields=row_extra,
                 )
                 if created.get('key'):
                     created_issues.append({'summary': s, 'issue_key': created.get('key')})
                 else:
                     failed.append({'summary': s, 'error': '未返回工单 Key'})
             except Exception as e:
-                failed.append({'summary': s, 'error': str(e)})
+                _msg = str(e)
+                if 'does not exist' in _msg and 'ser' in _msg:
+                    _msg += '（负责人账号在 eDart 不存在，请核对 assignee）'
+                failed.append({'summary': s, 'error': _msg})
 
         return {
             'created': bool(created_issues),
@@ -475,13 +506,17 @@ def register_builtin_tools():
 
     tool_registry.register(Tool(
         name='create_cr',
-        description='在 eDart/Jira 项目创建 CR 工单（外部写操作，执行前需用户确认）。必须显式提供 project_key 或当前项目上下文，不会默认 EKSANTOS。可一次按识别到的 Checklist 多行批量创建：summary 可为字符串或数组，每行创建一张，自动跳过已建同标题工单。',
+        description='在 eDart/Jira 项目创建 CR 工单（外部写操作，执行前需用户确认）。必须显式提供 project_key 或当前项目上下文，不会默认 EKSANTOS。可一次按识别到的 Checklist 多行批量创建：summary 可为字符串或数组，每行创建一张，自动跳过已建同标题工单；assignee/duedate 同样支持数组，按行对齐给每行各自的负责人和截止日。',
         parameters={
             'type': 'object',
             'properties': {
                 'summary': {'type': ['string', 'array'], 'items': {'type': 'string'}, 'description': 'CR 标题；可为单条字符串，或识别到的多行数组（批量建单）'},
                 'description': {'type': 'string', 'description': 'CR 详细描述（可选；批量时缺省从图片描述数组按行配对）'},
                 'project_key': {'type': 'string', 'description': '项目Key；未提供时使用当前项目上下文，缺失则拒绝创建'},
+                'assignee': {'type': ['string', 'array'], 'items': {'type': 'string'},
+                             'description': '负责人 eDart 账号（邮箱）；批量时可按行给数组，顺序与 summary 对齐，单值则整批同一个人'},
+                'duedate': {'type': ['string', 'array'], 'items': {'type': 'string'},
+                            'description': '截止日 YYYY-MM-DD；批量时可按行给数组，顺序与 summary 对齐，缺位留空'},
                 'severity': {'type': 'string', 'description': '严重级别：Blocker/Critical/Major/Minor/Trivial（可选）'},
                 'module': {'type': 'string', 'description': '所属模块（可选，写入组件）'},
                 'product_affected': {'type': 'string', 'description': '受影响产品，默认 Santos'},
@@ -1240,7 +1275,7 @@ def register_builtin_tools():
                 projects = list_snapshots()
                 status['synced_projects'] = len(projects)
             except Exception:
-                pass
+                logger.debug("[silent] _get_system_status 忽略异常", exc_info=True)
             return status
         except Exception as e:
             return {'error': str(e)}

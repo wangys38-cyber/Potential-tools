@@ -16,6 +16,9 @@ from collections import defaultdict, Counter
 
 from excel_analyzers import _analyze_issue_sheet, _match_severity_level
 from services import jira_client as jc
+from services import org_profile
+from services import stability
+from services import edart_cache
 from services.project_status_sync import enqueue_sync
 from services.snapshot_contract import assert_snapshot
 from services.health_score import health_score as compute_health_score
@@ -292,6 +295,7 @@ def _drop_orphan_csv(old_id, new_id):
                 if (json.load(f) or {}).get('csv_file_id') == old_id:
                     return
         except Exception:
+            logger.debug('读取快照缓存失败，跳过 %s', name, exc_info=True)
             continue
     try:
         os.remove(path)
@@ -358,6 +362,7 @@ def _referenced_csv_ids():
                 if fid:
                     ids.add(fid)
         except Exception:
+            logger.debug('收集快照 CSV 引用失败，跳过 %s', name, exc_info=True)
             continue
     return ids
 
@@ -422,6 +427,7 @@ def _prune_project_csvs(project_key, keep=CSV_KEEP_VERSIONS):
                 header = f.readline().strip().lstrip('\ufeff')
                 first = f.readline()
         except Exception:
+            logger.debug('读取待清理 CSV 失败，跳过 %s', name, exc_info=True)
             continue
         if header not in CSV_SNAPSHOT_HEADERS:
             continue
@@ -657,6 +663,11 @@ def build_project_snapshot(project_text, on_progress=None, force=False):
             return old
 
     _p(8, f'已定位项目 {key}（{name}），正在探测字段...')
+    if force:
+        # 用户点了「强制刷新」：不吃 TTL 内旧数据，先失效该站点的检索缓存
+        cleared = edart_cache.invalidate(client.base_url)
+        if cleared:
+            logger.info('强制刷新 %s，已失效 eDart 缓存 %s 条', key, cleared)
     fmap = client.discover_fields()
     jql = client.build_jql(project_key=key)
     logger.info('项目助手拉取 JQL: %s', jql)
@@ -784,6 +795,8 @@ def build_project_snapshot(project_text, on_progress=None, force=False):
         'severity_fallback_count': severity_fallback_count,
         'label_index': label_index,
         'module_md': module_md,
+        # 稳定性专项：快照期一次性扫全量 CR，日报/周报直接读结果，不再回读 CSV。
+        'stability': stability.scan(bug_issues),
     }
     score, detail = compute_health_score(snap)
     snap['health'] = {
@@ -1096,10 +1109,6 @@ def module_cr_rows(project_key, module, scope='bc', limit=_MODULE_CR_LIMIT):
 
 def _short_account(raw):
     """负责人字段是邮箱/域账号，抽屉里只显示人名部分。"""
-    name = str(raw or '').split('@')[0].strip()
-    for prefix in ('zhouhaismart_', 'extlenovo_'):
-        if name.startswith(prefix):
-            name = name[len(prefix):]
-    return name.replace('_tmp', '') or ''
+    return org_profile.short_account(raw)
 
 

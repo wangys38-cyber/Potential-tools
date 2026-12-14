@@ -1,0 +1,5 @@
+{
+  "_comment": "宽泛静默异常（except: / except Exception 且函数体只有 pass/continue）的存量白名单。P1-1 已清零，任何新增都会让 tests/test_silent_except_guard.py 失败。修复方式：logger.debug(..., exc_info=True)、收窄异常类型，或 services.safe.swallow。",
+  "total": 0,
+  "files": {}
+}

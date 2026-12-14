@@ -89,8 +89,10 @@ class ExcelReader:
                                 self._csv_data = df2
                                 return self
                         except Exception:
+                            logger.debug("[silent] open 忽略异常", exc_info=True)
                             continue
                 except Exception:
+                    logger.debug("[silent] open 忽略异常", exc_info=True)
                     continue
 
             # 全部失败，用 csv 模块兜底
@@ -108,6 +110,7 @@ class ExcelReader:
                             self._csv_data = df
                             return self
                     except Exception:
+                        logger.debug("[silent] open 忽略异常", exc_info=True)
                         continue
             except Exception as e:
                 logger.debug('忽略异常: %s', e)

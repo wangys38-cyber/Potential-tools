@@ -3,13 +3,25 @@ AI 提供商实现
 支持 OpenAI 兼容 API（OpenAI、Doubao、DeepSeek、本地 Ollama 等）
 """
 import json
+import re
 import time
 import logging
 import requests
 from typing import List, Dict, Optional, Generator, Any
 from .base import AIServiceBase, AIResponse, ChatMessage, AIError
+from .capabilities import temperature_for
 
 logger = logging.getLogger(__name__)
+
+_TEMP_FIX_RE = re.compile(r'only\s+([0-9]+(?:\.[0-9]+)?)\s+is\s+allowed', re.I)
+
+
+def _allowed_temperature(current, err_text):
+    """部分模型（Kimi K2.6 等）只允许固定 temperature，从 400 错误里解析后重试。"""
+    if 'invalid temperature' not in (err_text or '').lower():
+        return None
+    match = _TEMP_FIX_RE.search(err_text or '')
+    return float(match.group(1)) if match else 1.0
 
 
 class OpenAICompatibleProvider(AIServiceBase):
@@ -32,21 +44,43 @@ class OpenAICompatibleProvider(AIServiceBase):
         start_time = time.time()
         url = f"{self.base_url}/chat/completions"
 
+        model = self.resolve_model(kwargs.get('model'))
         payload = {
-            'model': kwargs.get('model', self.model),
+            'model': model,
             'messages': self._build_messages(messages),
-            'temperature': kwargs.get('temperature', self.temperature),
+            'temperature': temperature_for(
+                self.base_url, model, kwargs.get('temperature', self.temperature)),
             'max_tokens': kwargs.get('max_tokens', self.max_tokens),
             'stream': False,
         }
 
         try:
-            resp = requests.post(
-                url,
-                headers=self._get_headers(),
-                json=payload,
-                timeout=self.timeout,
-            )
+            grew_budget = False
+            for attempt in range(3):
+                resp = requests.post(
+                    url,
+                    headers=self._get_headers(),
+                    json=payload,
+                    timeout=self.timeout,
+                )
+                if resp.status_code == 400 and attempt == 0:
+                    fixed = _allowed_temperature(payload['temperature'], resp.text)
+                    if fixed is not None and fixed != payload['temperature']:
+                        logger.warning('模型要求 temperature=%s，自动调整后重试', fixed)
+                        payload['temperature'] = fixed
+                        continue
+                if resp.status_code == 200 and not grew_budget and payload['max_tokens'] < 4096:
+                    # 思考型模型（Kimi K3 等）会先输出 reasoning_content，
+                    # 预算太小时正文还没开始就被截断（finish_reason=length），自动放大后重试一次
+                    body = resp.json()
+                    choice0 = (body.get('choices') or [{}])[0]
+                    msg0 = choice0.get('message') or {}
+                    if not (msg0.get('content') or '').strip() and choice0.get('finish_reason') == 'length':
+                        payload['max_tokens'] = min(payload['max_tokens'] * 4, 16384)
+                        grew_budget = True
+                        logger.warning('模型正文被思考过程占满，max_tokens 放大到 %s 后重试', payload['max_tokens'])
+                        continue
+                break
             resp.raise_for_status()
             data = resp.json()
 
@@ -77,22 +111,33 @@ class OpenAICompatibleProvider(AIServiceBase):
         """流式聊天"""
         url = f"{self.base_url}/chat/completions"
 
+        model = self.resolve_model(kwargs.get('model'))
         payload = {
-            'model': kwargs.get('model', self.model),
+            'model': model,
             'messages': self._build_messages(messages),
-            'temperature': kwargs.get('temperature', self.temperature),
+            'temperature': temperature_for(
+                self.base_url, model, kwargs.get('temperature', self.temperature)),
             'max_tokens': kwargs.get('max_tokens', self.max_tokens),
             'stream': True,
         }
 
         try:
-            resp = requests.post(
-                url,
-                headers=self._get_headers(),
-                json=payload,
-                timeout=self.timeout,
-                stream=True,
-            )
+            for attempt in range(2):
+                resp = requests.post(
+                    url,
+                    headers=self._get_headers(),
+                    json=payload,
+                    timeout=self.timeout,
+                    stream=True,
+                )
+                if resp.status_code == 400 and attempt == 0:
+                    fixed = _allowed_temperature(payload['temperature'], resp.text)
+                    if fixed is not None and fixed != payload['temperature']:
+                        logger.warning('流式：模型要求 temperature=%s，自动调整后重试', fixed)
+                        payload['temperature'] = fixed
+                        resp.close()
+                        continue
+                break
             resp.raise_for_status()
 
             for line in resp.iter_lines():

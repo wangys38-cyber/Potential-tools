@@ -108,6 +108,12 @@ def _hist_root(tmp_path):
     return str(tmp_path / 'history')
 
 
+def _days_ago(n):
+    """按真实今天生成日期，避免保留策略把固定日期当过期数据清理。"""
+    from datetime import date, timedelta
+    return (date.today() - timedelta(days=n)).strftime('%Y-%m-%d')
+
+
 def _archive(monkeypatch, tmp_path, day, score_bc=0, hour='10:00'):
     from services import snapshot_history as sh
     monkeypatch.setattr(sh, 'history_root', lambda: _hist_root(tmp_path))
@@ -117,43 +123,49 @@ def _archive(monkeypatch, tmp_path, day, score_bc=0, hour='10:00'):
 
 
 def test_archive_creates_daily_file(monkeypatch, tmp_path):
-    path = _archive(monkeypatch, tmp_path, '2026-11-01')
+    day = _days_ago(1)
+    path = _archive(monkeypatch, tmp_path, day)
     assert os.path.exists(path)
-    assert path.endswith(os.path.join('TEST', '2026-11-01.json'))
+    assert path.endswith(os.path.join('TEST', day + '.json'))
 
 
 def test_archive_same_day_keeps_newer(monkeypatch, tmp_path):
     from services import snapshot_history as sh
-    _archive(monkeypatch, tmp_path, '2026-11-01', score_bc=1, hour='09:00')
-    _archive(monkeypatch, tmp_path, '2026-11-01', score_bc=2, hour='16:00')
-    snap = sh.load_day('TEST', '2026-11-01')
+    day = _days_ago(1)
+    _archive(monkeypatch, tmp_path, day, score_bc=1, hour='09:00')
+    _archive(monkeypatch, tmp_path, day, score_bc=2, hour='16:00')
+    snap = sh.load_day('TEST', day)
     assert snap['stats']['bc_unresolved'] == 2
 
 
 def test_archive_same_day_ignores_older(monkeypatch, tmp_path):
     from services import snapshot_history as sh
-    _archive(monkeypatch, tmp_path, '2026-11-01', score_bc=8, hour='16:00')
+    day = _days_ago(1)
+    _archive(monkeypatch, tmp_path, day, score_bc=8, hour='16:00')
     snap_old = _snap(total=100, unresolved=20, bc_unresolved=1, fail=1, pass_n=9)
-    snap_old['generated_at'] = '2026-11-01 08:00'
+    snap_old['generated_at'] = day + ' 08:00'
     sh.archive_snapshot(snap_old)
-    assert sh.load_day('TEST', '2026-11-01')['stats']['bc_unresolved'] == 8
+    assert sh.load_day('TEST', day)['stats']['bc_unresolved'] == 8
 
 
 def test_archive_prunes_older_than_retention(monkeypatch, tmp_path):
     from services import snapshot_history as sh
-    _archive(monkeypatch, tmp_path, '2026-10-01')
-    _archive(monkeypatch, tmp_path, '2026-11-01')
+    old_day = _days_ago(40)
+    recent_day = _days_ago(1)
+    _archive(monkeypatch, tmp_path, old_day)
+    _archive(monkeypatch, tmp_path, recent_day)
     days = [i['day'] for i in sh.list_history('TEST')]
-    assert '2026-11-01' in days
-    assert '2026-10-01' not in days
+    assert recent_day in days
+    assert old_day not in days
 
 
 def test_history_lists_newest_first(monkeypatch, tmp_path):
     from services import snapshot_history as sh
-    for d in ('2026-10-30', '2026-11-01', '2026-10-31'):
+    d0, d1, d2 = _days_ago(0), _days_ago(1), _days_ago(2)
+    for d in (d2, d0, d1):
         _archive(monkeypatch, tmp_path, d)
     days = [i['day'] for i in sh.list_history('TEST')]
-    assert days == ['2026-11-01', '2026-10-31', '2026-10-30']
+    assert days == [d0, d1, d2]
 
 
 def test_compare_with_last_week_delta(monkeypatch, tmp_path):

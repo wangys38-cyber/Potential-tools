@@ -28,6 +28,8 @@ from typing import Callable, Optional
 
 import requests
 
+from services import edart_cache
+
 try:
     from dateutil import parser as _dateparser
 except Exception:  # pragma: no cover
@@ -223,13 +225,14 @@ class JiraClient:
                 return min(max(float(ra), 0.0), 60.0)
             except (TypeError, ValueError):
                 pass
-        return min(2.0 * (2 ** attempt), 30.0)  # 2,4,8,16,30...
+        return min(3.0 * (2 ** attempt), 30.0)  # 3,6,12,24,30...
 
     def _get(self, path, params=None):
         url = self.base_url + path
         last_snippet = ""
         for attempt in range(self.max_retries + 1):
             self._throttle()
+            edart_cache.bump("http")
             try:
                 resp = self.session.get(url, params=params, timeout=self.timeout)
             except requests.exceptions.SSLError as e:
@@ -258,7 +261,8 @@ class JiraClient:
             if code == 429 or code >= 500:
                 last_snippet = (resp.text or "")[:300]
                 if code == 429:
-                    self._rate_limited_count += 1  # 连续限流计数，触发自适应降速
+                    self._rate_limited_count += 1
+                    edart_cache.bump("throttle")  # 连续限流计数，触发自适应降速
                 if attempt < self.max_retries:
                     wait = self._retry_after(resp, attempt)
                     # 429时额外增加等待时间（在指数退避基础上再加限流计数*1秒）
@@ -296,6 +300,7 @@ class JiraClient:
         last_snippet = ""
         for attempt in range(self.max_retries + 1):
             self._throttle()
+            edart_cache.bump("http")
             try:
                 resp = self.session.post(url, json=json, timeout=self.timeout)
             except requests.exceptions.SSLError as e:
@@ -322,6 +327,7 @@ class JiraClient:
                 last_snippet = (resp.text or "")[:300]
                 if code == 429:
                     self._rate_limited_count += 1
+                    edart_cache.bump("throttle")
                 if attempt < self.max_retries:
                     wait = self._retry_after(resp, attempt)
                     if code == 429:
@@ -335,6 +341,9 @@ class JiraClient:
             self._last_request_ts = time.monotonic()
             if self._rate_limited_count > 0:
                 self._rate_limited_count = max(0, self._rate_limited_count - 1)
+            cleared = edart_cache.invalidate(self.base_url)
+            if cleared:
+                logger.debug("eDart 写操作后失效缓存 %s 条：%s", cleared, path)
             try:
                 return resp.json()
             except Exception:
@@ -645,7 +654,34 @@ class JiraClient:
                 if fid not in cands:
                     cands.append(fid)
         fallback = None
-        for cid in cands[:6]:  # 最多探测 6 个候选，控制请求数
+        probe = cands[:6]  # 最多探测 6 个候选，控制请求数
+        if len(probe) > 1:
+            # 批量探测：一条 JQL 覆盖全部候选字段，一次请求代替 N 次（N 次最容易被 429）
+            jql = " OR ".join(f"cf[{c.split('_', 1)[-1]}] is not EMPTY" for c in probe)
+            try:
+                d = self._get(f"{_API}/search", params={
+                    "jql": jql,
+                    "maxResults": 5,
+                    "fields": ",".join(probe),
+                })
+                if int(d.get("total") or 0) == 0:
+                    return None  # 全部候选字段都为空，逐个探测也不会有数据
+                for issue in (d.get("issues") or []):
+                    values = issue.get("fields") or {}
+                    for cid in probe:
+                        val = values.get(cid)
+                        if val in (None, [], {}, ""):
+                            continue
+                        if fallback is None:
+                            fallback = cid
+                        if value_ok(val):
+                            return cid
+                if fallback:
+                    return fallback
+            except JiraError as e:
+                logger.info("字段批量探测失败，回退逐个探测：%s", e)
+
+        for cid in probe:
             num = cid.split("_", 1)[-1]
             try:
                 d = self._get(f"{_API}/search", params={
@@ -672,6 +708,14 @@ class JiraClient:
         同名字段不止一个时，以「是否真有数据 + 取值是否合理」挑选，返回 {逻辑字段: id}。"""
         if self._field_map is not None and not force:
             return self._field_map
+        if not force:
+            cached_map = edart_cache.load_field_map(self.base_url)
+            if cached_map:
+                fmap = dict(_SYSTEM_FIELDS)
+                fmap.update(cached_map)
+                self._field_map = fmap
+                logger.debug("eDart 字段映射命中本地缓存：%s", cached_map)
+                return fmap
         fields = self._get(f"{_API}/field")
         if not isinstance(fields, list):
             raise JiraError("字段接口 /rest/api/2/field 返回异常。")
@@ -694,6 +738,7 @@ class JiraClient:
             logger.warning("未能定位到有数据的 Closed Date 自定义字段，关闭日期列将为空")
 
         self._field_map = fmap
+        edart_cache.save_field_map(self.base_url, fmap)
         logger.info("Jira 字段映射: %s", fmap)
         return fmap
 
@@ -725,6 +770,15 @@ class JiraClient:
                 field_param.append(f)
 
         out = []
+        cache_key = edart_cache.cache_key(self.base_url, jql, field_param, page_size)
+        hit, cached = edart_cache.lookup(cache_key)
+        if hit:
+            cached_list = list(cached or [])
+            logger.debug("eDart 缓存命中：%s 条（page_size=%s）", len(cached_list), page_size)
+            if on_progress:
+                on_progress(len(cached_list), len(cached_list), 1)
+            return cached_list
+
         start = 0
         page = 0
         total = None
@@ -757,6 +811,7 @@ class JiraClient:
             if page >= 200:  # 安全上限：200*1000=20万
                 logger.warning("Jira 拉取达到 200 页安全上限，停止分页")
                 break
+        edart_cache.store(cache_key, tuple(out))
         return out
 
     @staticmethod

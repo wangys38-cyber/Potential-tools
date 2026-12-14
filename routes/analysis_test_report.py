@@ -4,6 +4,9 @@ from routes.analysis_common import *  # noqa: F401,F403
 from routes.analysis_common import (  # noqa: F401
     _CST, _analyze_test_report, _build_test_report_html, _call_ai, _call_ai_stream,
 )
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 def api_test_report_analyze():
@@ -125,7 +128,7 @@ def api_test_report_pdf():
         try:
             os.unlink(html_path)
         except Exception:
-            pass
+            logger.debug("[silent] api_test_report_pdf 忽略异常", exc_info=True)
         return jsonify({'status': 'success', 'filename': pdf_filename, 'download_name': download_name})
     except Exception as e:
         logger.error(f"测试报告PDF生成失败: {traceback.format_exc()}")

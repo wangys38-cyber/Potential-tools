@@ -13,6 +13,9 @@ from datetime import datetime
 
 from services import mm_insights, pa_snapshot
 from services.health_score import health_label, health_score as compute_health_score
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 FRESH_HOURS = {
@@ -410,7 +413,7 @@ def build_workspace(project_key, user_id=None, today=None):
         try:
             trend = mm_insights.compute_trends([summary]).get(key, trend)
         except Exception:
-            pass
+            logger.debug("[silent] build_workspace 忽略异常", exc_info=True)
 
     actions = {
         'open': ledger.get('open') or 0,

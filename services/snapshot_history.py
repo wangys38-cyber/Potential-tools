@@ -78,6 +78,7 @@ def _prune(key_dir, keep_days=RETENTION_DAYS, today=None):
         try:
             ts = time.mktime(time.strptime(day, '%Y-%m-%d'))
         except Exception:
+            logger.warning("[silent] _prune 忽略异常", exc_info=True)
             continue
         if (cutoff_ts - ts) / 86400.0 > keep_days:
             try:

@@ -9,6 +9,7 @@ import logging
 import auth
 import db
 import ai_utils
+from services.ai import capabilities
 from ttl_cache import ttl_cache, invalidate as ttl_invalidate
 
 bp = Blueprint('ai', __name__)
@@ -116,8 +117,6 @@ def _get_models_list(base_url):
         return [
             {'id': 'kimi-k3.1-pro', 'name': 'Kimi K3.1 Pro', 'desc': '最新旗舰，1M 上下文，原生多模态'},
             {'id': 'kimi-k3', 'name': 'Kimi K3', 'desc': '旗舰模型，长程编程与知识工作'},
-            {'id': 'kimi-k2.7-code-highspeed', 'name': 'Kimi K2.7 Code Highspeed', 'desc': '编程专用高速版'},
-            {'id': 'kimi-k2.6', 'name': 'Kimi K2.6', 'desc': '通用模型，思考/非思考双模式'},
         ], 'kimi-k3.1-pro'
 
     # 腾讯混元（已迁移至 TokenHub）
@@ -136,19 +135,27 @@ def _get_models_list(base_url):
 
 @bp.route('/api/ai-models', methods=['GET'])
 def api_ai_models():
-    """获取可用模型列表（根据 API 提供商自动适配，TTL 缓存 120 秒）"""
+    """获取可用模型列表：优先服务商 /models 真实清单，失败回退静态清单。
+
+    ?refresh=1 强制刷新（跳过 1 小时缓存），供设置页“刷新模型”按钮使用。
+    """
     user = auth.get_current_user()
     if not user and not auth.ALLOW_GUEST:
         return jsonify({'error': '请先登录'}), 401
 
     ai_config = ai_utils.get_ai_config()
     base_url = ai_config.get('base_url', 'https://dashscope.aliyuncs.com/api/v1')
-    models, default_model = _get_models_list(base_url)
+    refresh = (request.args.get('refresh') or '').lower() in ('1', 'true', 'yes')
+    models, default_model, source = capabilities.list_models(
+        base_url, ai_config.get('api_key', ''), refresh=refresh
+    )
     current = ai_config.get('model', default_model)
 
     return jsonify({
         'models': models,
-        'current': current
+        'current': current,
+        'provider': capabilities.provider_of(base_url),
+        'source': source
     })
 
 
@@ -244,6 +251,82 @@ def api_save_ai_config():
         return jsonify({'error': f'保存配置失败: {str(e)}'}), 500
 
 
+# ==================== 备用供应商与用量（V12 P1-2） ====================
+def _mask_key(value):
+    return (value[:3] + '****') if (value or '').strip() else ''
+
+
+@bp.route('/api/ai-fallback', methods=['GET'])
+def api_get_ai_fallback():
+    """查看备用供应商配置（Key 只回掩码）。"""
+    user = auth.get_current_user()
+    if not user:
+        return jsonify({'error': '请先登录', 'need_login': True}), 401
+    import crypto_utils
+    config = db.get_config('ai_fallback', {}) or {}
+    if not isinstance(config, dict):
+        config = {}
+    key = config.get('api_key', '')
+    if key and crypto_utils.is_encrypted(key):
+        key = crypto_utils.decrypt(key)
+    base_url = config.get('base_url', '')
+    return jsonify({
+        'status': 'success',
+        'data': {
+            'base_url': base_url,
+            'model': config.get('model', ''),
+            'has_key': bool((key or '').strip()),
+            'key_masked': _mask_key(key or ''),
+            'provider': capabilities.provider_of(base_url) if base_url else '',
+            'chain': [{'role': c['role'], 'provider': c['provider'], 'model': c['model'],
+                       'base_url': c['base_url']}
+                      for c in capabilities.resolve_chain(ai_utils.get_ai_config(user['id']))],
+        }
+    })
+
+
+@bp.route('/api/ai-fallback', methods=['POST'])
+def api_save_ai_fallback():
+    """保存备用供应商；base_url 留空即清除。api_key 加密入库。"""
+    user = auth.get_current_user()
+    if not user:
+        return jsonify({'error': '请先登录', 'need_login': True}), 401
+    data = request.get_json(silent=True) or {}
+    base_url = (data.get('base_url') or '').strip()
+    if not base_url:
+        db.delete_config('ai_fallback')
+        return jsonify({'status': 'success', 'message': '备用供应商已清除'})
+
+    import crypto_utils
+    config = db.get_config('ai_fallback', {}) or {}
+    if not isinstance(config, dict):
+        config = {}
+    api_key = (data.get('api_key') or '').strip()
+    if api_key:
+        config['api_key'] = crypto_utils.encrypt(api_key)
+    if not (config.get('api_key') or '').strip():
+        return jsonify({'error': '首次配置备用供应商需要填写 API Key'}), 400
+    config['base_url'] = base_url
+    model = (data.get('model') or '').strip()
+    config['model'] = model or capabilities.get_provider(base_url).get('default', '')
+    db.set_config('ai_fallback', config)
+    return jsonify({'status': 'success'})
+
+
+@bp.route('/api/ai-usage', methods=['GET'])
+def api_ai_usage():
+    """近 N 天 AI 调用用量与降级统计。"""
+    user = auth.get_current_user()
+    if not user:
+        return jsonify({'error': '请先登录', 'need_login': True}), 401
+    from services.ai import usage as ai_usage
+    try:
+        days = int(request.args.get('days', 7))
+    except (TypeError, ValueError):
+        days = 7
+    return jsonify({'status': 'success', 'data': ai_usage.summary(days)})
+
+
 # ==================== AI 连接测试 ====================
 @bp.route('/api/ai-test', methods=['POST'])
 def api_ai_test():
@@ -274,6 +357,8 @@ def api_ai_test():
         logger.error(f'AI连接测试失败: {e}')
         if '401' in err_msg or '403' in err_msg:
             return jsonify({'error': 'API Key 认证失败（401），请检查 API Key 是否正确，或重新配置'}), 401
+        elif '404' in err_msg or 'resource_not_found' in err_msg or 'Permission denied' in err_msg:
+            return jsonify({'error': '模型不可用（404）：当前 API Key 无权访问该模型。请在设置里切换到服务商已开通的模型（如 Kimi K3 / K3.1 Pro）后重试'}), 404
         elif '429' in err_msg:
             if '1302' in err_msg or '速率限制' in err_msg:
                 return jsonify({'error': '账户请求频率超限（智谱 1302），请等 1 分钟再点“测试连接”'}), 429

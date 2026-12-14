@@ -143,11 +143,11 @@
     }
 
     .hero-eyebrow {
-        font-size: 13px !important;
+        font-size: 12px !important;
         font-weight: 500 !important;
-        letter-spacing: 0.4px !important;
-        text-transform: uppercase !important;
-        color: var(--linear-primary) !important;
+        letter-spacing: 0.2px !important;
+        text-transform: none !important;
+        color: #7a8296 !important;
     }
 
     /* 卡片 - Linear 炭灰色面板 + 细线边框 */
@@ -322,6 +322,7 @@
         margin: 0 auto;
         padding: 24px 20px 0;
     }
+    #heroMoreTools { scroll-margin-top: 72px; }
     .hero-split {
         display: grid;
         grid-template-columns: minmax(0, 1fr) 440px;
@@ -530,6 +531,108 @@
         .about-inner { grid-template-columns: 1fr; gap: 32px; }
     }
 
+    /* 工具索引标题行：标题 + 即时搜索 + 计数 */
+    .tool-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 18px;
+    }
+    .tool-head-title {
+        font-size: 14px;
+        font-weight: 600;
+        color: #eef0f5;
+        letter-spacing: -0.01em;
+    }
+    .tool-head-right {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        min-width: 0;
+    }
+    .tool-search {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        border-bottom: 1px solid rgba(238, 240, 245, 0.14);
+        padding-bottom: 5px;
+        transition: border-color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .tool-search:focus-within { border-color: rgba(238, 240, 245, 0.42); }
+    .tool-search svg {
+        width: 13px;
+        height: 13px;
+        stroke: #5b6273;
+        fill: none;
+        stroke-width: 1.8;
+        flex-shrink: 0;
+    }
+    .tool-search input {
+        width: 150px;
+        height: auto;
+        padding: 0;
+        background: transparent !important;
+        border: 0 !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        outline: 0;
+        -webkit-appearance: none;
+        appearance: none;
+        color: #eef0f5;
+        font-size: 13px;
+        font-family: inherit;
+    }
+    .tool-search input::placeholder { color: #5b6273; }
+    .tool-search input::-webkit-search-cancel-button { -webkit-appearance: none; }
+    .tool-count {
+        font-family: var(--pt-font-mono);
+        font-variant-numeric: tabular-nums;
+        font-size: 12px;
+        color: #7a8296;
+        white-space: nowrap;
+    }
+    .tool-empty {
+        padding: 20px 0 4px;
+        font-size: 13px;
+        color: #7a8296;
+    }
+
+    /* 首屏右栏：无调度器数据时的快速入口清单 */
+    .live-quick-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px 0;
+        border-bottom: 1px solid rgba(238, 240, 245, 0.06);
+        text-decoration: none;
+        color: #cfd4de;
+        transition: color 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .live-quick-row:last-child { border-bottom: none; }
+    .live-quick-row:hover { color: #eef0f5; }
+    .live-quick-name {
+        font-size: 13px;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+    .live-quick-row svg {
+        width: 13px;
+        height: 13px;
+        stroke: #4a5060;
+        fill: none;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        flex-shrink: 0;
+        transition: stroke 160ms cubic-bezier(0.22, 1, 0.36, 1),
+                    transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .live-quick-row:hover svg { stroke: #eef0f5; transform: translateX(2px); }
+
     /* 工具索引：两列目录，替代原先的四列文本流 */
     .tool-index {
         display: grid;
@@ -551,10 +654,11 @@
         min-width: 0;
     }
     .tool-index .tool-group-title {
-        margin: 0 0 4px;
-        font-size: 13px;
-        font-weight: 600;
-        color: #eef0f5;
+        margin: 0 0 6px;
+        font-size: 12px;
+        font-weight: 500;
+        letter-spacing: 0.02em;
+        color: #7a8296;
         line-height: 18px;
     }
     .tool-index .tool-group-list {
@@ -566,27 +670,34 @@
         display: block;
         padding: 4px 10px;
         margin: 0 -10px;
-        border: 1px solid transparent;
+        border: 0;
         border-radius: 6px;
         font-size: 13px;
         font-weight: 400;
-        line-height: 22px;
-        color: #a3a9b8;
+        line-height: 24px;
+        color: #cfd4de;
         text-decoration: none;
         transition: color 160ms cubic-bezier(0.22,1,0.36,1),
-                    background-color 160ms cubic-bezier(0.22,1,0.36,1),
-                    border-color 160ms cubic-bezier(0.22,1,0.36,1);
+                    background-color 160ms cubic-bezier(0.22,1,0.36,1);
     }
     .tool-index .tool-link:hover {
-        background: #1a1e28;
-        border-color: rgba(238, 240, 245, 0.10);
+        background: rgba(238, 240, 245, 0.05);
         color: #eef0f5;
     }
     @media (max-width: 860px) {
         .tool-index { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; row-gap: 24px; }
     }
     @media (max-width: 560px) {
-        .tool-index { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; row-gap: 20px; }
+        .tool-index { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 16px; row-gap: 8px; }
+        .tool-index .tool-link { padding: 2px 8px; line-height: 22px; }
+        .tool-head { gap: 10px; flex-wrap: wrap; }
+        .tool-head-right { gap: 12px; width: 100%; justify-content: space-between; }
+        .tool-search { flex: 1; }
+        .tool-search input { width: 100%; }
+        .footer p { font-size: 11.5px !important; }
+        .hero-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .hero-actions .hero-btn-primary,
+        .hero-actions .hero-btn-secondary { width: 100%; justify-content: center; }
     }
     @media (max-width: 359px) {
         .tool-index { grid-template-columns: 1fr; }
@@ -643,12 +754,12 @@
           </div>
         </div>
         {% else %}
-        <button onclick="window.location.href='/login'" class="text-[13px] font-medium px-5 py-2 rounded-lg transition-colors" style="background:#eef0f5;color:#0b0d14;">Sign in</button>
+        <button onclick="window.location.href='/login'" class="text-[13px] font-medium px-4 py-2 rounded-lg transition-colors" style="background:transparent;color:#eef0f5;border:1px solid rgba(238,240,245,.16);">登录</button>
         {% endif %}
       </div>
     </nav>
 
-    <div id="hero-section" class="relative overflow-hidden pt-20 pb-10">
+    <div id="hero-section" class="relative overflow-hidden pt-14 pb-10">
       <div class="hero-wrap">
         <div class="hero-split">
           <div class="hero-lead">
@@ -673,12 +784,19 @@
         </div>
       </div>
       <!-- 更多工具 -->
-      <div class="relative z-[2] max-w-[1040px] mx-auto px-5 pt-12 pb-12" id="heroMoreTools">
-        <div class="mb-6" style="display:flex;align-items:baseline;justify-content:space-between;">
-          <span style="font-size:14px;font-weight:600;color:#eef0f5;">全部工具</span>
-          <span style="font-size:12px;color:#7a8296;font-family:var(--pt-font-mono);">36</span>
+      <div class="relative z-[2] max-w-[1040px] mx-auto px-5 pt-14 pb-12" id="heroMoreTools">
+        <div class="tool-head">
+          <span class="tool-head-title">全部工具</span>
+          <div class="tool-head-right">
+            <label class="tool-search">
+              <svg viewBox="0 0 24 24" stroke-linecap="round"><circle cx="11" cy="11" r="7.5"/><path d="M20 20l-4.2-4.2"/></svg>
+              <input id="toolSearch" type="search" placeholder="搜索工具" autocomplete="off" spellcheck="false" aria-label="搜索工具" style="background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important;height:auto!important;min-height:0!important;padding:0!important;">
+            </label>
+            <span class="tool-count" id="toolIndexCount"></span>
+          </div>
         </div>
         <div id="heroMoreList" class="tool-index"></div>
+        <div class="tool-empty" id="toolEmpty" style="display:none;">没有匹配的工具</div>
       </div>
     </div>
 
@@ -737,7 +855,7 @@
     </div>
 
     <div class="footer" style="background:#0b0d14;border-top:1px solid rgba(238,240,245,0.06);padding:24px 20px;text-align:center;">
-        <p style="color:rgba(238,240,245,0.45);font-size:13px;margin:0;">Potential Tools v{{ VERSION_SHORT }} · <a href="https://github.com/wangys38-cyber/Potential-tools" target="_blank" rel="noopener noreferrer" style="color:rgba(238,240,245,0.6);text-decoration:none;border-bottom:1px solid rgba(238,240,245,0.2);">GitHub</a> · Powered by Yongshuo</p>
+        <p style="color:rgba(238,240,245,0.45);font-size:13px;margin:0;">Potential Tools v{{ VERSION_SHORT }} · <a href="https://github.com/wangys38-cyber/Potential-tools" target="_blank" rel="noopener noreferrer" style="color:rgba(238,240,245,0.6);text-decoration:none;border-bottom:1px solid rgba(238,240,245,0.2);">GitHub</a> · Powered by Yongshuo · 访问 <span id="visitNum" style="font-variant-numeric:tabular-nums;">0</span></p>
     </div>
 
     <script>window._USER_PREFIX={{ ('u' ~ current_user.id ~ '_') if current_user else '' | tojson }};</script>
@@ -747,45 +865,9 @@
 <script src="/static/js/v5-sync.js?v={{ STATIC_VERSION }}"></script>
 <script src="/static/js/ux-enhancements.js?v={{ STATIC_VERSION }}"></script>
 
-<!-- 访问次数 -->
-
-<div class="visit-counter" id="visitCounter">
-    <span class="label">访问</span>
-    <span class="num" id="visitNum">0</span>
-</div>
-
 
 <script>
 (function() {
-  // 五个主要工具（按 URL 关键词匹配）
-  var MAIN_TOOLS = ['ai-agent', 'project-assistant', 'email-assistant', 'knowledge-base', 'noteNB', 'knowledge-graph'];
-  var MAIN_COLORS = [
-    '#8b7cf6',
-    '#8b7cf6',
-    '#8b7cf6',
-    '#8b7cf6',
-    '#8b7cf6'
-  ];
-
-  function parseTool(tc) {
-    var nameEl = tc.querySelector('.tc-name') || tc.querySelector('[class*=name]');
-    var descEl = tc.querySelector('.tc-desc') || tc.querySelector('[class*=desc]');
-    var linkEl = tc.querySelector('a') || tc.closest('a');
-    var name = nameEl ? nameEl.textContent.trim() : tc.textContent.trim().slice(0, 10);
-    var desc = descEl ? descEl.textContent.trim() : '';
-    var url = linkEl ? linkEl.getAttribute('href') : (tc.getAttribute('data-url') || '');
-    if (!url) {
-      var onclick = tc.getAttribute('onclick') || '';
-      var m = onclick.match(/openTool\(['"]([^'"]+)['"]\)/);
-      if (m) url = m[1];
-      else {
-        var m2 = onclick.match(/location\.href=['"]([^'"]+)['"]/);
-        if (m2) url = m2[1];
-      }
-    }
-    if (!url) url = '#';
-    return { name: name, desc: desc, url: url };
-  }
 
   // 导航栏Tab切换
   function switchNavTab(btn, tab) {
@@ -863,7 +945,39 @@
 
 
 
-  // 首屏运行面板：只展示调度器真实返回的任务，取不到就整块隐藏，不留占位
+  // 首屏右栏：有调度器任务时展示真实运行状态；没有（如未登录）则退回快速入口，不留空白
+  var QUICK_ENTRIES = [
+    { name: '项目工作台', url: '/project/EKSANTOS' },
+    { name: '多项目监控', url: '/multi-monitor' },
+    { name: '智能预警', url: '/alerts' },
+    { name: 'AI Agent', url: '/ai-agent' },
+    { name: '智能知识库', url: '/knowledge-base' }
+  ];
+
+  function renderHeroQuick() {
+    var live = document.getElementById('heroLive');
+    if (!live) return;
+    var title = live.querySelector('.live-title');
+    if (title) title.textContent = '快速开始';
+    var meta = document.getElementById('heroLiveMeta');
+    if (meta) meta.textContent = QUICK_ENTRIES.length + ' 个入口';
+    var list = document.getElementById('heroLiveList');
+    if (list) {
+      list.innerHTML = QUICK_ENTRIES.map(function (q) {
+        return '<a class="live-quick-row" href="' + q.url + '">' +
+          '<span class="live-quick-name">' + q.name + '</span>' +
+          '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>' +
+          '</a>';
+      }).join('');
+    }
+    var foot = live.querySelector('.live-foot a');
+    if (foot) {
+      foot.setAttribute('href', '#heroMoreTools');
+      foot.textContent = '全部工具';
+      foot.onclick = function () { scrollToTools(); return false; };
+    }
+  }
+
   function renderHeroLive() {
     var live = document.getElementById('heroLive');
     if (!live) return;
@@ -877,7 +991,7 @@
       .then(function (res) {
         var d = res && res.data;
         if (!d || !Array.isArray(d.tasks) || !d.tasks.length) {
-          live.classList.add('is-off');
+          renderHeroQuick();
           return;
         }
         var total = d.total || d.tasks.length;
@@ -904,7 +1018,37 @@
           }).join('');
         }
       })
-      .catch(function () { live.classList.add('is-off'); });
+      .catch(function () { renderHeroQuick(); });
+  }
+
+  // 工具目录即时过滤
+  var TOOL_TOTAL = 0;
+
+  function applyToolFilter(raw) {
+    var q = String(raw || '').trim().toLowerCase();
+    var moreList = document.getElementById('heroMoreList');
+    if (!moreList) return;
+    var shown = 0;
+    moreList.querySelectorAll('.tool-group').forEach(function (g) {
+      var any = 0;
+      g.querySelectorAll('.tool-link').forEach(function (a) {
+        var hit = !q || a.textContent.toLowerCase().indexOf(q) > -1;
+        a.style.display = hit ? '' : 'none';
+        if (hit) any++;
+      });
+      g.style.display = any ? '' : 'none';
+      shown += any;
+    });
+    moreList.querySelectorAll('.tool-col').forEach(function (c) {
+      var vis = Array.prototype.some.call(c.children, function (ch) { return ch.style.display !== 'none'; });
+      c.style.display = vis ? '' : 'none';
+    });
+    var empty = document.getElementById('toolEmpty');
+    if (empty) empty.style.display = shown ? 'none' : '';
+    var countEl = document.getElementById('toolIndexCount');
+    if (countEl) {
+      countEl.textContent = q ? (shown + ' / ' + TOOL_TOTAL + ' 项') : (TOOL_TOTAL + ' 项');
+    }
   }
 
   function renderHeroCards() {
@@ -931,13 +1075,12 @@
         { name: '每日站会', url: '/daily-standup', group: '研发效能' },
         { name: '周报', url: '/weekly-report', group: '研发效能' },
         { name: '发布检查', url: '/release-checklist', group: '研发效能' },
-        { name: '测试报告', url: '/test-report', group: '研发效能' },
         { name: '智能知识库', url: '/knowledge-base', group: 'AI助手' },
         { name: '牛马笔记', url: '/notes', group: 'AI助手' },
         { name: '研发知识图谱', url: '/knowledge-graph', group: 'AI助手' },
         { name: 'AI报告', url: '/ai-reports', group: 'AI助手' },
         { name: '会议纪要', url: '/meeting-minutes', group: 'AI助手' },
-        { name: 'HLD生成', url: '/hld-generator', group: 'AI助手' },
+        { name: 'HLD生成', url: '/hld', group: 'AI助手' },
         { name: '计划生成', url: '/plan-generator', group: 'AI助手' },
         { name: '翻译器', url: '/translator', group: 'AI助手' },
         { name: 'PDF快转', url: '/md2pdf', group: 'AI助手' },
@@ -964,7 +1107,7 @@
 
       // 分组颜色 - 字面标签
       var groupStyle = {
-        'V{{ VERSION_SHORT }}新功能': { label: 'V9.0 新功能' },
+        'V{{ VERSION_SHORT }}新功能': { label: '最新能力' },
         '研发效能': { label: '研发效能' },
         'AI助手': { label: 'AI 助手' },
         '数据分析': { label: '数据分析' },
@@ -1008,6 +1151,25 @@
         });
         if (col.childElementCount) moreList.appendChild(col);
       });
+
+      var countEl = document.getElementById('toolIndexCount');
+      TOOL_TOTAL = otherTools.length;
+      if (countEl) countEl.textContent = TOOL_TOTAL + ' 项';
+
+      var search = document.getElementById('toolSearch');
+      if (search) {
+        search.addEventListener('input', function () { applyToolFilter(search.value); });
+        search.addEventListener('keydown', function (e) {
+          if (e.key === 'Escape') { search.value = ''; applyToolFilter(''); search.blur(); }
+        });
+        document.addEventListener('keydown', function (e) {
+          if (e.key !== '/' || e.metaKey || e.ctrlKey || e.altKey) return;
+          var tag = (document.activeElement && document.activeElement.tagName) || '';
+          if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+          e.preventDefault();
+          search.focus();
+        });
+      }
 
       console.log('[renderHeroCards] 其他工具渲染完成，共', otherTools.length, '个工具');
     }}

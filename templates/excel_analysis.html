@@ -15,6 +15,7 @@
             isCloudEnv: {{ 'true' if is_cloud_env else 'false' }},
             maxUploadMb: {{ max_upload_mb if max_upload_mb is defined and max_upload_mb else (config.MAX_CONTENT_LENGTH // 1024 // 1024) }}
         };
+        window.__WATERMARK_BRAND__ = {{ WATERMARK_BRAND|tojson }};
     </script>
     <link rel="stylesheet" href="/static/css/ux-enhancements.css?v={{ STATIC_VERSION }}">
     <link rel="stylesheet" href="/static/css/de-ai.css?v={{ STATIC_VERSION }}">

@@ -868,7 +868,8 @@ def extract_plan_board(image_bytes, image_format='png', start_date=''):
     import base64
     import requests
     from services.ai.knowledge_base import get_ai_config
-    from ai_utils import resolve_vision_models, is_model_missing, is_quota_limited
+    from ai_utils import (resolve_vision_models, is_model_missing, is_quota_limited,
+                          resolve_temperature_override)
 
     config = get_ai_config()
     if not config or not config.get('api_key'):
@@ -915,13 +916,8 @@ def extract_plan_board(image_bytes, image_format='png', start_date=''):
     headers = {'Authorization': f'Bearer {config["api_key"]}', 'Content-Type': 'application/json'}
 
     def _vision_chain(cfg):
-        """优先用思维链视觉模型（读密集表格明显更准），不可用时退回普通视觉模型"""
-        chain = []
-        for m in ('glm-4.1v-thinking-flash',):
-            chain.append((m, 16384))
-        for m in resolve_vision_models(cfg):
-            chain.append((m, 1024))
-        return chain
+        """视觉模型候选统一从能力注册表取，不在代码里写死某家厂商的模型 ID。"""
+        return [(m, 2048) for m in resolve_vision_models(cfg)]
 
     def _ask(tile_bytes, tile_fmt, tile_tip):
         b64 = base64.b64encode(tile_bytes).decode('utf-8')
@@ -955,9 +951,13 @@ def extract_plan_board(image_bytes, image_format='png', start_date=''):
                     logger.warning(f'视觉模型 {model} 失败({status}): {body}')
                     if is_model_missing(status, body):
                         break
+                    allowed_temp = resolve_temperature_override(status, body, payload.get('temperature'))
+                    if allowed_temp is not None and attempt < 4:
+                        payload['temperature'] = allowed_temp
+                        continue
                     if (is_quota_limited(status, body) or '1113' in body
                             or '余额不足' in body or status >= 500) and attempt < 4:
-                        time.sleep(4 + 5 * attempt)
+                        time.sleep(8 + 8 * attempt)
                         continue
                     raise ValueError(f'视觉模型调用失败：{body or status}')
                 except (KeyError, IndexError, ValueError) as e:

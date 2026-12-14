@@ -8,6 +8,9 @@ import secrets
 from flask import Blueprint, request, jsonify, session
 
 import db
+import logging
+
+logger = logging.getLogger(__name__)
 
 # 密码哈希前缀，用于区分哈希存储与旧版明文存储
 _HASH_PREFIX = 'sha256:'
@@ -230,7 +233,7 @@ def create_collab_v2_blueprint():
                         link=f'/share/{share_code}#comment-{comment_id}'
                     )
                 except Exception:
-                    pass
+                    logger.debug("[silent] add_comment_v2 忽略异常", exc_info=True)
 
         # 通知：回复评论时通知原评论作者
         if parent_id and parent_id > 0:
@@ -245,7 +248,7 @@ def create_collab_v2_blueprint():
                         link=f'/share/{share_code}#comment-{comment_id}'
                     )
                 except Exception:
-                    pass
+                    logger.debug("[silent] add_comment_v2 忽略异常", exc_info=True)
 
         return jsonify({
             'status': 'success',
@@ -371,7 +374,7 @@ def create_collab_v2_blueprint():
                     link=f'#comment-{new_id}'
                 )
             except Exception:
-                pass
+                logger.debug("[silent] reply_comment 忽略异常", exc_info=True)
 
         return jsonify({
             'status': 'success',

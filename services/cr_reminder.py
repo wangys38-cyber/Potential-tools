@@ -19,6 +19,10 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
 import db
+from services import org_profile
+import logging
+
+logger = logging.getLogger(__name__)
 
 BASE_DIR = Path(__file__).resolve().parents[1]
 CACHE_DIR = BASE_DIR / 'data' / 'project_cache'
@@ -30,7 +34,6 @@ SEVERITY_LABELS = {'blocker': 'Blocker', 'critical': 'Critical', 'major': 'Major
 SEVERITY_RANK = {'blocker': 0, 'critical': 1, 'major': 2, 'minor': 3, 'trivial': 4}
 EMAIL_RE = re.compile(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
 PROJECT_KEY_RE = re.compile(r'^[A-Za-z0-9_-]{1,64}$')
-MANAGED_TEMP_RE = re.compile(r'^zhouhaismart_.*@extlenovo\.com$', re.I)
 
 _STORE_LOCK = threading.RLock()
 _SEND_LOCK = threading.Lock()
@@ -172,7 +175,7 @@ def _valid_email(value: Any) -> bool:
 
 
 def _is_temp_email(value: Any) -> bool:
-    return bool(MANAGED_TEMP_RE.match(str(value or '').strip()))
+    return bool(org_profile.managed_temp_regex().match(str(value or '').strip()))
 
 
 def _load_account_directory() -> Dict[str, Dict[str, str]]:
@@ -684,7 +687,7 @@ def test_smtp_connection() -> None:
         try:
             server.quit()
         except Exception:
-            pass
+            logger.warning("[silent] test_smtp_connection 忽略异常", exc_info=True)
 
 
 def _load_smtp() -> Dict[str, Any]:
@@ -720,7 +723,7 @@ def _connect_smtp(cfg: Dict[str, Any]) -> smtplib.SMTP:
             try:
                 server.close()
             except Exception:
-                pass
+                logger.warning("[silent] _connect_smtp 忽略异常", exc_info=True)
             raise
     return server
 
@@ -802,7 +805,7 @@ def send_reminders(project_key: str, mode: str = 'severity', severities: Optiona
             try:
                 server.quit()
             except Exception:
-                pass
+                logger.warning("[silent] send_reminders 忽略异常", exc_info=True)
         _SEND_LOCK.release()
 
     sent = sum(1 for r in send_results if r['status'] == 'sent')

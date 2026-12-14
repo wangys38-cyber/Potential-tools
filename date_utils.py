@@ -1,6 +1,9 @@
 """日期工具模块 — 从 app.py 提取"""
 import re
 from datetime import datetime, timedelta, timezone
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 def normalize_date(date_str):
@@ -74,7 +77,7 @@ def normalize_date(date_str):
             except ValueError:
                 continue
     except Exception:
-        pass
+        logger.debug("[silent] normalize_date 忽略异常", exc_info=True)
     
     # 最后兜底：如果前10个字符看起来像 YYYY-MM-DD，直接返回
     if len(date_str) >= 10:

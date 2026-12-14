@@ -34,7 +34,10 @@ def test_feishu_messages_use_project_display_name():
                         "services", "scheduler.py")
     src = open(path, encoding="utf-8").read()
     assert "项目: {task['project_key']}" not in src
-    assert src.count("项目: {project_label}") == 6
+    # 日报/周报不再拼摘要行，正文直接用报告全文（里面自带项目显示名）；
+    # 剩下的告警类任务仍然是「项目: {project_label}」逐行拼
+    assert src.count("项目: {project_label}") >= 4
+    assert "_report_md_to_feishu_text(report_md)" in src
     assert src.index("project_label = _project_display_name") < src.index("if task.get(\"feishu_notify\"")
 
 

@@ -25,6 +25,7 @@ from services import jira_client as jc
 from services import cr_rca as rca
 from services import mm_insights
 from services.health_score import health_score as compute_health_score
+from services.data_quality import check_snapshot
 
 logger = logging.getLogger(__name__)
 
@@ -77,8 +78,26 @@ def create_project_blueprint():
         except Exception as e:
             logger.warning('多项目监控附加 EBL 数据失败: %s', e)
 
+        # 组合视图增值字段：下一个 Gate / Checklist / 承诺（只读本地快照与台账）
+        collisions = []
+        try:
+            from services import portfolio
+            for item in projects:
+                item.update(portfolio.extras(item.get('key')))
+            rows = portfolio.build(projects)
+            collisions = portfolio.collisions(rows)
+            sev_by_key = {r['key']: r['severity'] for r in rows}
+            score_by_key = {r['key']: r['health_score'] for r in rows}
+            for item in projects:
+                key = item.get('key') or ''
+                item['severity'] = sev_by_key.get(key, '')
+                item['health_score'] = score_by_key.get(key, item.get('health_score'))
+        except Exception as e:
+            logger.warning('组合字段计算失败（已降级）: %s', e)
+
         payload = {'status': 'success',
-                   'data': {'projects': projects, 'count': len(projects)}}
+                   'data': {'projects': projects, 'count': len(projects),
+                            'collisions': collisions}}
         overview_cache.update({'ts': now, 'payload': payload})
         return jsonify(payload)
 
@@ -126,10 +145,80 @@ def create_project_blueprint():
             resolved = pa.resolve_project_context(project_key, explicit_key=project_key)
             key = resolved.get('key') or project_key.upper()
             data = report_actions.ledger_summary(key)
+            # 承诺闭环：兑现率与升级清单（口径见 services/commitment.py）
+            try:
+                from services import commitment as commitment_svc
+                data['commitment'] = commitment_svc.summary(key)
+            except Exception:
+                data['commitment'] = None
             data['project_key'] = key
             return jsonify({'status': 'success', 'data': data})
         except Exception as e:
             logger.error('读取行动台账失败: %s', traceback.format_exc())
+            return jsonify({'status': 'error', 'error': f'{type(e).__name__}: {e}'}), 200
+
+    # ---------------- 组合周报（只读快照，输出 markdown） ----------------
+    @bp.route('/api/portfolio/weekly', methods=['GET'])
+    @login_required_or_guest
+    def portfolio_weekly():
+        try:
+            from services import portfolio
+            projects = pa.list_snapshot_summaries()
+            wanted = [p.strip().upper() for p in (request.args.get('projects') or '').split(',') if p.strip()]
+            if wanted:
+                projects = [p for p in projects if str(p.get('key') or '').upper() in wanted]
+            for item in projects:
+                item.update(portfolio.extras(item.get('key')))
+            md = portfolio.weekly_markdown(projects)
+            return jsonify({'status': 'success', 'data': {'markdown': md,
+                                                          'count': len(projects)}})
+        except Exception as e:
+            logger.error('组合周报失败: %s', traceback.format_exc())
+            return jsonify({'status': 'error', 'error': f'{type(e).__name__}: {e}'}), 200
+
+    # ---------------- 外部依赖台账（人工维护，Gate 滑期的因果来源） ----------------
+    @bp.route('/api/project/dependencies', methods=['GET'])
+    @login_required_or_guest
+    def project_dependencies():
+        project_key = (request.args.get('project_key') or '').strip()
+        if not project_key:
+            return jsonify({'status': 'error', 'error': '缺少 project_key'}), 400
+        try:
+            from services import dependencies as dep_svc
+            resolved = pa.resolve_project_context(project_key, explicit_key=project_key)
+            key = resolved.get('key') or project_key.upper()
+            summary = dep_svc.summary(key)
+            summary['project_key'] = key
+            return jsonify({'status': 'success', 'data': summary})
+        except Exception as e:
+            logger.error('读取外部依赖失败: %s', traceback.format_exc())
+            return jsonify({'status': 'error', 'error': f'{type(e).__name__}: {e}'}), 200
+
+    @bp.route('/api/project/dependencies', methods=['POST'])
+    @login_required_or_guest
+    def project_dependencies_save():
+        payload = request.get_json(silent=True) or {}
+        project_key = str(payload.get('project_key') or '').strip()
+        if not project_key:
+            return jsonify({'status': 'error', 'error': '缺少 project_key'}), 400
+        try:
+            from db import dependencies as db_dep
+            row = db_dep.upsert(project_key, payload)
+            return jsonify({'status': 'success', 'data': row})
+        except Exception as e:
+            logger.error('保存外部依赖失败: %s', traceback.format_exc())
+            return jsonify({'status': 'error', 'error': f'{type(e).__name__}: {e}'}), 200
+
+    @bp.route('/api/project/dependencies/<int:item_id>', methods=['DELETE'])
+    @login_required_or_guest
+    def project_dependencies_delete(item_id):
+        try:
+            from db import dependencies as db_dep
+            project_key = (request.args.get('project_key') or '').strip() or None
+            removed = db_dep.delete_item(item_id, project_key)
+            return jsonify({'status': 'success', 'data': {'removed': removed}})
+        except Exception as e:
+            logger.error('删除外部依赖失败: %s', traceback.format_exc())
             return jsonify({'status': 'error', 'error': f'{type(e).__name__}: {e}'}), 200
 
     # ---------------- 加载 / 生成项目状态（后台任务） ----------------
@@ -236,6 +325,19 @@ def create_project_blueprint():
         snap.pop('_cached', None)
         snap['age_hours'] = pa.snapshot_age_hours(snap)
         return jsonify({'status': 'success', 'data': snap})
+
+    # ---------------- 数据质量门（V12 P1-3） ----------------
+    @bp.route('/api/report/quality', methods=['GET'])
+    @login_required_or_guest
+    def report_quality():
+        """报告生成前的非阻断体检：新鲜度、口径勾稽、关键字段缺失率。"""
+        project_key = (request.args.get('project_key') or '').strip()
+        if not project_key:
+            return jsonify({'status': 'error', 'error': '缺少 project_key'}), 400
+        snap = pa.load_snapshot(project_key)
+        if not snap:
+            return jsonify({'status': 'error', 'error': '该项目还没有生成状态'}), 404
+        return jsonify({'status': 'success', 'data': check_snapshot(snap)})
 
     # ---------------- 单个模块的未解决 CR 明细（模块榜抽屉） ----------------
     @bp.route('/api/project/module-crs/<path:project_key>', methods=['GET'])
@@ -617,7 +719,7 @@ def create_project_blueprint():
                 from flask import session
                 user_id = session.get('user_id', 1)
             except Exception:
-                pass
+                logger.debug("[silent] generate_daily_report 忽略异常", exc_info=True)
             
             note, err = pa.save_daily_report_to_notes(project_key, reporter, user_id)
             if err:
@@ -649,7 +751,7 @@ def create_project_blueprint():
                 from flask import session
                 user_id = session.get('user_id', 1)
             except Exception:
-                pass
+                logger.debug("[silent] generate_weekly_report_api 忽略异常", exc_info=True)
             note, err = pa.save_weekly_report_to_notes(project_key, reporter, user_id)
             if err:
                 return jsonify({'status': 'error', 'error': err}), 200

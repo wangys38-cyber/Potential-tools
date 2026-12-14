@@ -12,6 +12,9 @@ from pptx.dml.color import RGBColor
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Inches, Pt
+import logging
+
+logger = logging.getLogger(__name__)
 
 BG = RGBColor(0x0B, 0x0D, 0x14)
 CARD = RGBColor(0x11, 0x14, 0x1C)
@@ -80,7 +83,7 @@ def _rect(slide, x, y, w, h, color, radius=False):
         try:
             shape.adjustments[0] = 0.08
         except Exception:
-            pass
+            logger.debug("[silent] _rect 忽略异常", exc_info=True)
     return shape
 
 

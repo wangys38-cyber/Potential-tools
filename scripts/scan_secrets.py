@@ -29,9 +29,26 @@ RULES = [
     ('通用密钥赋值', re.compile(
         r'(?i)(?:api[_-]?key|secret[_-]?key|access[_-]?token|password|passwd)\s*[=:]\s*'
         r'["\'][A-Za-z0-9_\-/+]{16,}["\']')),
-    ('内部域名', re.compile(r'@lenovo\.com\b|lenovo\.com\.cn\b')),
     ('内网地址', re.compile(r'\b(?:10|172)\.\d{1,3}\.\d{1,3}\.\d{1,3}\b')),
 ]
+
+
+def _org_rules():
+    """内部域名规则按部署环境加载，不写死在仓库里。
+
+    配置来自 config/org_profile.json（gitignore 排除）的 email_domains，
+    仓库默认没有任何域名，别人克隆后扫描器仍然可用，只是这条规则为空。
+    """
+    try:
+        sys.path.insert(0, ROOT)
+        from services import org_profile
+        pattern = org_profile.internal_domain_patterns()
+    except Exception:
+        pattern = None
+    return [('内部域名', pattern)] if pattern else []
+
+
+RULES = RULES + _org_rules()
 
 # 放置示例/占位值不算命中
 PLACEHOLDER = re.compile(r'(?i)(your|example|dummy|placeholder|xxx+|<|\$\{|changeme|test_?token)')

@@ -6,7 +6,8 @@ set -e
 
 REPO_ROOT=$(git rev-parse --show-toplevel)
 
-PY="$REPO_ROOT/.venv/Scripts/python.exe"
+PY="$REPO_ROOT/venv/Scripts/python.exe"
+[ -x "$PY" ] || PY="$REPO_ROOT/.venv/Scripts/python.exe"
 [ -x "$PY" ] || PY="python"
 
 echo "[pre-commit] 密钥与内部域名扫描（暂存文件）..."

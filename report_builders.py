@@ -3,6 +3,7 @@ import re
 import json
 from datetime import datetime, timezone, timedelta
 from excel_analyzers import _match_severity_level
+from services import org_profile
 
 _CST = timezone(timedelta(hours=8))
 
@@ -699,7 +700,7 @@ def _build_test_report_pdf_html(data, file_name, sheet_name, ai_analysis=''):
     now_time = datetime.now(_CST).strftime('%Y-%m-%d %H:%M')
 
     # 水印文字
-    watermark_text = f"Motorola {today}"
+    watermark_text = f"{org_profile.watermark_brand()} {today}"
 
     # 水印HTML（平铺）
     watermark_items = []
@@ -1152,7 +1153,7 @@ tbody tr:nth-child(even) {{ background: #f8fafc; }}
         <span>📊 {sheet_name or '未指定'}</span>
         <span>📅 {now_time}</span>
     </div>
-    <div class="badge">Motorola Confidential</div>
+    <div class="badge">{org_profile.watermark_brand()} Confidential</div>
 </div>
 
 <div class="section">
@@ -1203,7 +1204,7 @@ tbody tr:nth-child(even) {{ background: #f8fafc; }}
 
 <div class="report-footer">
     <div>本报告由 <b>测试报告分析工具</b> 自动生成</div>
-    <div style="margin-top:4px;"><span class="conf">MOTOROLA CONFIDENTIAL</span> | {now_time}</div>
+    <div style="margin-top:4px;"><span class="conf">{org_profile.watermark_brand().upper()} CONFIDENTIAL</span> | {now_time}</div>
 </div>
 
 </div>

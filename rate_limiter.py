@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 # 限流配额：每分钟最大请求数
 RATE_LIMITS = {
     'authenticated': 120,   # 已登录用户：120 次/分钟
-    'guest': 30,             # 访客：30 次/分钟
+    'guest': 60,             # 访客：60 次/分钟（一次页面加载会并发多个非静态请求）
     'ai_api': 20,            # AI 相关 API：20 次/分钟（成本控制）
 }
 
@@ -45,6 +45,7 @@ EXEMPT_PREFIXES = (
     '/favicon.ico',
     '/manifest.json',
     '/sw.js',
+    '/api/frontend-metrics',  # 页面卸载时上报，属遥测，不能被限流反向打死页面
 )
 
 _WINDOW_SIZE = 60  # 滑动窗口大小（秒）

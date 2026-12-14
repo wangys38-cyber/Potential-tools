@@ -39,11 +39,26 @@ def test_mr0_gate_wins_over_other_in_progress_nodes():
 
 def test_santos_report_uses_mr0_everywhere():
     from services.pa_report import generate_daily_report
+    from services.plan_schedule import get_plan_schedule
     md, err = generate_daily_report("EKSANTOS")
     assert err is None
+    # 行动项的保护 Gate 按截止日落在哪个里程碑来选（_milestone_for_due），
+    # 随着日期推移会从 MR0 推进到 Launch，因此不能写死 "| MR0 |"；
+    # 真正要守的是「Gate 名必须来自 Santos 的 MR0 计划」，不能用通用 Device SW 计划的节点。
+    # MR0 这一档返回的是阶段名（MR0），其它档返回里程碑名（MR0 FC / Launch），两者都合法。
+    sched = get_plan_schedule("Santos", project_key="EKSANTOS")
+    assert sched
+    plan_gates = {m["name"] for m in sched["milestones"]}
+    plan_phases = {m.get("category") for m in sched["milestones"] if m.get("category")}
+    allowed = plan_gates | plan_phases
+    assert "Launch" in plan_gates
     sec3 = md.split("### 3. 行动项与待决策", 1)[1].split("### 4. 里程碑就绪", 1)[0]
     rows = [l for l in sec3.splitlines() if l.startswith("| P1 |") or l.startswith("| P2 |")]
-    assert rows and any("| MR0 |" in r for r in rows), sec3[:400]
+    assert rows, sec3[:400]
+    for row in rows:
+        cells = [c.strip() for c in row.strip().strip("|").split("|")]
+        assert cells[4] in allowed, row
+    assert "SR4/FC" not in sec3
     sec4 = md.split("### 4. 里程碑就绪", 1)[1].split("### 5.", 1)[0]
     assert "MR0 FC" in sec4 and "计划库" in sec4
     assert "SR4/FC" not in sec4

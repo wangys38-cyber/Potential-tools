@@ -6,7 +6,7 @@ import services.kb_workspace as kbw
 
 
 def test_doc_id_is_stable_and_path_based():
-    path = r'C:\Users\demo\OneDrive - Lenovo\A\B.xlsx'
+    path = r'C:\Users\demo\OneDrive - Contoso\A\B.xlsx'
     assert kbw.doc_id_for(path) == kbw.doc_id_for(path)
     assert kbw.doc_id_for(path).startswith('doc_')
     assert kbw.doc_id_for(path) != kbw.doc_id_for(path.replace('B.xlsx', 'C.xlsx'))

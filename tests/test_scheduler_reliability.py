@@ -374,7 +374,7 @@ def test_task_health_success_rate_from_logs():
 # ---------------------------------------------------------------- 现状保持
 
 def test_catchup_grace_window_unchanged():
-    """发布/重启后仍走 180 秒宽限窗口，不做开机全量补发。"""
+    """发布/重启后仍走 180 秒宽限窗口，不做自动补发（错过的由用户手动补发）。"""
     assert scheduler.CATCHUP_GRACE_SECONDS == 180
 
 

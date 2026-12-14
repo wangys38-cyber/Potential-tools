@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
 """analysis_edart（V10.0 P4 由 routes/analysis.py 拆分，逻辑未改动）。"""
 from routes.analysis_common import *  # noqa: F401,F403
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 def _edart_data_dir():
@@ -24,7 +27,7 @@ def _edart_merge_config(data, persist=False):
         try:
             cfg['incremental_days'] = int(data.get('incremental_days'))
         except Exception:
-            pass
+            logger.debug("[silent] _edart_merge_config 忽略异常", exc_info=True)
     tok = (data.get('token') or '').strip()
     if tok and not set(tok) <= {'*'}:
         cfg['token'] = tok

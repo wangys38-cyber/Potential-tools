@@ -239,6 +239,31 @@
   function detailRow(p, index) {
     var key = p.key || '';
     var status = healthClass(p.health_score);
+    var gateHtml = '';
+    if (p.next_gate) {
+      var gd = Number(p.next_gate.days_left);
+      var gTail = gd < 0 ? ('已过 ' + Math.abs(gd) + ' 天') : ('剩 ' + gd + ' 天');
+      gateHtml = '<span' + (gd <= 5 ? ' class="mmp-d-alert"' : '') +
+        '><i class="mmp-d-label">Gate</i>' + esc(p.next_gate.name) + ' ' + gTail + '</span>';
+    }
+    var commitHtml = '';
+    if (p.commitment && p.commitment.overdue) {
+      commitHtml = '<span class="mmp-d-alert"><i class="mmp-d-label">承诺逾期</i>' +
+        p.commitment.overdue +
+        (p.commitment.worst_overdue_days ? (' · 最久 ' + p.commitment.worst_overdue_days + ' 天') : '') +
+        '</span>';
+    }
+    var depHtml = '';
+    if (p.dependencies && p.dependencies.short) {
+      depHtml = '<span' + (p.dependencies.breached > 0 ? ' class="mmp-d-alert"' : '') +
+        '><i class="mmp-d-label">依赖</i>' + esc(p.dependencies.short) + '</span>';
+    }
+    var fcHtml = '';
+    if (p.forecast && p.forecast.short) {
+      var fcBad = (p.forecast.verdict === 'slip' || p.forecast.verdict === 'impossible');
+      fcHtml = '<span' + (fcBad ? ' class="mmp-d-alert"' : '') +
+        '><i class="mmp-d-label">外推</i>' + esc(p.forecast.short) + '</span>';
+    }
     return '<div class="mmp-d-row" role="button" tabindex="0" data-key="' + esc(key) + '" aria-label="打开 ' + esc(p.name || key) + '">' +
       '<div class="mmp-d-project"><i class="mmp-d-rank">' + String(index + 1).padStart(2, '0') + '</i><b>' + esc(p.name || key) + '</b><small>' + esc(key) + '</small></div>' +
       '<div class="mmp-d-metrics">' +
@@ -249,6 +274,10 @@
         '<span><i class="mmp-d-label">FAIL</i>' + num(p.fail_modules) + '/' + num(p.modules) + '</span>' +
         '<span><i class="mmp-d-label">解决率</i>' + pct(p.resolve_rate) + '</span>' +
         '<span><i class="mmp-d-label">通过率</i>' + pct(p.pass_rate) + '</span>' +
+        gateHtml +
+        commitHtml +
+        depHtml +
+        fcHtml +
         '<span class="mmp-d-muted"><i class="mmp-d-label">快照</i>' + age(p.age_hours) + '</span>' +
       '</div>' +
     '</div>';
@@ -808,6 +837,28 @@
     return out;
   }
 
+  function renderCollisions(collisions) {
+    var box = $('mmpCollide');
+    var list = $('mmpCollideList');
+    var meta = $('mmpCollideMeta');
+    if (!box || !list) return;
+    var items = collisions || [];
+    if (!items.length) {
+      box.hidden = true;
+      list.innerHTML = '';
+      if (meta) meta.textContent = '—';
+      return;
+    }
+    box.hidden = false;
+    if (meta) meta.textContent = items.length + ' 条';
+    list.innerHTML = items.map(function (c) {
+      return '<div class="mmp-collide-item">' +
+        '<div class="mmp-collide-t">' + esc(c.title) + '</div>' +
+        '<div class="mmp-collide-d">' + esc(c.detail) + '</div>' +
+      '</div>';
+    }).join('');
+  }
+
   function load(force) {
     if (state.loading) return;
     state.loading = true;
@@ -837,6 +888,7 @@
         var projects = ((json.data || {}).projects || []);
         state.projects = projects.map(attachInsights);
         render(state.projects);
+        renderCollisions((json.data || {}).collisions || []);
         ensureProjectInfo();
       })
       .catch(function (err) {
@@ -852,6 +904,7 @@
         $('mmpEblMeta').textContent = '—';
         renderCompare([]);
         renderKpis([]);
+        renderCollisions([]);
       })
       .finally(function () {
         state.loading = false;
@@ -1045,6 +1098,20 @@
     document.body.removeChild(ta);
   }
 
+  function exportWeekly() {
+    var btn = $('mmpWeekly');
+    if (btn) btn.disabled = true;
+    fetch('/api/portfolio/weekly', { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (json) {
+        var md = ((json || {}).data || {}).markdown || '';
+        if (!md) { showToast('组合周报暂无内容'); return; }
+        copyText(md);
+      })
+      .catch(function () { showToast('组合周报生成失败'); })
+      .then(function () { if (btn) btn.disabled = false; });
+  }
+
   function exportMarkdown() {
     if (!state.projects.length) {
       showToast('暂无数据可导出');
@@ -1106,6 +1173,7 @@
     $('mmpSyncOpen').addEventListener('click', openSync);
     $('mmpSyncStart').addEventListener('click', startSync);
     $('mmpExport').addEventListener('click', exportMarkdown);
+  if ($('mmpWeekly')) $('mmpWeekly').addEventListener('click', exportWeekly);
 
     var planCard = $('mmpKpiPlanCard');
     if (planCard) {

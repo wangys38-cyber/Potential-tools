@@ -73,6 +73,36 @@ def create_backup():
                     logger.warning(f"备份表 {table} 失败: {e}")
                     backup['tables'][table] = []
 
+        # 调度任务与执行日志一并入备份：恢复后任务列表可直接用，不必重建。
+        base = os.path.dirname(os.path.abspath(__file__))
+        backup['files'] = {}
+        sched_dir = os.path.join(base, 'data', 'scheduler')
+        for name in ('tasks.json', 'logs.json'):
+            path = os.path.join(sched_dir, name)
+            if os.path.isfile(path):
+                try:
+                    with open(path, 'r', encoding='utf-8') as f:
+                        backup['files'][name] = f.read()
+                except Exception as e:
+                    logger.warning(f"备份调度文件 {name} 失败: {e}")
+
+        # 上传文件体积大，只记录清单，便于核对是否缺失。
+        uploads_dir = os.path.join(base, 'uploads')
+        manifest = []
+        if os.path.isdir(uploads_dir):
+            for dirpath, _, filenames in os.walk(uploads_dir):
+                for fname in filenames:
+                    full = os.path.join(dirpath, fname)
+                    try:
+                        manifest.append({
+                            'path': os.path.relpath(full, uploads_dir).replace(os.sep, '/'),
+                            'size': os.path.getsize(full),
+                            'mtime': int(os.path.getmtime(full)),
+                        })
+                    except OSError:
+                        continue
+        backup['uploads'] = manifest[:5000]
+
         # 生成文件名
         timestamp = time.strftime('%Y%m%d_%H%M%S')
         filename = f'backup_{timestamp}.json'

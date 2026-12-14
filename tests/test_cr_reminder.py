@@ -19,7 +19,8 @@ def test_overview_counts_match_snapshot():
             1 for item in raw_items if (item.get('sev') or '').lower() == severity
         )
     assert overview['project']['key'] == 'EKSANTOS'
-    assert overview['items'][0]['url'].startswith('https://edart.motorola.com/browse/')
+    # 链接前缀跟着快照里的 Jira 站点走，不在测试里写死内部域名
+    assert '/browse/' in overview['items'][0]['url']
 
 
 def test_directory_replaces_temp_account_with_real_email():
@@ -30,15 +31,25 @@ def test_directory_replaces_temp_account_with_real_email():
     lizhe = next(owner for owner in overview['owners'] if owner['email'] == 'lizhe@zhouhaismart.com')
     assert lizhe['bound'] is True
     assert lizhe['email_source'] == 'directory'
-    zhangwang = next(owner for owner in overview['owners'] if owner['key'] == 'zhouhaismart_zhangwang_tmp@extlenovo.com')
-    assert zhangwang['email'] == 'zhangwang@zhouhaismart.com'
-    assert zhangwang['bound'] is True
+    temp_keys = [owner['key'] for owner in overview['owners']
+                 if cr_reminder._is_temp_email(owner['key'])]
+    if not temp_keys:
+        pytest.skip('未配置组织临时账号规则（config/org_profile.json），跳过')
+    temp_owner = next(owner for owner in overview['owners'] if owner['key'] == temp_keys[0])
+    assert temp_owner['email_source'] == 'directory'
+    assert temp_owner['email'] and not cr_reminder._is_temp_email(temp_owner['email'])
+    assert temp_owner['bound'] is True
     assert overview['missing_email_count'] == 0
 
 
 def test_unmatched_temp_owner_blocks_send(monkeypatch):
     directory = cr_reminder._load_account_directory()
-    directory.pop('zhouhaismart_zhangwang_tmp@extlenovo.com', None)
+    overview = cr_reminder.build_overview('EKSANTOS')
+    temp_keys = [owner['key'] for owner in overview['owners']
+                 if cr_reminder._is_temp_email(owner['key'])]
+    if not temp_keys:
+        pytest.skip('未配置组织临时账号规则（config/org_profile.json），跳过')
+    directory.pop(temp_keys[0], None)
     monkeypatch.setattr(cr_reminder, '_load_account_directory', lambda: directory)
     with pytest.raises(ValueError, match='尚未绑定邮箱'):
         cr_reminder.send_reminders(
@@ -60,7 +71,9 @@ def test_binding_override_is_used_by_owner(monkeypatch, tmp_path):
     monkeypatch.setattr(cr_reminder, 'STORE_PATH', tmp_path / 'cr_reminder.json')
     data = _raw()
     first = (data.get('unresolved_bc') or [])[0]
-    owner_key = (first.get('developer') or '').strip()
+    # developer 可能为空（未指派），_owner_key 会把空值归一成 __unassigned__，
+    # 这里必须走同一个归一函数，否则绑定 key 和明细里的 owner_key 对不上
+    owner_key = cr_reminder._owner_key(first.get('developer'))
     # 自包含：给该临时账号一条"目录邮箱"，验证人工绑定与之不同时以绑定为准
     monkeypatch.setattr(cr_reminder, '_load_account_directory', lambda: {
         owner_key.strip().lower(): {'email': 'dir@example.com', 'name': 'Dir Owner', 'source_sheet': ''},
@@ -91,10 +104,12 @@ def test_send_reminders_uses_one_message_per_owner(monkeypatch, tmp_path):
     monkeypatch.setattr(cr_reminder, 'STORE_PATH', tmp_path / 'cr_reminder.json')
     monkeypatch.setattr(cr_reminder, 'get_bindings', lambda key: {'owners': {}, 'cc': [], 'signature': ''})
     data = _raw()
+    # 有 developer 的走真名邮箱，developer 为空的归一到 __unassigned__（未指派），
+    # 也要给个邮箱，否则发送前校验会因为个别未指派 BC 整批拒发
     owners = {
-        (item.get('developer') or '').strip().lower(): {'email': 'owner@example.com', 'name': 'Owner'}
+        cr_reminder._owner_key(item.get('developer')).lower(): {
+            'email': 'owner@example.com', 'name': 'Owner'}
         for item in (data.get('unresolved_bc') or [])
-        if (item.get('developer') or '').strip()
     }
     monkeypatch.setattr(cr_reminder, '_load_account_directory', lambda: owners)
     monkeypatch.setattr(cr_reminder, '_load_smtp', lambda: {

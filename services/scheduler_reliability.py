@@ -11,6 +11,9 @@ import json
 import os
 import threading
 from datetime import datetime, timedelta
+import logging
+
+logger = logging.getLogger(__name__)
 
 SCHEDULER_DIR = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data', 'scheduler')
@@ -128,7 +131,7 @@ def claim(key, task_id='', channel=''):
                 if (datetime.now() - at) <= timedelta(hours=IDEMPOTENCY_TTL_HOURS):
                     return False
             except Exception:
-                pass
+                logger.debug("[silent] claim 忽略异常", exc_info=True)
         data[key] = {
             'at': datetime.now().strftime('%Y-%m-%d %H:%M:%S'),
             'task_id': task_id,
@@ -156,6 +159,7 @@ def _purge(data):
         try:
             at = datetime.strptime(rec.get('at', ''), '%Y-%m-%d %H:%M:%S')
         except Exception:
+            logger.debug("[silent] _purge 忽略异常", exc_info=True)
             continue
         if at >= cutoff:
             out[k] = rec

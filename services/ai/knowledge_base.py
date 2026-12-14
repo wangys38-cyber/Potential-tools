@@ -26,6 +26,7 @@ except Exception as e:
     logger.debug('忽略异常: %s', e)
 
 import logging
+import gc
 import hashlib
 import math
 import re
@@ -278,6 +279,7 @@ def _apply_doc_type_prior(question, candidates):
 def get_embedding_func():
     global _embedding_model
     if _embedding_model is not None:
+        touch_model_use()
         return _embedding_model
     try:
         from sentence_transformers import SentenceTransformer
@@ -292,6 +294,7 @@ def get_embedding_func():
         model = SentenceTransformer('BAAI/bge-large-zh-v1.5')
         logger.info("加载Embedding模型: bge-large-zh-v1.5")
         _embedding_model = lambda texts: model.encode(texts, normalize_embeddings=True).tolist()
+        touch_model_use()
         return _embedding_model
     except Exception as e:
         logger.warning(f"bge-large-zh加载失败: {e}")
@@ -335,6 +338,7 @@ def strip_inline_binary(text):
 def get_rerank_model():
     global _rerank_model, _RERANK_DISABLED
     if _rerank_model is not None:
+        touch_model_use()
         return _rerank_model
     if _RERANK_DISABLED:
         return None
@@ -347,11 +351,54 @@ def get_rerank_model():
         model = CrossEncoder(model_path, device='cpu')
         logger.info(f"加载Rerank模型: bge-reranker-base")
         _rerank_model = model
+        touch_model_use()
         return _rerank_model
     except Exception as e:
         _RERANK_DISABLED = True
         logger.warning(f"Rerank模型加载失败（本次启动将不再重试）: {e}")
         return None
+
+
+_KB_LAST_USE = time.time()
+# 空闲多久后释放模型（秒）。默认 60 分钟：常驻两个模型是固定内存成本，
+# 而知识库问答不是每分钟都有；间隔太久就先还内存，下次问答自动重载。
+KB_IDLE_UNLOAD_SECONDS = int(os.environ.get("KB_IDLE_UNLOAD_SECONDS", 3600))
+
+
+def touch_model_use():
+    """记录一次模型使用，供空闲释放判断。"""
+    global _KB_LAST_USE
+    _KB_LAST_USE = time.time()
+
+
+def release_idle_models(now=None, idle_seconds=None):
+    """空闲超过阈值就释放 embedding / reranker，把内存还给系统。
+
+    get_embedding_func() / get_rerank_model() 本身就是「None 即加载」，
+    释放后下一次问答会自动重载，代价是首次查询多等十几秒。
+    bge-large-zh(1.24GB) + bge-reranker-base(1.06GB) 合起来常驻约 2.3GB，
+    对 32GB 机器不算小，闲时释放收益明显。
+    """
+    global _embedding_model, _rerank_model, _RERANK_DISABLED, _KB_LAST_USE
+    idle = KB_IDLE_UNLOAD_SECONDS if idle_seconds is None else idle_seconds
+    now = time.time() if now is None else now
+    if now - _KB_LAST_USE < idle:
+        return []
+    if _embedding_model is None and _rerank_model is None:
+        return []
+    released = []
+    if _embedding_model is not None:
+        _embedding_model = None
+        released.append("embedding")
+    if _rerank_model is not None:
+        _rerank_model = None
+        released.append("reranker")
+    # 释放后重新计时，避免下一分钟重复进入释放分支
+    _KB_LAST_USE = now
+    _RERANK_DISABLED = False   # 允许下次问答重新尝试加载
+    gc.collect()
+    logger.info("知识库模型空闲释放: %s（下次问答自动重载）", ", ".join(released))
+    return released
 
 
 def classify_document(title: str, content: str) -> str:
@@ -479,7 +526,8 @@ def analyze_image_with_ai(image_bytes: bytes, image_format: str = 'png') -> str:
     }
     try:
         import time
-        from ai_utils import resolve_vision_models, is_model_missing, is_quota_limited
+        from ai_utils import (resolve_vision_models, is_model_missing, is_quota_limited,
+                              resolve_temperature_override)
         last_err = None
         # 视觉模型按服务商解析：显式配置 > 服务商默认 >（未知服务商时）文本模型兜底
         for model in resolve_vision_models(config):
@@ -495,6 +543,10 @@ def analyze_image_with_ai(image_bytes: bytes, image_format: str = 'png') -> str:
                     body = e.response.text[:300] if e.response is not None else ''
                     if is_model_missing(status, body):
                         break  # 该模型不可用，换下一个候选
+                    allowed_temp = resolve_temperature_override(status, body, payload.get('temperature'))
+                    if allowed_temp is not None and attempt < 4:
+                        payload['temperature'] = allowed_temp
+                        continue
                     if (is_quota_limited(status, body) or status >= 500) and attempt < 4:
                         time.sleep(4 + 5 * attempt)
                         continue
@@ -676,7 +728,9 @@ class KnowledgeBase:
     def _rebuild_bm25(self):
         """重建 BM25 索引；命中磁盘缓存时直接加载（冷启动可省 10 秒以上）。"""
         try:
-            data = self.collection.get()
+            # 只要 ids + 正文，不取 embeddings：2 万 chunk 的向量转成 Python
+            # float 列表要几百 MB，BM25 根本用不上
+            data = self.collection.get(include=['documents'])
             if not data or not data['documents']:
                 self._bm25 = None
                 return
@@ -766,7 +820,10 @@ class KnowledgeBase:
         """混合检索：向量 + BM25 + 语义触发"""
         _qt0 = time.time()
         try:
-            all_data = self.collection.get()
+            # 只取 ids + 正文 + 元数据。embeddings 用不上：Chroma 返回的是
+            # Python float 列表，2 万 chunk × 1024 维要几百 MB，每次问答都分配
+            # 一遍会把内存水位推高（Python 也不急着还给系统）。
+            all_data = self.collection.get(include=['documents', 'metadatas'])
             _t_get = time.time() - _qt0
             if not all_data or not all_data['documents']:
                 return []
@@ -1445,7 +1502,7 @@ class KnowledgeBase:
     def list_documents(self) -> List[Dict]:
         for attempt in range(2):
             try:
-                data = self.collection.get()
+                data = self.collection.get(include=['metadatas'])
                 docs_map = {}
                 if data and data['metadatas']:
                     for meta in data['metadatas']:
@@ -1485,7 +1542,7 @@ class KnowledgeBase:
     def full_text_search(self, keyword: str, top_k: int = 20) -> List[Dict]:
         """全文精确搜索（不经过AI）"""
         try:
-            data = self.collection.get()
+            data = self.collection.get(include=['documents', 'metadatas'])
             if not data or not data['documents']:
                 return []
             kw = keyword.lower()

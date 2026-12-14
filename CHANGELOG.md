@@ -1,5 +1,78 @@
 # Potential-tools 更新日志
 
+# v12.0.0 — 2026-12-03
+
+## Observable & Accountable：可追溯、可观测、可降级
+
+### 发布基线（P0-1）
+- Git 仓库初始化（`main`），首提交并打 `v11.1.0` 基线 tag；`.githooks/pre-commit` 做暂存文件密钥扫描。
+- 新增 `scripts/release.ps1`：版本/CHANGELOG 单源校验、工作区干净校验、`compileall`、`pytest`、`git archive` 出包、打 tag、SHA256。
+- `deploy_local.ps1` 新增 `-ExpectedTag`，部署前校验发布包 tag 与目标一致。
+- CI 增加 `ruff check` advisory（失败不阻塞）。
+
+### 任务归属与审计（P0-2）
+- 任务新增 `owner_id`，历史任务幂等迁移为 `owner_id=1`。
+- `list_tasks(user)` 按归属过滤，管理员可见全部；run/update/delete/resend/toggle 越权返回 403。
+- 创建、修改、删除、执行、补发、启停均写 `audit_logs`。
+
+### 通知配置前置校验（P0-3）
+- 新增 `services/notify_config.py`：按任务实际通道判断邮件/飞书配置是否完整。
+- 保存任务遇未配置返回 409 与 `missing`，前端可“仍保存”（标 `delivery_blocked`）或跳转设置页。
+- 新增 `POST /api/settings/smtp/test` 与设置页“发送测试邮件”；补发失败时引导去配置。
+
+### 运行可观测性（P1-1）
+- 新增 `services/observability.py` 与 `GET /api/system/metrics?days=7`：任务成功率、失败 Top3、接口 P50/P95/慢接口 Top5、watchdog 启动次数、通知投递成败。
+- 仪表盘新增“运行健康”卡片，异常项在卡片下方直接列出。
+
+### AI 多供应商降级（P1-2）
+- `capabilities.resolve_chain()` 支持主 + 备用；备用配置读设置页 `ai_fallback`，环境变量 `AI_FALLBACK_*` 兜底。
+- 非流式与流式调用仅在超时/5xx/429/额度错误时切备用一次；流式首字节后不再切换，避免重复输出。
+- 新增 `data/ai_usage.jsonl` 台账（provider/model/token/延迟/是否降级），`GET /api/ai-usage` 与设置页用量表。
+- 设置页新增“备用供应商”配置区，API Key 加密存储、只回掩码。
+
+### 数据质量门（P1-3）
+- 新增 `services/data_quality.py::check_snapshot`：新鲜度、总数与模块合计勾稽、BC 数量与清单一致性、关键字段缺失率。
+- 日报/周报生成前自动检查，不通过时在标题下标注“数据待核验（N 项）”，不阻断生成。
+- 新增 `GET /api/report/quality?project_key=` 供页面预检。
+
+### 验证
+- `pytest tests -q`：311 → 316 用例，0 失败，1 跳过。
+- 发布包 `releases/Potential-tools-12.0.0.zip` 由 `release.ps1` 生成并记录 SHA256。
+
+# v11.1.0 — 2026-12-03
+
+## Reliable Delivery：跑得住、送得到、换得掉
+
+### 守护自愈
+- `scripts/watchdog.ps1` 重写：30 秒巡检；连续 3 次 `/health` 失败才重启；日志 5MB 轮转；启动 300 秒超时；20 秒启动冷却。
+- `app.py` 增加反向守护：watchdog 进程缺失时每 60 秒检查，180 秒未恢复则自动拉起，形成应用与守护互保。
+- 计划任务重复触发受限于管理员权限，登录触发 + 双进程互保作为等效方案。
+
+### 冷启动
+- `/health` 增加 `components.knowledge`（`loading/ready/error`）、`boot_seconds`、`knowledge_ready_at`。
+- 知识库模型保持后台预热，端口先监听；实测从进程启动到端口可用约 14 秒。
+
+### 通知补发
+- 执行结果新增 `deliveries` 分通道状态（`ok/failed/skipped` + `reason`）。
+- 邮件 HTML / 飞书文本按任务落盘 `data/scheduler/artifacts/`，每类保留最近 10 期。
+- 新增 `POST /api/scheduler/tasks/<id>/resend`：只补发最近一次成功产物，不重跑任务、不新增笔记。
+- 任务列表显示通道状态点，失败时可点“补发”；补发历史写回日志 `resend_history`（保留 5 次）。
+
+### AI 能力注册表
+- 新增 `services/ai/capabilities.py`：服务商、模型别名、固定温度、视觉模型、动态 `/models` 发现（6 秒超时、1 小时缓存、失败回退静态清单）。
+- Kimi 系列固定 `temperature=1`，不再靠 400 试错；`kimi-k2.6` 等旧 ID 自动迁移。
+- 设置页新增“刷新模型”，`/api/ai-models?refresh=1` 获取服务商真实模型。
+
+### 部署与备份
+- 新增 `scripts/deploy_local.ps1`：数据备份、代码快照、覆盖升级、60 秒健康校验、失败自动回滚。
+- 新增 `scripts/restore_backup.ps1` / `restore_backup.py`：恢复到独立目录，复制表结构、恢复调度文件、执行 `integrity_check`。
+- 每日备份补 `data/scheduler/tasks.json`、`logs.json` 与 `uploads` 清单。
+- 云主机旧部署已停止并标记只读快照。
+
+### 验证
+- `pytest tests -q`：新增 `test_scheduler_resend`（6 个用例）、`test_ai_capabilities`（8 个用例）。
+- 冷启动与杀进程自愈演练记录见 `docs/RELIABILITY_DRILLS.md`。
+
 # v11.0.2 — 2026-11-20
 
 ## OneDrive 无权限也能用

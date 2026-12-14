@@ -402,6 +402,7 @@ def parse_csv_file(file_obj) -> str:
                 text = raw.decode(encoding)
                 break
             except Exception:
+                logger.debug("[silent] parse_csv_file 忽略异常", exc_info=True)
                 continue
         
         # 用 csv 模块解析
@@ -808,7 +809,7 @@ def ask():
                     intent = 'remember'
                     fact_extracted = question
             except Exception:
-                pass
+                logger.debug("[silent] ask 忽略异常", exc_info=True)
         
         if 'remember' in intent:
             fact = fact_extracted if fact_extracted else question
@@ -1559,7 +1560,7 @@ def kb_health():
                         'days_old': int((now - ct) / 86400)
                     })
             except Exception:
-                pass
+                logger.debug("[silent] kb_health 忽略异常", exc_info=True)
         
         return jsonify({
             "status": "success",

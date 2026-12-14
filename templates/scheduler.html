@@ -300,7 +300,11 @@
         .result .dot { width: 6px; height: 6px; border-radius: 50%; flex: 0 0 6px; }
         .result.ok .dot { background: var(--positive); }
         .result.fail .dot { background: var(--negative); }
+        .result.warn .dot { background: var(--warning); }
         .result.none .dot { background: var(--text-3); }
+        .delivery { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--text-3); margin-right: 8px; }
+        .delivery.ok { color: var(--positive); }
+        .delivery.fail { color: var(--negative); }
         .result .abs { font-size: 12px; color: var(--text-3); }
 
         /* 开关 */
@@ -522,6 +526,7 @@
         .log-status .dot { width: 6px; height: 6px; border-radius: 50%; }
         .log-status.success .dot { background: var(--positive); }
         .log-status.failed .dot { background: var(--negative); }
+        .log-status.warn .dot { background: var(--warning); }
         .log-msg { color: var(--text-2); word-break: break-word; }
         .log-msg .err { color: var(--negative); }
 
@@ -603,6 +608,7 @@
             .drawer { width: 100vw; }
         }
     </style>
+    <link rel="stylesheet" href="/static/css/scheduler_alerts.css">
     <script src="/static/vendor/chart.umd.min.js"></script>
 </head>
 <body>
@@ -645,6 +651,7 @@
         <button class="view-tab on" role="tab" data-view="tasks" aria-selected="true">任务<span class="n" id="tabTaskCount">0</span></button>
         <button class="view-tab" role="tab" data-view="health" aria-selected="false">运行健康</button>
         <button class="view-tab" role="tab" data-view="trend" aria-selected="false">执行趋势</button>
+        <button class="view-tab" role="tab" data-view="alerts" aria-selected="false">系统预警<span class="n" id="tabAlertCount" hidden></span></button>
     </nav>
 
     <!-- 视图 1：任务 -->
@@ -718,6 +725,29 @@
                 <p class="hint">任务触发后会自动记录，也可先在任务里点「立即执行」</p>
             </div>
             <p class="panel-note">折线为每日执行总次数与失败次数；数字来自任务日志，按本地日期聚合。</p>
+        </div>
+    </section>
+
+    <!-- 视图 4：系统预警 -->
+    <section id="view-alerts" role="tabpanel" hidden>
+        <div class="panel">
+            <div class="panel-head">
+                <h2>预警规则</h2>
+                <button class="btn btn-ghost" id="alertCheckBtn" type="button">立即巡检</button>
+            </div>
+            <div id="alertRules" class="al-rule-list"></div>
+            <p class="panel-note">只提醒、不自动补发；同一条预警 6 小时内只推一次。关掉某条规则后，同类条件不再触发。</p>
+        </div>
+        <div class="panel">
+            <div class="panel-head">
+                <h2>近 7 天推送</h2>
+                <span class="al-sum" id="alertSum">—</span>
+            </div>
+            <div id="alertEvents" class="al-events"></div>
+            <div class="empty" id="alertEmpty" hidden>
+                <p>这 7 天没有触发过预警</p>
+                <p class="hint">条件满足时才会推，安静说明一切正常</p>
+            </div>
         </div>
     </section>
 </main>
@@ -806,13 +836,14 @@
         </div>
 
         <div class="section-label">通知</div>
+        <div id="notifyHint" class="help" style="margin-bottom:10px;color:var(--warning)" hidden></div>
         <div class="field">
             <label for="emailRecipients">邮件收件人</label>
             <input type="text" id="emailRecipients" placeholder="多个邮箱用逗号分隔，可留空">
         </div>
         <div class="field">
-            <label class="check"><input type="checkbox" id="feishuNotify" checked onchange="toggleFeishuFields()"> 同时发送飞书通知</label>
-            <div class="help">不填专属机器人时，走定时任务默认机器人</div>
+            <label class="check"><input type="checkbox" id="feishuNotify" onchange="toggleFeishuFields()"> 同时发送飞书通知</label>
+            <div class="help">不需要飞书时保持不勾选；勾选后可留空，走定时任务默认机器人</div>
         </div>
         <div id="feishuBotFields">
             <div class="bot-box">
@@ -949,6 +980,20 @@
         document.getElementById('stopBtn').hidden = !running;
     }
 
+    function deliveryChips(last) {
+        if (!last || !last.deliveries) return '';
+        const names = { email: '邮件', feishu: '飞书' };
+        const states = { ok: ['ok', '已发送'], failed: ['fail', '失败'], skipped: ['', '已跳过'] };
+        return Object.entries(last.deliveries).map(([ch, info]) => {
+            const [cls, txt] = states[info.state] || ['', info.state || '未知'];
+            const tip = info.reason ? ` title="${esc(info.reason)}"` : '';
+            const retry = info.state === 'failed'
+                ? `<button class="link-btn" onclick="resendTask('${last.task_id}','${ch}',this)">补发</button>`
+                : '';
+            return `<span class="delivery ${cls}"${tip}>${names[ch] || ch} · ${txt}</span>${retry}`;
+        }).join('');
+    }
+
     function renderTasks(tasks) {
         const rows = document.getElementById('taskRows');
         const empty = document.getElementById('taskEmpty');
@@ -963,8 +1008,9 @@
         empty.hidden = true;
         rows.innerHTML = tasks.map(task => {
             const last = latestLogByTask[task.id];
-            const resultClass = !last ? 'none' : (last.status === 'success' ? 'ok' : 'fail');
-            const resultText = !last ? '尚未执行' : (last.status === 'success' ? '成功' : '失败');
+            const isPartial = !!(last && last.status === 'success' && last.partial);
+            const resultClass = !last ? 'none' : (last.status === 'success' ? (isPartial ? 'warn' : 'ok') : 'fail');
+            const resultText = !last ? '尚未执行' : (last.status === 'success' ? (isPartial ? '部分成功' : '成功') : '失败');
             const resultTime = last ? esc(shortTime(last.started_at)) : (task.last_run ? esc(shortTime(task.last_run)) : '');
             const sub = (task.run_count || 0) + ' 次运行 · ' + (task.success_count || 0) + ' 成功 · ' + (task.fail_count || 0) + ' 失败';
             return `
@@ -978,12 +1024,13 @@
                     </td>
                     <td class="nowrap num">${esc(shortTime(task.next_run))}</td>
                     <td>
-                        <div class="result ${resultClass}">
+                        <div class="result ${resultClass}" title="${esc((last && last.message) || '')}">
                             <span class="dot"></span>
                             <span>${resultText}</span>
                             ${resultTime ? `<span class="abs num">${resultTime}</span>` : ''}
                         </div>
                         <div class="task-sub">${sub}</div>
+                        <div class="deliveries">${deliveryChips(last)}</div>
                     </td>
                     <td>
                         <div class="status-cell">
@@ -1010,16 +1057,20 @@
 
     async function startScheduler() {
         try {
-            await fetch(API_BASE + '/start', { method: 'POST' });
-            toast('调度器已启动');
+            const res = await fetch(API_BASE + '/start', { method: 'POST' });
+            const body = await res.json().catch(() => ({}));
+            if (!res.ok || body.status !== 'success') throw new Error(body.error || ('HTTP ' + res.status));
+            toast(body.message || '调度器已启动');
             loadData();
         } catch (e) { toast('启动失败：' + e.message, true); }
     }
 
     async function stopScheduler() {
         try {
-            await fetch(API_BASE + '/stop', { method: 'POST' });
-            toast('调度器已停止');
+            const res = await fetch(API_BASE + '/stop', { method: 'POST' });
+            const body = await res.json().catch(() => ({}));
+            if (!res.ok || body.status !== 'success') throw new Error(body.error || ('HTTP ' + res.status));
+            toast(body.message || '调度器已停止');
             loadData();
         } catch (e) { toast('停止失败：' + e.message, true); }
     }
@@ -1093,11 +1144,12 @@
         document.getElementById('taskWeekday').value = '4';
         document.getElementById('taskInterval').value = '60';
         document.getElementById('emailRecipients').value = '';
-        document.getElementById('feishuNotify').checked = true;
+        document.getElementById('feishuNotify').checked = false;
         document.getElementById('feishuWebhook').value = '';
         document.getElementById('feishuSecret').value = '';
         toggleFeishuFields();
         toggleFreqFields();
+        loadNotifyConfig();
         showDrawer('taskDrawer', 'formOverlay');
         document.getElementById('taskName').focus();
     }
@@ -1138,12 +1190,40 @@
         document.getElementById('feishuSecret').value = task.feishu_secret || '';
         toggleFeishuFields();
         toggleFreqFields();
+        loadNotifyConfig();
         showDrawer('taskDrawer', 'formOverlay');
+    }
+
+    /* ---------- 通知渠道配置状态 ---------- */
+    let NOTIFY_CFG = { smtp_configured: true, feishu_configured: true };
+    async function loadNotifyConfig() {
+        try {
+            const res = await fetch(API_BASE + '/notify-config');
+            const body = await res.json();
+            if (body.status === 'success' && body.data) NOTIFY_CFG = body.data;
+        } catch (e) { /* 配置状态查询失败不阻塞表单 */ }
+        renderNotifyHint();
+    }
+    function renderNotifyHint() {
+        const el = document.getElementById('notifyHint');
+        if (!el) return;
+        const tips = [];
+        if (!NOTIFY_CFG.smtp_configured) tips.push('邮箱（SMTP）未配置：填了收件人也不会发送，任务只生成日报');
+        const feishuOn = document.getElementById('feishuNotify').checked;
+        if (feishuOn && !NOTIFY_CFG.feishu_configured) tips.push('飞书默认机器人未配置：请填专属 Webhook，否则这条通知不会发送');
+        el.textContent = tips.join('；');
+        el.hidden = tips.length === 0;
     }
 
     function toggleFeishuFields() {
         const on = document.getElementById('feishuNotify').checked;
         document.getElementById('feishuBotFields').hidden = !on;
+        if (!on) {
+            // 取消勾选时清空，避免隐藏字段的残留值被一起提交
+            document.getElementById('feishuWebhook').value = '';
+            document.getElementById('feishuSecret').value = '';
+        }
+        renderNotifyHint();
     }
 
     function toggleFreqFields() {
@@ -1156,6 +1236,7 @@
 
     async function saveTask() {
         const taskId = document.getElementById('taskId').value;
+        const feishuNotify = document.getElementById('feishuNotify').checked;
         const data = {
             name: document.getElementById('taskName').value.trim(),
             type: document.getElementById('taskType').value,
@@ -1165,12 +1246,17 @@
             weekday: parseInt(document.getElementById('taskWeekday').value, 10),
             interval_minutes: parseInt(document.getElementById('taskInterval').value, 10),
             email_recipients: document.getElementById('emailRecipients').value.split(',').map(s => s.trim()).filter(Boolean),
-            feishu_notify: document.getElementById('feishuNotify').checked,
-            feishu_webhook: document.getElementById('feishuWebhook').value.trim(),
-            feishu_secret: document.getElementById('feishuSecret').value.trim()
+            feishu_notify: feishuNotify,
+            // 未勾选时不提交隐藏字段里的残留值
+            feishu_webhook: feishuNotify ? document.getElementById('feishuWebhook').value.trim() : '',
+            feishu_secret: feishuNotify ? document.getElementById('feishuSecret').value.trim() : ''
         };
         if (!data.project_key) { toast('请填写项目 Key', true); document.getElementById('projectKey').focus(); return; }
+        await submitTask(data);
+    }
 
+    async function submitTask(data) {
+        const taskId = document.getElementById('taskId').value;
         const btn = document.getElementById('saveBtn');
         btn.disabled = true;
         try {
@@ -1180,6 +1266,15 @@
                 body: JSON.stringify(data)
             });
             const body = await res.json().catch(() => ({}));
+            if (res.status === 409 && body.missing) {
+                const label = body.missing.map(m => m === 'smtp' ? 'SMTP 邮件' : '飞书机器人').join('、');
+                if (confirm(`通知渠道未配置：${label}。\n\n点“确定”仍然保存（任务会标记为投递受阻）；点“取消”现在去配置。`)) {
+                    data.allow_unconfigured = true;
+                    return submitTask(data);
+                }
+                location.href = body.missing.includes('smtp') ? '/settings#sec-mail' : '/settings#sec-feishu';
+                return;
+            }
             if (!res.ok || body.status !== 'success') throw new Error(body.error || ('HTTP ' + res.status));
             closeTaskDrawer();
             toast(taskId ? '任务已更新' : '任务已创建');
@@ -1221,9 +1316,11 @@
                 const b2 = await r2.json();
                 const log = ((b2.data || {}).logs || [])[0];
                 if (log && log.started_at >= startedAt) {
-                    toast(log.status === 'success'
-                        ? '执行完成：' + (log.message || '（无详情）')
-                        : '执行失败：' + (log.error || log.message || '（无详情）'), log.status !== 'success');
+                    if (log.status === 'success') {
+                        toast((log.partial ? '部分完成（通知未送达）：' : '执行完成：') + (log.message || '（无详情）'), false);
+                    } else {
+                        toast('执行失败：' + (log.error || log.message || '（无详情）'), true);
+                    }
                     done = true;
                     break;
                 }
@@ -1235,6 +1332,33 @@
             btn.disabled = false;
             btn.textContent = label;
             loadData();
+        }
+    }
+
+    async function resendTask(taskId, channel, btn) {
+        if (btn) { btn.disabled = true; btn.textContent = '补发中…'; }
+        try {
+            const res = await fetch(API_BASE + '/tasks/' + taskId + '/resend', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ channels: [channel] })
+            });
+            const body = await res.json().catch(() => ({}));
+            const r = ((body.data || {}).results || {})[channel] || {};
+            const ok = !!r.ok;
+            const msg = r.message || body.error || '未知原因';
+            if (!ok && /smtp|未配置/i.test(msg)) {
+                if (confirm('补发失败：' + msg + '\n\n现在去配置邮件发送？')) {
+                    location.href = '/settings#sec-mail';
+                    return;
+                }
+            }
+            toast(ok ? '补发成功' : ('补发失败：' + msg), !ok);
+            if (ok) loadData();
+        } catch (e) {
+            toast('补发失败：' + e.message, true);
+        } finally {
+            if (btn) { btn.disabled = false; btn.textContent = '补发'; }
         }
     }
 
@@ -1282,11 +1406,14 @@
             }
             list.innerHTML = logs.map(log => {
                 const ok = log.status === 'success';
+                const partial = ok && log.partial;
+                const cls = !ok ? 'failed' : (partial ? 'warn' : 'success');
+                const label = !ok ? '失败' : (partial ? '部分成功' : '成功');
                 const msg = log.message || (ok ? '执行完成' : (log.error || '执行失败'));
                 return `
                     <div class="log-row">
                         <span class="log-time">${esc(log.started_at || '—')}</span>
-                        <span class="log-status ${ok ? 'success' : 'failed'}"><span class="dot"></span>${ok ? '成功' : '失败'}</span>
+                        <span class="log-status ${cls}"><span class="dot"></span>${label}</span>
                         <span class="log-msg">${esc(msg)}</span>
                     </div>`;
             }).join('');
@@ -1306,11 +1433,12 @@
             t.classList.toggle('on', on);
             t.setAttribute('aria-selected', on ? 'true' : 'false');
         });
-        ['tasks', 'health', 'trend'].forEach(v => {
+        ['tasks', 'health', 'trend', 'alerts'].forEach(v => {
             document.getElementById('view-' + v).hidden = v !== view;
         });
         if (view === 'health') loadHealth();
         if (view === 'trend') loadChart(30);
+        if (view === 'alerts' && window.SchedAlerts) window.SchedAlerts.load();
     }
 
     /* ---------- 趋势图 ---------- */
@@ -1427,6 +1555,7 @@
         toggleFreqFields();
     })();
 </script>
+<script src="/static/js/page/scheduler_alerts.js"></script>
 </body>
 </html>
 

@@ -295,6 +295,26 @@
     if (kOver) kOver.textContent = overdue;
     if (kClear) kClear.textContent = cleared;
 
+    // 承诺闭环：兑现率只算「已该有结果」的承诺，未到期的不算欠账
+    var cm = data.commitment || {};
+    var kRate = $('paLedgerRate');
+    if (kRate) {
+      kRate.textContent = (cm.decided && cm.kept_rate != null)
+        ? Math.round(cm.kept_rate * 100) + '%' : '–';
+    }
+    var note = $('paLedgerCommitNote');
+    if (note) {
+      if (cm.available && cm.open_total) {
+        var parts = ['未结清 ' + cm.open_total + ' 条'];
+        if (cm.overdue_all) parts.push('逾期 ' + cm.overdue_all + ' 条');
+        if (cm.decided) parts.push('近 ' + cm.window_days + ' 天兑现 '
+          + cm.kept + '/' + cm.decided);
+        note.textContent = parts.join(' · ');
+      } else {
+        note.textContent = '';
+      }
+    }
+
     var table = $('paLedgerTable'), empty = $('paLedgerEmpty');
     if (!rows.length) {
       table.innerHTML = '';

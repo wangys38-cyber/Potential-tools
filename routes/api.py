@@ -192,6 +192,78 @@ def create_api_blueprint(base_dir, static_version):
 
 
 
+    @bp.route('/api/system/metrics', methods=['GET'])
+
+    @login_required_or_guest
+
+    def api_system_metrics():
+
+        """运行指标聚合：任务成功率、接口 P95、慢接口、重启与通知成败（只读）"""
+
+        from services import observability
+
+        try:
+            days = int(request.args.get('days', 7))
+        except (TypeError, ValueError):
+            days = 7
+
+        return jsonify({'status': 'success', 'data': observability.collect(days)})
+
+    @bp.route('/api/system/alerts', methods=['GET'])
+    @login_required_or_guest
+    def api_system_alerts():
+        """主动预警：规则开关 + 近 N 天发送记录（默认 7 天）"""
+        from services import alerts_rules
+        try:
+            days = int(request.args.get('days', alerts_rules.RUNS_WINDOW_DAYS))
+        except (TypeError, ValueError):
+            days = alerts_rules.RUNS_WINDOW_DAYS
+        days = max(1, min(days, 90))
+        events = alerts_rules.recent_events(days)
+        return jsonify({
+            'status': 'success',
+            'data': {
+                'rules': list(alerts_rules.rule_settings().values()),
+                'events': events[:300],
+                'total': len(events),
+                'sent': sum(1 for e in events if e.get('state') == 'sent'),
+                'failed': sum(1 for e in events if e.get('state') == 'failed'),
+                'muted_hours': alerts_rules.SILENCE_HOURS,
+                'days': days,
+            },
+        })
+
+    @bp.route('/api/system/alerts/rules', methods=['POST'])
+    @login_required_or_guest
+    def api_system_alerts_rules():
+        """开关某条预警规则：{"rule_id": "bc_spike", "enabled": false}"""
+        from services import alerts_rules
+        payload = request.get_json(silent=True) or {}
+        rule_id = str(payload.get('rule_id') or '').strip()
+        if not rule_id:
+            return jsonify({'status': 'error', 'message': '缺少 rule_id'}), 400
+        try:
+            rules = alerts_rules.set_rule_enabled(rule_id, bool(payload.get('enabled', True)))
+        except ValueError as e:
+            return jsonify({'status': 'error', 'message': str(e)}), 400
+        return jsonify({'status': 'success', 'data': {'rules': list(rules.values())}})
+
+    @bp.route('/api/system/alerts/check', methods=['POST'])
+    @login_required_or_guest
+    def api_system_alerts_check():
+        """手动巡检一次。body 可带 {"dry_run": true} 只看会命中什么。"""
+        from services import alerts_rules
+        payload = request.get_json(silent=True) or {}
+        dry_run = bool(payload.get('dry_run'))
+        try:
+            result = alerts_rules.scan_and_push(
+                dry_run=dry_run,
+                base_url=request.host_url or 'http://127.0.0.1:5000')
+        except Exception as e:
+            logger.error('手动巡检失败: %s', e, exc_info=True)
+            return jsonify({'status': 'error', 'message': f'巡检失败: {e}'}), 500
+        return jsonify({'status': 'success', 'data': result})
+
     @bp.route('/api/system-info', methods=['GET'])
 
     @login_required_or_guest
@@ -464,13 +536,11 @@ def create_api_blueprint(base_dir, static_version):
 
         data = request.get_json(silent=True) or {}
 
-        webhook = (data.get('webhook') or '').strip()
+        webhook, webhook_err = feishu_push.normalize_webhook(data.get('webhook'))
+        if webhook_err:
+            return jsonify({'status': 'error', 'error': webhook_err}), 400
 
         secret = (data.get('secret') or '').strip()
-
-        if webhook and not webhook.startswith('https://open.feishu.cn/open-apis/bot/v2/hook/'):
-
-            return jsonify({'status': 'error', 'error': 'Webhook URL 格式不正确'}), 400
 
         db.set_feishu_webhook(user['id'], webhook)
 
@@ -597,6 +667,82 @@ def create_api_blueprint(base_dir, static_version):
 
 
 
+
+    @bp.route('/api/settings/smtp/test', methods=['POST'])
+
+    def api_test_smtp():
+
+        """向当前收件人发一封测试邮件，验证 SMTP 配置真的可用。"""
+
+        user = auth.get_current_user()
+
+        if not user:
+            return jsonify({'status': 'error', 'error': '请先登录'}), 401
+
+        from services import notify_config
+
+        status = notify_config.email_status()
+
+        if not status['configured']:
+            return jsonify({'status': 'error', 'error': 'SMTP 未配置完整',
+                            'missing': status['missing']}), 400
+
+        data = request.get_json(silent=True) or {}
+
+        cfg = db.get_config('smtp_mail_config') or {}
+
+        to = (data.get('to') or cfg.get('username') or '').strip()
+
+        if not to:
+            return jsonify({'status': 'error', 'error': '收件人不能为空'}), 400
+
+        try:
+
+            import base64
+
+            from email.mime.text import MIMEText
+
+            from email.mime.multipart import MIMEMultipart
+
+            from email.header import Header
+
+            from email.utils import formataddr
+
+            password = base64.b64decode(cfg.get('password', '')).decode('utf-8') if cfg.get('password') else ''
+
+            from_name = cfg.get('from_name') or cfg['username']
+
+            msg = MIMEMultipart()
+
+            msg['From'] = formataddr((str(Header(from_name, 'utf-8')), cfg['username']))
+
+            msg['To'] = to
+
+            msg['Subject'] = Header('Potential-tools SMTP 测试', 'utf-8')
+
+            msg.attach(MIMEText('这是一封 SMTP 配置测试邮件，收到即表示日报可以正常投递。', 'plain', 'utf-8'))
+
+            server = _connect_smtp(cfg)
+
+            if password:
+                server.login(cfg['username'], password)
+
+            server.sendmail(cfg['username'], [x.strip() for x in to.split(',') if x.strip()],
+                            msg.as_string())
+
+            server.quit()
+
+            db.add_audit_log(user.get('id'), 'settings.smtp.test', target_type='config',
+                             target_id='smtp_mail_config',
+                             ip=request.remote_addr or '',
+                             user_agent=request.headers.get('User-Agent', ''),
+                             details='收件人=%s' % to)
+
+            return jsonify({'status': 'success', 'message': '测试邮件已发送给 %s' % to})
+
+        except Exception as e:
+
+            return jsonify({'status': 'error', 'error': f'发送失败: {str(e)}'}), 502
 
     def _connect_smtp(cfg):
 

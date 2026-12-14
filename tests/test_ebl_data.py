@@ -138,14 +138,14 @@ def test_payload_marks_latest_three_newest_first():
     assert payload['ok'] is True
     # 固件版本数随 EBL 数据同步变化，只约束"有足够历史可比"，不锁死具体条数
     assert payload['summary']['series_count'] >= 3
-    assert payload['summary']['latest_firmware'] == 'v1.101.17.7'
+    series = payload['series']
+    newest = series[-1]['firmware']
+    assert payload['summary']['latest_firmware'] == newest
     assert [row['firmware'] for row in payload['latest']] == [
-        'v1.101.17.7', 'v1.101.17.5', 'v1.101.17.3'
-    ]
-    series = {row['firmware']: row['ebl75_days'] for row in payload['series']}
-    assert payload['latest'][0]['delta'] == round(
-        series['v1.101.17.7'] - series['v1.101.17.5'], 2
-    )
+        row['firmware'] for row in series[-3:]
+    ][::-1]
+    values = {row['firmware']: row['ebl75_days'] for row in series}
+    assert payload['latest'][0]['delta'] == round(values[newest] - series[-2]['ebl75_days'], 2)
 
 
 def test_report_lines_are_self_contained_and_never_raise():

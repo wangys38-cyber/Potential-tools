@@ -3,6 +3,9 @@
 import os
 import json
 import datetime
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 # ==================== 开发阶段配置 ====================
@@ -95,6 +98,7 @@ def _datetime_str_to_date(value):
             try:
                 return datetime.datetime.strptime(s, fmt).date()
             except Exception:
+                logger.debug("[silent] _datetime_str_to_date 忽略异常", exc_info=True)
                 continue
         return None
     except Exception:

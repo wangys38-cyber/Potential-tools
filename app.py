@@ -94,11 +94,11 @@ def _get_static_version():
                 if mtime > max_mtime:
                     max_mtime = mtime
             except Exception:
-                pass
+                logger.warning("[silent] _get_static_version 忽略异常", exc_info=True)
         if max_mtime > 0:
             base_ver += '-' + str(int(max_mtime))
     except Exception:
-        pass
+        logger.warning("[silent] _get_static_version 忽略异常", exc_info=True)
     return base_ver
 
 _STATIC_VERSION = _get_static_version()
@@ -107,6 +107,10 @@ _BOOT_TS = time.time()   # 进程启动时刻：启动后 10 分钟内页面响�
 # 应用版本号：唯一来源见 version.py（P4 版本治理）
 from version import APP_VERSION
 _app_start_time = __import__('time').time()
+
+# 知识库模型（embedding + reranker）预热状态：端口先可用，模型在后台线程加载。
+_KB_STATE = {'state': 'loading', 'ready_at': None, 'error': ''}
+_BOOT_SECONDS = None
 
 _LOG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'logs')
 try:
@@ -203,6 +207,10 @@ app.wsgi_app = WhiteNoise(
     root=static_dir,
     prefix='/static/',
     max_age=31536000 if _is_production else 0,  # 生产环境缓存1年，开发环境不缓存
+    # 开发环境打开 autorefresh：WhiteNoise 默认在启动时快照文件大小，
+    # 之后直接改 js/css 会拿到「按旧长度截断」的响应（表现为改了不生效、
+    # 浏览器报 Invalid or unexpected token），只能靠重启进程绕开。
+    autorefresh=not _is_production,
 )
 
 # 生产环境优化：关闭模板自动重载（避免每次请求检查文件修改时间）
@@ -266,7 +274,11 @@ def inject_user():
     # 快速检查 session，避免无谓的字典构造
     csrf_token = security.generate_csrf_token()
     from version import version_label
-    base = dict(VERSION_LABEL=version_label('v'), VERSION_SHORT=version_label(''))
+    from services import org_profile
+    base = dict(VERSION_LABEL=version_label('v'), VERSION_SHORT=version_label(''),
+                # 前端只拿到展示所需的最小信息（临时账号前缀），不含域名等敏感配置
+                ORG_PROFILE={'tempPrefixes': list(org_profile.temp_prefixes())},
+                WATERMARK_BRAND=org_profile.watermark_brand())
     if not session.get('user_id'):
         return dict(base, current_user=None, is_logged_in=False, STATIC_VERSION=_STATIC_VERSION,
                     APP_VERSION=APP_VERSION, csrf_token=csrf_token)
@@ -508,7 +520,7 @@ def record_for_alerting(response):
             duration_ms = 0
         alerting.record_request(response.status_code, duration_ms)
     except Exception:
-        pass
+        logger.warning("[silent] record_for_alerting 忽略异常", exc_info=True)
     return response
 
 
@@ -627,6 +639,15 @@ def alerts_page():
     return render_template('alerts.html')
 
 
+def _edart_health():
+    """eDart 请求层计数（P1-2）：请求量、缓存命中率、限流次数。"""
+    try:
+        from services import edart_cache
+        return edart_cache.stats()
+    except Exception:
+        return {'enabled': False}
+
+
 @app.route('/health')
 def health_check():
     """健康检查端点 — 无需认证，返回应用状态详情"""
@@ -652,6 +673,12 @@ def health_check():
             'memory_mb': round(mem_info.rss / 1024 / 1024, 1),
             'cpu_percent': process.cpu_percent(interval=0.1),
             'cache_entries': len(ttl_cache._cache) if 'ttl_cache' in dir() else 0,
+            'components': {
+                'knowledge': _KB_STATE.get('state', 'unknown'),
+            },
+            'edart': _edart_health(),
+            'boot_seconds': _BOOT_SECONDS,
+            'knowledge_ready_at': _KB_STATE.get('ready_at'),
             'timestamp': int(time.time())
         }), 200
     except Exception as e:
@@ -1200,7 +1227,7 @@ def open_api_projects():
                 if filename.endswith('.json'):
                     projects.append({'project_key': filename.replace('.json', ''), 'has_cache': True})
     except Exception:
-        pass
+        logger.warning("[silent] open_api_projects 忽略异常", exc_info=True)
     return jsonify({'projects': projects, 'total': len(projects)})
 
 
@@ -1325,7 +1352,7 @@ def _get_template_mtime(template_name):
         if os.path.isfile(tpl_path):
             return int(os.path.getmtime(tpl_path))
     except Exception:
-        pass
+        logger.warning("[silent] _get_template_mtime 忽略异常", exc_info=True)
     return 0
 
 def cached_render(template_name, **context):
@@ -1544,6 +1571,64 @@ def excel_weekly_page():
     """Excel 周报页面"""
     return render_template('excel_weekly.html', nav_title='Excel 周报自动生成')
 
+def _watchdog_alive():
+    """检查 watchdog.ps1 是否在运行（用于应用侧反向守护）。"""
+    try:
+        import psutil
+        for proc in psutil.process_iter(['cmdline']):
+            try:
+                cmdline = proc.info.get('cmdline') or []
+                if any('watchdog.ps1' in str(part).lower() for part in cmdline):
+                    return True
+            except Exception:
+                logger.warning("[silent] _watchdog_alive 忽略异常", exc_info=True)
+                continue
+    except Exception:
+        return True  # 无法检测时不做干预，避免误拉起
+    return False
+
+
+def _start_watchdog_guard():
+    """应用侧反向守护：watchdog 被结束后 60 秒内重新拉起。
+
+    watchdog 负责监控 app.py，这里监控 watchdog，两者互保；
+    任一侧被单独结束都能在 1-4 分钟内恢复，不必人工执行计划任务。
+    """
+    def _loop():
+        import subprocess
+        ps = r'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
+        script = os.path.join(base_dir, 'scripts', 'watchdog.ps1')
+        last_spawn = 0.0
+        while True:
+            time.sleep(60)
+            if not os.path.exists(script) or _watchdog_alive():
+                continue
+            now = time.time()
+            if now - last_spawn < 180:
+                continue
+            last_spawn = now
+            try:
+                subprocess.Popen(
+                    [ps, '-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden',
+                     '-File', script],
+                    cwd=base_dir,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+                )
+                logger.warning('watchdog 未运行，已由应用侧重新拉起')
+            except Exception as e:
+                logger.warning(f'拉起 watchdog 失败: {e}')
+
+    try:
+        import threading
+        threading.Thread(target=_loop, daemon=True).start()
+        logger.info('watchdog 互保线程已启动')
+    except Exception as e:
+        logger.warning(f'watchdog 互保线程启动失败: {e}')
+
+
 if __name__ == '__main__':
     if not _IS_SOLE_INSTANCE:
         logger.warning('检测到已有运行中的 Potential-tools 实例，本次启动退出（避免定时任务重复执行）')
@@ -1558,6 +1643,7 @@ if __name__ == '__main__':
         try:
             import threading as _th
             def _do():
+                global _KB_STATE
                 try:
                     import time as _t
                     _t.sleep(1)
@@ -1569,13 +1655,18 @@ if __name__ == '__main__':
                     get_embedding_func()      # 预热embedding模型
                     get_rerank_model()        # 预热reranker模型
                     kb.query('项目计划排期成员名单', top_k=3)  # 触发完整检索链路
+                    _KB_STATE['state'] = 'ready'
+                    _KB_STATE['ready_at'] = int(_t.time())
                     logger.info("知识库模型预热完成(embedding+reranker)")
                 except Exception as e:
+                    _KB_STATE['state'] = 'error'
+                    _KB_STATE['error'] = str(e)
                     logger.warning(f"知识库预热失败(可忽略): {e}")
             _th.Thread(target=_do, daemon=True).start()
         except Exception:
-            pass
+            logger.warning("[silent] _warmup_kb 忽略异常", exc_info=True)
     _warmup_kb()
+    _start_watchdog_guard()
 
     # 启动项目状态定时自动刷新（每天 12:00 / 18:00 / 00:00）
     try:
@@ -1599,9 +1690,19 @@ if __name__ == '__main__':
     except Exception as e:
         logger.warning(f'数据源定时拉取启动失败(可忽略): {e}')
 
+    # 系统主动预警（日报漏发 / 快照过期 / BC 突增 / Gate 逾期 / 投递连续失败）
+    # 只提醒不补发；同一条 6 小时内不重复推
+    try:
+        from services import alerts_rules
+        alerts_rules.start_loop(base_url=os.environ.get('PT_BASE_URL', 'http://127.0.0.1:5000'))
+    except Exception as e:
+        logger.warning(f'系统预警巡检启动失败(可忽略): {e}')
+
     # Windows 虚拟环境下 Werkzeug reloader 子进程会丢失 venv 的 site-packages（导致 playwright 等依赖找不到），
     # 因此本地开发保留 debug 错误页但关闭自动重载；生产环境用 WSGI 服务器
     # 局域网共享：默认关闭 Werkzeug 调试器（debug 模式下调试控制台对同网段可见，
     # 属于明显攻击面）。需要排查问题时显式设置 PT_DEBUG=1。
     _debug = os.environ.get('PT_DEBUG') == '1' and not _is_production
+    _BOOT_SECONDS = round(time.time() - _app_start_time, 1)
+    logger.info(f'启动完成，端口 {port} 即将监听，用时 {_BOOT_SECONDS}s；知识库模型后台预热中')
     app.run(host='0.0.0.0', port=port, debug=_debug, use_reloader=False)

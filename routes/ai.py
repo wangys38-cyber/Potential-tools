@@ -550,7 +550,7 @@ def run_agent_manually():
         try:
             service, _ = _get_user_ai_config(user_id)
         except Exception:
-            pass
+            logger.warning("读取用户 AI 配置失败，本次 Agent 运行不使用模型", exc_info=True)
 
         # 执行分析
         result = ai_agent_service.run_agent_analysis(user_id, config, service)
@@ -730,7 +730,7 @@ def generate_report():
     try:
         service, _ = _get_user_ai_config(user_id)
     except Exception:
-        pass
+        logger.warning("读取用户 AI 配置失败，报告按模板生成", exc_info=True)
 
     report = report_generator.generate_report(issues, daily_data, template, service)
     return jsonify({'status': 'success', 'report': report})
@@ -806,9 +806,10 @@ def run_report_schedule(schedule_id):
                     if issues:
                         break
                 except Exception:
+                    logger.debug("历史数据解析失败，跳过该条记录", exc_info=True)
                     continue
     except Exception:
-        pass
+        logger.warning("读取历史数据失败，本次推送无法回填 CR 明细", exc_info=True)
 
     if not issues:
         return jsonify({'status': 'error', 'error': '没有可分析的 CR 数据，请先上传 CR 数据'}), 400
@@ -823,7 +824,7 @@ def run_report_schedule(schedule_id):
     try:
         service, _ = _get_user_ai_config(user_id)
     except Exception:
-        pass
+        logger.warning("读取用户 AI 配置失败，计划推送按模板生成", exc_info=True)
 
     # 获取 SMTP 配置
     from db import get_config

@@ -1,0 +1,68 @@
+/* 外部依赖台账卡片：极简表格 + 单行录入 */
+.pa-dep-form {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1fr 1fr 1fr auto;
+  gap: 8px;
+  align-items: center;
+  padding: 12px 0 14px;
+  border-bottom: 1px solid rgba(238, 240, 245, 0.06);
+}
+
+.pa-dep-form input,
+.pa-dep-form select {
+  background: transparent;
+  border: 1px solid rgba(238, 240, 245, 0.12);
+  border-radius: 8px;
+  color: #eef0f5;
+  font-size: 12px;
+  padding: 7px 9px;
+  outline: none;
+  min-width: 0;
+}
+
+.pa-dep-form input::placeholder { color: #6b7280; }
+.pa-dep-form input:focus,
+.pa-dep-form select:focus { border-color: rgba(238, 240, 245, 0.34); }
+
+.pa-dep-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+
+.pa-dep-table th {
+  text-align: left;
+  font-weight: 500;
+  color: #7a8296;
+  padding: 9px 8px;
+  border-bottom: 1px solid rgba(238, 240, 245, 0.06);
+  white-space: nowrap;
+}
+
+.pa-dep-table td {
+  padding: 9px 8px;
+  border-bottom: 1px solid rgba(238, 240, 245, 0.04);
+  color: #cfd4de;
+  vertical-align: middle;
+}
+
+.pa-dep-table td.num { font-variant-numeric: tabular-nums; color: #a3a9b8; }
+
+.pa-dep-state { font-size: 11px; padding: 2px 7px; border-radius: 999px; white-space: nowrap; }
+.pa-dep-state.ok { color: #7a8296; border: 1px solid rgba(238, 240, 245, 0.12); }
+.pa-dep-state.due_soon { color: #d9a05b; border: 1px solid rgba(217, 160, 91, 0.32); }
+.pa-dep-state.late { color: #d9a05b; border: 1px solid rgba(217, 160, 91, 0.5); }
+.pa-dep-state.breached { color: #e5484d; border: 1px solid rgba(229, 72, 77, 0.5); }
+
+.pa-dep-act {
+  background: none;
+  border: none;
+  color: #7a8296;
+  font-size: 12px;
+  cursor: pointer;
+  padding: 2px 6px;
+}
+.pa-dep-act:hover { color: #eef0f5; }
+.pa-dep-act.danger:hover { color: #e5484d; }
+
+.pa-dep-empty { color: #7a8296; font-size: 12px; padding: 16px 2px; }
+
+@media (max-width: 900px) {
+  .pa-dep-form { grid-template-columns: 1fr 1fr; }
+}

@@ -18,7 +18,7 @@ def test_list_tasks_does_not_advance_overdue_next_run(monkeypatch):
     }
     updates = []
 
-    monkeypatch.setattr(scheduler_routes.sched, "get_all_tasks", lambda: [overdue_task])
+    monkeypatch.setattr(scheduler_routes.sched, "list_tasks", lambda user=None: [overdue_task])
     monkeypatch.setattr(
         scheduler_routes.sched,
         "update_task",

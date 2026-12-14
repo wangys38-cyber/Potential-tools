@@ -61,10 +61,12 @@
 
   function shortDev(raw) {
     var name = String(raw || '').split('@')[0];
-    ['zhouhaismart_', 'extlenovo_'].forEach(function (pre) {
-      if (name.indexOf(pre) === 0) name = name.slice(pre.length);
-    });
-    return name.replace(/_tmp/g, '');
+    var org = window.__ORG_PROFILE__ || {};
+    var prefixes = org.tempPrefixes || [];
+    for (var i = 0; i < prefixes.length; i++) {
+      if (name.indexOf(prefixes[i]) === 0) { name = name.slice(prefixes[i].length); break; }
+    }
+    return name.replace(/_tmp$/i, '');
   }
 
   function crRowHtml(it) {
@@ -462,16 +464,21 @@
       '<section class="ops-panel ops-section pa-ledger-card">' +
         '<div class="pa-ledger-head">' +
           '<div><h3>行动台账</h3>' +
-            '<div class="pa-ledger-sub">跨期结转、逾期与关闭，只读视图</div></div>' +
+            '<div class="pa-ledger-sub">跨期结转、逾期与关闭，只读视图</div>' +
+            '<div class="pa-ledger-sub" id="paLedgerCommitNote"></div></div>' +
           '<div class="pa-ledger-kpis" id="paLedgerKpis">' +
             '<span><b id="paLedgerOpen">–</b> open</span>' +
             '<span class="warn"><b id="paLedgerOverdue">–</b> overdue</span>' +
             '<span class="ok"><b id="paLedgerCleared">–</b> cleared</span>' +
+            '<span><b id="paLedgerRate">–</b> 兑现率</span>' +
           '</div>' +
         '</div>' +
         '<div class="pa-ledger-table" id="paLedgerTable"></div>' +
         '<div class="pa-ledger-empty" id="paLedgerEmpty">暂无行动台账；生成一次日报后开始记录。</div>' +
-      '</section>';
+      '</section>' +
+
+      /* 外部依赖：人工维护的因果台账，回答「Gate 为什么在滑」 */
+      '<section class="ops-panel ops-section" id="paDepsCard"></section>';
 
     var more = $('paOpsDetailMore');
     if (more) {
@@ -481,6 +488,7 @@
       });
     }
     if (window.PaActionLedger) window.PaActionLedger.load(snap.project_key);
+    if (window.PaDependencies) window.PaDependencies.load(snap.project_key);
 
     /* BC 表整行：点开该模块的未解决 CR，并定位到这一条 */
     var bctable = box.querySelector('.ops-bc-table') || box;

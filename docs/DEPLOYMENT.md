@@ -9,6 +9,15 @@ Potential Tools 支持多种部署方式：
 
 线上地址：https://wangys666.top
 
+## 生产环境（v11.1.0 起）
+
+- **唯一生产**：`D:\Potential-tools`（Windows 本地，`http://127.0.0.1:5000`）。
+- **云主机已下线**：`9.103.250.244` 上的旧部署已停止，目录只保留只读快照，不再接收定时任务；快照说明见该项目目录下 `DEPLOYMENT_STOPPED.md`。
+- **升级**：`.\scripts\deploy_local.ps1 -Source <zip或目录> -Version 11.1.0`。脚本会备份 `data/users.db` 与调度 JSON、把当前代码快照到 `releases/`，升级后 60 秒健康校验，失败自动回滚。
+- **先试跑**：加 `-DryRun` 只校验源版本，不改文件、不重启。
+- **不要再在云主机启动**：两套数据会再次漂移，任务会重复执行。
+- **计划任务提权（可选）**：当前账号未提权，无法给 `PotentialToolsServer` 写 5 分钟重复触发；需要时以管理员身份执行 `docs/RELIABILITY_DRILLS.md` 中的命令。
+
 ## 环境要求
 
 - Python 3.11+
