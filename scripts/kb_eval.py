@@ -190,6 +190,9 @@ def main():
 
     if args.no_rerank:
         KB._RERANK_DISABLED = True
+    else:
+        # 生产默认不加载 reranker（KB_RERANK_ENABLED=0）；评测要测 rerank 就显式打开。
+        KB.KB_RERANK_ENABLED = True
 
     kb = KB.KnowledgeBase(user_id=args.user_id)
     try:

@@ -1,5 +1,13 @@
 # Potential-tools 更新日志
 
+# v13.0.2 — 2026-12-14
+
+## 生产默认关闭 reranker：省 1.5GB 常驻、问答快约 20 倍
+
+- `KB_RERANK_ENABLED`（默认 `0`）：生产不再加载 `bge-reranker-base`。依据是 P1-3 的实测——NFC 主题 recall 0.70→0.80，但 MRR 0.570→0.362、top1 0.300→0.100，单条 165ms→4084ms，模型本身常驻 1.06GB。
+- `scripts/kb_eval.py` 的 `--rerank` 会显式打开，A/B 随时可复现；`--no-rerank` 行为不变。
+- 实测预热完成后的常驻内存 **3720MB → 2220MB**（省 1.5GB，模型释放后更低）。空闲释放机制（`KB_IDLE_UNLOAD_SECONDS`，默认 60 分钟）保留。
+
 # v13.0.1 — 2026-12-14
 
 ## 知识库召回第二轮：0.820 → 0.920

@@ -384,6 +384,8 @@ def get_embedding_func():
 
 
 _RERANK_DISABLED = False      # 加载失败一次后不再重试，避免每次查询都白等一遍
+# 生产默认不加载 reranker：实测负收益，且常驻多占 ~1.06GB（见 get_rerank_model 注释）。
+KB_RERANK_ENABLED = os.environ.get("KB_RERANK_ENABLED", "0").lower() in ("1", "true", "yes", "on")
 _INLINE_BINARY = re.compile(r'data:image/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]{200,}')
 
 
@@ -412,6 +414,11 @@ def get_rerank_model():
         touch_model_use()
         return _rerank_model
     if _RERANK_DISABLED:
+        return None
+    if not KB_RERANK_ENABLED:
+        # 默认关闭：实测 rerank 是负收益（NFC 主题 recall 0.70→0.80，但 MRR 0.570→0.362、
+        # top1 0.300→0.100，单条 165ms→4084ms），而且 bge-reranker-base 常驻要吃 1.06GB。
+        # 需要 A/B 时设 KB_RERANK_ENABLED=1 再打开。
         return None
     try:
         from sentence_transformers import CrossEncoder
