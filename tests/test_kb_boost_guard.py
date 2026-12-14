@@ -71,7 +71,7 @@ def test_cap_boosted_limits_docs_and_demotes_rest():
     kept_docs = {c["metadata"]["doc_id"] for c in kept}
     assert len(kept_docs) == 3, "boosted 最多占 min(3, top_k-1) 个名额"
     assert len({c["metadata"]["doc_id"] for c in rest}) == 8, "落选者必须回到 normal 参赛"
-    assert all(c["score"] == 1.98 for c in rest if c["source"].endswith("+demoted"))
+    assert all(c["score"] == 1.9 for c in rest if c["source"].endswith("+demoted"))
     assert any(c["metadata"]["doc_id"] == "doc_plain" for c in rest)
 
 

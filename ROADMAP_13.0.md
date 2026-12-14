@@ -167,6 +167,14 @@
 - rerank 实测为负收益：单条 165ms → 4084ms、MRR 0.570 → 0.362、top1 0.300 → 0.100，因此回归口径定为 `--no-rerank`，生产是否保留 reranker 另行 A/B。
 - 仍未命中 9 条，已在基线文档逐条定性（metric boost 名额、项目快照 2.2 抢答、schedule 触发词表、3 条疑似库内无答案）。
 
+**第二轮（13.0.1，2026-12-14 晚）**：把上面 5 条"检索缺陷"全部修掉，召回 **0.820 → 0.920**，未命中从 9 条收敛到 4 条（3 条疑似库内无答案 + 1 条问题过泛）。
+
+- 指标触发不再把命中文档分数**覆盖**成 1.5/1.9（量纲高于真实 RRF 分），已有名次的 chunk 只 +0.15，仅关键词命中的给 0.5 基础分。
+- 指标白名单补 `pwr/power/battery/电池/电源`（`Power_Management_HLD` 原来命不中），同一文档按「问题英文词命中数 → 正文长度」挑 best chunk，HLD/FR/SPEC 给 1.20 保底分。
+- 问题含「模拟/仿真/simulation」时允许 `Schedule Simulation` 入池并给 2.1 分；`_cap_boosted` 排序新增 `sim` 优先级。
+- 落选者降级分 1.98 → 1.90（1.98 高于绝大多数 RRF 分，属"假降级"）。
+- `tech_intent` 补「依赖关系 / 跨模块 / 冲突报告 / 评审结论 / 评审记录 / 规格书 / 需求文档」。
+
 **风险**：样本偏差 → 50 条覆盖 5 主题，每月补 10 条；期望文档由人工确认，不用模型自评。
 
 ---
@@ -259,7 +267,7 @@ P0 三项是硬承诺；P1 若延期，先发 P0 + 静默异常治理，其余�
 | P0-3 主动预警 | 已完成 | `services/alerts_rules.py`、`/scheduler` 第 4 个 tab | 5 条规则 + 6 小时静默 + 飞书直推；真发 5 条全部成功，重跑 `muted=5` |
 | P1-1 静默异常治理 | 已完成 | `services/safe.py`、`scripts/silent_except_audit.py`、`tests/test_silent_except_guard.py` | 宽泛静默异常 **65 → 0**，基线清零并加守护；critical 路径（EBL / 调度 / 快照 / 日报 / 投递）零容忍 |
 | P1-2 eDart 请求收敛 | 已完成 | `services/edart_cache.py`、`services/jira_client.py`、`scripts/edart_jql_profile.py` | 单轮日报 `/search` 页数 **6 → 2（-67%）**，429 **3 → 0**，耗时 26.9s → 12.4s；`/health` 暴露 `edart` 计数 |
-| P1-3 检索评测集 | 已完成 | `tests/fixtures/kb_eval.jsonl`、`scripts/kb_eval.py`、`docs/kb_eval_baseline.md`、`tests/test_kb_boost_guard.py` | 50 条 × 5 主题，全量 29.9s 不调 LLM；**recall@5 0.820 / MRR 0.567 / top1 0.420**；修掉排期与指标触发器"全量入池挤空精排名额"的 bug（0.560 → 0.820）；rerank 实测负收益，回归口径改 `--no-rerank` |
+| P1-3 检索评测集 | 已完成 | `tests/fixtures/kb_eval.jsonl`、`scripts/kb_eval.py`、`docs/kb_eval_baseline.md`、`tests/test_kb_boost_guard.py` | 50 条 × 5 主题，全量 31.3s 不调 LLM；**recall@5 0.920 / MRR 0.570 / top1 0.380**（13.0.1 第二轮后，初版为 0.820）；未命中 9 → 4 条；rerank 实测负收益，回归口径 `--no-rerank` |
 | P1-4 AI 用量与成本 | 已完成 | `ai_utils.usage_tag`、`services/ai/usage.py`、`/api/ai/usage`、`alerts_rules.ai_budget` | 8 类入口打标（chat/translate/vision/excel/cr/test_report/kg/tools），`summary` 按供应商/项目/用途三维聚合；月度阈值可配、超限走预警通道只提醒不阻断；设置页可见用途分布 |
 
 > P1-1 的实施口径与本文第三节略有调整：roadmap 原写"53 处"，按 AST 宽口径（`except:` / `except Exception` 且函数体仅 `pass`/`continue`）实测 65 处；采取"critical 逐处人工改 + 其余补 debug 留痕"的方式一次清零，而非长期挂白名单。收窄到 `ValueError` 的写法不计入违规。

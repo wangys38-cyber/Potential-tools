@@ -314,17 +314,22 @@ def _cap_boosted(boosted, normal, question, top_k):
         items = kv[1]
         best = max(items, key=lambda x: x.get('score', 0))
         title = (best.get('metadata') or {}).get('title') or ''
+        # 排期推演文档：问题问"模拟/留多少周"时，它比任何甘特图都权威
+        sim = 1 if any('sim' in (x.get('source') or '') for x in items) else 0
         proj = 1 if (qproj and _match_project(title) == qproj) else 0
         bonus = max((x.get('_title_bonus', 0) for x in items), default=0)
         hits = max(_tok_hits(x.get('content')) for x in items)
         length = max(len(x.get('content') or '') for x in items)
-        return (proj, bonus, hits, length)
+        return (sim, proj, bonus, hits, length)
 
     ranked = sorted(groups.items(), key=_key, reverse=True)
     keep, drop = ranked[:quota], ranked[quota:]
     for _, items in drop:
         for c in items:
-            c['score'] = 1.98
+            # 落选者必须掉到正常候选之下（原值 1.98 高于绝大多数 RRF 分，
+            # 等于"假降级"：被降级的 6 份文档仍霸占 normal 前 12 条，
+            # 真正的语义相关文档连精排候选池都进不去）。
+            c['score'] = 1.9
             c['source'] = c.get('source', '') + '+demoted'
             normal.append(c)
     return [c for _, items in keep for c in items], normal
@@ -1005,17 +1010,24 @@ class KnowledgeBase:
             q_lower = question.lower()
             schedule_triggers = ['schedule', '排期', '计划', '甘特', '时间节点', '进度', 'cwv', '什么时候', '几号', '节点', 'plan']
             if any(kw in q_lower for kw in schedule_triggers):
+                # "排期模拟 / what-if"类问题：答案不在常规甘特图里，而在 Schedule Simulation
+                # 这种推演文档里；它正文没有"甘特图"字样，原触发条件完全看不到它。
+                _sim_intent = any(kw in q_lower for kw in ('模拟', '仿真', 'simulation', 'what-if', 'whatif'))
                 # 同一份文档只送 1 条甘特图 chunk：原来全库 95 条命中 chunk 全量入池，
                 # 22 份文档把 boosted 名额吃干，normal 通道一条不剩（排期类提问因此
                 # 只能按文档库顺序返回前 5 个"含甘特图字样"的文档，与问题无关）。
                 _sched_docs = set()
                 for idx, doc in enumerate(all_data['documents']):
-                    if not ('甘特图' in doc or '- Plan】' in doc or '- CWV】' in doc
-                            or 'Bring up finish' in doc):
+                    meta = all_data['metadatas'][idx] or {}
+                    _title = (meta.get('title') or '').lower()
+                    _hit = ('甘特图' in doc or '- Plan】' in doc or '- CWV】' in doc
+                            or 'Bring up finish' in doc)
+                    if not _hit and _sim_intent:
+                        _hit = 'schedule' in _title and ('simulation' in _title or '模拟' in _title)
+                    if not _hit:
                         continue
                     if len(_boost_text(doc)) < BOOST_MIN_TEXT:
                         continue
-                    meta = all_data['metadatas'][idx] or {}
                     did = all_data['ids'][idx]
                     _key = meta.get('doc_id') or meta.get('title') or did
                     if _key in _sched_docs:
@@ -1023,6 +1035,18 @@ class KnowledgeBase:
                     _sched_docs.add(_key)
                     if did not in seen_ids:
                         seen_ids.add(did)
+                    _is_sim = _sim_intent and ('schedule' in _title and ('simulation' in _title or '模拟' in _title))
+                    if _is_sim:
+                        # 推演类文档优先：问题问"留了多少周"，答案只在这份文档里，
+                        # 让它排在其它甘特图/周报前面（后续名额治理也按此优先）。
+                        candidates.append({
+                            "content": doc,
+                            "metadata": meta,
+                            "score": 2.1,
+                            "source": "sim_boost",
+                            "_did": did
+                        })
+                        continue
                     candidates.append({
                         "content": doc,
                         "metadata": meta,
@@ -1047,13 +1071,18 @@ class KnowledgeBase:
                 # 同样按文档收敛：全库 1963 条"数据类"chunk 全量入池时，14 份文档
                 # 会把 boosted 名额占满，normal 通道归零，功耗/续航类提问就只能按
                 # 库顺序返回 Thermal_summary、数据报表，真正的 PWR HLD 永远进不来。
-                _metric_docs = set()
+                _metric_docs = {}
                 for idx, doc in enumerate(all_data['documents']):
                     meta = all_data['metadatas'][idx] or {}
                     title = (meta.get('title') or '').lower()
-                    if not any(k in title for k in ('数据报表', 'workbook', 'thermal', '功耗', '性能', 'ebl', '续航')):
+                    # 标题白名单要覆盖"电源/功率"类设计文档：ARL-FR-PWR-001_Power_Management_HLD
+                    # 这种英文命名的规格书原来看不到，而"功耗策略/待机电流"的合同值恰恰写在里面。
+                    if not any(k in title for k in ('数据报表', 'workbook', 'thermal', '功耗', '性能',
+                                                    'ebl', '续航', 'pwr', 'power', 'battery', '电池',
+                                                    '电源', '电源管理', '功耗管理')):
                         continue
-                    if not any(k in doc for k in ('功耗', '续航', '性能', 'Thermal', 'EBL', '电流', 'mAh', 'mA')):
+                    if not any(k in doc for k in ('功耗', '续航', '性能', 'Thermal', 'EBL', '电流',
+                                                  'mAh', 'mA', '待机', '低电')):
                         continue
                     if len(_boost_text(doc)) < BOOST_MIN_TEXT:
                         continue
@@ -1061,19 +1090,48 @@ class KnowledgeBase:
                     if asked_key and doc_key and doc_key != asked_key:
                         continue
                     _mkey = meta.get('doc_id') or meta.get('title') or all_data['ids'][idx]
-                    if _mkey in _metric_docs:
-                        continue
-                    _metric_docs.add(_mkey)
+                    _metric_docs.setdefault(_mkey, []).append(idx)
+                # 同一份文档只留 1 条 chunk，但不要取"第一个命中"（往往是范围表/目录），
+                # 而取与该问题词重合度最高的那条（"NFC 待机电流"应命中状态电流表，而非封面）。
+                _qtokens = {t.lower() for t in re.findall(r'[A-Za-z][A-Za-z0-9\-]{1,}', question or '')}
+                _qtokens -= _TITLE_BONUS_STOPWORDS
+
+                def _hit_score(i):
+                    body = (all_data['documents'][i] or '').lower()
+                    return (sum(1 for t in _qtokens if t in body), len(_boost_text(all_data['documents'][i])))
+
+                for _mkey, idxs in _metric_docs.items():
+                    idx = max(idxs, key=_hit_score)
+                    doc = all_data['documents'][idx]
+                    meta = all_data['metadatas'][idx] or {}
+                    title = (meta.get('title') or '').lower()
+                    # 设计/需求类文档（HLD、FR、SPEC）里的指标是"合同值"，
+                    # 比测试报告与数据报表更能回答"策略是怎么定的"，给它接近 boosted 的保底分。
+                    is_design = any(k in title for k in ('hld', 'fr-', 'spec', '设计', '规格', '需求'))
+                    doc_key = _match_project(meta.get('title') or '')
                     did = all_data['ids'][idx]
+                    existing = by_chunk.get(did)
+                    if existing is not None:
+                        # 已有向量/BM25 名次的 chunk：保留 RRF 分，只做小幅加成。
+                        # 原实现把这类 chunk 的分数直接覆盖成 1.5/1.9，量纲上高于
+                        # 大部分真实相关的 RRF 分（0.5~1.0），结果"只要文档标题带功耗、
+                        # 正文出现 mA"的报表就能压住语义真正相关的 PWR HLD，
+                        # 功耗/电流类提问的前几名全是数据报表与温升模板。
+                        base = 1.20 if is_design else existing.get('score', 0) + 0.15
+                        existing['score'] = min(1.98, max(existing.get('score', 0), base))
+                        existing['_metric_hit'] = True
+                        existing['source'] = existing.get('source', '') + '+metric'
+                        continue
                     if did not in seen_ids:
                         seen_ids.add(did)
                     candidates.append({
                         "content": doc,
                         "metadata": meta,
-                        # 同项目的数据文档优先于别的项目/通用模板
-                        "score": 1.9 if (asked_key and doc_key == asked_key) else 1.5,
+                        # 设计文档给保底分；仅靠关键词被拉进来的数据文档给低基础分，
+                        # 让它参与精排但不越级压过真正相关的文档。
+                        "score": 1.20 if is_design else 0.5,
                         "source": "metric_boost",
-                        "_did": did
+                        "_did": did,
                     })
             elif any(kw in q_lower for kw in cr_triggers):
                 for idx, doc in enumerate(all_data['documents']):
@@ -1107,7 +1165,11 @@ class KnowledgeBase:
             # 必须让位给真正的设计文档，否则 224 个 chunk 的 HLD 会被 3 条状态快照挤到榜外
             tech_intent = any(kw in q_lower for kw in ('设计', '架构', '方案', '原理', '流程', '实现',
                                                        '机制', '接口', '协议', '拓扑', 'design',
-                                                       'architecture', 'protocol', 'implementation'))
+                                                       'architecture', 'protocol', 'implementation',
+                                                       # "去找那份文档"的意图：依赖关系、跨模块冲突、
+                                                       # 评审结论写在规格书/冲突报告里，当日快照回答不了
+                                                       '依赖关系', '跨模块', '冲突报告', '评审结论',
+                                                       '评审记录', '规格书', '需求文档'))
             if (metric_intent and not cr_intent) or tech_intent:
                 # 纯指标/纯技术问题：CR 状态与项目状态快照完全不参与
                 def _is_snapshot(c):

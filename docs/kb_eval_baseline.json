@@ -1,21 +1,16 @@
 {
-  "generated_at": "2026-12-14 18:18:28",
+  "generated_at": "2026-12-14 18:59:42",
   "top_k": 5,
   "rerank": false,
   "chunks": 19920,
-  "elapsed_seconds": 29.9,
+  "elapsed_seconds": 31.3,
   "summary": {
     "samples": 50,
-    "recall": 0.82,
-    "mrr": 0.567,
-    "top1": 0.42,
-    "avg_ms": 254.4,
+    "recall": 0.92,
+    "mrr": 0.5703,
+    "top1": 0.38,
+    "avg_ms": 284.5,
     "misses": [
-      "nfc-03",
-      "nfc-09",
-      "nfc-10",
-      "ebl-08",
-      "plan-03",
       "plan-08",
       "gate-04",
       "gate-05",
@@ -25,34 +20,27 @@
   "topics": {
     "NFC": {
       "samples": 10,
-      "recall": 0.7,
-      "mrr": 0.57,
+      "recall": 1.0,
+      "mrr": 0.67,
       "top1": 0.5,
-      "avg_ms": 164.6,
-      "misses": [
-        "nfc-03",
-        "nfc-09",
-        "nfc-10"
-      ]
+      "avg_ms": 192.1,
+      "misses": []
     },
     "EBL": {
       "samples": 10,
-      "recall": 0.9,
-      "mrr": 0.9,
-      "top1": 0.9,
-      "avg_ms": 245.9,
-      "misses": [
-        "ebl-08"
-      ]
+      "recall": 1.0,
+      "mrr": 0.7167,
+      "top1": 0.6,
+      "avg_ms": 255.2,
+      "misses": []
     },
     "排期": {
       "samples": 10,
-      "recall": 0.8,
-      "mrr": 0.4667,
-      "top1": 0.3,
-      "avg_ms": 384.6,
+      "recall": 0.9,
+      "mrr": 0.5667,
+      "top1": 0.4,
+      "avg_ms": 396.2,
       "misses": [
-        "plan-03",
         "plan-08"
       ]
     },
@@ -61,7 +49,7 @@
       "recall": 0.8,
       "mrr": 0.4583,
       "top1": 0.2,
-      "avg_ms": 337.9,
+      "avg_ms": 385.6,
       "misses": [
         "gate-04",
         "gate-05"
@@ -72,7 +60,7 @@
       "recall": 0.9,
       "mrr": 0.44,
       "top1": 0.2,
-      "avg_ms": 139.0,
+      "avg_ms": 193.4,
       "misses": [
         "cert-07"
       ]
@@ -84,7 +72,7 @@
       "topic": "NFC",
       "query": "NFC 支付功能的需求规格里支持哪些卡类型和场景？",
       "rank": 1,
-      "ms": 166.5,
+      "ms": 168.1,
       "top_titles": [
         "ARL-FR-PAY-001-NFC-Payment-V1.0.0-2026-10-28-Draft",
         "NFC System Archimate",
@@ -98,7 +86,7 @@
       "topic": "NFC",
       "query": "NFC 刷卡时和手机侧的 BLE 通道是怎么配合的？",
       "rank": 1,
-      "ms": 161.0,
+      "ms": 151.1,
       "top_titles": [
         "ARL-FR-PAY-001-NFC-Payment-V1.0.0-2026-10-28-Draft",
         "ARL-FR-AI-002-Wake-Word-V1.0.0-20261030",
@@ -111,13 +99,13 @@
       "id": "nfc-03",
       "topic": "NFC",
       "query": "NFC 支付在电量偏低时的功耗策略是怎么定的？",
-      "rank": null,
-      "ms": 186.0,
+      "rank": 3,
+      "ms": 225.0,
       "top_titles": [
         "Atlas_26_SW Dev - Living",
-        "AIW功耗与温升全场景查询及周报生成Prompt_v3.0",
-        "AIW功耗数据统计",
-        "harmony AI note 场景功耗状态梳理",
+        "ARL-FR-PAY-001-NFC-Payment-V1.0.0-2026-10-28-Draft",
+        "ARL-FR-PWR-001_Power_Management_HLD_1.0.1",
+        "ARL-FR-SYS-001_PowerOnOff_Reset_v0.2.13_20261023_ZH-CN",
         "Harmony_W55665_DVT阶段功耗测试报告_FAIL_20261028(2)"
       ]
     },
@@ -126,7 +114,7 @@
       "topic": "NFC",
       "query": "Arceau Lite 的 NFC 支付开发进度到哪个阶段了？",
       "rank": 2,
-      "ms": 164.5,
+      "ms": 192.0,
       "top_titles": [
         "Arceau_27_SWPD_Workbook_W34-WANGYS38-4G6YD8",
         "Arceau_Lite_27_SWPD_Executive_Summary_W50",
@@ -140,7 +128,7 @@
       "topic": "NFC",
       "query": "Atlas 项目的 NFC 功能状态是什么？",
       "rank": 5,
-      "ms": 150.0,
+      "ms": 147.5,
       "top_titles": [
         "项目状态 - Atlas（EKATLAS）",
         "ARL-FR-PAY-001-NFC-Payment-V1.0.0-2026-10-28-Draft",
@@ -154,7 +142,7 @@
       "topic": "NFC",
       "query": "NFC 支付需要过哪些认证，认证项在需求里怎么写的？",
       "rank": 1,
-      "ms": 135.0,
+      "ms": 208.1,
       "top_titles": [
         "ARL-FR-PAY-001-NFC-Payment-V1.0.0-2026-10-28-Draft",
         "Arceau Lite_27_SW Dev - Living",
@@ -168,7 +156,7 @@
       "topic": "NFC",
       "query": "NFC 天线设计和整机结构之间有哪些冲突点？",
       "rank": 1,
-      "ms": 125.0,
+      "ms": 194.1,
       "top_titles": [
         "Arceau_HLD_Cross_Module_Conflicts_Report",
         "NFC System Archimate",
@@ -182,7 +170,7 @@
       "topic": "NFC",
       "query": "NFC 支付过程中的数据保护要求是什么？",
       "rank": 1,
-      "ms": 144.5,
+      "ms": 176.0,
       "top_titles": [
         "ARL-FR-PAY-001-NFC-Payment-V1.0.0-2026-10-28-Draft",
         "Arceau_Lite_27_SWPD_Workbook",
@@ -195,28 +183,28 @@
       "id": "nfc-09",
       "topic": "NFC",
       "query": "跨模块冲突报告里 NFC 和其他模块的依赖关系怎么描述？",
-      "rank": null,
-      "ms": 194.2,
+      "rank": 3,
+      "ms": 244.5,
       "top_titles": [
-        "项目状态 - Arceau_lite（EKARCEAULT）",
-        "项目状态 - Harmony（EKHARMONY）",
-        "项目状态 - Atlas（EKATLAS）",
         "ARL-FR-PAY-001-NFC-Payment-V1.0.0-2026-10-28-Draft",
-        "NFC System Archimate"
+        "NFC System Archimate",
+        "Arceau_HLD_Cross_Module_Conflicts_Report",
+        "Atlas_26_SW Dev - Living",
+        "AIW_HLD_TEMPLATE-Living"
       ]
     },
     {
       "id": "nfc-10",
       "topic": "NFC",
       "query": "NFC 待机和刷卡时的电流分别是多少？",
-      "rank": null,
-      "ms": 219.0,
+      "rank": 3,
+      "ms": 214.5,
       "top_titles": [
         "andes(DVT)眼镜硬件测试报告1118",
         "Harmony_W55665_DVT阶段功耗测试报告_FAIL_20261028(2)",
-        "AIW功耗与温升全场景查询及周报生成Prompt_v3.0",
-        "AIW功耗数据统计",
-        "harmony AI note 场景功耗状态梳理"
+        "ARL-FR-PWR-001_Power_Management_HLD_1.0.1",
+        "ARL-FR-SYS-001_PowerOnOff_Reset_v0.2.13_20261023_ZH-CN",
+        "Atlas_26_SW Dev - Living"
       ]
     },
     {
@@ -224,27 +212,27 @@
       "topic": "EBL",
       "query": "Santos 这周的 EBL 续航数据是多少？",
       "rank": 1,
-      "ms": 268.6,
+      "ms": 225.0,
       "top_titles": [
         "Santos 数据报表",
+        "ARL-FR-PWR-001_Power_Management_HLD_1.0.1",
+        "ARL-FR-SYS-001_PowerOnOff_Reset_v0.2.13_20261023_ZH-CN",
         "AIW功耗与温升全场景查询及周报生成Prompt_v3.0",
-        "AIW功耗数据统计",
-        "Thermal_summary",
-        "Madison_27_SWPD_Workbook"
+        "Santos_26_SWPD_Executive_Summary_W38-ZHANSP1-F6FFD92"
       ]
     },
     {
       "id": "ebl-02",
       "topic": "EBL",
       "query": "Atlas 的 EBL 性能数据最近是什么趋势？",
-      "rank": 1,
-      "ms": 250.0,
+      "rank": 3,
+      "ms": 221.0,
       "top_titles": [
+        "ARL-FR-PWR-001_Power_Management_HLD_1.0.1",
+        "ARL-FR-SYS-001_PowerOnOff_Reset_v0.2.13_20261023_ZH-CN",
         "Atlas 数据报表",
-        "AIW功耗与温升全场景查询及周报生成Prompt_v3.0",
-        "AIW功耗数据统计",
-        "Thermal_summary",
-        "Madison_27_SWPD_Workbook"
+        "Atlas_26_SW Dev - Living",
+        "ARL-FR-SAFE-002_FallDetection_V0.1.2_20261103_ZH-CN"
       ]
     },
     {
@@ -252,13 +240,13 @@
       "topic": "EBL",
       "query": "Thermal 汇总里各项目的温度排名如何？",
       "rank": 1,
-      "ms": 207.4,
+      "ms": 232.0,
       "top_titles": [
         "Thermal_summary",
         "AIW功耗与温升全场景查询及周报生成Prompt_v3.0",
-        "AIW功耗数据统计",
-        "harmony AI note 场景功耗状态梳理",
-        "Harmony_W55665_DVT阶段功耗测试报告_FAIL_20261028(2)"
+        "ARL-FR-PWR-001_Power_Management_HLD_1.0.1",
+        "ARL-FR-SYS-001_PowerOnOff_Reset_v0.2.13_20261023_ZH-CN",
+        "andes(DVT)眼镜硬件测试报告1118"
       ]
     },
     {
@@ -266,13 +254,13 @@
       "topic": "EBL",
       "query": "AIW 的功耗数据统计覆盖了哪些使用场景？",
       "rank": 1,
-      "ms": 241.5,
+      "ms": 246.5,
       "top_titles": [
         "AIW功耗数据统计",
         "AIW功耗与温升全场景查询及周报生成Prompt_v3.0",
-        "harmony AI note 场景功耗状态梳理",
-        "Harmony_W55665_DVT阶段功耗测试报告_FAIL_20261028(2)",
-        "Thermal_summary"
+        "ARL-FR-PWR-001_Power_Management_HLD_1.0.1",
+        "ARL-FR-SYS-001_PowerOnOff_Reset_v0.2.13_20261023_ZH-CN",
+        "AIW_battery"
       ]
     },
     {
@@ -280,13 +268,13 @@
       "topic": "EBL",
       "query": "Harmony DVT 阶段的功耗测试为什么判 FAIL？",
       "rank": 1,
-      "ms": 220.4,
+      "ms": 238.0,
       "top_titles": [
         "Harmony_W55665_DVT阶段功耗测试报告_FAIL_20261028(2)",
-        "harmony AI note 场景功耗状态梳理",
-        "Harmony 数据报表",
         "AIW功耗与温升全场景查询及周报生成Prompt_v3.0",
-        "AIW功耗数据统计"
+        "ARL-FR-PWR-001_Power_Management_HLD_1.0.1",
+        "ARL-FR-SYS-001_PowerOnOff_Reset_v0.2.13_20261023_ZH-CN",
+        "AIW_HLD_TEMPLATE-Living"
       ]
     },
     {
@@ -294,12 +282,12 @@
       "topic": "EBL",
       "query": "Harmony AI note 场景的功耗状态是怎么梳理的？",
       "rank": 1,
-      "ms": 240.1,
+      "ms": 252.5,
       "top_titles": [
         "harmony AI note 场景功耗状态梳理",
-        "Harmony_W55665_DVT阶段功耗测试报告_FAIL_20261028(2)",
-        "Harmony 数据报表",
         "AIW功耗数据统计",
+        "ARL-FR-PWR-001_Power_Management_HLD_1.0.1",
+        "ARL-FR-SYS-001_PowerOnOff_Reset_v0.2.13_20261023_ZH-CN",
         "AIW功耗与温升全场景查询及周报生成Prompt_v3.0"
       ]
     },
@@ -307,42 +295,42 @@
       "id": "ebl-07",
       "topic": "EBL",
       "query": "Atlas 数据报表里的电流和续航是怎么统计出来的？",
-      "rank": 1,
-      "ms": 268.6,
+      "rank": 4,
+      "ms": 268.0,
       "top_titles": [
+        "ARL-FR-PWR-001_Power_Management_HLD_1.0.1",
+        "ARL-FR-SYS-001_PowerOnOff_Reset_v0.2.13_20261023_ZH-CN",
+        "Atlas_26_SW Dev - Living",
         "Atlas 数据报表",
-        "AIW功耗与温升全场景查询及周报生成Prompt_v3.0",
-        "AIW功耗数据统计",
-        "Thermal_summary",
-        "Madison_27_SWPD_Workbook"
+        "AIW功耗数据统计"
       ]
     },
     {
       "id": "ebl-08",
       "topic": "EBL",
       "query": "EBL 的数据多久更新一次，谁在维护？",
-      "rank": null,
-      "ms": 239.4,
+      "rank": 4,
+      "ms": 270.5,
       "top_titles": [
-        "AIW功耗与温升全场景查询及周报生成Prompt_v3.0",
-        "AIW功耗数据统计",
-        "harmony AI note 场景功耗状态梳理",
-        "Harmony_W55665_DVT阶段功耗测试报告_FAIL_20261028(2)",
-        "Thermal_summary"
+        "ARL-FR-PWR-001_Power_Management_HLD_1.0.1",
+        "ARL-FR-SYS-001_PowerOnOff_Reset_v0.2.13_20261023_ZH-CN",
+        "Santos 数据报表",
+        "Atlas_26_SW Dev - Living",
+        "Andes 数据报表"
       ]
     },
     {
       "id": "ebl-09",
       "topic": "EBL",
       "query": "Santos 的待机功耗和上一版本比有没有改善？",
-      "rank": 1,
-      "ms": 266.0,
+      "rank": 3,
+      "ms": 298.5,
       "top_titles": [
+        "ARL-FR-PWR-001_Power_Management_HLD_1.0.1",
+        "ARL-FR-SYS-001_PowerOnOff_Reset_v0.2.13_20261023_ZH-CN",
         "Santos 数据报表",
-        "AIW功耗与温升全场景查询及周报生成Prompt_v3.0",
-        "AIW功耗数据统计",
-        "Thermal_summary",
-        "Madison_27_SWPD_Workbook"
+        "Santos_26_SW Dev - Living",
+        "AIW功耗与温升全场景查询及周报生成Prompt_v3.0"
       ]
     },
     {
@@ -350,13 +338,13 @@
       "topic": "EBL",
       "query": "AIW 的电池容量和续航测试结果怎么样？",
       "rank": 1,
-      "ms": 256.6,
+      "ms": 299.6,
       "top_titles": [
         "AIW功耗数据统计",
         "AIW功耗与温升全场景查询及周报生成Prompt_v3.0",
-        "harmony AI note 场景功耗状态梳理",
-        "Harmony_W55665_DVT阶段功耗测试报告_FAIL_20261028(2)",
-        "Thermal_summary"
+        "AIW_battery",
+        "ARL-FR-PWR-001_Power_Management_HLD_1.0.1",
+        "ARL-FR-SYS-001_PowerOnOff_Reset_v0.2.13_20261023_ZH-CN"
       ]
     },
     {
@@ -364,7 +352,7 @@
       "topic": "排期",
       "query": "Arceau Lite 27 的软件排期到 W50 是什么状态？",
       "rank": 1,
-      "ms": 432.1,
+      "ms": 472.6,
       "top_titles": [
         "Arceau_Lite_27_SWPD_Executive_Summary_W50",
         "Arceau_Lite_27_SWPD_Workbook_W50",
@@ -377,7 +365,7 @@
       "topic": "排期",
       "query": "Santos 26 的下一版软件什么时候发布？",
       "rank": 3,
-      "ms": 396.5,
+      "ms": 446.7,
       "top_titles": [
         "Santos_26_SWPD_Executive_Summary_W37-ZHANSP1-F6FFD92-2",
         "Santos_26_SWPD_Executive_Summary_W38-ZHANSP1-F6FFD92",
@@ -390,14 +378,13 @@
       "id": "plan-03",
       "topic": "排期",
       "query": "排期模拟里 DVT1 到 PVT 之间留了多少周？",
-      "rank": null,
-      "ms": 334.6,
+      "rank": 1,
+      "ms": 467.6,
       "top_titles": [
+        "Schedule Simulation",
         "Santos_26_SWPD_Executive_Summary_W37-ZHANSP1-F6FFD92-2",
         "Santos_26_SWPD_Executive_Summary_W38-ZHANSP1-F6FFD92",
-        "Arceau_27_SWPD_Workbook_W34-WANGYS38-4G6YD8",
-        "Arceau_Lite_27_SWPD_Executive_Summary_W50",
-        "Arceau_27_SWPD_Executive_Summary_W48"
+        "Arceau_27_SWPD_Workbook_W34-WANGYS38-4G6YD8"
       ]
     },
     {
@@ -405,7 +392,7 @@
       "topic": "排期",
       "query": "Juste 项目的里程碑计划现在还在维护吗？",
       "rank": 1,
-      "ms": 148.0,
+      "ms": 209.0,
       "top_titles": [
         "Juste_Status Tracking book",
         "Santos_26_SWPD_Executive_Summary_W37-ZHANSP1-F6FFD92-2",
@@ -419,7 +406,7 @@
       "topic": "排期",
       "query": "Andes 27 的 Bring up 完成时间是什么时候？",
       "rank": 1,
-      "ms": 425.1,
+      "ms": 452.6,
       "top_titles": [
         "Andes_27_SW Dev - Living",
         "Andes_27_SWPD_Workbook",
@@ -433,7 +420,7 @@
       "topic": "排期",
       "query": "Arceau Lite 27 计划里 W48 有哪些节点？",
       "rank": 4,
-      "ms": 499.6,
+      "ms": 388.1,
       "top_titles": [
         "Arceau_27_SWPD_Executive_Summary_W48",
         "Arceau_27_SWPD_Workbook_W48",
@@ -446,7 +433,7 @@
       "topic": "排期",
       "query": "Santos 26 的 SWPD 执行摘要里列了哪些风险？",
       "rank": 3,
-      "ms": 453.6,
+      "ms": 408.1,
       "top_titles": [
         "Santos_26_SWPD_Executive_Summary_W38-ZHANSP1-F6FFD92",
         "Santos_26_SWPD_Executive_Summary_W37-ZHANSP1-F6FFD92-2",
@@ -460,7 +447,7 @@
       "topic": "排期",
       "query": "几个项目的 Gate 时间点能不能横向对比一下？",
       "rank": null,
-      "ms": 214.0,
+      "ms": 177.5,
       "top_titles": [
         "AIW功耗与温升全场景查询及周报生成Prompt_v3.0",
         "PASHA_Status Tracking book w34",
@@ -474,7 +461,7 @@
       "topic": "排期",
       "query": "Atlas 26 的开发排期现在走到哪一步了？",
       "rank": 2,
-      "ms": 457.1,
+      "ms": 453.6,
       "top_titles": [
         "Atlas Evaulation (Archived, 2024.Q1)",
         "Atlas_26_SWPD_Workbook",
@@ -488,7 +475,7 @@
       "topic": "排期",
       "query": "Juste 2025 W17 周报里的计划完成率是多少？",
       "rank": 4,
-      "ms": 485.9,
+      "ms": 486.6,
       "top_titles": [
         "Juste_Status Tracking book",
         "Santos_26_SWPD_Executive_Summary_W37-ZHANSP1-F6FFD92-2",
@@ -502,7 +489,7 @@
       "topic": "CP1/CP0 签收",
       "query": "Arceau Lite 的 CP1 签收还差哪些项？",
       "rank": 2,
-      "ms": 396.4,
+      "ms": 402.9,
       "top_titles": [
         "Arceau Lite_27_SW Dev - Living",
         "Arceau_Lite_27_SWPD_Workbook",
@@ -516,7 +503,7 @@
       "topic": "CP1/CP0 签收",
       "query": "Juste 的 Status Tracking book 里 Gate 状态是怎么标记的？",
       "rank": 1,
-      "ms": 198.0,
+      "ms": 190.0,
       "top_titles": [
         "Juste_Status Tracking book"
       ]
@@ -526,7 +513,7 @@
       "topic": "CP1/CP0 签收",
       "query": "Pasha W34 的签收进度到哪了？",
       "rank": 2,
-      "ms": 382.3,
+      "ms": 462.5,
       "top_titles": [
         "项目状态 - Pasha（EKPASHA）",
         "PASHA_Status Tracking book w34",
@@ -539,7 +526,7 @@
       "topic": "CP1/CP0 签收",
       "query": "Atlas 26 的 CP0 签收清单里有哪些交付物？",
       "rank": null,
-      "ms": 427.1,
+      "ms": 512.4,
       "top_titles": [
         "AIW SW General Live",
         "moto 手环项目龙旗端成员表V0.03版本",
@@ -553,13 +540,13 @@
       "topic": "CP1/CP0 签收",
       "query": "Santos 26 的 Gate 评审结论是什么？",
       "rank": null,
-      "ms": 402.2,
+      "ms": 412.5,
       "top_titles": [
-        "项目状态 - Santos（EKSANTOS）",
         "ARL-EFR-SYS-001-Instrumentation-v1.4.0-20261023-beta",
         "ARL-FR-SAFE-002_FallDetection_V0.1.2_20261103_ZH-CN",
         "AIW_HLD_TEMPLATE-Living",
-        "ARL-FR-SYS-005_OTA_V1.0.0-20261010"
+        "ARL-FR-SYS-005_OTA_V1.0.0-20261010",
+        "ARL-FR-HF-001_Health_Tracking_HLD-V1.3.1-20261026-ZH_CN-draft"
       ]
     },
     {
@@ -567,7 +554,7 @@
       "topic": "CP1/CP0 签收",
       "query": "CP1 签收需要准备哪些交付物和签字人？",
       "rank": 4,
-      "ms": 435.6,
+      "ms": 490.6,
       "top_titles": [
         "Schedule Simulation",
         "Juste SWOD v1.4",
@@ -581,7 +568,7 @@
       "topic": "CP1/CP0 签收",
       "query": "Arceau Lite Workbook 里 CP1 各项的 owner 是谁？",
       "rank": 1,
-      "ms": 428.1,
+      "ms": 484.5,
       "top_titles": [
         "Arceau_Lite_27_SWPD_Workbook",
         "Arceau_Lite_27_SWPD_Workbook_W50",
@@ -595,7 +582,7 @@
       "topic": "CP1/CP0 签收",
       "query": "Pasha 的 Exit 评审还有哪些 open 项没关？",
       "rank": 3,
-      "ms": 144.5,
+      "ms": 187.5,
       "top_titles": [
         "项目状态 - Pasha（EKPASHA）",
         "Pasha_25_SW Dev - Living",
@@ -607,7 +594,7 @@
       "topic": "CP1/CP0 签收",
       "query": "Juste 的 Gate 签收时间表怎么排的？",
       "rank": 2,
-      "ms": 141.0,
+      "ms": 179.0,
       "top_titles": [
         "Juste Program Weekly Report 2024 archived",
         "Juste_Status Tracking book",
@@ -621,7 +608,7 @@
       "topic": "CP1/CP0 签收",
       "query": "Santos SW Dev Living 里 CP1 现在是什么状态？",
       "rank": 2,
-      "ms": 424.1,
+      "ms": 534.0,
       "top_titles": [
         "项目状态 - Santos（EKSANTOS）",
         "Santos_26_SW Dev - Living",
@@ -635,7 +622,7 @@
       "topic": "认证/合规",
       "query": "Arceau Lite 的数据保护合规要求是什么？",
       "rank": 4,
-      "ms": 147.5,
+      "ms": 205.5,
       "top_titles": [
         "Arceau Lite_27_SW Dev - Living",
         "Arceau_Lite_27_SWPD_Workbook",
@@ -649,7 +636,7 @@
       "topic": "认证/合规",
       "query": "设备信息与设置里对用户隐私字段有什么要求？",
       "rank": 2,
-      "ms": 151.0,
+      "ms": 222.1,
       "top_titles": [
         "01_Baseline_Feature_Checklist_AI_Glasses_ZH-CN",
         "ARL-FR-SYS-004_Devices_Infomation_and_Settings-V1.2.0-20261016-ZH_CN-draft",
@@ -663,7 +650,7 @@
       "topic": "认证/合规",
       "query": "NFC 支付涉及的合规和认证项有哪些？",
       "rank": 1,
-      "ms": 132.5,
+      "ms": 184.5,
       "top_titles": [
         "ARL-FR-PAY-001-NFC-Payment-V1.0.0-2026-10-28-Draft",
         "Arceau_Lite_27_SWPD_Workbook",
@@ -677,7 +664,7 @@
       "topic": "认证/合规",
       "query": "Juste 项目的认证状态在哪里跟踪？",
       "rank": 2,
-      "ms": 124.0,
+      "ms": 180.2,
       "top_titles": [
         "Juste Program Weekly Report 2024 archived",
         "Juste_Status Tracking book",
@@ -691,7 +678,7 @@
       "topic": "认证/合规",
       "query": "Pasha 的认证项完成了哪些，还剩哪些？",
       "rank": 4,
-      "ms": 133.1,
+      "ms": 167.8,
       "top_titles": [
         "项目状态 - Pasha（EKPASHA）",
         "ARL-FR-HF-001_Health_Tracking_HLD-V1.3.1-20261026-ZH_CN-draft",
@@ -705,7 +692,7 @@
       "topic": "认证/合规",
       "query": "BLE 配对的合规要求和加密方式是怎么定义的？",
       "rank": 1,
-      "ms": 131.5,
+      "ms": 186.0,
       "top_titles": [
         "Arceau-ARL-FR-CONN-001_BLE Pairing & Connection Management_HLD",
         "ARL-FR-PAY-001-NFC-Payment-V1.0.0-2026-10-28-Draft",
@@ -719,7 +706,7 @@
       "topic": "认证/合规",
       "query": "产品出口到欧洲需要满足哪些合规认证？",
       "rank": null,
-      "ms": 108.5,
+      "ms": 193.0,
       "top_titles": [
         "Arceau_Lite_27_SWPD_Workbook",
         "PASHA_Status Tracking book w34",
@@ -733,7 +720,7 @@
       "topic": "认证/合规",
       "query": "Arceau Lite 的 TTIA 认证进度怎么样？",
       "rank": 5,
-      "ms": 145.0,
+      "ms": 214.0,
       "top_titles": [
         "Arceau_27_SWPD_Workbook_W34-WANGYS38-4G6YD8",
         "Arceau_Lite_27_SWPD_Executive_Summary_W50",
@@ -747,7 +734,7 @@
       "topic": "认证/合规",
       "query": "用户数据本地存储有什么合规约束？",
       "rank": 2,
-      "ms": 159.5,
+      "ms": 188.0,
       "top_titles": [
         "ARL-EFR-SYS-001-Instrumentation-v1.4.0-20261023-beta",
         "ARL-FR-SEC-001-Data-Protection-and-Compliance-V1.0.0-2026-11-03",
@@ -761,7 +748,7 @@
       "topic": "认证/合规",
       "query": "设备注册和身份认证的流程在哪个文档里？",
       "rank": 5,
-      "ms": 157.0,
+      "ms": 193.0,
       "top_titles": [
         "Device Authentication Sequence Diagram",
         "ARL-FR-SYS-004_Devices_Infomation_and_Settings-V1.2.0-20261016-ZH_CN-draft",
