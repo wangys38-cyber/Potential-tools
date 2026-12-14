@@ -7,6 +7,8 @@ import json
 import re
 import time
 import logging
+import contextlib
+import contextvars
 import requests
 import crypto_utils
 from services.ai import capabilities
@@ -162,15 +164,49 @@ def should_fallback(status, body):
 _USAGE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data', 'ai_usage.jsonl')
 _USAGE_LOCK = __import__('threading').Lock()
 
+# 调用用途标签：日报解读 / 知识库问答 / 翻译 / 图片分析……
+# 用 contextvar 传递，调用链深处（重试、降级、流式）都能拿到同一组标签，
+# 不必把 project_key/feature 一路透传到每次 _record_usage。
+_USAGE_TAGS = contextvars.ContextVar('ai_usage_tags', default=None)
 
-def _record_usage(config, ok, latency_ms, fallback=False, usage=None, error=''):
-    """追加一条用量记录；任何异常都不能影响主调用。"""
+
+@contextlib.contextmanager
+def usage_tag(project_key=None, feature=None):
+    """给这一段调用打上归因标签，退出后自动恢复。
+
+    with usage_tag(project_key='EKARCEAULT', feature='daily_report'):
+        content = call_ai(messages)
+    """
+    token = _USAGE_TAGS.set({
+        'project_key': (project_key or '').upper(),
+        'feature': feature or '',
+    })
     try:
+        yield
+    finally:
+        _USAGE_TAGS.reset(token)
+
+
+def _current_tags():
+    return _USAGE_TAGS.get() or {'project_key': '', 'feature': ''}
+
+
+def _record_usage(config, ok, latency_ms, fallback=False, usage=None, error='',
+                  project_key=None, feature=None):
+    """追加一条用量记录；任何异常都不能影响主调用。
+
+    project_key / feature 显式传入时优先于 usage_tag 上下文（直连供应商、
+    没走 call_ai 的调用点用它补归因）。
+    """
+    try:
+        tags = _current_tags()
         row = {
             'ts': time.strftime('%Y-%m-%d %H:%M:%S'),
             'provider': config.get('provider', ''),
             'model': config.get('model', ''),
             'role': config.get('role', 'primary'),
+            'project_key': (project_key or tags.get('project_key') or '').upper(),
+            'feature': feature or tags.get('feature') or '',
             'fallback': bool(fallback),
             'ok': bool(ok),
             'latency_ms': int(latency_ms),
@@ -267,8 +303,19 @@ def _post_chat(config, messages, max_tokens=2000, temperature=0.7, timeout=60):
     raise _AIHttpError(response.status_code, response.text)
 
 
-def call_ai(messages, model=None, max_tokens=2000, temperature=0.7, timeout=60):
-    """统一的 AI 文本生成调用（非流式），主供应商失败时自动切备用一次。"""
+def call_ai(messages, model=None, max_tokens=2000, temperature=0.7, timeout=60,
+            project_key=None, feature=None):
+    """统一的 AI 文本生成调用（非流式），主供应商失败时自动切备用一次。
+
+    project_key / feature 只用于用量归因（谁在用、干什么），不影响调用本身。
+    """
+    if project_key or feature:
+        with usage_tag(project_key, feature):
+            return _call_ai_impl(messages, model, max_tokens, temperature, timeout)
+    return _call_ai_impl(messages, model, max_tokens, temperature, timeout)
+
+
+def _call_ai_impl(messages, model=None, max_tokens=2000, temperature=0.7, timeout=60):
     ai_config = get_ai_config()
     if not ai_config.get('enabled'):
         raise ValueError('AI功能未配置')
@@ -303,7 +350,22 @@ def call_ai(messages, model=None, max_tokens=2000, temperature=0.7, timeout=60):
 
 
 
-def call_ai_stream(messages, model=None, max_tokens=2000, temperature=0.7):
+def call_ai_stream(messages, model=None, max_tokens=2000, temperature=0.7,
+                   project_key=None, feature=None):
+    """统一的 AI 文本生成调用（流式 SSE 生成器），支持 DashScope 和 OpenAI 兼容格式
+
+    用量归因参数要在这里处理而不是在路由里包 with：生成器是延迟迭代的，
+    路由函数返回 Response 时标签已经被复位，只有包住整个迭代过程才记得到。
+    """
+    if project_key or feature:
+        def _gen():
+            with usage_tag(project_key, feature):
+                yield from _call_ai_stream_impl(messages, model, max_tokens, temperature)
+        return _gen()
+    return _call_ai_stream_impl(messages, model, max_tokens, temperature)
+
+
+def _call_ai_stream_impl(messages, model=None, max_tokens=2000, temperature=0.7):
     """统一的 AI 文本生成调用（流式 SSE 生成器），支持 DashScope 和 OpenAI 兼容格式
 
     生成 SSE 格式数据：

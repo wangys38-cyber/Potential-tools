@@ -215,7 +215,8 @@ def create_tools_blueprint(sock=None):
                     {'role': 'system', 'content': '你是一个专业的会议纪要撰写助手。请根据会议转写内容生成结构清晰、内容准确的会议纪要。'},
                     {'role': 'user', 'content': prompt}
                 ],
-                model=model, max_tokens=3000, temperature=0.3, timeout=90
+                model=model, max_tokens=3000, temperature=0.3, timeout=90,
+                feature='tools'
             )
             if '```html' in minutes_html:
                 minutes_html = minutes_html.split('```html')[1].split('```')[0]
@@ -277,7 +278,7 @@ def create_tools_blueprint(sock=None):
             {'role': 'user', 'content': prompt}
         ]
         return Response(
-            stream_with_context(_call_ai_stream(messages, model=model, max_tokens=3000, temperature=0.3)),
+            stream_with_context(_call_ai_stream(messages, model=model, max_tokens=3000, temperature=0.3, feature='tools')),
             content_type='text/event-stream',
             headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no', 'Connection': 'keep-alive'}
         )
@@ -463,7 +464,8 @@ def create_tools_blueprint(sock=None):
                     {'role': 'system', 'content': '你是一个专业的项目汇报助手。请根据用户提供的素材，生成结构清晰、内容准确的周报。'},
                     {'role': 'user', 'content': prompt}
                 ],
-                model=model, max_tokens=3000, temperature=0.3, timeout=90
+                model=model, max_tokens=3000, temperature=0.3, timeout=90,
+                feature='tools'
             )
             if '```html' in result:
                 result = result.split('```html')[1].split('```')[0]
@@ -534,7 +536,7 @@ def create_tools_blueprint(sock=None):
             {'role': 'user', 'content': prompt}
         ]
         return Response(
-            stream_with_context(_call_ai_stream(messages, model=model, max_tokens=3000, temperature=0.3)),
+            stream_with_context(_call_ai_stream(messages, model=model, max_tokens=3000, temperature=0.3, feature='tools')),
             content_type='text/event-stream',
             headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no', 'Connection': 'keep-alive'}
         )
@@ -575,7 +577,7 @@ Please write the reply:"""
         ]
         try:
             ai_config = get_ai_config()
-            reply = _call_ai(messages, model=ai_config.get('model'), max_tokens=1500, temperature=0.5, timeout=60)
+            reply = _call_ai(messages, model=ai_config.get('model'), max_tokens=1500, temperature=0.5, timeout=60, feature='tools')
             return jsonify({'reply': reply or '', 'tone': tone})
         except Exception as e:
             logger.error(f'邮件回复生成失败: {e}')
@@ -627,7 +629,7 @@ Please write the reply:"""
         ]
         try:
             ai_config = get_ai_config()
-            result = _call_ai(messages, model=ai_config.get('model'), max_tokens=3000, temperature=0.4, timeout=90)
+            result = _call_ai(messages, model=ai_config.get('model'), max_tokens=3000, temperature=0.4, timeout=90, feature='tools')
             return jsonify({'result': result or ''})
         except Exception as e:
             logger.error(f'日志AI分析失败: {e}')
@@ -725,7 +727,7 @@ Please write the reply:"""
 
         try:
             ai_config = get_ai_config()
-            result = _call_ai(messages, model=ai_config.get('model'), max_tokens=2000, temperature=0.3, timeout=90)
+            result = _call_ai(messages, model=ai_config.get('model'), max_tokens=2000, temperature=0.3, timeout=90, feature='tools')
 
             # 尝试解析 JSON
             try:

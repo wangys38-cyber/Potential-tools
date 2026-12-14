@@ -1,7 +1,7 @@
 # Potential-tools 13.0 迭代方案 — 从看数据到做决定
 
 计划发布：2027-03-05
-实施状态：**进行中**（P0-1 / P0-2 / P0-3 / P1-1 / P1-2 / P1-3 已完成，P1-4 待做，详见第八节）
+实施状态：**P0/P1 全部完成**（P0-1 / P0-2 / P0-3 / P1-1 / P1-2 / P1-3 / P1-4 已完成，待发版 13.0.0，详见第八节）
 基线：v12.0.0（349 tests / 0 failed / 1 skipped；51 个服务模块 / 31 个路由模块 / 48 个测试文件）
 数据基线：知识库 20015 chunks（1024 维）、eDart 单轮日报约 2 次 429、常驻内存峰值 3.8GB → 空闲释放后 447MB
 
@@ -186,6 +186,16 @@
 - 一次日报生成、一次知识库问答的 token 能分别归因；
 - 超阈值告警能收到；关闭开关后不发。
 
+**落地结果（2026-12-14）**：
+
+- 归因标签走 `contextvars`（`ai_utils.usage_tag()`），重试/降级/流式都能带上同一组标签；`call_ai` / `call_ai_stream` 增加 `project_key` / `feature` 参数（流式尤其要在生成器内 set，否则路由返回时标签已复位）。
+- 已打标入口：问答 `chat`、翻译 `translate`、识图 `vision`（直连供应商，补记 `_record_usage`）、表格分析 `excel_analysis`、CR 分析 `cr_analysis`、测试报告 `test_report`、知识图谱 `knowledge_graph`、工具集 `tools`、连接测试 `settings_test`。
+- **口径修正**：日报本身是规则生成的，不调 LLM，"日报解读的 token"这一项在当前架构下不存在；归因按上面的真实入口统计，未标注的调用计入 `未标注` 计数（`summary.unlabeled_calls`），不假装全覆盖。
+- `GET /api/ai/usage?days=N`（保留旧路径 `/api/ai-usage`）：按供应商 / 项目 / 用途三维汇总，附 `budget`；`GET|POST /api/ai/usage/budget` 读写月度阈值（0 = 不限制）。
+- 新增预警规则 `ai_budget`（medium）：本月 token 或调用数达阈值时走 P0-3 通道，指纹 `ai_budget:<月份>:<维度>` 做 6 小时静默；只提醒不阻断。
+- 设置页「近 7 天 AI 用量」下增加按用途分布与阈值输入；8 条测试（`tests/test_ai_usage_attribution.py`）。
+- 实测：`feature='translate'` 与 `project_key='EKARCEAULT', feature='chat'` 均已落盘（当次上游 429，`ok=false` 同样记录，便于统计失败率）。
+
 ---
 
 ### P2 顺延项（不进 13.0）
@@ -250,7 +260,7 @@ P0 三项是硬承诺；P1 若延期，先发 P0 + 静默异常治理，其余�
 | P1-1 静默异常治理 | 已完成 | `services/safe.py`、`scripts/silent_except_audit.py`、`tests/test_silent_except_guard.py` | 宽泛静默异常 **65 → 0**，基线清零并加守护；critical 路径（EBL / 调度 / 快照 / 日报 / 投递）零容忍 |
 | P1-2 eDart 请求收敛 | 已完成 | `services/edart_cache.py`、`services/jira_client.py`、`scripts/edart_jql_profile.py` | 单轮日报 `/search` 页数 **6 → 2（-67%）**，429 **3 → 0**，耗时 26.9s → 12.4s；`/health` 暴露 `edart` 计数 |
 | P1-3 检索评测集 | 已完成 | `tests/fixtures/kb_eval.jsonl`、`scripts/kb_eval.py`、`docs/kb_eval_baseline.md`、`tests/test_kb_boost_guard.py` | 50 条 × 5 主题，全量 29.9s 不调 LLM；**recall@5 0.820 / MRR 0.567 / top1 0.420**；修掉排期与指标触发器"全量入池挤空精排名额"的 bug（0.560 → 0.820）；rerank 实测负收益，回归口径改 `--no-rerank` |
-| P1-4 AI 用量与成本 | 待做 | — | 目标：按项目 / 用途归因，超阈值告警 |
+| P1-4 AI 用量与成本 | 已完成 | `ai_utils.usage_tag`、`services/ai/usage.py`、`/api/ai/usage`、`alerts_rules.ai_budget` | 8 类入口打标（chat/translate/vision/excel/cr/test_report/kg/tools），`summary` 按供应商/项目/用途三维聚合；月度阈值可配、超限走预警通道只提醒不阻断；设置页可见用途分布 |
 
 > P1-1 的实施口径与本文第三节略有调整：roadmap 原写"53 处"，按 AST 宽口径（`except:` / `except Exception` 且函数体仅 `pass`/`continue`）实测 65 处；采取"critical 逐处人工改 + 其余补 debug 留痕"的方式一次清零，而非长期挂白名单。收窄到 `ValueError` 的写法不计入违规。
 >

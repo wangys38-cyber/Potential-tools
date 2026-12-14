@@ -179,7 +179,7 @@ def api_test_report_ai_analysis():
 请使用简洁专业的中文。"""
     try:
         messages = [{'role': 'user', 'content': prompt}]
-        reply = _call_ai(messages, max_tokens=1500, temperature=0.3, timeout=60)
+        reply = _call_ai(messages, max_tokens=1500, temperature=0.3, timeout=60, feature='test_report')
         return jsonify({'status': 'success', 'analysis': reply})
     except Exception as e:
         logger.error(f'AI测试报告分析失败: {e}')
@@ -219,7 +219,7 @@ def api_test_report_ai_stream():
 请使用简洁专业的中文。"""
     messages = [{'role': 'user', 'content': prompt}]
     return Response(
-        stream_with_context(_call_ai_stream(messages, max_tokens=1500, temperature=0.3)),
+        stream_with_context(_call_ai_stream(messages, max_tokens=1500, temperature=0.3, feature='test_report')),
         content_type='text/event-stream',
         headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no', 'Connection': 'keep-alive'}
     )

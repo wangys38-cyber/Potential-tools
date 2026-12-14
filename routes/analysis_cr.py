@@ -77,7 +77,7 @@ def api_cr_root_cause_classify():
 
     try:
         messages = [{'role': 'user', 'content': prompt}]
-        reply = _call_ai(messages, max_tokens=2000, temperature=0.2, timeout=90)
+        reply = _call_ai(messages, max_tokens=2000, temperature=0.2, timeout=90, feature='cr_analysis')
         # 尝试解析 JSON
         reply_clean = reply.strip()
         if reply_clean.startswith('```'):
@@ -185,7 +185,7 @@ def api_cr_smart_fix_suggestions():
 
     try:
         messages = [{'role': 'user', 'content': prompt}]
-        reply = _call_ai(messages, max_tokens=2000, temperature=0.3, timeout=90)
+        reply = _call_ai(messages, max_tokens=2000, temperature=0.3, timeout=90, feature='cr_analysis')
         reply_clean = reply.strip()
         if reply_clean.startswith('```'):
             reply_clean = reply_clean.replace('```json', '').replace('```', '').strip()

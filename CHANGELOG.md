@@ -1,5 +1,43 @@
 # Potential-tools 更新日志
 
+# v13.0.0 — 2026-12-14
+
+## Decision-ready：判断在系统这一侧做完
+
+### 日报判断层与承诺闭环（P0-1）
+- `services/report_judgement.py`：日报首节直接给结论 / 3 条风险 / 3 个动作，不再只是数据罗列。
+- `services/commitment.py`：昨日承诺未闭环项自动带进今日日报，缺跟进会被点名。
+
+### 组合视图（P0-2）
+- 新增 `/multi-monitor` 与 `/api/portfolio/weekly`：6 个项目按健康分排序，stale 标灰，一页看清。
+- `services/forecast.py` 做 Gate 速率外推；`services/dependencies.py` 建外部依赖台账（谁在等谁）。
+
+### 主动预警（P0-3）
+- `services/alerts_rules.py`：5 条规则（日报未生成 / 快照过期 / BC 突增 / Gate 逾期 / 投递连续失败），6 小时静默、飞书直推，`/scheduler` 第 4 个 tab。
+- 不做自动补发：错过由用户手动补发。
+
+### 静默异常治理（P1-1）
+- 新增 `services/safe.py` 与 `scripts/silent_except_audit.py`：宽泛 `except` 从 65 处清零，`tests/test_silent_except_guard.py` 防反弹。
+
+### eDart 请求收敛（P1-2）
+- 新增 `services/edart_cache.py`：字段映射落盘 7 天、多候选合并成一条 `or` JQL、归一化 JQL 的 120 秒内存缓存；429 退避基数 3s。
+- 实测单轮日报 `/search` 6 页 → 2 页、429 3 → 0、26.9s → 12.4s；`/health` 暴露 `edart` 计数。
+
+### 知识库检索评测集（P1-3）
+- 新增 `tests/fixtures/kb_eval.jsonl`（50 条 × 5 主题）、`scripts/kb_eval.py`（recall@5 / MRR / top1，`--compare` 掉 3pt 判 GATE FAIL），全量 29.9s、不调 LLM。
+- 修掉两个真 bug：排期/指标语义触发把全库命中 chunk 全量塞进 boosted（95 条 / 1963 条），普通名额被算成 0、精排彻底旁路。按文档收敛 + 空表过滤 + 名额上限后，recall@5 0.560 → 0.820、耗时 46.0s → 29.9s。
+- 实测 bge-reranker-base 负收益（165ms → 4084ms，MRR 0.570 → 0.362），回归口径改为 `--no-rerank`。
+- 基线写入 `docs/kb_eval_baseline.md`，9 条未命中逐条定性。
+
+### AI 用量与成本归因（P1-4）
+- `ai_utils.usage_tag()`（contextvars）+ `call_ai` / `call_ai_stream` 的 `project_key` / `feature` 参数；流式在生成器内设置标签。
+- 8 类入口打标：chat / translate / vision / excel_analysis / cr_analysis / test_report / knowledge_graph / tools；识图直连供应商也补记用量。
+- `GET /api/ai/usage?days=N` 按供应商 / 项目 / 用途三维汇总，附预算状态；`GET|POST /api/ai/usage/budget` 读写月度阈值（0 = 不限制）。
+- 新增预警规则 `ai_budget`：超阈值只提醒不阻断，指纹按月份 + 维度做 6 小时静默；设置页可见用途分布与阈值。
+
+### 测试
+- 434 → 450 条全绿；新增 `test_kb_boost_guard.py`（8 条）、`test_ai_usage_attribution.py`（8 条）。
+
 # v12.0.0 — 2026-12-03
 
 ## Observable & Accountable：可追溯、可观测、可降级

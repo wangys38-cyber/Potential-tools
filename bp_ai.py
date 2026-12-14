@@ -42,7 +42,7 @@ def api_ai_chat():
         return jsonify({'error': 'AI功能未配置，请在设置中配置API Key'}), 503
 
     return Response(
-        stream_with_context(ai_utils.call_ai_stream(full_messages, model=model)),
+        stream_with_context(ai_utils.call_ai_stream(full_messages, model=model, feature='chat')),
         content_type='text/event-stream',
         headers={
             'Cache-Control': 'no-cache',
@@ -314,8 +314,9 @@ def api_save_ai_fallback():
 
 
 @bp.route('/api/ai-usage', methods=['GET'])
+@bp.route('/api/ai/usage', methods=['GET'])
 def api_ai_usage():
-    """近 N 天 AI 调用用量与降级统计。"""
+    """近 N 天 AI 调用用量：按供应商 / 项目 / 用途三个维度汇总，附月度预算状态。"""
     user = auth.get_current_user()
     if not user:
         return jsonify({'error': '请先登录', 'need_login': True}), 401
@@ -324,7 +325,32 @@ def api_ai_usage():
         days = int(request.args.get('days', 7))
     except (TypeError, ValueError):
         days = 7
-    return jsonify({'status': 'success', 'data': ai_usage.summary(days)})
+    days = max(1, min(365, days))
+    data = ai_usage.summary(days)
+    data['budget'] = ai_usage.budget_status()
+    return jsonify({'status': 'success', 'data': data})
+
+
+@bp.route('/api/ai/usage/budget', methods=['GET', 'POST'])
+def api_ai_usage_budget():
+    """月度用量阈值：0 表示不限制；超限只走预警提醒，不阻断调用。"""
+    user = auth.get_current_user()
+    if not user:
+        return jsonify({'error': '请先登录', 'need_login': True}), 401
+    from services.ai import usage as ai_usage
+    if request.method == 'POST':
+        payload = request.get_json(silent=True) or {}
+        try:
+            ai_usage.save_budget(
+                monthly_tokens=payload.get('monthly_tokens'),
+                monthly_calls=payload.get('monthly_calls'),
+            )
+        except (TypeError, ValueError):
+            return jsonify({'error': '阈值必须是非负整数'}), 400
+    return jsonify({'status': 'success', 'data': {
+        'budget': ai_usage.load_budget(),
+        'status': ai_usage.budget_status(),
+    }})
 
 
 # ==================== AI 连接测试 ====================
@@ -344,7 +370,8 @@ def api_ai_test():
             [{'role': 'user', 'content': '请回复"连接成功"四个字'}],
             max_tokens=1024,
             temperature=0.1,
-            timeout=45
+            timeout=45,
+            feature='settings_test',
         )
         return jsonify({
             'status': 'success',

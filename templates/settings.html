@@ -153,6 +153,14 @@
                     <span id="aiUsageSummary" class="st-inline-state"></span>
                 </div>
                 <div id="aiUsageTable" class="st-desc">加载中…</div>
+                <div id="aiUsageByFeature" class="st-desc" style="margin-top:8px;"></div>
+                <div class="st-actions" style="margin-top:10px;">
+                    <label class="st-desc" for="aiBudgetTokens" style="margin:0;">月度 token 阈值</label>
+                    <input type="number" min="0" step="1000" class="form-input" id="aiBudgetTokens"
+                           placeholder="0 = 不限制" style="width:160px;">
+                    <button class="btn btn-ghost" onclick="saveAiBudget()">保存阈值</button>
+                    <span id="aiBudgetState" class="st-inline-state"></span>
+                </div>
             </div>
         </section>
 
@@ -602,6 +610,41 @@ window.importBackup = function (ev) {
         }).catch(function (e) { setFallbackResult('请求失败: ' + e.message, false); });
     }
 
+    function renderBudget(budget) {
+        var input = document.getElementById('aiBudgetTokens');
+        var state = document.getElementById('aiBudgetState');
+        if (!budget || !state) return;
+        var limit = (budget.limits || {}).monthly_tokens || {};
+        if (input && document.activeElement !== input) {
+            input.value = limit.limit ? limit.limit : '';
+        }
+        var text = budget.month + ' 已用 ' + (budget.tokens || 0) + ' token / ' + (budget.calls || 0) + ' 次';
+        if (limit.limit) {
+            text += ' · 阈值 ' + limit.limit + '（' + Math.round((limit.ratio || 0) * 100) + '%）';
+        }
+        state.textContent = text;
+        state.style.color = budget.over ? 'var(--pt-negative)' : 'var(--pt-text-3)';
+    }
+
+    function saveAiBudget() {
+        var input = document.getElementById('aiBudgetTokens');
+        var value = parseInt(input.value, 10);
+        if (isNaN(value) || value < 0) value = 0;
+        fetch('/api/ai/usage/budget', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ monthly_tokens: value })
+        }).then(function (r) { return r.json(); }).then(function (b) {
+            if (b.status === 'success') {
+                renderBudget(b.data.status);
+            } else {
+                document.getElementById('aiBudgetState').textContent = b.error || '保存失败';
+            }
+        }).catch(function () {
+            document.getElementById('aiBudgetState').textContent = '保存失败';
+        });
+    }
+
     function loadAiUsage() {
         fetch('/api/ai-usage?days=7').then(function (r) { return r.json(); }).then(function (b) {
             if (b.status !== 'success') return;
@@ -610,6 +653,16 @@ window.importBackup = function (ev) {
             usageSummary.textContent = totals.calls + ' 次调用 · 失败 ' + totals.failed +
                 ' · 降级 ' + totals.fallback + ' · 均值 ' + (totals.avg_latency_ms == null ? '--' : totals.avg_latency_ms + 'ms');
             var rows = d.providers || [];
+            var byFeature = document.getElementById('aiUsageByFeature');
+            var feats = (d.features || []).filter(function (f) { return f.calls; }).slice(0, 5);
+            if (byFeature) {
+                byFeature.textContent = feats.length
+                    ? '按用途：' + feats.map(function (f) {
+                        return f.feature + ' ' + f.calls + ' 次 / ' + f.tokens + ' token';
+                    }).join(' · ')
+                    : '';
+            }
+            renderBudget(d.budget);
             if (!rows.length) {
                 usageEl.textContent = '暂无调用记录（V12 起开始记录）';
                 return;

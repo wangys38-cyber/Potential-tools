@@ -1016,7 +1016,7 @@ def api_excel_analyze_ai():
 请输出：整体质量评估、Blocker深度分析、模块问题分析、研发效率分析、高风险影响评估、具体改进建议。必须基于真实数据，引用具体数字，禁止说数据不足。"""
     try:
         messages = [{'role': 'user', 'content': prompt}]
-        reply = _call_ai(messages, max_tokens=1500, temperature=0.3, timeout=60)
+        reply = _call_ai(messages, max_tokens=1500, temperature=0.3, timeout=60, feature='excel_analysis')
         return jsonify({'status': 'success', 'analysis': reply})
     except Exception as e:
         err_msg = str(e)
@@ -1190,7 +1190,7 @@ def api_excel_analyze_ai_stream():
 4. 重点突出Blocker风险、模块问题和研发效率"""
     messages = [{'role': 'user', 'content': prompt}]
     return Response(
-        stream_with_context(_call_ai_stream(messages, max_tokens=2500, temperature=0.3)),
+        stream_with_context(_call_ai_stream(messages, max_tokens=2500, temperature=0.3, feature='excel_analysis')),
         content_type='text/event-stream',
         headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no', 'Connection': 'keep-alive'}
     )

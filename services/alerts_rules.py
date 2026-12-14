@@ -61,6 +61,11 @@ RULES = {
         'desc': '同一任务连续 2 次投递失败',
         'severity': 'high',
     },
+    'ai_budget': {
+        'name': 'AI 用量超月度阈值',
+        'desc': '本月 token 或调用数达到阈值（只提醒，不阻断）',
+        'severity': 'medium',
+    },
 }
 DEFAULT_ENABLED = {rid: True for rid in RULES}
 
@@ -318,12 +323,42 @@ def _check_delivery_flapping(now):
     return out
 
 
+def _check_ai_budget(now):
+    """本月 AI 用量达到阈值时提醒一次（同指纹 6 小时内不重复）。"""
+    from services.ai import usage as ai_usage
+    try:
+        status = ai_usage.budget_status(now)
+    except Exception as e:
+        logger.warning('AI 用量预算检查失败: %s', e)
+        return []
+    if not status.get('over'):
+        return []
+    hits = [(k, v) for k, v in (status.get('limits') or {}).items() if v.get('over')]
+    if not hits:
+        return []
+    parts = []
+    for key, info in hits:
+        label = 'token' if key == 'monthly_tokens' else '调用次数'
+        parts.append(f"{label} {info['used']:,} / 阈值 {info['limit']:,}")
+    return [{
+        'rule': 'ai_budget',
+        'severity': 'medium',
+        'project_key': '',
+        'fingerprint': f"ai_budget:{status.get('month')}:{','.join(k for k, _ in hits)}",
+        'title': f"本月 AI 用量已到阈值（{status.get('month')}）",
+        'detail': '；'.join(parts) + '。超阈值只提醒，不影响调用；可在 AI 用量页调整阈值或换更省的模型。',
+        'link': '/settings',
+        'action': '确认是否继续用，必要时调高阈值或换低价模型',
+    }]
+
+
 CHECKS = {
     'report_missed': _check_report_missed,
     'snapshot_stale': _check_snapshot_stale,
     'bc_spike': _check_bc_spike,
     'gate_overdue': _check_gate_overdue,
     'delivery_flapping': _check_delivery_flapping,
+    'ai_budget': _check_ai_budget,
 }
 
 

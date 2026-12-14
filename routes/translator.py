@@ -711,7 +711,7 @@ def translate_text(text, source_lang='auto', target_lang='zh',
     if stream:
         # 流式输出
         buffer = ''
-        for chunk in ai_utils.call_ai_stream(messages, temperature=0.3, max_tokens=4000):
+        for chunk in ai_utils.call_ai_stream(messages, temperature=0.3, max_tokens=4000, feature='translate'):
             try:
                 # 解析 SSE 数据
                 if chunk.startswith('data: '):
@@ -744,7 +744,7 @@ def translate_text(text, source_lang='auto', target_lang='zh',
 
     # 非流式
     try:
-        result = ai_utils.call_ai(messages, temperature=0.3, max_tokens=4000, timeout=120)
+        result = ai_utils.call_ai(messages, temperature=0.3, max_tokens=4000, timeout=120, feature='translate')
     except Exception as e:
         logger.error(f'翻译失败: {e}')
         raise

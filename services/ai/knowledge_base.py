@@ -574,10 +574,12 @@ def get_ai_config():
 
 
 def analyze_image_with_ai(image_bytes: bytes, image_format: str = 'png') -> str:
-    import base64, requests
+    import base64, requests, time
     config = get_ai_config()
     if not config:
         return "AI 服务未配置。"
+    from ai_utils import _record_usage
+    started = time.time()
     b64 = base64.b64encode(image_bytes).decode('utf-8')
     url = config['base_url'].rstrip('/') + '/chat/completions'
     headers = {'Authorization': f'Bearer {config["api_key"]}', 'Content-Type': 'application/json'}
@@ -602,7 +604,12 @@ def analyze_image_with_ai(image_bytes: bytes, image_format: str = 'png') -> str:
                 try:
                     resp = requests.post(url, headers=headers, json=payload, timeout=60)
                     resp.raise_for_status()
-                    return resp.json()['choices'][0]['message']['content']
+                    data = resp.json()
+                    # 识图是直连供应商的，不走 call_ai，用量要在这里补记，
+                    # 否则「图片分析」这一类开销在台账里完全看不见。
+                    _record_usage(config, True, (time.time() - started) * 1000,
+                                  usage=data.get('usage'), feature='vision')
+                    return data['choices'][0]['message']['content']
                 except requests.exceptions.HTTPError as e:
                     last_err = e
                     status = e.response.status_code if e.response is not None else 0
@@ -625,6 +632,11 @@ def analyze_image_with_ai(image_bytes: bytes, image_format: str = 'png') -> str:
                     raise
         raise last_err if last_err else Exception('unknown')
     except Exception as e:
+        try:
+            _record_usage(config, False, (time.time() - started) * 1000,
+                          error=str(e), feature='vision')
+        except Exception as rec_err:
+            logger.debug('识图用量记录失败: %s', rec_err)
         return f"图片识别失败: {e}"
 
 

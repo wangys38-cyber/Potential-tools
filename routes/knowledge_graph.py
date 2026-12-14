@@ -618,7 +618,7 @@ def extract_knowledge():
 
     try:
         ai_config = get_ai_config()
-        result = _call_ai(messages, model=ai_config.get('model'), max_tokens=16000, temperature=0.2, timeout=180)
+        result = _call_ai(messages, model=ai_config.get('model'), max_tokens=16000, temperature=0.2, timeout=180, feature='knowledge_graph')
 
         # 解析JSON结果 - 增强的JSON提取和修复逻辑
         result = result.strip()
@@ -1085,7 +1085,7 @@ def intelligent_query():
 
     try:
         ai_config = get_ai_config()
-        result = _call_ai(messages, model=ai_config.get('model'), max_tokens=2000, temperature=0.3, timeout=60)
+        result = _call_ai(messages, model=ai_config.get('model'), max_tokens=2000, temperature=0.3, timeout=60, feature='knowledge_graph')
         return jsonify({
             'answer': result or '（无回答）',
             'reasoning': reasoning
