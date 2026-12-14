@@ -1,0 +1,50 @@
+{"id": "nfc-01", "topic": "NFC", "query": "NFC 支付功能的需求规格里支持哪些卡类型和场景？", "expected": ["doc_6944fcb7"], "expected_titles": ["ARL-FR-PAY-001-NFC-Payment-V1.0.0-2026-10-28-Draft"]}
+{"id": "nfc-02", "topic": "NFC", "query": "NFC 刷卡时和手机侧的 BLE 通道是怎么配合的？", "expected": ["doc_6944fcb7"], "expected_titles": ["ARL-FR-PAY-001-NFC-Payment-V1.0.0-2026-10-28-Draft"]}
+{"id": "nfc-03", "topic": "NFC", "query": "NFC 支付在电量偏低时的功耗策略是怎么定的？", "expected": ["doc_519c8f45"], "expected_titles": ["ARL-FR-PWR-001_Power_Management_HLD_1.0.1"]}
+{"id": "nfc-04", "topic": "NFC", "query": "Arceau Lite 的 NFC 支付开发进度到哪个阶段了？", "expected": ["doc_6f727bac", "doc_a1905d26"], "expected_titles": ["Arceau_Lite_27_SWPD_Workbook", "Arceau_Lite_27_SWPD_Executive_Summary_W50"]}
+{"id": "nfc-05", "topic": "NFC", "query": "Atlas 项目的 NFC 功能状态是什么？", "expected": ["doc_84089b01"], "expected_titles": ["Atlas_26_SW Dev - Living"]}
+{"id": "nfc-06", "topic": "NFC", "query": "NFC 支付需要过哪些认证，认证项在需求里怎么写的？", "expected": ["doc_6944fcb7"], "expected_titles": ["ARL-FR-PAY-001-NFC-Payment-V1.0.0-2026-10-28-Draft"]}
+{"id": "nfc-07", "topic": "NFC", "query": "NFC 天线设计和整机结构之间有哪些冲突点？", "expected": ["doc_f1104f39"], "expected_titles": ["Arceau_HLD_Cross_Module_Conflicts_Report"]}
+{"id": "nfc-08", "topic": "NFC", "query": "NFC 支付过程中的数据保护要求是什么？", "expected": ["doc_6944fcb7", "doc_0e511c98"], "expected_titles": ["ARL-FR-PAY-001-NFC-Payment-V1.0.0-2026-10-28-Draft", "ARL-FR-SEC-001-Data-Protection-and-Compliance-V1.0.0-2026-11-03"]}
+{"id": "nfc-09", "topic": "NFC", "query": "跨模块冲突报告里 NFC 和其他模块的依赖关系怎么描述？", "expected": ["doc_f1104f39"], "expected_titles": ["Arceau_HLD_Cross_Module_Conflicts_Report"]}
+{"id": "nfc-10", "topic": "NFC", "query": "NFC 待机和刷卡时的电流分别是多少？", "expected": ["doc_519c8f45"], "expected_titles": ["ARL-FR-PWR-001_Power_Management_HLD_1.0.1"]}
+{"id": "ebl-01", "topic": "EBL", "query": "Santos 这周的 EBL 续航数据是多少？", "expected": ["doc_06cd9dc", "doc_cf96de5a"], "expected_titles": ["Santos_26_SWPD_Workbook", "Santos 数据报表"]}
+{"id": "ebl-02", "topic": "EBL", "query": "Atlas 的 EBL 性能数据最近是什么趋势？", "expected": ["doc_84089b01", "doc_980d20c0"], "expected_titles": ["Atlas_26_SW Dev - Living", "Atlas 数据报表"]}
+{"id": "ebl-03", "topic": "EBL", "query": "Thermal 汇总里各项目的温度排名如何？", "expected": ["doc_eb61ff49"], "expected_titles": ["Thermal_summary"]}
+{"id": "ebl-04", "topic": "EBL", "query": "AIW 的功耗数据统计覆盖了哪些使用场景？", "expected": ["doc_e5cd19c3"], "expected_titles": ["AIW功耗数据统计"]}
+{"id": "ebl-05", "topic": "EBL", "query": "Harmony DVT 阶段的功耗测试为什么判 FAIL？", "expected": ["doc_0e51395a"], "expected_titles": ["Harmony_W55665_DVT阶段功耗测试报告_FAIL_20261028(2)"]}
+{"id": "ebl-06", "topic": "EBL", "query": "Harmony AI note 场景的功耗状态是怎么梳理的？", "expected": ["doc_3c0d720f"], "expected_titles": ["harmony AI note 场景功耗状态梳理"]}
+{"id": "ebl-07", "topic": "EBL", "query": "Atlas 数据报表里的电流和续航是怎么统计出来的？", "expected": ["doc_980d20c0"], "expected_titles": ["Atlas 数据报表"]}
+{"id": "ebl-08", "topic": "EBL", "query": "EBL 的数据多久更新一次，谁在维护？", "expected": ["doc_84089b01"], "expected_titles": ["Atlas_26_SW Dev - Living"]}
+{"id": "ebl-09", "topic": "EBL", "query": "Santos 的待机功耗和上一版本比有没有改善？", "expected": ["doc_06cd9dc", "doc_cf96de5a"], "expected_titles": ["Santos_26_SWPD_Workbook", "Santos 数据报表"]}
+{"id": "ebl-10", "topic": "EBL", "query": "AIW 的电池容量和续航测试结果怎么样？", "expected": ["doc_f9dea7b4", "doc_e5cd19c3"], "expected_titles": ["AIW_battery", "AIW功耗数据统计"]}
+{"id": "plan-01", "topic": "排期", "query": "Arceau Lite 27 的软件排期到 W50 是什么状态？", "expected": ["doc_a1905d26"], "expected_titles": ["Arceau_Lite_27_SWPD_Executive_Summary_W50"]}
+{"id": "plan-02", "topic": "排期", "query": "Santos 26 的下一版软件什么时候发布？", "expected": ["doc_164301db"], "expected_titles": ["Santos_26_SWPD_Executive_Summary_W50"]}
+{"id": "plan-03", "topic": "排期", "query": "排期模拟里 DVT1 到 PVT 之间留了多少周？", "expected": ["doc_897a26b1"], "expected_titles": ["Schedule Simulation"]}
+{"id": "plan-04", "topic": "排期", "query": "Juste 项目的里程碑计划现在还在维护吗？", "expected": ["doc_f2ddc8f4", "doc_f06677fe"], "expected_titles": ["Juste_25 (archived)", "Juste_Status Tracking book"]}
+{"id": "plan-05", "topic": "排期", "query": "Andes 27 的 Bring up 完成时间是什么时候？", "expected": ["doc_5af5b182"], "expected_titles": ["Andes_27_SW Dev - Living"]}
+{"id": "plan-06", "topic": "排期", "query": "Arceau Lite 27 计划里 W48 有哪些节点？", "expected": ["doc_a1905d26"], "expected_titles": ["Arceau_Lite_27_SWPD_Executive_Summary_W50"]}
+{"id": "plan-07", "topic": "排期", "query": "Santos 26 的 SWPD 执行摘要里列了哪些风险？", "expected": ["doc_164301db"], "expected_titles": ["Santos_26_SWPD_Executive_Summary_W50"]}
+{"id": "plan-08", "topic": "排期", "query": "几个项目的 Gate 时间点能不能横向对比一下？", "expected": ["doc_897a26b1", "doc_a1905d26"], "expected_titles": ["Schedule Simulation", "Arceau_Lite_27_SWPD_Executive_Summary_W50"]}
+{"id": "plan-09", "topic": "排期", "query": "Atlas 26 的开发排期现在走到哪一步了？", "expected": ["doc_84089b01", "doc_2a179286"], "expected_titles": ["Atlas_26_SW Dev - Living", "Atlas_26_SWPD_Workbook"]}
+{"id": "plan-10", "topic": "排期", "query": "Juste 2025 W17 周报里的计划完成率是多少？", "expected": ["doc_44b6c77d"], "expected_titles": ["Juste Program Weekly Report 2025 W17"]}
+{"id": "gate-01", "topic": "CP1/CP0 签收", "query": "Arceau Lite 的 CP1 签收还差哪些项？", "expected": ["doc_6f727bac"], "expected_titles": ["Arceau_Lite_27_SWPD_Workbook"]}
+{"id": "gate-02", "topic": "CP1/CP0 签收", "query": "Juste 的 Status Tracking book 里 Gate 状态是怎么标记的？", "expected": ["doc_f06677fe"], "expected_titles": ["Juste_Status Tracking book"]}
+{"id": "gate-03", "topic": "CP1/CP0 签收", "query": "Pasha W34 的签收进度到哪了？", "expected": ["doc_0fab9613"], "expected_titles": ["PASHA_Status Tracking book w34"]}
+{"id": "gate-04", "topic": "CP1/CP0 签收", "query": "Atlas 26 的 CP0 签收清单里有哪些交付物？", "expected": ["doc_84089b01"], "expected_titles": ["Atlas_26_SW Dev - Living"]}
+{"id": "gate-05", "topic": "CP1/CP0 签收", "query": "Santos 26 的 Gate 评审结论是什么？", "expected": ["doc_0be3be6b"], "expected_titles": ["Santos_26_SW Dev - Living"]}
+{"id": "gate-06", "topic": "CP1/CP0 签收", "query": "CP1 签收需要准备哪些交付物和签字人？", "expected": ["doc_6f727bac", "doc_f06677fe", "doc_61094cf9"], "expected_titles": ["Arceau_Lite_27_SWPD_Workbook", "Juste_Status Tracking book", "moto 手环项目龙旗端成员表V0.03版本"]}
+{"id": "gate-07", "topic": "CP1/CP0 签收", "query": "Arceau Lite Workbook 里 CP1 各项的 owner 是谁？", "expected": ["doc_6f727bac"], "expected_titles": ["Arceau_Lite_27_SWPD_Workbook"]}
+{"id": "gate-08", "topic": "CP1/CP0 签收", "query": "Pasha 的 Exit 评审还有哪些 open 项没关？", "expected": ["doc_0fab9613"], "expected_titles": ["PASHA_Status Tracking book w34"]}
+{"id": "gate-09", "topic": "CP1/CP0 签收", "query": "Juste 的 Gate 签收时间表怎么排的？", "expected": ["doc_f06677fe"], "expected_titles": ["Juste_Status Tracking book"]}
+{"id": "gate-10", "topic": "CP1/CP0 签收", "query": "Santos SW Dev Living 里 CP1 现在是什么状态？", "expected": ["doc_0be3be6b"], "expected_titles": ["Santos_26_SW Dev - Living"]}
+{"id": "cert-01", "topic": "认证/合规", "query": "Arceau Lite 的数据保护合规要求是什么？", "expected": ["doc_0e511c98"], "expected_titles": ["ARL-FR-SEC-001-Data-Protection-and-Compliance-V1.0.0-2026-11-03"]}
+{"id": "cert-02", "topic": "认证/合规", "query": "设备信息与设置里对用户隐私字段有什么要求？", "expected": ["doc_30115234"], "expected_titles": ["ARL-FR-SYS-004_Devices_Infomation_and_Settings-V1.2.0-20261016-ZH_CN-draft"]}
+{"id": "cert-03", "topic": "认证/合规", "query": "NFC 支付涉及的合规和认证项有哪些？", "expected": ["doc_6944fcb7"], "expected_titles": ["ARL-FR-PAY-001-NFC-Payment-V1.0.0-2026-10-28-Draft"]}
+{"id": "cert-04", "topic": "认证/合规", "query": "Juste 项目的认证状态在哪里跟踪？", "expected": ["doc_f06677fe"], "expected_titles": ["Juste_Status Tracking book"]}
+{"id": "cert-05", "topic": "认证/合规", "query": "Pasha 的认证项完成了哪些，还剩哪些？", "expected": ["doc_0fab9613"], "expected_titles": ["PASHA_Status Tracking book w34"]}
+{"id": "cert-06", "topic": "认证/合规", "query": "BLE 配对的合规要求和加密方式是怎么定义的？", "expected": ["doc_70c25976"], "expected_titles": ["Arceau-ARL-FR-CONN-001_BLE Pairing & Connection Management_HLD"]}
+{"id": "cert-07", "topic": "认证/合规", "query": "产品出口到欧洲需要满足哪些合规认证？", "expected": ["doc_0e511c98"], "expected_titles": ["ARL-FR-SEC-001-Data-Protection-and-Compliance-V1.0.0-2026-11-03"]}
+{"id": "cert-08", "topic": "认证/合规", "query": "Arceau Lite 的 TTIA 认证进度怎么样？", "expected": ["doc_6f727bac"], "expected_titles": ["Arceau_Lite_27_SWPD_Workbook"]}
+{"id": "cert-09", "topic": "认证/合规", "query": "用户数据本地存储有什么合规约束？", "expected": ["doc_0e511c98"], "expected_titles": ["ARL-FR-SEC-001-Data-Protection-and-Compliance-V1.0.0-2026-11-03"]}
+{"id": "cert-10", "topic": "认证/合规", "query": "设备注册和身份认证的流程在哪个文档里？", "expected": ["doc_0e511c98", "doc_70c25976"], "expected_titles": ["ARL-FR-SEC-001-Data-Protection-and-Compliance-V1.0.0-2026-11-03", "Arceau-ARL-FR-CONN-001_BLE Pairing & Connection Management_HLD"]}

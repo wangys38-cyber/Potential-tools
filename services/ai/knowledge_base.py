@@ -264,6 +264,72 @@ def _title_token_bonus(question, candidates):
             c['_title_bonus'] = n
 
 
+_DOC_PREFIX_RE = re.compile(r'^\s*【文档：[^】]*】\s*【分类：[^】]*】\s*')
+_EXCEL_PREFIX_RE = re.compile(r'【Excel 表格数据】[^\n]*?===')
+# 语义触发（排期甘特图 / 指标数据文档）的最低正文长度：低于这个长度的 chunk
+# 只剩表头（例如空排期表只有一个 Sheet1 说明），它回答不了任何问题，
+# 但会拿到 2.0 分挤占名额，必须挡在 boost 之外。
+BOOST_MIN_TEXT = 120
+
+
+def _boost_text(text):
+    """去掉 chunk 的文档头/工作表头，返回"真正有内容的正文"。"""
+    t = _DOC_PREFIX_RE.sub('', text or '')
+    t = _EXCEL_PREFIX_RE.sub('', t)
+    return t.strip()
+
+
+def _cap_boosted(boosted, normal, question, top_k):
+    """给语义触发/时效加成的"满分候选"设名额上限。
+
+    触发逻辑按关键词扫全库，命中多少就塞多少（排期类 95 条 chunk / 22 份文档，
+    指标类 1963 条 / 14 份文档）。若让它们全占 boosted，`top_k - len(boosted)`
+    会算出 0 个普通名额，精排被彻底旁路——返回的就成了"库里前几份含甘特图
+    字样的文档"，与问题无关。
+
+    这里最多保留 `min(3, top_k-1)` 份文档，落选的降级回 normal 参与精排。
+    保留哪几份不按"库顺序/正文长度"，而按：项目是否匹配 → 标题专业词 →
+    问题 token 在正文的命中数 → 正文长度。
+    """
+    if not boosted:
+        return boosted, normal
+    groups = {}
+    for c in boosted:
+        m = c.get('metadata') or {}
+        key = m.get('doc_id') or m.get('title') or c.get('_did')
+        groups.setdefault(key, []).append(c)
+    quota = max(1, min(3, top_k - 1))
+    if len(groups) <= quota:
+        return boosted, normal
+
+    qproj = _match_project(question)
+    qtokens = {t.lower() for t in re.findall(r'[A-Za-z][A-Za-z0-9\-]{1,}', question or '')}
+    qtokens -= _TITLE_BONUS_STOPWORDS
+
+    def _tok_hits(text):
+        low = (text or '').lower()
+        return sum(1 for t in qtokens if t in low)
+
+    def _key(kv):
+        items = kv[1]
+        best = max(items, key=lambda x: x.get('score', 0))
+        title = (best.get('metadata') or {}).get('title') or ''
+        proj = 1 if (qproj and _match_project(title) == qproj) else 0
+        bonus = max((x.get('_title_bonus', 0) for x in items), default=0)
+        hits = max(_tok_hits(x.get('content')) for x in items)
+        length = max(len(x.get('content') or '') for x in items)
+        return (proj, bonus, hits, length)
+
+    ranked = sorted(groups.items(), key=_key, reverse=True)
+    keep, drop = ranked[:quota], ranked[quota:]
+    for _, items in drop:
+        for c in items:
+            c['score'] = 1.98
+            c['source'] = c.get('source', '') + '+demoted'
+            normal.append(c)
+    return [c for _, items in keep for c in items], normal
+
+
 def _apply_doc_type_prior(question, candidates):
     """对通用型文档做意图匹配降权（只调排序，不删候选）。"""
     q = (question or '').lower()
@@ -927,19 +993,31 @@ class KnowledgeBase:
             q_lower = question.lower()
             schedule_triggers = ['schedule', '排期', '计划', '甘特', '时间节点', '进度', 'cwv', '什么时候', '几号', '节点', 'plan']
             if any(kw in q_lower for kw in schedule_triggers):
+                # 同一份文档只送 1 条甘特图 chunk：原来全库 95 条命中 chunk 全量入池，
+                # 22 份文档把 boosted 名额吃干，normal 通道一条不剩（排期类提问因此
+                # 只能按文档库顺序返回前 5 个"含甘特图字样"的文档，与问题无关）。
+                _sched_docs = set()
                 for idx, doc in enumerate(all_data['documents']):
-                    if '甘特图' in doc or '- Plan】' in doc or '- CWV】' in doc or 'Bring up finish' in doc:
-                        did = all_data['ids'][idx]
-                        if did not in seen_ids:
-                            seen_ids.add(did)
-                        # 直接加入，score=2.0，不依赖seen_ids
-                        candidates.append({
-                            "content": doc,
-                            "metadata": all_data['metadatas'][idx] or {},
-                            "score": 2.0,
-                            "source": "boosted",
-                            "_did": did
-                        })
+                    if not ('甘特图' in doc or '- Plan】' in doc or '- CWV】' in doc
+                            or 'Bring up finish' in doc):
+                        continue
+                    if len(_boost_text(doc)) < BOOST_MIN_TEXT:
+                        continue
+                    meta = all_data['metadatas'][idx] or {}
+                    did = all_data['ids'][idx]
+                    _key = meta.get('doc_id') or meta.get('title') or did
+                    if _key in _sched_docs:
+                        continue
+                    _sched_docs.add(_key)
+                    if did not in seen_ids:
+                        seen_ids.add(did)
+                    candidates.append({
+                        "content": doc,
+                        "metadata": meta,
+                        "score": 2.0,
+                        "source": "boosted",
+                        "_did": did
+                    })
 
             # 3.5 语义触发：CR/bug类查询强制拉cr_analysis_latest的概览chunk
             # 注意：'性能/功耗/续航/数据' 属于指标类问题，不能被当成 CR 问题处理，
@@ -954,25 +1032,37 @@ class KnowledgeBase:
                 # 指标类问题：优先把真正的数据文档（报表/Workbook/功耗/Thermal）送进候选
                 # 点名了项目时，明确属于其它项目的指标文档不参与（避免 AIW 的功耗文档回答 Santos）
                 asked_key = _match_project(question)
+                # 同样按文档收敛：全库 1963 条"数据类"chunk 全量入池时，14 份文档
+                # 会把 boosted 名额占满，normal 通道归零，功耗/续航类提问就只能按
+                # 库顺序返回 Thermal_summary、数据报表，真正的 PWR HLD 永远进不来。
+                _metric_docs = set()
                 for idx, doc in enumerate(all_data['documents']):
                     meta = all_data['metadatas'][idx] or {}
                     title = (meta.get('title') or '').lower()
-                    if any(k in title for k in ('数据报表', 'workbook', 'thermal', '功耗', '性能', 'ebl', '续航')) \
-                            and any(k in doc for k in ('功耗', '续航', '性能', 'Thermal', 'EBL', '电流', 'mAh', 'mA')):
-                        doc_key = _match_project(meta.get('title') or '')
-                        if asked_key and doc_key and doc_key != asked_key:
-                            continue
-                        did = all_data['ids'][idx]
-                        if did not in seen_ids:
-                            seen_ids.add(did)
-                        candidates.append({
-                            "content": doc,
-                            "metadata": meta,
-                            # 同项目的数据文档优先于别的项目/通用模板
-                            "score": 1.9 if (asked_key and doc_key == asked_key) else 1.5,
-                            "source": "metric_boost",
-                            "_did": did
-                        })
+                    if not any(k in title for k in ('数据报表', 'workbook', 'thermal', '功耗', '性能', 'ebl', '续航')):
+                        continue
+                    if not any(k in doc for k in ('功耗', '续航', '性能', 'Thermal', 'EBL', '电流', 'mAh', 'mA')):
+                        continue
+                    if len(_boost_text(doc)) < BOOST_MIN_TEXT:
+                        continue
+                    doc_key = _match_project(meta.get('title') or '')
+                    if asked_key and doc_key and doc_key != asked_key:
+                        continue
+                    _mkey = meta.get('doc_id') or meta.get('title') or all_data['ids'][idx]
+                    if _mkey in _metric_docs:
+                        continue
+                    _metric_docs.add(_mkey)
+                    did = all_data['ids'][idx]
+                    if did not in seen_ids:
+                        seen_ids.add(did)
+                    candidates.append({
+                        "content": doc,
+                        "metadata": meta,
+                        # 同项目的数据文档优先于别的项目/通用模板
+                        "score": 1.9 if (asked_key and doc_key == asked_key) else 1.5,
+                        "source": "metric_boost",
+                        "_did": did
+                    })
             elif any(kw in q_lower for kw in cr_triggers):
                 for idx, doc in enumerate(all_data['documents']):
                     meta = all_data['metadatas'][idx] or {}
@@ -1028,6 +1118,7 @@ class KnowledgeBase:
                     c['source'] = c.get('source', '') + '+fresh_boost'
             boosted = [c for c in candidates if c.get('score', 0) >= 2.0]
             normal = [c for c in candidates if c.get('score', 0) < 2.0]
+            boosted, normal = _cap_boosted(boosted, normal, question, top_k)
 
             # 名额按「文档」算：boosted 里同一文档可能带多条 chunk，
             # 直接拿 chunk 数扣名额会算出 need=0，最终上下文只剩 1 条（LLM 只能答"没有依据"）。

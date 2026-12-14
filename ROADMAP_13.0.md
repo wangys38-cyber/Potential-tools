@@ -1,7 +1,7 @@
 # Potential-tools 13.0 迭代方案 — 从看数据到做决定
 
 计划发布：2027-03-05
-实施状态：**进行中**（P0-1 / P0-2 / P0-3 / P1-1 / P1-2 已完成，P1-3 / P1-4 待做，详见第八节）
+实施状态：**进行中**（P0-1 / P0-2 / P0-3 / P1-1 / P1-2 / P1-3 已完成，P1-4 待做，详见第八节）
 基线：v12.0.0（349 tests / 0 failed / 1 skipped；51 个服务模块 / 31 个路由模块 / 48 个测试文件）
 数据基线：知识库 20015 chunks（1024 维）、eDart 单轮日报约 2 次 429、常驻内存峰值 3.8GB → 空闲释放后 447MB
 
@@ -159,6 +159,14 @@
 - 当前基线 recall@5 / MRR 落盘；
 - 用同一批问题对比 `bge-large` 与 `bge-base`，给出可引用的数字，而不是"感觉差不多"。
 
+**落地结果（2026-12-14）**：
+
+- 50 条样本 + `scripts/kb_eval.py`（`--limit/--topic/--json/--compare/--no-rerank/--rerank`），全量 **29.9 秒**、不调 LLM。
+- 基线：**recall@5 = 0.820、MRR = 0.567、top1 = 0.420**（`docs/kb_eval_baseline.json` / `docs/kb_eval_baseline.md`）；分主题 NFC 0.70 / EBL 0.90 / 排期 0.80 / 签收 0.80 / 合规 0.90。
+- 评测第一次跑就抓到两个真 bug：排期与指标语义触发把全库命中 chunk 全量塞进 boosted（95 条 / 1963 条），把普通名额压成 0，精排被旁路。修复后 recall@5 **0.560 → 0.820**，单次全量耗时 **46.0s → 29.9s**；加 8 条守护测试（`tests/test_kb_boost_guard.py`）。
+- rerank 实测为负收益：单条 165ms → 4084ms、MRR 0.570 → 0.362、top1 0.300 → 0.100，因此回归口径定为 `--no-rerank`，生产是否保留 reranker 另行 A/B。
+- 仍未命中 9 条，已在基线文档逐条定性（metric boost 名额、项目快照 2.2 抢答、schedule 触发词表、3 条疑似库内无答案）。
+
 **风险**：样本偏差 → 50 条覆盖 5 主题，每月补 10 条；期望文档由人工确认，不用模型自评。
 
 ---
@@ -241,7 +249,7 @@ P0 三项是硬承诺；P1 若延期，先发 P0 + 静默异常治理，其余�
 | P0-3 主动预警 | 已完成 | `services/alerts_rules.py`、`/scheduler` 第 4 个 tab | 5 条规则 + 6 小时静默 + 飞书直推；真发 5 条全部成功，重跑 `muted=5` |
 | P1-1 静默异常治理 | 已完成 | `services/safe.py`、`scripts/silent_except_audit.py`、`tests/test_silent_except_guard.py` | 宽泛静默异常 **65 → 0**，基线清零并加守护；critical 路径（EBL / 调度 / 快照 / 日报 / 投递）零容忍 |
 | P1-2 eDart 请求收敛 | 已完成 | `services/edart_cache.py`、`services/jira_client.py`、`scripts/edart_jql_profile.py` | 单轮日报 `/search` 页数 **6 → 2（-67%）**，429 **3 → 0**，耗时 26.9s → 12.4s；`/health` 暴露 `edart` 计数 |
-| P1-3 检索评测集 | 待做 | — | 目标：50 条样本，recall@5 / MRR 基线落盘 |
+| P1-3 检索评测集 | 已完成 | `tests/fixtures/kb_eval.jsonl`、`scripts/kb_eval.py`、`docs/kb_eval_baseline.md`、`tests/test_kb_boost_guard.py` | 50 条 × 5 主题，全量 29.9s 不调 LLM；**recall@5 0.820 / MRR 0.567 / top1 0.420**；修掉排期与指标触发器"全量入池挤空精排名额"的 bug（0.560 → 0.820）；rerank 实测负收益，回归口径改 `--no-rerank` |
 | P1-4 AI 用量与成本 | 待做 | — | 目标：按项目 / 用途归因，超阈值告警 |
 
 > P1-1 的实施口径与本文第三节略有调整：roadmap 原写"53 处"，按 AST 宽口径（`except:` / `except Exception` 且函数体仅 `pass`/`continue`）实测 65 处；采取"critical 逐处人工改 + 其余补 debug 留痕"的方式一次清零，而非长期挂白名单。收窄到 `ValueError` 的写法不计入违规。
