@@ -23,7 +23,7 @@ a.pa-entry-item .pa-entry-d, .pa-entry-item .pa-entry-d { color: #a3a9b8; }
 .pa-entry-top { display: flex; gap: 13px; align-items: flex-start; }
 .pa-entry-foot { display: flex; justify-content: flex-end; margin-top: 12px; }
 .pa-entry-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; flex: 1; margin-top: 0; }
-.pa-entry-form .btn { flex: 0 0 auto; width: auto; white-space: nowrap; }
+.pa-entry-form .btn { flex: 0 0 auto; width: auto; white-space: nowrap; height: 35px; padding: 0 14px; display: inline-flex; align-items: center; justify-content: center; }
 .pa-entry-go { margin-left: 0; align-self: auto; display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid rgba(238,240,245,.14); font-size: 13px; font-weight: 500; color: #a3a9b8; transition: color .16s ease, border-color .16s ease; }
 a.pa-entry-item:hover .pa-entry-go { color: #eef0f5; border-color: rgba(238,240,245,.34); }
 .pa-entry-form input:focus { border-color: rgba(238,240,245,.34); }

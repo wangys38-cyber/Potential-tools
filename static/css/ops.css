@@ -847,8 +847,18 @@ html body div.pa-page #paChatFab .pa-chat-fab-text { display: none !important; }
 
   html body div.pa-page .pa-ops-search { width: 100% !important; max-width: none !important; }
 
-  html body div.pa-page .pa-ops-toolbar-right > .ops-btn,
+  /* 窄屏只保留「查询」这个主操作：刷新/日报/周报/预警藏起来。
+     之前把 .ops-btn 全隐藏，手机上根本没有查询入口，只能靠回车。 */
+  html body div.pa-page .pa-ops-toolbar-right > .ops-btn:not(#paLoadBtn),
   html body div.pa-page .pa-ops-toolbar-right > #paRefreshBtn { display: none !important; }
+
+  html body div.pa-page .pa-ops-toolbar-right > #paLoadBtn {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    height: 34px !important;
+    padding: 0 14px !important;
+  }
 
   html body div.pa-page div.pa-emptystate#paEmptyState { padding: 16px 20px 48px !important; }
 

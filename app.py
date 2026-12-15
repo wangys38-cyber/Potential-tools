@@ -201,17 +201,26 @@ app.config['COMPRESS_MIN_SIZE'] = 500  # 仅压缩大于500B的响应，避免�
 _is_production = bool(os.environ.get('RAILWAY_STATIC_URL') or os.environ.get('PORT'))
 
 # Whitenoise: 直接服务静态文件，跳过Flask请求处理（性能提升10倍+）
-# 静态资源都带 ?v=版本号 做 cache busting，生产环境可安全长期缓存
+# 静态资源都带 ?v=版本号 做 cache busting，可直接长缓存：
+# 开发环境 0 会让每次切页面都重新校验几十个 JS/CSS（304 也要一次往返），
+# 这里统一给 1 小时；改文件时 STATIC_VERSION 变化会生成新 URL，立即生效。
 app.wsgi_app = WhiteNoise(
     app.wsgi_app,
     root=static_dir,
     prefix='/static/',
-    max_age=31536000 if _is_production else 0,  # 生产环境缓存1年，开发环境不缓存
+    max_age=31536000 if _is_production else 3600,
     # 开发环境打开 autorefresh：WhiteNoise 默认在启动时快照文件大小，
     # 之后直接改 js/css 会拿到「按旧长度截断」的响应（表现为改了不生效、
     # 浏览器报 Invalid or unexpected token），只能靠重启进程绕开。
     autorefresh=not _is_production,
 )
+
+# 静态资源 gzip：WhiteNoise 直出不过 Flask-Compress，文本资源原样传输
+try:
+    from static_gzip import StaticGzipMiddleware
+    app.wsgi_app = StaticGzipMiddleware(app.wsgi_app)
+except Exception as _e:  # 压缩层异常不应阻塞启动
+    logger.warning(f"静态 gzip 中间件未启用: {_e}")
 
 # 生产环境优化：关闭模板自动重载（避免每次请求检查文件修改时间）
 app.config['TEMPLATES_AUTO_RELOAD'] = not _is_production

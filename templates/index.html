@@ -24,33 +24,14 @@
 <!-- 页面过渡动画 - 防止白屏，提升丝滑度 -->
 <link rel="stylesheet" href="/static/css/page-transition.css?v={{ STATIC_VERSION }}">
 
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tailwind（本地预编译产物，替代运行时 CDN JIT） -->
+    <link rel="stylesheet" href="/static/css/tailwind.build.css?v={{ STATIC_VERSION }}">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Quicksand:wght@400;500;600;700&display=swap">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet">
     <meta name="theme-color" content="#0b0d14">
-    <script>
-      tailwind.config = {
-        theme: {
-          extend: {
-            fontFamily: { sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'], quicksand: ['Quicksand', 'Inter', 'sans-serif'] },
-            colors: {
-              dark: { 900: '#0e0e12', 800: '#121216', 700: '#0b0d14', 600: '#222228' }
-            }
-          }
-        }
-      }
-    </script>
-    <style type="text/tailwindcss">
-      @layer utilities {
-        .glass { background: #07080d; border-bottom: 1px solid rgba(238,240,245,.08); }
-
-      }
-      body { background: #0b0d14 !important; min-height: 100vh; }
-      /* 首屏读数带使用 contain 隔离重绘 */
-</style>
+    <style>
 
   <style>
     /* 访问计数器基础层（细节样式在下文 Linear 段，勿重复定义） */

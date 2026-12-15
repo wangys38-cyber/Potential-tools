@@ -16,20 +16,7 @@
     
 <link rel="stylesheet" href="/static/css/page/md2pdf.css?v={{ STATIC_VERSION }}">
     <script>window.__WATERMARK_BRAND__ = {{ WATERMARK_BRAND|tojson }};</script>
-    <!-- 直接引入 Mermaid，确保图表能渲染（用本地 vendor 文件，避免 CDN 不可达导致 window.mermaid 未加载、预览不出图） -->
-    <script src="/static/vendor/mermaid.min.js"></script>
-    <script>
-        if (window.mermaid) {
-            mermaid.initialize({
-                startOnLoad: false,
-                theme: 'default',
-                securityLevel: 'loose',
-                flowchart: { useMaxWidth: true, htmlLabels: true },
-                sequence: { useMaxWidth: true },
-                gantt: { useMaxWidth: true }
-            });
-        }
-    </script>
+    {# Mermaid（3.2MB）不再同步加载：预览首次出现图表时由 page/md2pdf.js 按需从本地引入 #}
     <meta name="theme-color" content="#0b0d14">
     <meta name="msapplication-TileColor" content="#0b0d14">
     <meta name="msapplication-navbutton-color" content="#0b0d14">
@@ -277,6 +264,11 @@
     // 页面加载完成后也尝试渲染一次
     window.addEventListener('load', function() {
         setTimeout(renderMermaid, 500);
+    });
+    // 按需加载完成后补一次（page/md2pdf.js 会派发 pt:mermaid-ready）
+    document.addEventListener('pt:mermaid-ready', function() {
+        clearTimeout(renderTimer);
+        renderTimer = setTimeout(renderMermaid, 0);
     });
 })();
 </script>

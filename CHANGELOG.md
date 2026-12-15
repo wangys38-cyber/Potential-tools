@@ -1,5 +1,16 @@
 # Potential-tools 更新日志
 
+# v13.3.1 — 2026-12-15
+
+## 全站性能与 UI 体检：首页不再等 CDN，移动端恢复滚动
+
+- 首页 Tailwind 由运行时 CDN 改为本地构建产物（`static/css/tailwind.build.css`，11KB），首屏 DOM 从 1.9s 降到 0.42s，断网也能正常渲染。
+- 新增 `static_gzip.py`：静态资源按需 gzip（`components.js` 60.7KB→17.8KB，`mermaid.min.js` 3.26MB→995KB），并补 `Vary: Accept-Encoding`；WhiteNoise 缓存从 0 提升到 1 小时。
+- PDF 快转首屏 3.32MB→16KB：mermaid 改为按需加载，渲染完成后再触发水印/预览重排。
+- 限流分桶：页面导航独立计额（600/min），不再被 API 调用挤到 429；触发时返回深色提示页而不是裸 JSON。
+- 修复移动端 `mobile-enhanced.js` 把 `body` 高度锁成视口高的问题——此前手机上整页无法滚动，首页「全部工具」被裁掉，本次 36 个页面复检全部可滚动、无横向溢出。
+- 修复移动端项目助手看不到「查询」按钮、研发健康度看板底部表单按钮高度错位。
+
 # v13.3.0 — 2026-12-15
 
 ## 转型成效：把「有没有用」变成四个数字

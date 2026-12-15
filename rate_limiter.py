@@ -12,7 +12,7 @@ import time
 import threading
 import logging
 from collections import defaultdict, deque
-from flask import request, jsonify, g
+from flask import request, jsonify, g, make_response
 
 logger = logging.getLogger(__name__)
 
@@ -20,9 +20,10 @@ logger = logging.getLogger(__name__)
 
 # 限流配额：每分钟最大请求数
 RATE_LIMITS = {
-    'authenticated': 120,   # 已登录用户：120 次/分钟
-    'guest': 60,             # 访客：60 次/分钟（一次页面加载会并发多个非静态请求）
-    'ai_api': 20,            # AI 相关 API：20 次/分钟（成本控制）
+    'authenticated': 300,   # 已登录用户：300 次/分钟（一页首屏常并发 20~40 个请求）
+    'guest': 150,           # 访客：150 次/分钟
+    'ai_api': 20,           # AI 相关 API：20 次/分钟（成本控制）
+    'page': 600,            # 页面导航单独计桶：正常浏览不该被 API 配额挤掉
 }
 
 # AI 相关 API 路径前缀（更严格限流）
@@ -139,9 +140,26 @@ def _get_rate_limit_key():
     return f"ip:{_get_client_ip()}"
 
 
+def _is_page_navigation():
+    """页面导航（GET HTML）与 API 分开计桶。
+
+    原因：一页首屏会并发 20~40 个 API/字体/图标请求，若和导航共用一个窗口，
+    连开三四个页面就会 429，前端表现为「点一下闪走」「进度条一闪就结束」。
+    """
+    if request.method not in ('GET', 'HEAD'):
+        return False
+    path = request.path
+    if path.startswith('/api/') or path.startswith('/ws/') or path.startswith('/hld/api/'):
+        return False
+    accept = request.headers.get('Accept', '')
+    return 'text/html' in accept or path in ('/', '') or not accept
+
+
 def _get_rate_limit():
     """根据请求路径和用户状态获取限流配额"""
     path = request.path
+    if _is_page_navigation():
+        return RATE_LIMITS['page']
     # AI API 更严格限流
     if any(path.startswith(prefix) for prefix in AI_API_PREFIXES):
         return RATE_LIMITS['ai_api']
@@ -151,6 +169,11 @@ def _get_rate_limit():
         return RATE_LIMITS['authenticated']
     # 访客
     return RATE_LIMITS['guest']
+
+
+def _rate_limit_bucket_key(base_key):
+    """页面导航使用独立桶，避免与 API 配额互相挤占。"""
+    return base_key + ':page' if _is_page_navigation() else base_key
 
 
 def check_rate_limit():
@@ -169,18 +192,40 @@ def check_rate_limit():
     if any(path.startswith(prefix) for prefix in EXEMPT_PREFIXES):
         return None
 
-    key = _get_rate_limit_key()
+    key = _rate_limit_bucket_key(_get_rate_limit_key())
     limit = _get_rate_limit()
 
     allowed, remaining, retry_after = _limiter.check(key, limit)
 
     if not allowed:
         logger.warning(f"速率限制触发: key={key}, path={path}, limit={limit}/min")
-        resp = jsonify({
-            'error': '请求过于频繁，请稍后重试',
-            'retry_after': retry_after,
-        })
-        resp.status_code = 429
+        # 页面请求被限流时返回可读 HTML（而不是让浏览器显示裸 JSON）
+        accept = request.headers.get('Accept', '')
+        if not path.startswith('/api/') and 'text/html' in accept:
+            html = (
+                '<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">'
+                '<meta name="color-scheme" content="dark"><title>请求过于频繁</title>'
+                '<meta http-equiv="refresh" content="%d">'
+                '<style>body{margin:0;min-height:100vh;display:flex;align-items:center;'
+                'justify-content:center;background:#0b0d14;color:#eef0f5;'
+                'font-family:-apple-system,"Segoe UI",system-ui,sans-serif}'
+                '.b{text-align:center}h1{font-size:20px;font-weight:600;margin:0 0 10px}'
+                'p{color:#8a8f98;font-size:13px;margin:0 0 6px}'
+                'a{color:#eef0f5;font-size:13px;text-decoration:none;'
+                'border:1px solid #2a2f3a;padding:7px 14px;border-radius:8px;'
+                'display:inline-block;margin-top:14px}</style></head>'
+                '<body><div class="b"><h1>请求过于频繁</h1>'
+                '<p>%d 秒后自动重试，也可以手动刷新。</p>'
+                '<a href="%s">返回</a></div></body></html>'
+            ) % (max(1, retry_after), max(1, retry_after), path)
+            resp = make_response(html, 429)
+            resp.headers['Content-Type'] = 'text/html; charset=utf-8'
+        else:
+            resp = jsonify({
+                'error': '请求过于频繁，请稍后重试',
+                'retry_after': retry_after,
+            })
+            resp.status_code = 429
         resp.headers['Retry-After'] = str(retry_after)
         resp.headers['X-RateLimit-Limit'] = str(limit)
         resp.headers['X-RateLimit-Remaining'] = '0'
