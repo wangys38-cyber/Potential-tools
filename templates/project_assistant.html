@@ -1250,6 +1250,7 @@
           <div class="pa-auto-refresh" id="paAutoRefresh"></div>
         </div>
         <div class="pa-actions">
+          <button class="pa-btn ghost sm" id="paBackToOps">← 快照台</button>
           <button class="pa-btn ghost sm" id="paCopyReport">复制状态报告</button>
           <button class="pa-btn ghost sm" id="paForceReload">重新拉取最新</button>
         </div>
@@ -2391,6 +2392,12 @@ html body div.pa-page section.pa-result {
 }
 html body div.pa-page.ready section.pa-result {
   display: block !important;
+  animation: paResultIn 0.18s ease-out !important;
+}
+/* 两态切换做个短淡入，避免整块内容瞬间替换造成的「闪页」感 */
+@keyframes paResultIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: none; }
 }
 
 /* ========== 空态引导 ========== */

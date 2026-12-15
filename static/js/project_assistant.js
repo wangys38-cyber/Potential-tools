@@ -216,10 +216,18 @@
     // 存到全局变量，供BC弹窗使用
     window._paCurrentSnap = snap;
     input.value = snap.project_key;
-    // 只有用户主动查询，才切到「完整明细」视图；后台被动触发不动首屏
+    // 查询结果就地落地，不整块换版式（换版式会让页面高度骤变、像跳到了另一个页面）：
+    // 已在「完整明细」里就留在明细刷新；还在快照台就只更新右侧总览。
     if (state.userRequested) {
-      page.classList.add('ready');
-      result.classList.add('show');
+      if (pendingDetail) {
+        pendingDetail = false;
+        page.classList.add('ready');
+        result.classList.add('show');
+      } else if (page.classList.contains('ready')) {
+        result.classList.add('show');
+      } else if (window.PaOps && window.PaOps.renderFromSnap) {
+        window.PaOps.renderFromSnap(snap);
+      }
     }
     result.classList.remove('rca-only');
     var chatTitle = document.querySelector('.pa-chat h3');
@@ -265,6 +273,12 @@
     renderChart();
     loadChatHistory();
     loadAutoRefreshStatus();
+    // 容器从隐藏切到可见时画布尺寸才有效，下一帧补一次重绘
+    if (page.classList.contains('ready')) {
+      window.requestAnimationFrame(function () { try { renderChart(); } catch (e) { /* ignore */ } });
+    }
+    // 一次性标记：后台被动刷新不应再动首屏
+    state.userRequested = false;
   }
 
   /* ---------------- 行动台账（只读） ---------------- */
@@ -1771,6 +1785,32 @@
   $('paCopyReport').addEventListener('click', function () {
     if (state.snap) copyText(buildReportMD(), '状态报告 Markdown 已复制');
   });
+
+  /* ---------------- 快照台 / 完整明细 两态切换（显式操作，不再由查询隐式触发） ---------------- */
+  var pendingDetail = false;
+  function showDetail() {
+    if (!state.snap) {
+      // 还没拉过数据：先查一次，回来后直接落到明细
+      pendingDetail = true;
+      state.userRequested = true;
+      startLoad(false);
+      return;
+    }
+    page.classList.add('ready');
+    result.classList.add('show');
+    window.scrollTo(0, 0);
+    if (state.snap) {
+      window.requestAnimationFrame(function () { try { renderChart(); } catch (e) { /* ignore */ } });
+    }
+  }
+  function hideDetail() {
+    page.classList.remove('ready');
+    result.classList.remove('show');
+    window.scrollTo(0, 0);
+  }
+  window.PaDetail = { show: showDetail, hide: hideDetail };
+  var backToOps = $('paBackToOps');
+  if (backToOps) backToOps.addEventListener('click', hideDetail);
 
   /* ---------------- 启动：项目列表 + 恢复上次快照 / URL 直达根因 ---------------- */
   loadProjectList();

@@ -431,7 +431,8 @@
           '</div>' +
         '</div>' +
         '<div class="ops-head-actions">' +
-          '<button type="button" class="ops-btn ops-btn-ghost ops-btn-sm" id="paOpsDetailMore">完整明细</button>' +
+          '<button type="button" class="ops-btn ops-btn-ghost ops-btn-sm" id="paOpsDetailMore">未解决明细</button>' +
+          '<button type="button" class="ops-btn ops-btn-ghost ops-btn-sm" id="paOpsFullDetail">完整明细</button>' +
         '</div>' +
       '</header>' +
 
@@ -485,6 +486,12 @@
       more.addEventListener('click', function () {
         // 打开整个项目的未解决明细抽屉（module='*'，后端按项目口径汇总）
         openCrDrawer('*', { scope: 'all' });
+      });
+    }
+    var full = $('paOpsFullDetail');
+    if (full) {
+      full.addEventListener('click', function () {
+        if (window.PaDetail) window.PaDetail.show();
       });
     }
     if (window.PaActionLedger) window.PaActionLedger.load(snap.project_key);
@@ -566,6 +573,47 @@
     return loadSnapshot(key);
   }
 
+  /* 查询拿到的新快照直接落地：原地刷新值班台，不再发第二次请求、也不换版式
+     （换版式会让页面高度骤变，视觉上像跳到了另一个页面） */
+  function renderFromSnap(snap) {
+    if (!snap || !snap.project_key) return;
+    if (crDrawerOpen()) closeCrDrawer();
+    var key = snap.project_key;
+    var st = snap.stats || {};
+    var score = (snap.health && snap.health.score != null) ? snap.health.score : null;
+    snapCache[key] = snap;
+    state.current = key;
+    state.snap = snap;
+
+    var found = false;
+    for (var i = 0; i < state.projects.length; i++) {
+      if (state.projects[i].key !== key) continue;
+      var p = state.projects[i];
+      if (st.total != null) p.total = st.total;
+      if (st.unresolved != null) p.unresolved = st.unresolved;
+      if (st.bc_unresolved != null) p.bc_unresolved = st.bc_unresolved;
+      if (st.fail != null) p.fail_modules = st.fail;
+      if (st.pass != null) p.pass_modules = st.pass;
+      if (score != null) p.health_score = score;
+      p.generated_at = snap.generated_at;
+      p.age_hours = 0;
+      found = true;
+      break;
+    }
+    if (!found) {
+      state.projects.unshift({
+        key: key, name: snap.project_name || key,
+        total: st.total, unresolved: st.unresolved,
+        bc_unresolved: st.bc_unresolved,
+        fail_modules: st.fail, pass_modules: st.pass,
+        health_score: score, generated_at: snap.generated_at, age_hours: 0
+      });
+    }
+    renderIndex();
+    renderDetail();
+    try { localStorage.setItem('pa_last_project', key); } catch (e) { /* ignore */ }
+  }
+
   /* 首屏若没有真正在跑的任务，把遗留的初始进度条收起来 */
   function clearIdleProgress() {
     var p = $('paProgress');
@@ -591,7 +639,7 @@
   }
 
   /* ---------------- 绑定 ---------------- */
-  window.PaOps = { boot: boot, select: selectProject, refresh: loadOverview };
+  window.PaOps = { boot: boot, select: selectProject, refresh: loadOverview, renderFromSnap: renderFromSnap };
 
   document.addEventListener('DOMContentLoaded', function () {
     /* 索引底部的「项目 Key / 生成」与顶栏查询做同一件事，
