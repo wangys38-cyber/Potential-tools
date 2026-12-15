@@ -68,6 +68,60 @@ def create_project_blueprint():
             return jsonify({'status': 'error',
                             'error': f'{type(e).__name__}: {e}'}), 200
 
+    # ---------------- 阶段门禁（Gate）：准入项 + 证据 + 签核 ----------------
+    @bp.route('/api/project/gates', methods=['GET'])
+    @login_required_or_guest
+    def project_gates():
+        """只读快照 + 依赖台账 + 签核记录，判断当前阶段能不能过。"""
+        key = (request.args.get('project_key') or '').strip().upper()
+        if not key:
+            return jsonify({'status': 'error', 'error': '缺少 project_key'}), 200
+        phase = (request.args.get('phase') or '').strip() or None
+        try:
+            from services import gates
+            return jsonify({'status': 'success', 'data': gates.evaluate(key, phase=phase)})
+        except Exception as e:
+            logger.error('阶段门禁失败: %s', traceback.format_exc())
+            return jsonify({'status': 'error',
+                            'error': f'{type(e).__name__}: {e}'}), 200
+
+    @bp.route('/api/project/gates/sign', methods=['POST'])
+    @login_required_or_guest
+    def project_gates_sign():
+        """签核一项准入。met 必须带依据；waived 表示签字放行。"""
+        body = request.get_json(silent=True) or {}
+        key = (body.get('project_key') or '').strip().upper()
+        phase = (body.get('phase') or '').strip()
+        item_key = (body.get('item_key') or '').strip()
+        if not (key and phase and item_key):
+            return jsonify({'status': 'error',
+                            'error': 'project_key / phase / item_key 必填'}), 200
+        try:
+            user = get_current_user() or {}
+            signed_by = (user.get('name') or user.get('username')
+                         or user.get('email') or '项目组')
+        except Exception:
+            signed_by = '项目组'
+        try:
+            from services import gates
+            row = gates.sign(
+                key, phase, item_key,
+                status=body.get('status') or 'met',
+                signed_by=signed_by,
+                evidence_text=body.get('evidence_text') or '',
+                evidence_ref=body.get('evidence_ref') or '',
+                note=body.get('note') or '',
+            )
+            return jsonify({'status': 'success',
+                            'data': {'signoff': row,
+                                     'evaluate': gates.evaluate(key, phase=phase)}})
+        except ValueError as e:
+            return jsonify({'status': 'error', 'error': str(e)}), 200
+        except Exception as e:
+            logger.error('阶段门禁签核失败: %s', traceback.format_exc())
+            return jsonify({'status': 'error',
+                            'error': f'{type(e).__name__}: {e}'}), 200
+
     # ---------------- 已生成快照的项目概览（只读本地缓存，不访问 Jira） ----------------
     overview_cache = {'ts': 0.0, 'payload': None}
 

@@ -565,6 +565,9 @@
       /* 风险决策卡：老板要的四问，默认展开在首屏第一屏 */
       '<section class="ops-panel ops-section pa-brief" id="paRiskBrief"></section>' +
 
+      /* 阶段门禁：这一关的准入项、证据与签核 */
+      '<section class="ops-panel ops-section pa-gate" id="paGatesCard"></section>' +
+
       '<div class="ops-stats">' +
         '<div class="ops-stat"><span class="ops-stat-num">' + fmt(total) + '</span><span class="ops-stat-label">Bug 单</span></div>' +
         '<div class="ops-stat"><span class="ops-stat-num">' + fmt(unresolved) + '</span><span class="ops-stat-label">未解决</span></div>' +
@@ -626,6 +629,7 @@
     if (window.PaActionLedger) window.PaActionLedger.load(snap.project_key);
     if (window.PaDependencies) window.PaDependencies.load(snap.project_key);
     loadRiskBrief(snap.project_key, snap.built_ts || snap.generated_at);
+    if (window.PaGates) window.PaGates.load(snap.project_key);
 
     /* BC 表整行：点开该模块的未解决 CR，并定位到这一条 */
     var bctable = box.querySelector('.ops-bc-table') || box;

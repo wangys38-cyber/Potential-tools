@@ -1,5 +1,18 @@
 # Potential-tools 更新日志
 
+# v13.2.0 — 2026-12-15
+
+## 阶段门禁：把「能不能过这一关」变成可签核的证据
+
+对应 SPM AI Transformation 的第一条原则 **Standardize Before Automate**：NPI 每个阶段的准入项必须在工具里定义清楚，判定要带 Evidence，发 Gate 结论要留 Sign-off。此前这些阈值只散在代码常量里，Gate 结论停留在人的口头。
+
+- 新增 `db/gates.py`：两张表 `project_gate_item`（阶段准入项配置）与 `project_gate_signoff`（签核记录，只追加不改写），沿用 `db/dependencies.py` 的建表与 upsert 写法。
+- 新增 `services/gates.py`：CP0 / CP1 / MR0 / SR6 / Launch 五套默认模板，每阶段 4–5 项——Blocker 清零、未解决 BC 不超阈值（CP0≤20 / CP1≤10 / MR0≤5 / Launch=0）、FAIL 模块清零、外协依赖全部交付，外加一项需要人签的判断项（设计评审归档、认证测试计划、量产固件签核、发布说明与回滚方案、上架材料齐备）。
+- 判定自动跑：指标项直接从本地快照取数并给出证据（「未关闭 Blocker 9 条」），达成 / 卡住 / 待处理三态；判断项没有签核就永远是 pending，不允许「没人签但算过」。
+- 新增 `GET /api/project/gates` 与 `POST /api/project/gates/sign`：签核分三态——通过 / 放宽（客户同意放行）/ 驳回；`met` 必须带依据文本，否则拒绝；三态都留痕，最新一条生效，历史可查。驳回是一次明确结论，不会被当成「还没签」。
+- 项目状态助手首屏新增门禁卡：当前阶段（自动对齐里程碑计划里的下一个 Gate）、就绪度、一句话结论、逐项状态与证据、内联签核输入框，顶部可切换查看其他阶段的预判。
+- 新增 11 条测试 `tests/test_gates.py`（重复初始化幂等、指标项判定、无人签核即 pending、签核后转 ready、证据必填、状态校验、最新签核生效、依赖台账联动、无 Gate 计划时回落到 CP0、阶段顺序为 NPI 顺序而非字母序）。
+
 # v13.1.0 — 2026-12-15
 
 ## 风险决策卡：把「四问」钉到项目首屏
