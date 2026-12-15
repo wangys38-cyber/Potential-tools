@@ -4519,14 +4519,15 @@ html body div.pa-page .pa-md-table td {
   border-bottom: 1px solid rgba(238, 240, 245, 0.06) !important;
   padding: 8px 12px !important;
   font-size: 12.5px !important;
-  white-space: nowrap !important;
+  white-space: normal !important;
+  word-break: break-word !important;
+  line-height: 1.55 !important;
 }
 html body div.pa-page .pa-bubble th,
-html body div.pa-page .pa-md-table th { white-space: nowrap !important; }
+html body div.pa-page .pa-md-table th { white-space: normal !important; word-break: break-word !important; }
 html body div.pa-page .pa-bubble td:nth-child(4),
 html body div.pa-page .pa-md-table td:nth-child(4) {
-  white-space: normal !important;
-  min-width: 220px !important;
+  min-width: 0 !important;
   color: #cfd4de !important;
 }
 html body div.pa-page .pa-bubble tr:hover td { background: rgba(238, 240, 245, 0.03) !important; }
@@ -4828,6 +4829,37 @@ html body div.pa-page .pa-ledger-empty {
   html body div.pa-page .pa-ledger-kpis { gap: 10px; }
   html body div.pa-page .pa-ledger-table table { min-width: 560px; }
 }
+
+/* 答案里的表格：恢复 table 布局，横向溢出交给外层容器。
+   之前给 table 加 display:block + overflow-x:auto，列宽计算会失效，
+   窄弹窗里表头被挤成「开数)」这种碎片。 */
+html body div.pa-page .pa-bubble table,
+html body div.pa-page .pa-chat-modal .pa-bubble table,
+html body div.pa-page .pa-md-table {
+  display: table !important;
+  width: 100% !important;
+  table-layout: auto !important;
+  overflow: visible !important;
+}
+html body div.pa-page .pa-table-scroll {
+  display: block !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  margin: 14px 0 !important;
+  padding: 0 !important;
+}
+html body div.pa-page .pa-table-scroll::-webkit-scrollbar { height: 6px !important; }
+html body div.pa-page .pa-table-scroll::-webkit-scrollbar-track { background: transparent !important; }
+html body div.pa-page .pa-table-scroll::-webkit-scrollbar-thumb {
+  background: rgba(238, 240, 245, 0.16) !important;
+  border-radius: 3px !important;
+}
+html body div.pa-page .pa-bubble th,
+html body div.pa-page .pa-md-table th { white-space: nowrap !important; }
+html body div.pa-page .pa-bubble td,
+html body div.pa-page .pa-md-table td { white-space: normal !important; word-break: break-word !important; }
 </style>
 </body>
 </html>

@@ -1011,29 +1011,13 @@
     if (!src) return '';
     var raw = String(src).replace(/\r\n/g, '\n');
     
-    // 检测内容中是否包含HTML表格（<table），如果有，需要保护起来
-    // 因为AI可能返回混合了HTML和Markdown的内容
-    var htmlBlocks = [];
-    var hasHtmlTable = /<table[\s>]/i.test(raw);
-    var hasHtmlDiv = /<div[\s>]/i.test(raw);
-    var hasHtmlPre = /<pre[\s>]/i.test(raw);
-    
-    if (hasHtmlTable || hasHtmlDiv || hasHtmlPre) {
-      // 保护HTML块：把<table>...</table>、<div>...</div>、<pre>...</pre>替换成占位符
-      var placeholderIdx = 0;
-      function protectHtml(tag) {
-        var regex = new RegExp('<' + tag + '[\\s>][\\s\\S]*?</' + tag + '>', 'gi');
-        raw = raw.replace(regex, function(m) {
-          var placeholder = '\u0002HTML_BLOCK_' + placeholderIdx + '\u0002';
-          htmlBlocks.push(m);
-          placeholderIdx++;
-          return placeholder;
-        });
-      }
-      if (hasHtmlTable) protectHtml('table');
-      if (hasHtmlDiv) protectHtml('div');
-      if (hasHtmlPre) protectHtml('pre');
-    }
+    // 先把 HTML 块（table/div/pre/section）整块抽出来，用占位行替代。
+    // 不能再用「非贪婪正则按标签名切块」：AI 的报告里 div 套 div、table 套 div 很常见，
+    // 非贪婪匹配会在第一个闭标签处截断，剩下的碎片既匹配不到保护规则、又会被当普通文本
+    // 转义，最终渲染成「表头空白 + 只剩 0 个」的残表或一整块空白。
+    var split = splitHtmlBlocks(raw);
+    raw = split.text;
+    var htmlBlocks = split.blocks;
     
     // 预处理：AI 经常把所有内容输出在同一行（没有换行符），
     // 需要智能拆分：标题、列表、表格等都要正确换行
@@ -1048,6 +1032,9 @@
     // 逐行处理：表格整行不参与拆分，否则模块名里的 " - "（如 Apps - iOS、Watch - Firmware）会被当成列表项断行
     raw = raw.split('\n').map(function (line) {
       if (/\|/.test(line)) return line;
+      // 标题行整行不拆：否则 "## 1. 执行摘要" 会被下面的有序列表规则拆成
+      // 一行裸 "##" + 一行 "1. 执行摘要"，渲染出一个孤零零的 ## 和误判的列表
+      if (/^\s*#{1,6}\s/.test(line)) return line;
       line = line.replace(/(.)\s+([-*]\s+\S)/g, function (m, p1, p2) {
         return p1 + '\n' + p2;
       });
@@ -1088,6 +1075,14 @@
     function closeList() { if (inList) { html.push(inList === 'ul' ? '</ul>' : '</ol>'); inList = null; } }
     while (i < lines.length) {
       var line = lines[i];
+      // 整块 HTML（表格/图表容器等）原样输出
+      var ph = line.trim().match(/^\u0002HTML_BLOCK_(\d+)\u0002$/);
+      if (ph) {
+        closeList();
+        var blk = htmlBlocks[parseInt(ph[1], 10)] || '';
+        html.push(/<table[\s>]/i.test(blk) ? styleifyHtmlTable(blk) : blk);
+        i++; continue;
+      }
       // 代码块
       if (/^\s*```/.test(line)) {
         closeList();
@@ -1107,12 +1102,18 @@
           body.push(lines[i].trim().replace(/^\||\|$/g, '').split('|').map(function (c) { return c.trim(); }));
           i++;
         }
-        var t = '<table class="pa-md-table" style="border-collapse:collapse;width:100%;margin:16px 0;font-size:13px;border-radius:8px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.1);"><thead><tr style="background:#1a1e28;">' + head.map(function (h) { return '<th style="border:none;padding:12px 14px;text-align:left;color:#eef0f5;font-weight:600;font-size:12px;">' + inlineMD(h) + '</th>'; }).join('') + '</tr></thead><tbody>';
+        // 空表头（AI 偶尔只给分隔行/空列）：用第一行数据补成表头，否则就是一个只有空表头的残表
+        if (!head.some(function (h) { return h; })) {
+          if (!body.length) continue;
+          head = body.shift();
+        }
+        if (!body.length && !head.some(function (h) { return h; })) continue;
+        var t = '<div class="pa-table-scroll"><table class="pa-md-table" style="border-collapse:collapse;width:100%;margin:0;font-size:13px;border-radius:8px;overflow:hidden;">' + '<thead><tr style="background:#1a1e28;">' + head.map(function (h) { return '<th style="border:none;padding:12px 14px;text-align:left;color:#eef0f5;font-weight:600;font-size:12px;">' + inlineMD(h) + '</th>'; }).join('') + '</tr></thead><tbody>';
         body.forEach(function (r, ri) {
           var rowBg = ri % 2 === 0 ? '#ffffff' : '#f8f9fa';
           t += '<tr style="background-color:' + rowBg + ';transition:background-color 0.2s;">' + head.map(function (h, idx) { return '<td style="border:1px solid #f0f0f0;padding:10px 14px;text-align:left;vertical-align:top;color:#333333;">' + inlineMD(r[idx] != null ? r[idx] : '') + '</td>'; }).join('') + '</tr>';
         });
-        t += '</tbody></table>'; html.push(t);
+        t += '</tbody></table></div>'; html.push(t);
         continue;
       }
       var hm = line.match(/^(#{1,6})\s+(.*)$/);
@@ -1139,55 +1140,85 @@
       html.push('<p>' + inlineMD(line) + '</p>'); i++;
     }
     closeList();
-    var result = html.join('\n');
-    
-    // 恢复HTML块：把占位符替换回原来的HTML内容
-    if (htmlBlocks.length > 0) {
-      for (var i = 0; i < htmlBlocks.length; i++) {
-        var placeholder = '\u0002HTML_BLOCK_' + i + '\u0002';
-        var htmlContent = htmlBlocks[i];
-        
-        // 给已有的HTML表格添加内联样式（如果还没有样式的话）
-        if (/<table[\s>]/i.test(htmlContent) && !/pa-md-table/i.test(htmlContent)) {
-          // 给<table>添加样式
-          htmlContent = htmlContent.replace(/<table([^>]*)>/gi, function(m, attrs) {
-            if (/style=/i.test(attrs)) {
-              return m; // 已经有样式，不修改
-            }
-            return '<table' + attrs + ' style="border-collapse:collapse;width:100%;margin:16px 0;font-size:13px;border-radius:8px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.1);">';
-          });
-          // 给<thead>添加样式
-          htmlContent = htmlContent.replace(/<thead([^>]*)>/gi, function(m, attrs) {
-            if (/style=/i.test(attrs)) return m;
-            return '<thead' + attrs + ' style="background:#1a1e28;">';
-          });
-          // 给<th>添加样式
-          htmlContent = htmlContent.replace(/<th([^>]*)>/gi, function(m, attrs) {
-            if (/style=/i.test(attrs)) return m;
-            return '<th' + attrs + ' style="border:none;padding:12px 14px;text-align:left;color:#eef0f5;font-weight:600;font-size:12px;">';
-          });
-          // 给<td>添加样式
-          htmlContent = htmlContent.replace(/<td([^>]*)>/gi, function(m, attrs) {
-            if (/style=/i.test(attrs)) return m;
-            return '<td' + attrs + ' style="border:1px solid #f0f0f0;padding:10px 14px;text-align:left;vertical-align:top;color:#333333;">';
-          });
-          // 给<tr>添加斑马纹样式
-          var rowIdx = 0;
-          htmlContent = htmlContent.replace(/<tr([^>]*)>/gi, function(m, attrs) {
-            if (/style=/i.test(attrs)) return m;
-            var bg = rowIdx % 2 === 0 ? '#ffffff' : '#f8f9fa';
-            rowIdx++;
-            return '<tr' + attrs + ' style="background-color:' + bg + ';transition:background-color 0.2s;">';
-          });
-        }
-        
-        // 占位符可能被包裹在<p>标签中，需要先去掉<p>标签
-        result = result.replace(new RegExp('<p>' + placeholder + '</p>', 'g'), htmlContent);
-        result = result.replace(new RegExp(placeholder, 'g'), htmlContent);
-      }
+    return html.join('\n');
+  }
+
+  /* 逐行平衡扫描，把成对闭合的块级 HTML 整块取出（支持嵌套、跨行、单行）。
+     返回 {text: 用占位行替换后的 markdown, blocks: 原始 HTML 块数组} */
+  function splitHtmlBlocks(src) {
+    var BLOCK_RE = /^\s*<(table|div|pre|section)([\s>]|$)/i;
+    var lines = String(src || '').split('\n');
+    var blocks = [], out = [], i = 0;
+    function delta(s, tag) {
+      var open = (s.match(new RegExp('<' + tag + '(?=[\\s>])', 'gi')) || []).length;
+      var close = (s.match(new RegExp('</' + tag + '\\s*>', 'gi')) || []).length;
+      return open - close;
     }
-    
-    return result;
+    while (i < lines.length) {
+      var m = lines[i].match(BLOCK_RE);
+      if (!m) { out.push(lines[i]); i++; continue; }
+      var tag = m[1].toLowerCase();
+      var buf = [lines[i]], depth = delta(lines[i], tag);
+      i++;
+      // 未闭合就继续吞行；最多吞 400 行，避免异常输入把整篇吃掉
+      while (i < lines.length && depth > 0 && buf.length < 400) {
+        buf.push(lines[i]);
+        depth += delta(lines[i], tag);
+        i++;
+      }
+      blocks.push(buf.join('\n'));
+      out.push('\u0002HTML_BLOCK_' + (blocks.length - 1) + '\u0002');
+    }
+    return { text: out.join('\n'), blocks: blocks };
+  }
+
+  /* 给 AI 直接输出的 HTML 表格补内联样式（仅补缺失的，已有样式不动） */
+  function styleifyHtmlTable(htmlContent) {
+    if (!/<table[\s>]/i.test(htmlContent) || /pa-md-table/i.test(htmlContent)) return htmlContent;
+    var s = htmlContent.replace(/<table([^>]*)>/gi, function (m, attrs) {
+      if (/style=/i.test(attrs)) return m;
+      return '<table' + attrs + ' style="border-collapse:collapse;width:100%;margin:16px 0;font-size:13px;border-radius:8px;overflow:hidden;">';
+    });
+    s = s.replace(/<thead([^>]*)>/gi, function (m, attrs) {
+      if (/style=/i.test(attrs)) return m;
+      return '<thead' + attrs + ' style="background:#1a1e28;">';
+    });
+    s = s.replace(/<th([^>]*)>/gi, function (m, attrs) {
+      if (/style=/i.test(attrs)) return m;
+      return '<th' + attrs + ' style="border:none;padding:10px 14px;text-align:left;color:#eef0f5;font-weight:500;font-size:12px;white-space:nowrap;">';
+    });
+    s = s.replace(/<td([^>]*)>/gi, function (m, attrs) {
+      if (/style=/i.test(attrs)) return m;
+      return '<td' + attrs + ' style="border:none;border-bottom:1px solid rgba(238,240,245,0.06);padding:8px 12px;text-align:left;vertical-align:top;color:#cfd4de;font-size:12.5px;">';
+    });
+    var rowIdx = 0;
+    s = s.replace(/<tr([^>]*)>/gi, function (m, attrs) {
+      if (/style=/i.test(attrs)) return m;
+      rowIdx++;
+      return '<tr' + attrs + '>';
+    });
+    // 表格正常布局（display:table），横向溢出交给外层容器滚动；
+    // 直接给 table 设 display:block 会让列宽失效、表头被挤成碎片
+    return '<div class="pa-table-scroll">' + s + '</div>';
+  }
+
+  /* 流式输出的中间态保护：AI 会输出整段 HTML 表格，token 还没到 `</table>` 时
+     整块既匹配不到 HTML 保护正则、又会被当成普通文本转义，页面上就出现
+     「表头空白 + 只剩几行 0」的残表、或者一大块空白。这里把未闭合的 table/pre
+     先截掉（等后续 token 补齐再显示），保证任何一帧渲染出来的结构都是完整的。 */
+  function trimOpenHtmlBlocks(src) {
+    var t = String(src || '');
+    ['table', 'pre'].forEach(function (tag) {
+      var openRe = new RegExp('<' + tag + '[\\s>]', 'gi');
+      var closeRe = new RegExp('</' + tag + '>', 'gi');
+      var open = (t.match(openRe) || []).length;
+      var close = (t.match(closeRe) || []).length;
+      if (open > close) {
+        var start = t.toLowerCase().lastIndexOf('<' + tag);
+        if (start > 0) t = t.slice(0, start);
+      }
+    });
+    return t;
   }
 
   /* ---------------- 对话 ---------------- */
@@ -1261,7 +1292,10 @@
     }
     var daily = (state.snap && state.snap.daily_stats) ? state.snap.daily_stats : [];
     if (!daily || daily.length < 2) {
-      charts.forEach(function(el) { el.innerHTML = '<div style="padding:20px;text-align:center;color:#999;font-size:13px;">暂无趋势数据</div>'; });
+      charts.forEach(function(el) {
+        el.style.height = 'auto';
+        el.innerHTML = '<div style="padding:8px 0;color:#8b8f99;font-size:12px;">暂无趋势数据</div>';
+      });
       return;
     }
     var dates = [], daily_new = [], daily_resolved = [], cumulative = [], cum = 0;
@@ -1305,8 +1339,17 @@
           }
         });
       } catch (e) {
+        el.style.height = 'auto';
         el.innerHTML = '<div style="padding:20px;text-align:center;color:#d32f2f;font-size:13px;">图表渲染失败: ' + (e.message || e) + '</div>';
       }
+      // 隐藏容器（弹窗未展开等）里 canvas 尺寸是 0，会留下一块 300px 的空白；收起它
+      requestAnimationFrame(function () {
+        var cv = el.querySelector('canvas');
+        if (!cv || !cv.offsetWidth || !cv.offsetHeight) {
+          el.style.height = 'auto';
+          if (!cv) el.style.display = 'none';
+        }
+      });
     });
   }
 
@@ -1586,6 +1629,26 @@
     botBubble.textContent = '正在分析…';
     sendBtn.disabled = true;
     var acc = '';
+    // 长回答（放行报告 18KB、19 张表）逐 token 全量重渲染会把主线程打满，
+    // 表现为卡住、闪空。改成 120ms 节流，且每帧只渲染结构完整的部分。
+    var renderTimer = null;
+    function scheduleRender() {
+      if (renderTimer) return;
+      renderTimer = setTimeout(function () {
+        renderTimer = null;
+        botBubble.classList.remove('loading');
+        botBubble.innerHTML = renderMD(trimOpenHtmlBlocks(acc));
+        msgs.scrollTop = msgs.scrollHeight;
+        renderInlineTrendCharts(botBubble);
+      }, 120);
+    }
+    function flushRender() {
+      if (renderTimer) { clearTimeout(renderTimer); renderTimer = null; }
+      botBubble.classList.remove('loading');
+      botBubble.innerHTML = renderMD(acc);
+      msgs.scrollTop = msgs.scrollHeight;
+      renderInlineTrendCharts(botBubble);
+    }
 
     fetch('/api/project/chat', {
       method: 'POST', credentials: 'same-origin',
@@ -1605,7 +1668,7 @@
             if (!line) continue;
             var obj;
             try { obj = JSON.parse(line.slice(5).trim()); } catch (e) { continue; }
-            if (obj.type === 'token') { acc += obj.content; botBubble.classList.remove('loading'); botBubble.innerHTML = renderMD(acc); msgs.scrollTop = msgs.scrollHeight; renderInlineTrendCharts(botBubble); }
+            if (obj.type === 'token') { acc += obj.content; scheduleRender(); }
             else if (obj.type === 'error') { botBubble.classList.remove('loading'); botBubble.textContent = '! ' + (obj.message || '生成失败'); }
             else if (obj.type === 'done') { finish(); return; }
           }
@@ -1617,9 +1680,8 @@
         if (!acc) { botBubble.textContent = '（未返回内容）'; }
         if (acc) { state.history.push({ role: 'assistant', content: acc }); saveChatHistory(); }
         sendBtn.disabled = false;
-        msgs.scrollTop = msgs.scrollHeight;
-        // 容器已由renderMD在标题后直接创建，这里只需要渲染图表
-        renderInlineTrendCharts(botBubble);
+        // 收尾一次性完整渲染（此时所有 HTML 块都已闭合）
+        flushRender();
         // 添加回答操作按钮
         if (acc && !botBubble.querySelector('.pa-msg-actions')) {
           var actions = document.createElement('div');
