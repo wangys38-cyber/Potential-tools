@@ -1,5 +1,17 @@
 # Potential-tools 更新日志
 
+# v13.1.0 — 2026-12-15
+
+## 风险决策卡：把「四问」钉到项目首屏
+
+对应 SPM AI Transformation 的第二条原则 **Insight Before Reporting**：AI 不能只汇整 CR、Schedule 和品质数据，必须直接回答「当前最大的风险是什么 / 为什么 / 谁处理 / 是否影响交付」。
+
+- 新增 `services/risk_brief.py`：四问的唯一取数点，复用 `report_judgement`（结论与风险）、`forecast`（Gate 速率外推）、`dependencies`（外协越线）、`commitment`（承诺兑现）和快照里的经办人明细，全部本地计算、不触网、不调 LLM。
+- 新增 `GET /api/project/risk-brief?project_key=XXX`：只读本地快照与台账，几十毫秒返回，任何一块失败只让该块降级。
+- 项目状态助手首屏在项目名下方直接展示这张卡：结论色标 + 一句话判断 + 风险 1/2/3（带证据 CR 单号）+ 为什么（存量、7 日净增、最老天数、模块集中度）+ 谁在处理（经办人、条数、最老天数）+ 是否影响交付（Gate、逾期天数、预测缺口）+ 下一步动作与责任人。
+- 日报的执行摘要同步补齐「为什么 / 谁在处理 / 是否影响交付」三问，与页面读同一份结论，避免两处口径不一致（Q1 已由原有「三个风险」覆盖）。
+- 新增 6 条测试 `tests/test_risk_brief.py`（空快照降级、四问字段、未指派归集、无 Gate 时 impact=unknown）。
+
 # v13.0.6 — 2026-12-15
 
 ## AI 问答：长报告不再渲染成残表和空白块

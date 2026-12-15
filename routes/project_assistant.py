@@ -48,6 +48,26 @@ def create_project_blueprint():
             return jsonify({'status': 'error',
                             'error': f'{type(e).__name__}: {e}'}), 200
 
+    # ---------------- 风险决策卡：四问（最大风险 / 为什么 / 谁处理 / 是否影响交付） ----------------
+    @bp.route('/api/project/risk-brief', methods=['GET'])
+    @login_required_or_guest
+    def project_risk_brief():
+        """只读本地快照 + 台账，不请求 Jira、不调 LLM，几十毫秒返回。
+
+        口径收敛在 services/risk_brief.build，日报与页面读同一份结论。
+        """
+        key = (request.args.get('project_key') or '').strip().upper()
+        if not key:
+            return jsonify({'status': 'error', 'error': '缺少 project_key'}), 200
+        try:
+            from services import risk_brief
+            card = risk_brief.build(key)
+            return jsonify({'status': 'success', 'data': card})
+        except Exception as e:
+            logger.error('风险决策卡失败: %s', traceback.format_exc())
+            return jsonify({'status': 'error',
+                            'error': f'{type(e).__name__}: {e}'}), 200
+
     # ---------------- 已生成快照的项目概览（只读本地缓存，不访问 Jira） ----------------
     overview_cache = {'ts': 0.0, 'payload': None}
 

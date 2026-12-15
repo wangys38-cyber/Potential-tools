@@ -1769,6 +1769,28 @@ def _render_daily(ctx):
     lines.append(f"**结论。** {assessment}")
     lines.append("")
 
+    # 四问补齐：为什么 / 谁处理 / 是否影响交付。Q1（最大风险）已由上面的
+    # 「三个风险」覆盖，这里只补剩下三问，口径与页面上的风险决策卡同一份。
+    try:
+        from services import risk_brief as _risk_brief
+        _card = _risk_brief.build(project_key)
+        if _card.get("data_ok"):
+            _q2 = _card.get("q2") or {}
+            _q3 = _card.get("q3") or {}
+            _q4 = _card.get("q4") or {}
+            if _q2.get("facts"):
+                lines.append("**为什么。** " + "；".join(
+                    f"{x['label']} {x['value']}" for x in _q2["facts"]))
+                lines.append("")
+            if _q3.get("summary"):
+                lines.append(f"**谁在处理。** {_q3['summary']}")
+                lines.append("")
+            if _q4.get("summary"):
+                lines.append(f"**是否影响交付。** {_q4['summary']}")
+                lines.append("")
+    except Exception:
+        logger.warning("[silent] 日报四问渲染失败", exc_info=True)
+
     # 本期变化：把“变化”从一堆存量指标里单独拎出来
     # 样本不足时「0 → 0」的变化没有信息量，整段不进摘要。
     if not small_sample:

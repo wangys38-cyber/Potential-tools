@@ -397,6 +397,132 @@
       (list.length > head.length ? '<div class="ops-panel-foot">共 ' + list.length + ' 条未解决 BC，见完整明细</div>' : '');
   }
 
+  /* ---------------- 风险决策卡：四问 ---------------- */
+  var briefCache = {};
+
+  function briefLevel(v) {
+    return { Red: 'danger', Yellow: 'warn', Green: 'good', Gray: 'muted' }[v] || 'muted';
+  }
+
+  function briefSevCn(s) {
+    return { high: '高', medium: '中', low: '低' }[s] || '';
+  }
+
+  function riskBriefHtml(c) {
+    if (!c || !c.data_ok) return '';
+    var q1 = c.q1 || {}, q2 = c.q2 || {}, q3 = c.q3 || {}, q4 = c.q4 || {};
+    var lv = briefLevel(c.verdict);
+
+    var risks = (q1.risks || []).slice(0, 3).map(function (r, i) {
+      var sev = briefSevCn(r.severity);
+      return '<div class="pa-brief-risk">' +
+          '<span class="pa-brief-rk">' + (i + 1) + '</span>' +
+          '<div class="pa-brief-rbody">' +
+            '<div class="pa-brief-rt">' +
+              (sev ? '<span class="pa-brief-sev is-' + esc(r.severity) + '">' + sev + '</span>' : '') +
+              esc(r.title || '') +
+            '</div>' +
+            '<div class="pa-brief-rd">' + esc(r.detail || '') +
+              (r.evidence ? '<em class="pa-brief-ev">证据：' + esc(r.evidence) + '</em>' : '') +
+            '</div>' +
+          '</div>' +
+        '</div>';
+    }).join('');
+
+    var facts = (q2.facts || []).map(function (f) {
+      return '<span class="pa-brief-fact"><i>' + esc(f.label) + '</i>' + esc(f.value) + '</span>';
+    }).join('');
+
+    var owners = (q3.owners || []).map(function (o) {
+      return '<span class="pa-brief-owner"><b>' + esc(shortDev(o.owner)) + '</b>' +
+        '<i>' + fmt(o.count) + ' 条' + (o.blocker ? ' · B ' + o.blocker : '') +
+        ' · 最老 ' + o.oldest_days + ' 天</i></span>';
+    }).join('');
+
+    // 摘要里带的是系统账号全名，替换成和下面 chip 一致的短名
+    var q3say = q3.summary || '';
+    (q3.owners || []).forEach(function (o) {
+      if (o.owner) q3say = q3say.split(o.owner).join(shortDev(o.owner));
+    });
+
+    var impactCn = { at_risk: '会受影响', on_track: '不影响', unknown: '无法判断' }[q4.impact] || '无法判断';
+    var impactCls = { at_risk: 'danger', on_track: 'good', unknown: 'muted' }[q4.impact] || 'muted';
+
+    var acts = (c.actions || []).slice(0, 3).map(function (a, i) {
+      return '<li>' + esc(a.text || '') +
+        '<em>' + esc(a.owner || '项目组') + (a.due ? ' · ' + esc(a.due) : '') + '</em></li>';
+    }).join('');
+
+    return '<div class="pa-brief-head">' +
+        '<div class="pa-brief-id">' +
+          '<div class="pa-brief-title">风险决策卡</div>' +
+          '<div class="pa-brief-sub">快照 ' + esc(c.snap_time || '—') +
+            (c.snap_lag_hours != null ? ' · ' + Math.round(c.snap_lag_hours) + ' 小时前' : '') +
+          '</div>' +
+        '</div>' +
+        '<div class="pa-brief-verdict is-' + lv + '">' + esc(c.verdict_cn || '') +
+          '<em>' + (c.risk_total || 0) + ' 条风险</em>' +
+        '</div>' +
+      '</div>' +
+      '<div class="pa-brief-headline">' + esc(c.headline || '') + '</div>' +
+
+      '<div class="pa-brief-q">' +
+        '<div class="pa-brief-qlabel">01 最大风险</div>' +
+        '<div class="pa-brief-qbody">' + (risks || '<div class="pa-brief-none">没有需要升级的风险项</div>') + '</div>' +
+      '</div>' +
+
+      '<div class="pa-brief-q">' +
+        '<div class="pa-brief-qlabel">02 为什么</div>' +
+        '<div class="pa-brief-qbody">' +
+          '<div class="pa-brief-say">' + esc(q2.summary || '—') + '</div>' +
+          (facts ? '<div class="pa-brief-facts">' + facts + '</div>' : '') +
+        '</div>' +
+      '</div>' +
+
+      '<div class="pa-brief-q">' +
+        '<div class="pa-brief-qlabel">03 谁在处理</div>' +
+        '<div class="pa-brief-qbody">' +
+          '<div class="pa-brief-say">' + esc(q3say || '—') + '</div>' +
+          (owners ? '<div class="pa-brief-owners">' + owners + '</div>' : '') +
+        '</div>' +
+      '</div>' +
+
+      '<div class="pa-brief-q">' +
+        '<div class="pa-brief-qlabel">04 是否影响交付</div>' +
+        '<div class="pa-brief-qbody">' +
+          '<span class="pa-brief-impact is-' + impactCls + '">' + impactCn + '</span>' +
+          '<span class="pa-brief-say is-inline">' + esc(q4.summary || '—') + '</span>' +
+        '</div>' +
+      '</div>' +
+
+      (acts ? '<div class="pa-brief-actions"><div class="pa-brief-qlabel">下一步</div><ol>' + acts + '</ol></div>' : '');
+  }
+
+  function loadRiskBrief(key, stamp) {
+    var box = $('paRiskBrief');
+    if (!box) return;
+    var ck = key + '|' + (stamp || '');
+    if (briefCache[ck]) { box.innerHTML = riskBriefHtml(briefCache[ck]); return; }
+    box.innerHTML = '<div class="pa-brief-skel">正在生成四问…</div>';
+    fetch('/api/project/risk-brief?project_key=' + encodeURIComponent(key), { credentials: 'same-origin' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j.status !== 'success' || !j.data || !j.data.data_ok) {
+          var cur = $('paRiskBrief');
+          if (cur) cur.innerHTML = '';
+          return;
+        }
+        briefCache[ck] = j.data;
+        var el = $('paRiskBrief');
+        // 用户可能已经切到别的项目，只有容器还在当前项目时才写
+        if (el && state.current === key) el.innerHTML = riskBriefHtml(j.data);
+      })
+      .catch(function () {
+        var cur = $('paRiskBrief');
+        if (cur) cur.innerHTML = '';
+      });
+  }
+
   /* ---------------- 右侧：项目详情 ---------------- */
   function renderDetail() {
     var box = $('paOpsDetail');
@@ -435,6 +561,9 @@
           '<button type="button" class="ops-btn ops-btn-ghost ops-btn-sm" id="paOpsFullDetail">完整明细</button>' +
         '</div>' +
       '</header>' +
+
+      /* 风险决策卡：老板要的四问，默认展开在首屏第一屏 */
+      '<section class="ops-panel ops-section pa-brief" id="paRiskBrief"></section>' +
 
       '<div class="ops-stats">' +
         '<div class="ops-stat"><span class="ops-stat-num">' + fmt(total) + '</span><span class="ops-stat-label">Bug 单</span></div>' +
@@ -496,6 +625,7 @@
     }
     if (window.PaActionLedger) window.PaActionLedger.load(snap.project_key);
     if (window.PaDependencies) window.PaDependencies.load(snap.project_key);
+    loadRiskBrief(snap.project_key, snap.built_ts || snap.generated_at);
 
     /* BC 表整行：点开该模块的未解决 CR，并定位到这一条 */
     var bctable = box.querySelector('.ops-bc-table') || box;
