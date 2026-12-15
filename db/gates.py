@@ -167,3 +167,18 @@ def signoff_history(project_key, phase, item_key, limit=20):
         ), {'k': str(project_key or '').upper(), 'p': phase, 'ik': item_key,
             'n': int(limit)}).fetchall()
     return [_row(r) for r in rows]
+
+
+def list_signoffs(project_key=None, since_ts=0):
+    """按项目（或全部）取签核记录，供成效统计使用。"""
+    _ensure_tables()
+    sql = "SELECT * FROM project_gate_signoff WHERE signed_at >= :ts"
+    params = {'ts': float(since_ts or 0)}
+    key = str(project_key or '').strip().upper()
+    if key:
+        sql += " AND project_key = :k"
+        params['k'] = key
+    sql += " ORDER BY signed_at ASC"
+    with engine.begin() as conn:
+        rows = conn.execute(text(sql), params).fetchall()
+    return [_row(r) for r in rows]

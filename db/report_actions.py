@@ -304,3 +304,40 @@ def list_cleared(project_key, since_date):
             ORDER BY closed_at DESC
         """), {'project_key': project_key, 'since_ts': since_ts}).fetchall()
     return [dict(r._mapping) for r in rows]
+
+
+def list_ledger(project_key=None):
+    """按项目（或全部）取台账全量，只读，供成效统计使用。"""
+    _ensure_tables()
+    sql = "SELECT * FROM report_action_ledger"
+    params = {}
+    key = str(project_key or '').strip().upper()
+    if key:
+        sql += " WHERE project_key = :k"
+        params['k'] = key
+    sql += " ORDER BY id ASC"
+    with engine.connect() as conn:
+        rows = conn.execute(text(sql), params).fetchall()
+    return [dict(r._mapping) for r in rows]
+
+
+def list_runs(project_key=None, since_date=None):
+    """按项目（或全部）取报告运行记录；一次 (project_key, report_date) 视为一次整编。"""
+    _ensure_tables()
+    sql = ("SELECT project_key, report_date, COUNT(*) AS actions "
+           "FROM report_action_runs")
+    where = []
+    params = {}
+    key = str(project_key or '').strip().upper()
+    if key:
+        where.append("project_key = :k")
+        params['k'] = key
+    if since_date:
+        where.append("report_date >= :since")
+        params['since'] = str(since_date)
+    if where:
+        sql += " WHERE " + " AND ".join(where)
+    sql += " GROUP BY project_key, report_date ORDER BY report_date ASC"
+    with engine.connect() as conn:
+        rows = conn.execute(text(sql), params).fetchall()
+    return [dict(r._mapping) for r in rows]

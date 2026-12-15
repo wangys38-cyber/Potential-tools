@@ -122,6 +122,25 @@ def create_project_blueprint():
             return jsonify({'status': 'error',
                             'error': f'{type(e).__name__}: {e}'}), 200
 
+    # ---------------- 转型成效：Outcome Before Activity ----------------
+    @bp.route('/api/project/outcome', methods=['GET'])
+    @login_required_or_guest
+    def project_outcome():
+        """按周汇总「AI 帮交付做了什么」：提前量、闭环率、替代工时、签核次数。"""
+        key = (request.args.get('project_key') or '').strip().upper()
+        try:
+            weeks = int(request.args.get('weeks') or 8)
+        except Exception:
+            weeks = 8
+        try:
+            from services import outcome
+            return jsonify({'status': 'success',
+                            'data': outcome.weekly(key or None, weeks=weeks)})
+        except Exception as e:
+            logger.error('转型成效统计失败: %s', traceback.format_exc())
+            return jsonify({'status': 'error',
+                            'error': f'{type(e).__name__}: {e}'}), 200
+
     # ---------------- 已生成快照的项目概览（只读本地缓存，不访问 Jira） ----------------
     overview_cache = {'ts': 0.0, 'payload': None}
 

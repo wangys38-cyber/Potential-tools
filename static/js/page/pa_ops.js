@@ -611,7 +611,10 @@
       '</section>' +
 
       /* 外部依赖：人工维护的因果台账，回答「Gate 为什么在滑」 */
-      '<section class="ops-panel ops-section" id="paDepsCard"></section>';
+      '<section class="ops-panel ops-section" id="paDepsCard"></section>' +
+
+      /* 转型成效：只算产出（提前量/闭环/工时/签核），不算「生成了多少报告」 */
+      '<section class="ops-panel ops-section pa-oc" id="paOutcomeCard"></section>';
 
     var more = $('paOpsDetailMore');
     if (more) {
@@ -630,6 +633,7 @@
     if (window.PaDependencies) window.PaDependencies.load(snap.project_key);
     loadRiskBrief(snap.project_key, snap.built_ts || snap.generated_at);
     if (window.PaGates) window.PaGates.load(snap.project_key);
+    if (window.PaOutcome) window.PaOutcome.load(snap.project_key);
 
     /* BC 表整行：点开该模块的未解决 CR，并定位到这一条 */
     var bctable = box.querySelector('.ops-bc-table') || box;

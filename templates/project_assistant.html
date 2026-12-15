@@ -1538,6 +1538,7 @@
 <script src="/static/js/project_assistant.js?v={{ STATIC_VERSION }}"></script>
 <script src="/static/js/page/pa_ops.js?v={{ STATIC_VERSION }}"></script>
 <script src="/static/js/page/pa_gates.js?v={{ STATIC_VERSION }}"></script>
+<script src="/static/js/page/pa_outcome.js?v={{ STATIC_VERSION }}"></script>
 <script src="/static/js/page/pa_deps.js?v={{ STATIC_VERSION }}"></script>
 
 <!-- ========== 全新左右布局样式 ========== -->
@@ -5216,6 +5217,112 @@ html body div.pa-page .pa-gate-err {
 }
 @media (max-width: 720px) {
   html body div.pa-page .pa-gate-head { flex-direction: column !important; gap: 10px !important; }
+}
+
+/* ============================================================
+   转型成效：只算产出，不算活动量
+   ============================================================ */
+html body div.pa-page .pa-oc { padding: 18px 22px !important; }
+html body div.pa-page .pa-oc:empty { display: none !important; }
+html body div.pa-page .pa-oc-empty { font-size: 12.5px !important; color: var(--pa-3) !important; }
+html body div.pa-page .pa-oc-head {
+  display: flex !important;
+  align-items: flex-start !important;
+  justify-content: space-between !important;
+  gap: 16px !important;
+}
+html body div.pa-page .pa-oc-title {
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  color: var(--pa-2) !important;
+  letter-spacing: 0.04em !important;
+}
+html body div.pa-page .pa-oc-meta {
+  margin-top: 5px !important;
+  font-size: 11.5px !important;
+  color: var(--pa-3) !important;
+  font-variant-numeric: tabular-nums;
+}
+html body div.pa-page .pa-oc-summary {
+  margin-top: 10px !important;
+  font-size: 13px !important;
+  line-height: 1.65 !important;
+  color: var(--pa-ink) !important;
+}
+html body div.pa-page .pa-oc-stats {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 1px !important;
+  margin-top: 14px !important;
+  background: rgba(238, 240, 245, 0.06) !important;
+}
+html body div.pa-page .pa-oc-stat {
+  background: #0f1319 !important;
+  padding: 12px 14px !important;
+}
+html body div.pa-page .pa-oc-label { font-size: 11.5px !important; color: var(--pa-3) !important; }
+html body div.pa-page .pa-oc-value {
+  margin-top: 6px !important;
+  font-size: 22px !important;
+  font-weight: 500 !important;
+  color: var(--pa-ink) !important;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2 !important;
+}
+html body div.pa-page .pa-oc-unit {
+  margin-left: 3px !important;
+  font-size: 11.5px !important;
+  font-weight: 400 !important;
+  color: var(--pa-3) !important;
+}
+html body div.pa-page .pa-oc-sub {
+  margin-top: 6px !important;
+  font-size: 11px !important;
+  color: var(--pa-3) !important;
+  line-height: 1.5 !important;
+}
+html body div.pa-page .pa-oc-delta { color: var(--pa-2) !important; }
+html body div.pa-page .pa-oc-more { margin-top: 12px !important; }
+html body div.pa-page .pa-oc-more > summary {
+  font-size: 11.5px !important;
+  color: var(--pa-3) !important;
+  cursor: pointer !important;
+  list-style: none !important;
+  padding: 4px 0 !important;
+}
+html body div.pa-page .pa-oc-more > summary::-webkit-details-marker { display: none !important; }
+html body div.pa-page .pa-oc-more > summary:hover { color: var(--pa-2) !important; }
+html body div.pa-page .pa-oc-table-wrap { margin-top: 8px !important; overflow-x: auto !important; }
+html body div.pa-page .pa-oc-table {
+  width: 100% !important;
+  border-collapse: collapse !important;
+  font-size: 12px !important;
+  font-variant-numeric: tabular-nums;
+}
+html body div.pa-page .pa-oc-table th {
+  text-align: left !important;
+  font-weight: 400 !important;
+  color: var(--pa-3) !important;
+  padding: 6px 10px 6px 0 !important;
+  border-bottom: 1px solid rgba(238, 240, 245, 0.08) !important;
+  white-space: nowrap !important;
+}
+html body div.pa-page .pa-oc-table td {
+  padding: 6px 10px 6px 0 !important;
+  color: var(--pa-2) !important;
+  border-bottom: 1px solid rgba(238, 240, 245, 0.04) !important;
+  white-space: nowrap !important;
+}
+html body div.pa-page .pa-oc-table .pa-oc-w { color: var(--pa-ink) !important; }
+html body div.pa-page .pa-oc-basis {
+  margin: 10px 0 0 !important;
+  padding-left: 16px !important;
+  font-size: 11px !important;
+  color: var(--pa-3) !important;
+  line-height: 1.7 !important;
+}
+@media (max-width: 720px) {
+  html body div.pa-page .pa-oc-stats { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
 } 
 </style>
 </body>
