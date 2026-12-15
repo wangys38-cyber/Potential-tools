@@ -1,5 +1,14 @@
 # Potential-tools 更新日志
 
+# v13.0.3 — 2026-12-15
+
+## BC 突增预警只盯 Arceau Lite
+
+- 新增 `BC_SPIKE_PROJECTS = ('EKARCEAULT',)`：`_check_bc_spike()` 先按项目过滤，其它项目 BC 涨得再快也不发预警。
+- 规则描述同步为「当前仅 Arceau Lite」，`/scheduler` 预警页可见。
+- 后续要扩项目，把 EK 号加进这个元组即可；清空则恢复全项目监控。
+- 测试：原有用例改用 EKARCEAULT，新增「Santos 一天涨 9 条也不报」。
+
 # v13.0.2 — 2026-12-14
 
 ## 生产默认关闭 reranker：省 1.5GB 常驻、问答快约 20 倍

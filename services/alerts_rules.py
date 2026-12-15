@@ -29,6 +29,9 @@ JSONL_FILE = os.path.join(BASE_DIR, 'logs', 'alerts.jsonl')
 SILENCE_HOURS = 6          # 同规则同项目静默窗口
 SNAPSHOT_STALE_HOURS = 30  # 快照多久算过期
 BC_SPIKE_DELTA = 3         # 24h 净增多少条算突增
+# BC 突增只盯这些项目（留空 = 全部项目）。目前只看 Arceau Lite；
+# 以后要扩到别的项目，把 EK 号加进来即可。
+BC_SPIKE_PROJECTS = ('EKARCEAULT',)
 GATE_OVERDUE_DAYS = 1      # Gate 逾期几天以上才报
 REPORT_MISSED_GRACE_H = 2  # 计划时间后多久仍未成功算漏发
 LOOP_INTERVAL = 600        # 后台巡检间隔（秒）
@@ -48,7 +51,7 @@ RULES = {
     },
     'bc_spike': {
         'name': 'BC 突增',
-        'desc': f'未解决 BC 较上一次快照净增 ≥{BC_SPIKE_DELTA} 条',
+        'desc': f'未解决 BC 较上一次快照净增 ≥{BC_SPIKE_DELTA} 条（当前仅 Arceau Lite）',
         'severity': 'medium',
     },
     'gate_overdue': {
@@ -234,6 +237,9 @@ def _check_bc_spike(now):
     out = []
     for p in pa.list_snapshot_summaries() or []:
         key = p.get('key')
+        # 只对指定项目做 BC 突增判断，避免其它项目的波动天天喊人
+        if BC_SPIKE_PROJECTS and str(key or '').upper() not in BC_SPIKE_PROJECTS:
+            continue
         try:
             pts = [x for x in forecast.series(key, days=5) if x.get('bc') is not None]
         except Exception:

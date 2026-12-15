@@ -109,7 +109,7 @@ def test_snapshot_stale(files, monkeypatch):
 
 def test_bc_spike_threshold(files, monkeypatch):
     _patch_tasks(monkeypatch, [])
-    _patch_snaps(monkeypatch, [{'key': 'EKSANTOS', 'name': 'Santos', 'age_hours': 2}])
+    _patch_snaps(monkeypatch, [{'key': 'EKARCEAULT', 'name': 'Arceau', 'age_hours': 2}])
 
     def series_big(key, days=30, root=None):
         return [{'day': '2026-12-13', 'bc': 90, 'blocker': 9},
@@ -122,6 +122,17 @@ def test_bc_spike_threshold(files, monkeypatch):
     monkeypatch.setattr(forecast, 'series', series_big)
     assert [a for a in ar.evaluate(NOW) if a['rule'] == 'bc_spike']
     monkeypatch.setattr(forecast, 'series', series_small)
+    assert not [a for a in ar.evaluate(NOW) if a['rule'] == 'bc_spike']
+
+
+def test_bc_spike_only_watches_configured_projects(files, monkeypatch):
+    """BC 突增目前只盯 Arceau Lite，其它项目涨得再快也不喊。"""
+    _patch_tasks(monkeypatch, [])
+    _patch_snaps(monkeypatch, [{'key': 'EKSANTOS', 'name': 'Santos', 'age_hours': 2}])
+    monkeypatch.setattr(forecast, 'series', lambda key, days=30, root=None: [
+        {'day': '2026-12-13', 'bc': 90, 'blocker': 9},
+        {'day': '2026-12-14', 'bc': 99, 'blocker': 9},
+    ])
     assert not [a for a in ar.evaluate(NOW) if a['rule'] == 'bc_spike']
 
 
