@@ -33,8 +33,10 @@ DATA_DIR = os.path.join(ROOT, 'data')
 CACHE_DIR = os.path.join(DATA_DIR, 'project_cache')
 UPLOAD_DIR = os.path.join(ROOT, 'uploads')
 
-# 快照缓存有效期（秒）：12 小时内重复打开同一项目直接复用，不重新拉全量
-SNAP_TTL = 12 * 3600
+# 快照缓存有效期（秒）：15 分钟内重复点「查询」直接复用，不重新拉全量。
+# 原来 12 小时：用户点查询明明想拿最新，却在 TTL 内秒回旧快照，进度条一闪就结束，
+# 看起来像没干活。现在只挡「刚拉过又连点」的重复请求，过 15 分钟就真去 eDart 重拉。
+SNAP_TTL = 15 * 60
 # 项目列表缓存有效期（秒）
 PROJECTS_TTL = 24 * 3600
 # 每个项目保留最近几份快照 CSV（更早的、且无快照引用的会被回收）

@@ -31,11 +31,17 @@
   }
   function clearError() { errorBox.classList.remove('show'); errorBox.textContent = ''; }
   function setProgress(pct, msg) {
+    if (progressHideTimer) { clearTimeout(progressHideTimer); progressHideTimer = null; }
     progress.classList.add('show');
     if (msg) progressMsg.textContent = msg;
     bar.style.width = Math.max(3, Math.min(100, pct)) + '%';
   }
   function hideProgress() { progress.classList.remove('show'); }
+  var progressHideTimer = null;
+  function holdProgress(ms) {
+    if (progressHideTimer) clearTimeout(progressHideTimer);
+    progressHideTimer = setTimeout(function () { progressHideTimer = null; hideProgress(); }, ms);
+  }
   function esc(s) {
     return String(s == null ? '' : s)
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -154,13 +160,23 @@
         return pollTask(j.data.task_id);
       })
       .then(function (data) {
-        return fetchSnapshot(data.project_key);
+        return fetchSnapshot(data.project_key).then(function (snap) {
+          return { snap: snap, cached: !!data.cached, at: data.generated_at || '' };
+        });
       })
-      .then(function (snap) {
-        applySnapshot(snap);
-        localStorage.setItem(LS_LAST, snap.project_key);
-        hideProgress(); state.loading = false;
-        loadBtn.disabled = false; refreshBtn.style.display = ''; if(dailyReportBtn) dailyReportBtn.style.display = ''; if(weeklyReportBtn) weeklyReportBtn.style.display = ''; if(weeklyReportBtn) weeklyReportBtn.style.display = '';
+      .then(function (res) {
+        applySnapshot(res.snap);
+        localStorage.setItem(LS_LAST, res.snap.project_key);
+        state.loading = false;
+        loadBtn.disabled = false; refreshBtn.style.display = ''; if(dailyReportBtn) dailyReportBtn.style.display = ''; if(weeklyReportBtn) weeklyReportBtn.style.display = '';
+        // 命中缓存时不要「进度条一闪就没」，明确告诉用户复用的是哪一份、怎么拿最新
+        if (res.cached) {
+          setProgress(100, '已复用 ' + (res.at || '上次') + ' 的快照 · 点「刷新」拉取最新');
+          holdProgress(1600);
+        } else {
+          setProgress(100, '已更新到 ' + (res.at || '最新') + ' 的快照');
+          holdProgress(700);
+        }
       })
       .catch(function (e) {
         hideProgress(); state.loading = false;
@@ -192,7 +208,7 @@
             }
           })
           .catch(function () { /* 单次轮询失败不立即终止 */ });
-      }, 900);
+      }, 1500);
     });
   }
 
