@@ -172,6 +172,11 @@ _METRIC_WORDS = ('性能', '功耗', '续航', '待机', '发热', '温度', '�
 def _wants_project_cr(question):
     """项目名 + CR/状态类措辞 → 用快照直接回答，避免检索到无关文档。"""
     q = (question or '').lower()
+    # 进度类问题（bringup 完成度 / 里程碑进度 / 百分比）走「计划」模块，
+    # 不能被下面的「多少 / 状态」带进 CR 快照
+    from services.plan_progress import is_progress_question
+    if is_progress_question(q):
+        return False
     # 指标类措辞（性能/功耗/续航…）优先：用户要的是这项指标的实测情况，
     # 「功耗问题多吗」里的"问题"不该把它带回 CR 汇总；点名了 CR/Blocker/未解决 的除外
     if any(w in q for w in _METRIC_WORDS) and not re.search(
@@ -289,6 +294,16 @@ def _clarify_projects(question):
     names = '、'.join('%s（%s）' % (r.get('project') or '', r.get('key') or '') for r in rows[:6])
     return ('你问的是哪个项目？当前有实时数据的项目：%s。\n\n'
             '点名项目后我就能给出带来源的状态综述；如果问的是通用流程/规范，请把问题写具体一点。' % names)
+
+
+def _plan_progress_answer(question, user_id=1):
+    """计划进度（bringup / 里程碑 / 完成度）的确定性回答；不命中返回 None。"""
+    try:
+        from services.plan_progress import answer_for_question
+        return answer_for_question(question, user_id=user_id)
+    except Exception as e:
+        logger.debug('计划进度回答失败: %s', e)
+        return None
 
 
 def _status_row(question):
@@ -770,6 +785,14 @@ def ask():
                             "insufficient": False,
                             "suggestions": build_suggestions(question, result["contexts"])})
 
+        # 计划进度（bringup / 里程碑 / 完成度）：直接读计划模块算百分比，秒回
+        plan_ans = None if doc_filter else _plan_progress_answer(question, user_id)
+        if plan_ans:
+            save_chat_history(user_id, question, plan_ans)
+            return jsonify({"status": "success", "answer": plan_ans,
+                            "contexts": [], "citations": [], "insufficient": False,
+                            "suggestions": build_suggestions(question, [])})
+
         # 单项目 CR / 状态：纯查数秒回确定性答案；「最近状态 / 风险 / 进展」类走综述
         row = _status_row(question)
         if row is not None:
@@ -944,6 +967,16 @@ def ask_stream_route():
                         full += ev["token"]
                     yield sse(ev)
                 save_chat_history(user_id, question, full)
+                return
+
+            # 计划进度（bringup / 里程碑 / 完成度）：直接读计划模块算百分比
+            plan_ans = None if doc_filter else _plan_progress_answer(question, user_id)
+            if plan_ans:
+                yield sse({"type": "token", "token": plan_ans})
+                yield sse({"type": "done", "contexts": [], "citations": [],
+                           "insufficient": False,
+                           "suggestions": build_suggestions(question, [])})
+                save_chat_history(user_id, question, plan_ans)
                 return
 
             # 单项目 CR / 状态：纯查数秒回确定性答案；「最近状态 / 风险 / 进展」类走综述。
