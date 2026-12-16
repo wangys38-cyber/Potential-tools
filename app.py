@@ -198,7 +198,14 @@ app.config['COMPRESS_LEVEL'] = 6
 app.config['COMPRESS_MIN_SIZE'] = 500  # 仅压缩大于500B的响应，避免小响应压缩开销
 
 # 生产环境检测（需在 WhiteNoise 配置前定义）
-_is_production = bool(os.environ.get('RAILWAY_STATIC_URL') or os.environ.get('PORT'))
+# 注意：不要用「存在 PORT 环境变量」当生产标志——本地 IDE / 代理 / 打包工具经常
+# 预设 PORT，一旦误判就会给 cookie 加上 Secure，http 访问时浏览器根本不回传，
+# 表现为每次操作都像没登录、反复被踢回登录页。
+_is_production = bool(
+    os.environ.get('RAILWAY_STATIC_URL')
+    or os.environ.get('RAILWAY_ENVIRONMENT')
+    or os.environ.get('PT_PROD') == '1'
+)
 
 # Whitenoise: 直接服务静态文件，跳过Flask请求处理（性能提升10倍+）
 # 静态资源都带 ?v=版本号 做 cache busting，可直接长缓存：
@@ -232,7 +239,12 @@ app.config['SESSION_PERMANENT'] = True
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=7)
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
-app.config['SESSION_COOKIE_SECURE'] = _is_production  # HTTPS环境下启用Secure
+app.config['SESSION_COOKIE_SECURE'] = _is_production  # 仅 HTTPS 部署时启用
+# 会话空闲超时已放宽到 12 小时（auth.SESSION_IDLE_TIMEOUT，可用 PT_SESSION_IDLE_MIN 调整）
+logger.info(
+    '会话配置: secret来源=%s 空闲超时=%s秒 cookie有效期=7天 secure=%s',
+    auth.SESSION_SECRET_SOURCE, auth.SESSION_IDLE_TIMEOUT, app.config['SESSION_COOKIE_SECURE'],
+)
 
 # 静态文件缓存 — 生产环境长期缓存（带版本号cache busting），开发环境不缓存
 app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 31536000 if _is_production else 0

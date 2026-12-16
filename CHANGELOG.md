@@ -1,5 +1,15 @@
 # Potential-tools 更新日志
 
+# v13.3.4 — 2026-12-16
+
+## 修复「老是自动退出登录」
+
+- **SESSION_SECRET 落盘持久化**：以前未配置环境变量时每次启动都生成随机密钥，服务一重启（守护自愈、改代码重启都算）所有 session cookie 立刻验签失败，人就被踢到登录页。现在按「环境变量 → config_oauth.json → `data/session_secret.txt` 自动生成」的顺序取密钥，与 `scripts/watchdog.ps1` 早就约定的密钥文件对齐，两条启动路径共用同一把钥匙。
+- **空闲超时 30 分钟 → 12 小时**：`PT_SESSION_IDLE_MIN` 可覆盖（单位分钟，0 表示不按空闲登出），也可写 `config_oauth.json` 的 `session_idle_minutes`。
+- **生产环境误判**：不再把「存在 PORT 环境变量」当成生产环境。本地工具被预设 PORT 时会误加 cookie `Secure` 标记，http 下浏览器不回传 cookie，同样表现为反复掉登录。
+- 删除 Flask 不生效的 `session.permanent_lifetime` 赋值（实际有效期一直由 `PERMANENT_SESSION_LIFETIME` 控制）。
+- 新增 `tests/test_session_persistence.py`（6 例），锁定「跨进程重启后密钥不变」。
+
 # v13.3.3 — 2026-12-16
 
 ## 智谱免费模型抗 429：自动退避 + 免费档互切

@@ -24,8 +24,6 @@ logger = logging.getLogger(__name__)
 # ==================== 安全加固配置 ====================
 MAX_LOGIN_ATTEMPTS = 5          # 连续失败次数阈值
 LOGIN_LOCKOUT_SECONDS = 900     # 锁定时长（15分钟）
-SESSION_IDLE_TIMEOUT = 1800     # 空闲超时（30分钟）
-MAX_ACTIVE_SESSIONS = 3         # 同账号最大活跃会话数
 REMEMBER_ME_DAYS = 7            # 记住登录天数
 DEFAULT_SESSION_HOURS = 24      # 默认会话时长（24小时）
 
@@ -50,16 +48,73 @@ def _load_config():
 
 _config = _load_config()
 
-# 安全：Session Secret — 如果未配置，生成随机密钥并警告
-_default_secret = _config.get('session_secret', '')
-SESSION_SECRET = os.environ.get('SESSION_SECRET', _default_secret)
-if not SESSION_SECRET or SESSION_SECRET == 'default_secret_change_me':
-    import secrets as _secrets
-    SESSION_SECRET = _secrets.token_hex(32)
+
+def _idle_timeout_seconds():
+    """空闲超时（秒）。
+
+    本地个人工具不再沿用 30 分钟的默认值：改配置前，用户只要半天不动页面，
+    回来点任何操作都会直接被踢到登录页，体感就是「老是自动退出登录」。
+    优先级：环境变量 PT_SESSION_IDLE_MIN > config_oauth.json 的
+    session_idle_minutes > 默认 720 分钟（12 小时）。设为 0 表示不按空闲登出。
+    """
+    raw = os.environ.get('PT_SESSION_IDLE_MIN')
+    if raw is None:
+        raw = _config.get('session_idle_minutes', 720)
+    try:
+        minutes = int(raw)
+    except (TypeError, ValueError):
+        minutes = 720
+    return max(0, minutes) * 60
+
+
+SESSION_IDLE_TIMEOUT = _idle_timeout_seconds()
+MAX_ACTIVE_SESSIONS = 3         # 同账号最大活跃会话数
+
+
+def _load_session_secret():
+    """解析 Session Secret，并保证本地持久化。
+
+    Flask 的 session cookie 由 secret 签名：每次启动换一个随机密钥，浏览器带回的
+    cookie 就验签失败，表现为「一重启服务，所有人都被退出登录」。所以：
+    环境变量 > config_oauth.json > 持久化文件（data/session_secret）> 临时随机值。
+    """
+    env_secret = os.environ.get('SESSION_SECRET', '').strip()
+    if env_secret:
+        return env_secret, 'env'
+
+    cfg_secret = (_config.get('session_secret') or '').strip()
+    if cfg_secret and cfg_secret != 'default_secret_change_me':
+        return cfg_secret, 'config'
+
+    base_dir = os.environ.get('DB_DIR', '').strip() or os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), 'data')
+    path = os.path.join(base_dir, 'session_secret.txt')
+    try:
+        if os.path.exists(path):
+            with open(path, 'r', encoding='utf-8') as fh:
+                saved = (fh.read() or '').strip()
+            if len(saved) >= 32:
+                return saved, 'file'
+        import secrets as _secrets
+        new_secret = _secrets.token_hex(32)
+        os.makedirs(base_dir, exist_ok=True)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, 'w', encoding='utf-8') as fh:
+            fh.write(new_secret)
+        logger.info('SESSION_SECRET 已持久化到 %s，重启后登录态不再失效', path)
+        return new_secret, 'file-new'
+    except Exception as e:  # 只降级，不阻断启动
+        logger.warning('SESSION_SECRET 持久化失败（%s），重启后会话会失效', e)
+        import secrets as _secrets
+        return _secrets.token_hex(32), 'ephemeral'
+
+
+SESSION_SECRET, SESSION_SECRET_SOURCE = _load_session_secret()
+if SESSION_SECRET_SOURCE == 'ephemeral':
     import warnings
     warnings.warn(
-        "SESSION_SECRET 未配置！已生成临时随机密钥，但重启后所有用户会话将失效。"
-        "请在环境变量中设置 SESSION_SECRET。",
+        "SESSION_SECRET 未能持久化！已生成临时随机密钥，重启后所有用户会话将失效。"
+        "请设置环境变量 SESSION_SECRET。",
         stacklevel=2
     )
 ALLOW_GUEST = os.environ.get('ALLOW_GUEST', 'true').lower() in ('1', 'true', 'yes') or _config.get('allow_guest', True)
@@ -174,13 +229,12 @@ def _set_session_user(user_id, name, email, avatar, provider, is_admin=False,
     session.permanent = True
 
     # 设置会话有效期
-    from datetime import timedelta
     if remember_me:
-        session.permanent_lifetime = timedelta(days=REMEMBER_ME_DAYS)
         expires_at = time.time() + REMEMBER_ME_DAYS * 86400
     else:
-        session.permanent_lifetime = timedelta(hours=DEFAULT_SESSION_HOURS)
         expires_at = time.time() + DEFAULT_SESSION_HOURS * 3600
+    # 注：cookie 的实际有效期由 app.config['PERMANENT_SESSION_LIFETIME'] 决定
+    # （session.permanent=True 已在上方生效），这里只需记录数据库侧的过期时间。
 
     session['user_id'] = user_id
     session['user_name'] = name
@@ -211,7 +265,9 @@ def _set_session_user(user_id, name, email, avatar, provider, is_admin=False,
 
 
 def check_session_timeout():
-    """检查会话空闲超时（30分钟无操作自动登出）
+    """检查会话空闲超时
+
+    默认 12 小时（见 _idle_timeout_seconds）；PT_SESSION_IDLE_MIN=0 时不按空闲登出。
 
     Returns:
         True 表示会话已超时，False 表示正常
@@ -222,6 +278,10 @@ def check_session_timeout():
 
     # remember_me 用户不强制空闲超时
     if session.get('remember_me'):
+        session['last_activity'] = time.time()
+        return False
+
+    if SESSION_IDLE_TIMEOUT <= 0:
         session['last_activity'] = time.time()
         return False
 
