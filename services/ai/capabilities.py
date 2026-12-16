@@ -109,8 +109,11 @@ PROVIDERS = {
         'default': 'glm-4.7-flash',
         'models': [
             {'id': 'glm-5.3', 'name': 'GLM-5.3', 'desc': '最新旗舰，编程提升 50%，超长上下文'},
-            {'id': 'glm-4.7', 'name': 'GLM-4.7', 'desc': '上一代旗舰，200K 上下文，限时免费'},
-            {'id': 'glm-4.7-flash', 'name': 'GLM-4.7 Flash', 'desc': '免费主力，30B 级 SOTA，200K 上下文'},
+            {'id': 'glm-4.7', 'name': 'GLM-4.7', 'desc': '上一代旗舰，200K 上下文'},
+            {'id': 'glm-4.7-flash', 'name': 'GLM-4.7 Flash（免费）', 'desc': '免费主力，200K 上下文，编程与 Agent', 'free': True},
+            {'id': 'glm-4.5-flash', 'name': 'GLM-4.5 Flash（免费）', 'desc': '永久免费，通用任务与长文本', 'free': True},
+            {'id': 'glm-4.6v-flash', 'name': 'GLM-4.6V Flash（免费·视觉）', 'desc': '免费读图，截图与图表理解', 'free': True},
+            {'id': 'glm-4-flash', 'name': 'GLM-4 Flash（免费·轻量）', 'desc': '免费轻量，响应最快', 'free': True},
             {'id': 'glm-4.7-flashx', 'name': 'GLM-4.7 FlashX', 'desc': '高速版，低价快速'},
         ],
     },
@@ -244,14 +247,36 @@ def discover_models(base_url, api_key, refresh=False):
 
 
 def list_models(base_url, api_key='', refresh=False):
-    """返回 (models, default_model, source)，source 为 dynamic 或 static。"""
+    """返回 (models, default_model, source)，source 为 dynamic 或 static。
+
+    服务商能返回真实清单时用真实清单，但静态清单里的免费模型仍要补进来：
+    免费档往往不出现在 /models 里（或只给个裸 ID），而用户最需要的就是它们。
+    """
     static_models = list(get_provider(base_url).get('models') or [])
     default_model = get_provider(base_url).get('default') or (
         static_models[0]['id'] if static_models else '')
     dynamic = discover_models(base_url, api_key, refresh=refresh)
     if dynamic:
-        ids = {m['id'] for m in dynamic}
-        return dynamic, (default_model if default_model in ids else dynamic[0]['id']), 'dynamic'
+        meta = {m['id']: m for m in static_models}
+        merged = []
+        seen = set()
+        for item in dynamic:
+            known = meta.get(item['id'])
+            row = dict(item)
+            if known:
+                row['name'] = known.get('name') or row['name']
+                row['desc'] = known.get('desc') or row['desc']
+                if known.get('free'):
+                    row['free'] = True
+            merged.append(row)
+            seen.add(item['id'])
+        # 静态清单里的免费模型即使服务商没返回，也保留可选（官方长期免费档）
+        for item in static_models:
+            if item.get('free') and item['id'] not in seen:
+                merged.append(dict(item))
+                seen.add(item['id'])
+        ids = {m['id'] for m in merged}
+        return merged, (default_model if default_model in ids else merged[0]['id']), 'dynamic'
     return static_models, default_model, 'static'
 
 
