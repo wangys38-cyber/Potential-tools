@@ -273,8 +273,11 @@ def _post_chat(config, messages, max_tokens=2000, temperature=0.7, timeout=60):
                     logger.warning('模型要求 temperature=%s，自动调整后重试', fixed)
                     temperature = fixed
                     continue
-            if response.status_code == 429 and '1305' in response.text and attempt < 2:
-                time.sleep(3 if attempt == 0 else 6)
+            if (response.status_code == 429 and attempt < 2
+                    and not any(h in response.text.lower()
+                                for h in ('余额', '欠费', 'insufficient', 'quota exceeded'))):
+                # 免费档的分钟级限流：等几秒重发通常就能过，不必直接判死
+                time.sleep(2 if attempt == 0 else 5)
                 continue
             raise _AIHttpError(response.status_code, response.text)
 
@@ -397,7 +400,7 @@ def _call_ai_stream_impl(messages, model=None, max_tokens=2000, temperature=0.7)
             if is_openai:
                 # OpenAI 兼容格式流式
                 response = None
-                for attempt in range(2):
+                for attempt in range(3):
                     response = requests.post(
                         f"{base_url.rstrip('/')}/chat/completions",
                         headers={
@@ -421,6 +424,14 @@ def _call_ai_stream_impl(messages, model=None, max_tokens=2000, temperature=0.7)
                             temperature = fixed
                             response.close()
                             continue
+                    if (response.status_code == 429 and attempt < 2
+                            and not any(h in response.text.lower()
+                                        for h in ('余额', '欠费', 'insufficient', 'quota exceeded'))):
+                        wait = 2 if attempt == 0 else 5
+                        logger.warning('流式调用 429 限流，%s 秒后重试（第 %s 次）', wait, attempt + 1)
+                        response.close()
+                        time.sleep(wait)
+                        continue
                     break
                 if response.status_code != 200:
                     err_text = response.text[:200] if hasattr(response, 'text') else ''

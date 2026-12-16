@@ -504,14 +504,33 @@ def _friendly_llm_error(e):
                 '例如「所有项目状态」「Santos 未解决 CR」；'
                 '文档问答请先到「AI 助手」页更新 API Key。')
     if '429' in msg or 'quota' in msg.lower():
-        if '1302' in msg or '速率限制' in msg:
-            return '模型账户请求频率超限（429 速率限制），请等 1 分钟后再试。'
+        if '余额不足' in msg or 'insufficient' in msg.lower():
+            return ('模型账户余额不足（429）：该模型需付费资源包，请充值，'
+                    '或在「设置 → AI 配置」切到免费模型（如 GLM-4.7 Flash）。')
+        if '1302' in msg or '速率限制' in msg or 'rate limit' in msg.lower():
+            return ('触发了模型的频率限制（429 速率限制）。免费档限制更严，'
+                    '一次问答会连发几次请求，已自动退避重试仍被拦住；请等 30–60 秒再问，'
+                    '或把默认模型换成付费档。')
         if '1305' in msg or '访问量过大' in msg:
-            return '所选模型当前访问量过大（429 过载），请稍后再试，或在「AI 助手」页临时切换其它模型。'
-        if '余额不足' in msg or '资源包' in msg:
-            return '模型账户余额不足（429）：该模型需付费资源包，请充值，或切换到免费模型（如 GLM-4.7 Flash）。'
-        return '模型调用超限（429），请稍后再试或检查 API 额度。'
+            return '所选模型当前访问量过大（429 过载），已自动重试仍未恢复，请稍后再试或临时切换其它模型。'
+        return ('模型调用超限（429）。免费模型按分钟计请求数，一次问答会连发多次调用，'
+                '已自动退避重试仍未通过；请等 30–60 秒再问，或在「设置 → AI 配置」换成付费模型。')
     return f"AI 回答失败: {msg}"
+
+
+def _is_llm_error_text(text) -> bool:
+    """判断一段「AI 输出」其实是失败提示。
+
+    get_llm_response 不抛异常、只返回中文错误串，改写/HyDE/拆子问题这些
+    辅助环节若不拦，会把「模型调用超限（429）」当成检索词甚至缓存下来。
+    """
+    t = (text or '').strip()
+    if not t:
+        return False
+    markers = ('模型调用超限', '模型账户请求频率', '模型账户余额不足', '模型 API Key',
+               'AI 回答失败', 'AI 服务未配置', 'AI 服务错误', '所选模型当前访问量',
+               '触发了模型的频率限制')
+    return any(t.startswith(m) or m in t[:40] for m in markers)
 
 
 def get_llm_response(prompt: str, system: str = None, temperature: float = 0.3,
@@ -771,7 +790,7 @@ def rewrite_query(question: str) -> str:
 
 改写后的检索关键词："""
         result = get_llm_response(prompt, system="你是查询改写专家，只输出关键词，不要解释。", temperature=0.1)
-        if result and len(result) > 5:
+        if result and len(result) > 5 and not _is_llm_error_text(result):
             return result.strip()
     except Exception as e:
         logger.warning(f"查询改写失败: {e}")
@@ -1377,7 +1396,8 @@ class KnowledgeBase:
             try:
                 split_prompt = f"把这个复杂问题拆成2-3个简单的检索子问题，每个一行，不要编号：\n{question}"
                 sub = get_llm_response(split_prompt, system="只输出子问题，每行一个，不要解释。", temperature=0.1)
-                sub_questions = [l.strip() for l in sub.strip().split('\n') if l.strip() and len(l.strip()) > 3]
+                sub_questions = [l.strip() for l in sub.strip().split('\n')
+                                 if l.strip() and len(l.strip()) > 3 and not _is_llm_error_text(l)]
                 for sq in sub_questions[:3]:
                     extra_contexts.extend(self.query(sq, top_k=4, doc_filter=doc_filter))
                 logger.info(f"Multi-hop: {len(sub_questions)}个子问题，{len(extra_contexts)}个额外chunk")
@@ -1408,6 +1428,8 @@ class KnowledgeBase:
                     _tic = time.time()
                     hyde_doc = get_llm_response(hyde_prompt, system="你是检索增强专家，生成假设性回答帮助检索。", temperature=0.3)
                     _t_hyde = time.time() - _tic
+                    if _is_llm_error_text(hyde_doc):
+                        hyde_doc = None   # 失败提示既不能进检索词，也不能进缓存
                     if hyde_doc and len(hyde_doc) > 20 and len(_hyde_cache) < _AUX_CACHE_MAX:
                         _hyde_cache[question] = hyde_doc[:300]
                 except Exception as e:

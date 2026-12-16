@@ -106,15 +106,16 @@ PROVIDERS = {
         'aliases': {},
         'temperature': None,
         'vision': 'glm-4.6v-flash',
-        'default': 'glm-4.7-flash',
+        # 免费档里 GLM-4 Flash 最稳（非思考型、2 秒级响应），GLM-4.7 Flash 高峰常报 1305
+        'default': 'glm-4-flash',
         'models': [
-            {'id': 'glm-5.3', 'name': 'GLM-5.3', 'desc': '最新旗舰，编程提升 50%，超长上下文'},
-            {'id': 'glm-4.7', 'name': 'GLM-4.7', 'desc': '上一代旗舰，200K 上下文'},
-            {'id': 'glm-4.7-flash', 'name': 'GLM-4.7 Flash（免费）', 'desc': '免费主力，200K 上下文，编程与 Agent', 'free': True},
-            {'id': 'glm-4.5-flash', 'name': 'GLM-4.5 Flash（免费）', 'desc': '永久免费，通用任务与长文本', 'free': True},
+            {'id': 'glm-4-flash', 'name': 'GLM-4 Flash（免费·轻量）', 'desc': '免费且稳定，响应最快', 'free': True},
+            {'id': 'glm-4.7-flash', 'name': 'GLM-4.7 Flash（免费）', 'desc': '免费主力，200K 上下文，编程强，高峰易过载', 'free': True},
             {'id': 'glm-4.6v-flash', 'name': 'GLM-4.6V Flash（免费·视觉）', 'desc': '免费读图，截图与图表理解', 'free': True},
-            {'id': 'glm-4-flash', 'name': 'GLM-4 Flash（免费·轻量）', 'desc': '免费轻量，响应最快', 'free': True},
-            {'id': 'glm-4.7-flashx', 'name': 'GLM-4.7 FlashX', 'desc': '高速版，低价快速'},
+            {'id': 'glm-4.5-flash', 'name': 'GLM-4.5 Flash（免费·较慢）', 'desc': '免费，思考型，冷启动可能超过 60 秒', 'free': True},
+            {'id': 'glm-5.3', 'name': 'GLM-5.3（付费）', 'desc': '最新旗舰，编程提升 50%，超长上下文'},
+            {'id': 'glm-4.7', 'name': 'GLM-4.7（付费）', 'desc': '上一代旗舰，200K 上下文'},
+            {'id': 'glm-4.7-flashx', 'name': 'GLM-4.7 FlashX（付费）', 'desc': '高速版，低价快速'},
         ],
     },
     'hunyuan': {
@@ -189,6 +190,14 @@ def vision_model_for(base_url_or_provider):
                 if base_url_or_provider in PROVIDERS
                 else provider_of(base_url_or_provider))
     return PROVIDERS.get(provider, {}).get('vision') or ''
+
+
+def free_model_ids(base_url_or_provider):
+    """该供应商声明过的免费模型 ID（按清单顺序，越靠前越稳）。"""
+    provider = (base_url_or_provider
+                if base_url_or_provider in PROVIDERS
+                else provider_of(base_url_or_provider))
+    return [m['id'] for m in PROVIDERS.get(provider, {}).get('models') or [] if m.get('free')]
 
 
 def _normalize(payload):

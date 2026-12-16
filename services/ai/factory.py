@@ -68,8 +68,6 @@ def get_ai_service(config: Optional[Dict[str, Any]] = None) -> Optional[AIServic
 def _load_config_from_db() -> Optional[Dict[str, Any]]:
     """从数据库加载 AI 配置（兼容 v8.0 新格式和旧格式）"""
     try:
-        import os
-        os.environ.setdefault('DB_DIR', r'D:\app\data')
         from db import ai as ai_db
         from db.base import engine
         from sqlalchemy import text
