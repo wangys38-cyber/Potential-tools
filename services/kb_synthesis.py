@@ -609,13 +609,15 @@ _METRIC_KEYS = (('性能', 'performance'), ('功耗', 'power'), ('续航', 'batt
 
 
 # EBL（电池寿命）专门数据：来自 EBL 页同步的 Looker Studio 曲线，按固件给 EBL75 天数
-_EBL_WORDS = ('ebl', '续航', '待机', 'battery', '电池')
+_EBL_WORDS = ('ebl', '续航', '待机', 'battery', '电池', '使用天数')
+# DOU / days of use 也是同一个指标，但中文紧贴英文时 \b 不成立，用 [a-z0-9] 断言
+_EBL_RE = re.compile(r'(?<![a-z0-9])(?:dou|ebl)(?![a-z0-9])|days?\s*of\s*use', re.I)
 
 
 def ebl_block(question):
-    """问 EBL/续航/待机 时，把 EBL 页的真实曲线数据附给模型；不适用返回 ''。"""
+    """问 EBL/DOU/续航/待机 时，把 EBL 页的真实曲线数据附给模型；不适用返回 ''。"""
     q = (question or '').lower()
-    if not any(w in q for w in _EBL_WORDS):
+    if not any(w in q for w in _EBL_WORDS) and not _EBL_RE.search(q):
         return ''
     try:
         from services import ebl_data

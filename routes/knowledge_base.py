@@ -306,6 +306,16 @@ def _plan_progress_answer(question, user_id=1):
         return None
 
 
+def _ebl_answer(question):
+    """EBL / DOU（单次充电使用天数）的确定性回答；不命中返回 None。"""
+    try:
+        from services.ebl_answer import answer_for_question
+        return answer_for_question(question)
+    except Exception as e:
+        logger.debug('EBL 回答失败: %s', e)
+        return None
+
+
 def _status_row(question):
     """问题点名了某个项目且在问 CR / 状态 → 返回该项目在项目助手里的行，否则 None。"""
     if not _wants_project_cr(question):
@@ -785,6 +795,14 @@ def ask():
                             "insufficient": False,
                             "suggestions": build_suggestions(question, result["contexts"])})
 
+        # EBL / DOU（使用天数）：直接读 EBL 快照，避免检索到几个月前的旧异常文档
+        ebl_ans = None if doc_filter else _ebl_answer(question)
+        if ebl_ans:
+            save_chat_history(user_id, question, ebl_ans)
+            return jsonify({"status": "success", "answer": ebl_ans,
+                            "contexts": [], "citations": [], "insufficient": False,
+                            "suggestions": build_suggestions(question, [])})
+
         # 计划进度（bringup / 里程碑 / 完成度）：直接读计划模块算百分比，秒回
         plan_ans = None if doc_filter else _plan_progress_answer(question, user_id)
         if plan_ans:
@@ -967,6 +985,16 @@ def ask_stream_route():
                         full += ev["token"]
                     yield sse(ev)
                 save_chat_history(user_id, question, full)
+                return
+
+            # EBL / DOU（使用天数）：直接读 EBL 快照，避免检索到旧异常文档
+            ebl_ans = None if doc_filter else _ebl_answer(question)
+            if ebl_ans:
+                yield sse({"type": "token", "token": ebl_ans})
+                yield sse({"type": "done", "contexts": [], "citations": [],
+                           "insufficient": False,
+                           "suggestions": build_suggestions(question, [])})
+                save_chat_history(user_id, question, ebl_ans)
                 return
 
             # 计划进度（bringup / 里程碑 / 完成度）：直接读计划模块算百分比
