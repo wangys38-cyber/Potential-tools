@@ -316,6 +316,45 @@ def _ebl_answer(question):
         return None
 
 
+def _wants_kb_agent(data):
+    """请求是否开启「智能体」模式：前端开关 agent: true，且不是记忆类指令。"""
+    if not data or not data.get('agent'):
+        return False
+    q = (data.get('question') or '').strip()
+    if not q:
+        return False
+    try:
+        intent, _ = detect_intent(q)
+    except Exception:
+        intent = 'question'
+    return intent == 'question'
+
+
+def _kb_agent_sync(question, user_id, doc_filter=None):
+    """同步跑一遍智能体，返回 {answer, contexts}；失败返回 None（调用方退回普通链路）。"""
+    try:
+        from services import kb_agent
+    except Exception as e:
+        logger.debug('kb_agent 导入失败: %s', e)
+        return None
+    answer, contexts = '', []
+    try:
+        for ev in kb_agent.run_stream(question, user_id=user_id, doc_filter=doc_filter):
+            et = ev.get('type')
+            if et == 'final':
+                answer = ev.get('answer') or ''
+                contexts = ev.get('contexts') or []
+            elif et == 'error':
+                logger.info('智能体问答失败，退回普通链路: %s', ev.get('error'))
+                return None
+    except Exception as e:
+        logger.warning('智能体问答异常，退回普通链路: %s', e)
+        return None
+    if not answer:
+        return None
+    return {'answer': answer, 'contexts': contexts}
+
+
 def _status_row(question):
     """问题点名了某个项目且在问 CR / 状态 → 返回该项目在项目助手里的行，否则 None。"""
     if not _wants_project_cr(question):
@@ -777,6 +816,16 @@ def ask():
         doc_filter = [d for d in (data.get('doc_filter') or []) if isinstance(d, str) and d.strip()]
         kb = get_knowledge_base(user_id)
 
+        # 智能体模式（前端开关 agent: true）：先走工具调用智能体；失败则退回下面的普通链路
+        if _wants_kb_agent(data):
+            agent_res = _kb_agent_sync(question, user_id, doc_filter)
+            if agent_res:
+                save_chat_history(user_id, question, agent_res['answer'])
+                return jsonify({"status": "success", "answer": agent_res['answer'],
+                                "contexts": agent_res['contexts'], "citations": [],
+                                "insufficient": False,
+                                "suggestions": build_suggestions(question, agent_res['contexts'])})
+
         if _wants_all_projects(question):
             answer, contexts = _all_projects_answer(question)
             save_chat_history(user_id, question, answer)
@@ -966,6 +1015,38 @@ def ask_stream_route():
 
     def generate():
         try:
+            # 智能体模式（前端开关 agent: true）：工具调用循环；失败则退回到下面的普通链路
+            if _wants_kb_agent(data):
+                try:
+                    from services import kb_agent
+                except Exception as _e:
+                    kb_agent = None
+                    logger.debug('kb_agent 导入失败: %s', _e)
+                if kb_agent is not None:
+                    _agent_answer, _agent_ctx, _agent_failed = '', [], False
+                    try:
+                        for ev in kb_agent.run_stream(question, user_id=user_id, doc_filter=doc_filter):
+                            et = ev.get('type')
+                            if et == 'status':
+                                yield sse({"type": "status", "stage": ev.get('stage') or 'read',
+                                           "text": ev.get('text') or ''})
+                            elif et == 'final':
+                                _agent_answer = ev.get('answer') or ''
+                                _agent_ctx = ev.get('contexts') or []
+                            elif et == 'error':
+                                logger.info('智能体问答失败，退回普通链路: %s', ev.get('error'))
+                                _agent_failed = True
+                    except Exception as _e:
+                        logger.warning('智能体问答异常，退回普通链路: %s', _e)
+                        _agent_failed = True
+                    if _agent_answer and not _agent_failed:
+                        yield sse({"type": "token", "token": _agent_answer})
+                        yield sse({"type": "done", "contexts": _agent_ctx, "citations": [],
+                                   "insufficient": False,
+                                   "suggestions": build_suggestions(question, _agent_ctx)})
+                        save_chat_history(user_id, question, _agent_answer)
+                        return
+
             # 全项目状态 / PPT：确定性汇总，绕开单项目检索与五维模板
             if _wants_all_projects(question):
                 answer, contexts = _all_projects_answer(question)

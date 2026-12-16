@@ -308,6 +308,18 @@
         .kb-send:hover { background: #d6dbe4; border-color: #d6dbe4; }
         .kb-send:disabled { opacity: .45; cursor: not-allowed; }
 
+        /* 智能体模式开关：极简药丸，开启时反白 */
+        .kb-agent-row { display: flex; margin-bottom: 8px; }
+        .kb-agent-toggle {
+            display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px;
+            border: 1px solid rgba(238,240,245,.10); border-radius: 14px; background: transparent;
+            color: #7a8296; font: inherit; font-size: 12px; line-height: 1; cursor: pointer;
+            transition: color 160ms, border-color 160ms, background-color 160ms;
+        }
+        .kb-agent-toggle:hover { color: #eef0f5; border-color: rgba(238,240,245,.22); }
+        .kb-agent-toggle.on { color: #0b0d14; background: #eef0f5; border-color: #eef0f5; }
+        .kb-agent-toggle svg { flex-shrink: 0; }
+
         /* 空态：把"空"换成库的真实构成，首屏唯一的图像就是这张统计 */
         .kb-empty {
             width: 100%; max-width: 760px; margin: 0 auto; padding: 56px 0 24px;
@@ -718,6 +730,9 @@
             <input type="password" name="fakepasswordremembered" autocomplete="new-password" style="position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;" tabindex="-1" aria-hidden="true">
             <div class="kb-composer">
                 <div class="kb-refs" id="kbRefs"></div>
+                <div class="kb-agent-row">
+                    <button class="kb-agent-toggle" id="agentToggle" type="button" onclick="toggleAgentMode()" aria-pressed="false" title="智能体模式：自动调用项目状态 / 计划进度 / EBL / 知识库检索等工具后再回答"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.9L19 9.7l-4.2 3.1L16 18l-4-2.6L8 18l1.2-5.2L5 9.7l5.2-1.8z"/></svg><span>智能体</span></button>
+                </div>
                 <div class="kb-input-wrap">
                     <input type="text" class="kb-input" id="questionInput" name="kb_query_field" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="提问，输入 @ 可指定文档" onkeydown="composerKey(event)" oninput="composerInput(event)" onpaste="handlePaste(event)">
                     <button class="kb-mic" id="micBtn" onclick="toggleMic()" title="语音输入"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg></button>
@@ -1246,6 +1261,24 @@ function updateStreamBubble(id, text) {
 
 let _abort = null;   // 流式进行中的 AbortController；存在即表示「发送」键当前是「停止」
 
+// ===== 智能体模式开关（记忆在 localStorage）=====
+let _agentMode = false;
+try { _agentMode = localStorage.getItem('kb_agent_mode') === '1'; } catch (e) {}
+function syncAgentToggle() {
+    const b = document.getElementById('agentToggle');
+    if (!b) return;
+    b.classList.toggle('on', _agentMode);
+    b.setAttribute('aria-pressed', _agentMode ? 'true' : 'false');
+}
+function toggleAgentMode() {
+    _agentMode = !_agentMode;
+    try { localStorage.setItem('kb_agent_mode', _agentMode ? '1' : '0'); } catch (e) {}
+    syncAgentToggle();
+    const inp = document.getElementById('questionInput');
+    if (inp) inp.focus();
+}
+document.addEventListener('DOMContentLoaded', syncAgentToggle);
+
 function sendQuestion() {
     if (_abort) { stopStream(); return; }
     const input = document.getElementById('questionInput');
@@ -1267,13 +1300,14 @@ async function askQuestion(q, refs, opts) {
     const btn = document.getElementById('sendBtn');
     if (!opts.skipUserMsg) addMessage('user', q);
     const streamId = createStreamBubble();
+    if (_agentMode) setStreamStatus(streamId, 'read', '智能体正在分析问题…');
     let fullText = '', finalContexts = [], finalSug = [], stopped = false, finalAnswer = '';
     _abort = new AbortController();
     btn.textContent = '停止';
     try {
         const res = await fetch('/knowledge-base/api/ask-stream', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ question: q, doc_filter: (refs || []).map(r => r.id) }),
+            body: JSON.stringify({ question: q, doc_filter: (refs || []).map(r => r.id), agent: _agentMode }),
             signal: _abort.signal
         });
         const reader = res.body.getReader();

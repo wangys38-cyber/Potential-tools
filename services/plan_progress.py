@@ -129,12 +129,22 @@ def answer_for_question(question: str, user_id: int = 1) -> Optional[str]:
     """命中进度问题时返回确定性答案，否则 None。"""
     if not is_progress_question(question):
         return None
+    return answer_for(project_key=_project_key(question), scope=_scope_of(question), user_id=user_id)
 
+
+def answer_for(project_key: Optional[str] = None, scope: Optional[str] = None,
+               user_id: int = 1) -> Optional[str]:
+    """按项目 key / 计划范围直接出进度答案（知识库智能体的工具入口）。
+
+    智能体里已经知道项目 key 与范围，不需要再从自然语言里猜。
+    """
     plans = _load_plans(user_id)
     if not plans:
         return None
 
-    project_key = _project_key(question)
+    project_key = (project_key or '').strip().upper() or None
+    if project_key in ('ARCEAU', 'ARCEAU_LITE', 'ARCEAU LITE'):
+        project_key = 'EKARCEAULT'
     scoped = []
     for p in plans:
         meta = p.get('meta') or {}
@@ -145,7 +155,6 @@ def answer_for_question(question: str, user_id: int = 1) -> Optional[str]:
     if not scoped:
         return None
 
-    scope = _scope_of(question)
     if scope:
         picked = [p for p in scoped if scope.lower() in str(p.get('projectName') or '').lower()]
         if picked:

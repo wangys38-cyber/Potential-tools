@@ -1,0 +1,506 @@
+# -*- coding: utf-8 -*-
+"""知识库问答智能体（只读）：JSON 协议驱动的 ReAct 循环。
+
+为什么不用供应商原生 function calling：`providers.py` 的 chat() 只支持
+model / temperature / max_tokens，各家兼容层的 tools 字段支持不一致。
+这里用最稳的「JSON 协议」：
+
+  1. 系统提示里给工具清单（名字 + 参数）；每轮只让模型输出一个 JSON 对象：
+       {"thought": "...", "action": "工具名", "input": {...}}
+     或
+       {"thought": "...", "action": "final", "answer": "..."}
+  2. 我们解析 JSON、执行工具、把结果（截断后）追加到观察记录里喂回模型；
+  3. 最多 MAX_STEPS 次工具调用，之后强制收口出 final。
+
+工具都是只读的（不写库、不发通知）：
+  - list_projects        项目清单（key / 显示名 / 未解决数 / 健康分）
+  - query_cr_status      单项目 CR 快照（未解决、解决率、健康分、Top B/C）
+  - query_plan_progress  计划进度 / 里程碑完成度
+  - query_ebl            EBL / DOU（单次充电可用天数）
+  - search_knowledge     知识库语义检索
+
+对外入口：
+  run_stream(question, user_id=1, doc_filter=None) -> 生成器
+    yield {"type": "status", "stage": "read|generate", "text": "..."}
+    yield {"type": "final",  "answer": str, "contexts": [...], "steps": [...]}
+    yield {"type": "error",  "error": str}
+"""
+from __future__ import annotations
+
+import json
+import logging
+import re
+from typing import Any, Dict, List, Optional, Tuple
+
+logger = logging.getLogger(__name__)
+
+MAX_STEPS = 5
+_OBS_LIMIT = 1400          # 每条观察喂回模型的字符上限
+_SEARCH_TOP_K = 6
+
+
+# ==================== 工具清单 ====================
+TOOL_SPECS: List[Dict[str, Any]] = [
+    {
+        "name": "list_projects",
+        "description": "列出系统里所有项目和它们的 key、当前 Bug 总数/未解决数/健康分。"
+                       "不确定项目 key 时先调这个。",
+        "input": {},
+    },
+    {
+        "name": "query_cr_status",
+        "description": "查询单个项目的 CR / Bug 快照：未解决数、总数、解决率、健康分、"
+                       "未解决严重度分布、Top 未解决 Blocker / Critical。",
+        "input": {"project_key": "项目 key，如 EKARCEAULT / EKSANTOS（必填）"},
+    },
+    {
+        "name": "query_plan_progress",
+        "description": "查询项目的计划进度与完成度（总体百分比 + 各计划块进度）。"
+                       "适合「bringup 完成度」「里程碑进度」「某模块完成多少」。",
+        "input": {"project_key": "项目 key，如 EKARCEAULT",
+                  "scope": "可选，限定计划范围关键词，如 bring up / Device SW / Device HW / "
+                           "Companion APP / MR0；不填返回该项目全部计划"},
+    },
+    {
+        "name": "query_ebl",
+        "description": "查询项目的 EBL / DOU（Days of Use，单次充电可用天数）最新值、"
+                       "最近几个固件的趋势与数据新鲜度。",
+        "input": {"project_key": "项目 key，如 EKSANTOS（必填）"},
+    },
+    {
+        "name": "search_knowledge",
+        "description": "在知识库文档里做语义检索，返回最相关的若干片段（标题、分类、摘录）。"
+                       "适合规范、流程、会议纪要、方案、问题记录等文档类问题。",
+        "input": {"query": "检索问题或关键词（必填）"},
+    },
+]
+
+_TOOL_NAMES = {t["name"] for t in TOOL_SPECS}
+
+_SYSTEM_TMPL = """你是「项目状态助手 · 智能知识库」的问答智能体，通过调用工具获取事实后回答。
+
+【工具】
+1. list_projects 参数 {} —— 列出所有项目及 key、Bug 总数/未解决数/健康分；不知道项目 key 时先调它。
+2. query_cr_status 参数 {"project_key":"EK..."} —— 单个项目的 CR/Bug 快照：未解决数、解决率、健康分、Top B/C。
+3. query_plan_progress 参数 {"project_key":"EK...","scope":"可选"} —— 计划进度 / 完成度百分比（bringup、里程碑、某模块）；scope 可填 bring up / Device SW / Device HW / Companion APP / MR0。
+4. query_ebl 参数 {"project_key":"EK..."} —— EBL / DOU（单次充电可用天数）最新值、固件趋势。
+5. search_knowledge 参数 {"query":"..."} —— 知识库语义检索（规范、流程、方案、会议纪要等文档）。
+
+【必须遵守】
+- 问「进度 / 完成度 / 百分比 / bringup / 里程碑」→ 必须调 query_plan_progress；只调 list_projects 不够。
+- 问「Bug / CR / 未解决 / 解决率 / 健康分 / 风险 / 状态」→ 必须调 query_cr_status。
+- 问「EBL / DOU / 续航 / 可用天数」→ 必须调 query_ebl。
+- 文档内容类问题 → 必须调 search_knowledge。
+- 所有数字必须来自工具返回，禁止凭记忆猜测；工具说没有数据就如实说没有数据。
+- 不知道项目 key 就先 list_projects 再调对应工具；最多 %MAX% 次工具调用。
+
+【输出格式】只输出一个 JSON 对象，不要代码块、不要任何解释文字：
+调工具：{"thought":"简短思考","action":"工具名","input":{...}}
+回答：{"thought":"简短思考","action":"final","answer":"给用户的回答"}
+回答简洁，先结论后关键数据，不要提及工具、JSON 等内部过程。"""
+
+
+def _system_prompt() -> str:
+    return _SYSTEM_TMPL.replace('%MAX%', str(MAX_STEPS))
+
+
+def _intent_hint(question: str) -> Dict[str, Any]:
+    """用已有的确定性规则给弱模型一条「该调哪个工具 / 项目 key 可能是谁」的提示。
+
+    只是提示：模型仍可自己选工具，最终以工具返回为准。
+    """
+    q = question or ''
+    tools: List[str] = []
+    try:
+        from services.plan_progress import is_progress_question
+        if is_progress_question(q):
+            tools.append('query_plan_progress')
+    except Exception as e:
+        logger.debug('kb_agent 进度预判失败: %s', e)
+    try:
+        from services.ebl_answer import is_ebl_question
+        if is_ebl_question(q):
+            tools.append('query_ebl')
+    except Exception as e:
+        logger.debug('kb_agent EBL 预判失败: %s', e)
+    if not tools:
+        try:
+            from routes.knowledge_base import _wants_project_cr
+            if _wants_project_cr(q):
+                tools.append('query_cr_status')
+        except Exception as e:
+            logger.debug('kb_agent CR 预判失败: %s', e)
+
+    key = ''
+    try:
+        rows = _all_rows()
+        ql = ' ' + _norm_text(q) + ' '
+        for r in rows:
+            nm = _norm_text(r.get('project'))
+            kk = str(r.get('key') or '')
+            if nm and (' %s ' % nm) in ql:
+                key = kk
+                break
+            if kk and kk.lower() in ql.replace(' ', ''):
+                key = kk
+                break
+            if kk.upper().startswith('EK') and len(kk) > 2 and \
+                    (' %s ' % kk[2:].lower()) in ql:
+                key = kk
+                break
+        if not key and tools == ['query_ebl']:
+            from services.ebl_answer import _match_project
+            key = _match_project(q) or ''
+    except Exception as e:
+        logger.debug('kb_agent 项目 key 预判失败: %s', e)
+    return {'tools': tools, 'key': key}
+
+
+# ==================== 项目 key 归一 ====================
+def _norm_text(s: str) -> str:
+    return re.sub(r'[\s_\-]+', ' ', (s or '').strip().lower())
+
+
+def _all_rows() -> List[Dict[str, Any]]:
+    try:
+        from services.kb_sources import cr_projects
+        return cr_projects() or []
+    except Exception as e:
+        logger.debug('kb_agent 取项目清单失败: %s', e)
+        return []
+
+
+def _resolve_key(raw: Any, rows: Optional[List[Dict[str, Any]]] = None) -> str:
+    """把项目 key / 显示名 / 去 EK 前缀的写法归一到快照里的 key。"""
+    k = str(raw or '').strip()
+    if not k:
+        return ''
+    rows = rows if rows is not None else _all_rows()
+    ku = k.upper().replace('-', '_').replace(' ', '_')
+    kn = _norm_text(k)
+    for r in rows:
+        if ku == str(r.get('key') or '').upper():
+            return r['key']
+        if kn and kn == _norm_text(r.get('project')):
+            return r['key']
+    for r in rows:
+        kk = str(r.get('key') or '').upper()
+        if kk.startswith('EK') and ku in (kk[2:], 'EK' + ku):
+            return r['key']
+    # 常见别名
+    alias = {'ARCEAU': 'EKARCEAULT', 'ARCEAU LITE': 'EKARCEAULT',
+             'ARCEAU_LITE': 'EKARCEAULT'}
+    if ku in alias:
+        return alias[ku]
+    if kn in alias:
+        return alias[kn]
+    return ku
+
+
+# ==================== 工具实现 ====================
+# 每个 handler: (args, user_id) -> (observation, contexts, status_text)
+def _tool_list_projects(args, user_id):
+    rows = _all_rows()
+    items = [{'key': r.get('key') or '', 'name': r.get('project') or '',
+              'total': r.get('total'), 'unresolved': r.get('unresolved'),
+              'health_score': r.get('health_score')} for r in rows]
+    # 计划里存在、但 CR 快照还没有的项目也补上，避免模型找不到 key
+    seen = {i['key'] for i in items if i['key']}
+    try:
+        from services.plan_progress import _load_plans
+        for p in _load_plans(user_id) or []:
+            key = str((p.get('meta') or {}).get('projectKey') or '').upper()
+            if key and key not in seen:
+                seen.add(key)
+                items.append({'key': key, 'name': p.get('projectName') or key,
+                              'total': None, 'unresolved': None, 'health_score': None})
+    except Exception as e:
+        logger.debug('kb_agent 读取计划项目清单失败: %s', e)
+    return {'projects': items}, [], '查看项目清单…'
+
+
+def _tool_query_cr_status(args, user_id):
+    rows = _all_rows()
+    key = _resolve_key(args.get('project_key') or args.get('project') or '', rows)
+    row = next((r for r in rows if str(r.get('key') or '').upper() == key), None)
+    if row is None:
+        avail = ', '.join([str(r.get('key') or '') for r in rows if r.get('key')])
+        return {'error': '未找到项目 %s；可用 key：%s' % (key or '（空）', avail)}, [], '查询 CR 快照…'
+    try:
+        from routes.knowledge_base import _project_cr_answer
+        text, _ctx = _project_cr_answer(row)
+    except Exception as e:
+        logger.debug('kb_agent CR 快照格式化失败: %s', e)
+        text = ('%s（%s）：总 Bug %s，未解决 %s，解决率 %s%%，健康分 %s，数据时间 %s。' % (
+            row.get('project'), row.get('key'), row.get('total'), row.get('unresolved'),
+            row.get('rate'), row.get('health_score'), row.get('update_time')))
+    return text, [], '查询 %s 的 CR 快照…' % (row.get('project') or key)
+
+
+def _tool_query_plan_progress(args, user_id):
+    key = _resolve_key(args.get('project_key') or args.get('project') or '')
+    scope = str(args.get('scope') or '').strip() or None
+    try:
+        from services.plan_progress import answer_for
+        ans = answer_for(project_key=key or None, scope=scope, user_id=user_id)
+    except Exception as e:
+        logger.debug('kb_agent 计划进度计算失败: %s', e)
+        ans = None
+    label = key or '全部项目'
+    if not ans:
+        return {'error': '没有找到 %s%s 的计划数据（可能尚未创建计划或 key 不存在）。'
+                         % (label, (' / ' + scope) if scope else '')}, [], '计算 %s 的计划进度…' % label
+    return ans, [], '计算 %s 的计划进度…' % label
+
+
+def _tool_query_ebl(args, user_id):
+    key = _resolve_key(args.get('project_key') or args.get('project') or '',
+                       rows=_all_rows())
+    if not key:
+        return {'error': '缺少 project_key'}, [], '读取 EBL / DOU 数据…'
+    try:
+        from services.ebl_answer import answer_for_project
+        ans = answer_for_project(key)
+    except Exception as e:
+        logger.debug('kb_agent EBL 取数失败: %s', e)
+        ans = None
+    if not ans:
+        return {'error': '没有读取到 %s 的 EBL / DOU 数据。' % key}, [], '读取 %s 的 EBL / DOU 数据…' % key
+    return ans, [], '读取 %s 的 EBL / DOU 数据…' % key
+
+
+def _tool_search_knowledge(args, user_id, doc_filter=None):
+    q = str(args.get('query') or args.get('question') or '').strip()
+    if not q:
+        return {'error': '缺少 query'}, [], '检索知识库…'
+    try:
+        from services.ai.knowledge_base import get_knowledge_base
+        kb = get_knowledge_base(user_id)
+        ctxs = kb.query(q, top_k=_SEARCH_TOP_K, doc_filter=doc_filter or None) or []
+    except Exception as e:
+        logger.debug('kb_agent 知识库检索失败: %s', e)
+        ctxs = []
+    if not ctxs:
+        return {'results': [], 'note': '知识库中没有命中相关片段'}, [], '检索知识库：%s…' % q[:20]
+    obs = []
+    contexts = []
+    seen_titles = set()
+    for c in ctxs:
+        meta = c.get('metadata') or {}
+        title = str(meta.get('title') or c.get('title') or '').strip()
+        cat = str(meta.get('category') or '其他')
+        content = str(c.get('content') or '')
+        if not content.strip():
+            continue
+        if title and title not in seen_titles:
+            seen_titles.add(title)
+            contexts.append({'title': title, 'category': cat,
+                             'content': content[:600],
+                             'doc_id': str(meta.get('doc_id') or '')})
+        obs.append({'title': title or '未命名', 'category': cat,
+                    'snippet': content[:420].replace('\n', ' ')})
+    return {'results': obs}, contexts, '检索知识库：%s…' % q[:20]
+
+
+# ==================== JSON 解析 ====================
+def _parse_action(raw: str) -> Optional[Dict[str, Any]]:
+    """从模型输出里抠出第一个合法 JSON 对象（容忍 ```json 代码块 / 前后废话）。"""
+    t = (raw or '').strip()
+    if not t:
+        return None
+    if t.startswith('```'):
+        t = re.sub(r'^```(?:json)?\s*', '', t)
+        t = re.sub(r'\s*```$', '', t).strip()
+    try:
+        obj = json.loads(t)
+        if isinstance(obj, dict):
+            return obj
+    except ValueError:
+        pass                                  # 不是纯 JSON，下面逐个 { 抠
+    dec = json.JSONDecoder()
+    for i, ch in enumerate(t):
+        if ch != '{':
+            continue
+        try:
+            obj, _end = dec.raw_decode(t[i:])
+            if isinstance(obj, dict) and ('action' in obj or 'answer' in obj):
+                return obj
+        except ValueError:
+            continue                          # 这个 { 起头不是合法 JSON，试下一个
+    return None
+
+
+def _clip(text: Any) -> str:
+    if isinstance(text, (dict, list)):
+        try:
+            s = json.dumps(text, ensure_ascii=False)
+        except Exception:
+            s = str(text)
+    else:
+        s = str(text if text is not None else '')
+    s = s.strip()
+    if len(s) > _OBS_LIMIT:
+        s = s[:_OBS_LIMIT] + '…（已截断）'
+    return s
+
+
+def _build_prompt(question: str, history: List[str], extra: str = '', hint: str = '') -> str:
+    parts = ['用户问题：%s\n' % question]
+    if hint:
+        parts.append(hint + '\n')
+    if history:
+        parts.append('已执行的工具调用与结果：\n' + '\n'.join(history))
+        parts.append('\n请判断信息是否足够：足够就输出 final 直接回答；不够再调一个工具。只输出 JSON。')
+    else:
+        parts.append('请判断是否需要调用工具获取数据，或直接 final 回答。只输出 JSON。')
+    if extra:
+        parts.append(extra)
+    return '\n'.join(parts)
+
+
+def _execute(action: str, args: Dict[str, Any], user_id: int, doc_filter=None):
+    if action == 'list_projects':
+        return _tool_list_projects(args, user_id)
+    if action == 'query_cr_status':
+        return _tool_query_cr_status(args, user_id)
+    if action == 'query_plan_progress':
+        return _tool_query_plan_progress(args, user_id)
+    if action == 'query_ebl':
+        return _tool_query_ebl(args, user_id)
+    if action == 'search_knowledge':
+        return _tool_search_knowledge(args, user_id, doc_filter=doc_filter)
+    return ({'error': '未知工具 %s，可用工具：%s' % (action, ', '.join(sorted(_TOOL_NAMES)))},
+            [], '调用工具…')
+
+
+# ==================== 主循环 ====================
+def run_stream(question: str, user_id: int = 1, doc_filter: Optional[List[str]] = None,
+               max_steps: int = MAX_STEPS):
+    """执行一次智能体问答，yield status / final / error 事件。"""
+    from services.ai.knowledge_base import get_llm_response, _is_llm_error_text
+
+    question = (question or '').strip()
+    if not question:
+        yield {'type': 'error', 'error': '问题不能为空'}
+        return
+
+    system = _system_prompt()
+    hint = _intent_hint(question)
+    hint_bits = []
+    if hint.get('tools'):
+        hint_bits.append('建议调用 ' + ' / '.join(hint['tools']))
+    if hint.get('key'):
+        hint_bits.append('项目 key 可能是 ' + hint['key'])
+    hint_line = ('（系统预判，仅供参考，以工具返回为准：%s）' % '；'.join(hint_bits)) if hint_bits else ''
+
+    history: List[str] = []
+    contexts: List[Dict[str, Any]] = []
+    seen_ctx = set()
+    steps: List[Dict[str, Any]] = []
+    called: Dict[str, str] = {}       # 相同 (工具, 参数) 只真执行一次
+    llm_calls = 0
+
+    def _call(prompt: str) -> str:
+        nonlocal llm_calls
+        llm_calls += 1
+        return get_llm_response(prompt, system=system, temperature=0.1, max_tokens=1200)
+
+    answer = ''
+    nudge = ''            # 模型一步没查就想直接答 → 提醒它先调工具（只提醒一次）
+    nudged = False
+    for step in range(max_steps):
+        prompt = _build_prompt(question, history, extra=nudge,
+                               hint='' if history else hint_line)
+        nudge = ''
+        raw = _call(prompt)
+        if _is_llm_error_text(raw):
+            yield {'type': 'error', 'error': raw.strip()}
+            return
+        obj = _parse_action(raw)
+        if obj is None:
+            # 给一次纠正机会
+            raw2 = _call(prompt + '\n\n注意：你上次的输出不是合法 JSON 对象，'
+                                  '这次只输出一个 JSON，例如 {"thought":"...","action":"final","answer":"..."}')
+            if _is_llm_error_text(raw2):
+                yield {'type': 'error', 'error': raw2.strip()}
+                return
+            obj = _parse_action(raw2)
+        if obj is None:
+            # 解析失败两次：如果已有工具结果，把这些结果直接整理给用户
+            if history:
+                answer = '我查到了以下数据，但整理回答时出错了，原始结果如下：\n\n' + '\n\n'.join(history)
+                yield {'type': 'final', 'answer': answer, 'contexts': contexts, 'steps': steps}
+            else:
+                yield {'type': 'error', 'error': '智能体没有按格式返回结果，请重试或关闭「智能体」开关。'}
+            return
+
+        action = str(obj.get('action') or obj.get('tool') or '').strip()
+        thought = str(obj.get('thought') or '').strip()
+
+        if action in ('', 'final', 'answer', 'done', 'respond'):
+            ans = str(obj.get('answer') or obj.get('final') or '').strip()
+            # 一次工具都没调就想答：项目数据类问题模型很容易凭记忆瞎编，先逼它查一次
+            if not history and not nudged:
+                nudged = True
+                nudge = ('\n\n注意：你还没有调用任何工具。如果问题涉及具体项目、Bug / CR、进度 / 完成度、'
+                         'EBL / DOU 或知识库文档，不要凭记忆回答，请先调用合适的工具；'
+                         '如果只是纯闲聊或通用概念，再输出 final。')
+                continue
+            answer = ans
+            break
+
+        if action not in _TOOL_NAMES:
+            history.append('[%d] %s → 未知工具，已忽略。' % (step + 1, action))
+            steps.append({'action': action, 'unknown': True})
+            continue
+
+        args = obj.get('input') if isinstance(obj.get('input'), dict) else {}
+        if not args and isinstance(obj.get('arguments'), dict):
+            args = obj['arguments']
+        sig = action + '|' + json.dumps(args, ensure_ascii=False, sort_keys=True)
+        if sig in called:
+            history.append('[%d] %s(%s) → 重复调用，结果同前。' % (
+                step + 1, action, json.dumps(args, ensure_ascii=False)))
+            steps.append({'action': action, 'dup': True})
+            continue
+
+        obs, ctxs, status_text = _execute(action, args, user_id, doc_filter=doc_filter)
+        if status_text:
+            yield {'type': 'status', 'stage': 'read', 'text': status_text}
+        called[sig] = _clip(obs)
+        history.append('[%d] %s(%s) → %s' % (
+            step + 1, action, json.dumps(args, ensure_ascii=False), _clip(obs)))
+        steps.append({'action': action, 'args': args, 'thought': thought})
+        for c in ctxs or []:
+            t = c.get('title') or ''
+            if t and t in seen_ctx:
+                continue
+            if t:
+                seen_ctx.add(t)
+            contexts.append(c)
+
+    if not answer and history:
+        # 工具次数用完还没给 final：强制收口
+        yield {'type': 'status', 'stage': 'generate', 'text': '正在汇总回答…'}
+        final_prompt = ('用户问题：%s\n\n已执行的工具调用与结果：\n%s\n\n'
+                        '请基于以上结果直接回答用户问题（只输出回答正文，不要再调用工具，不要输出 JSON）。'
+                        % (question, '\n'.join(history)))
+        try:
+            ans = get_llm_response(final_prompt, system='你是「项目状态助手 · 智能知识库」的问答助手，'
+                                                          '只依据给定数据回答，数字不得编造。',
+                                   temperature=0.2, max_tokens=1500)
+            if not _is_llm_error_text(ans):
+                answer = ans.strip()
+        except Exception as e:
+            logger.debug('kb_agent 收口回答失败: %s', e)
+
+    if not answer:
+        if history:
+            answer = '我查到了以下数据，但没能整理成回答：\n\n' + '\n\n'.join(history)
+        else:
+            yield {'type': 'error', 'error': '智能体没有给出回答，请重试。'}
+            return
+
+    answer = answer.strip()
+    # 统一以 token 形式在终态里给出（路由负责发 token + done）
+    yield {'type': 'final', 'answer': answer, 'contexts': contexts, 'steps': steps}

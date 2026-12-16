@@ -1,0 +1,180 @@
+# -*- coding: utf-8 -*-
+"""知识库问答智能体（v13.3.7）：JSON 协议 ReAct 循环的单测。
+
+不连真实模型：get_llm_response 全部用桩替换，只验证
+1) 模型输出解析（裸 JSON / 代码块 / 前后带废话）；
+2) 工具调用 → 观察回填 → final 的完整流转；
+3) 重复调用去重、未知工具不崩、LLM 报错串透传为 error；
+4) search_knowledge 收集上下文并去重。
+"""
+import json
+
+import pytest
+
+from services import kb_agent
+
+
+# ==================== JSON 解析 ====================
+def test_parse_action_plain():
+    obj = kb_agent._parse_action('{"thought":"t","action":"final","answer":"ok"}')
+    assert obj['action'] == 'final' and obj['answer'] == 'ok'
+
+
+def test_parse_action_code_fence():
+    raw = '```json\n{"thought":"t","action":"search_knowledge","input":{"query":"NFC"}}\n```'
+    obj = kb_agent._parse_action(raw)
+    assert obj['action'] == 'search_knowledge'
+    assert obj['input']['query'] == 'NFC'
+
+
+def test_parse_action_with_prefix_text():
+    raw = '好的，我来查一下：{"thought":"t","action":"list_projects","input":{}} 以上。'
+    obj = kb_agent._parse_action(raw)
+    assert obj['action'] == 'list_projects'
+
+
+@pytest.mark.parametrize('raw', ['', '我不知道', '{不是 json}', '[]'])
+def test_parse_action_garbage(raw):
+    assert kb_agent._parse_action(raw) is None
+
+
+# ==================== 项目 key 归一 ====================
+def test_resolve_key_aliases():
+    rows = [{'key': 'EKARCEAULT', 'project': 'Arceau_lite'},
+            {'key': 'EKSANTOS', 'project': 'Santos'}]
+    assert kb_agent._resolve_key('arceau lite', rows) == 'EKARCEAULT'
+    assert kb_agent._resolve_key('Arceau_lite', rows) == 'EKARCEAULT'
+    assert kb_agent._resolve_key('EKARCEAULT', rows) == 'EKARCEAULT'
+    assert kb_agent._resolve_key('santos', rows) == 'EKSANTOS'
+    assert kb_agent._resolve_key('ARCEAU', rows) == 'EKARCEAULT'
+    assert kb_agent._resolve_key('', rows) == ''
+
+
+# ==================== 主循环 ====================
+_ROWS = [{'key': 'EKARCEAULT', 'project': 'Arceau_lite', 'total': 10,
+          'unresolved': 1, 'health_score': 80}]
+
+
+class _FakeKB:
+    def query(self, q, top_k=8, category=None, doc_filter=None):
+        return [
+            {'content': 'NFC 认证流程：先过 TTIA，再过 Fidesmo。',
+             'metadata': {'title': 'NFC 认证', 'category': '流程', 'doc_id': 'd1'}, 'score': 0.9},
+            {'content': 'NFC 认证流程补充说明。',
+             'metadata': {'title': 'NFC 认证', 'category': '流程', 'doc_id': 'd1'}, 'score': 0.8},
+            {'content': 'Fidesmo SDK 接入注意事项。',
+             'metadata': {'title': 'Fidesmo SDK', 'category': '方案', 'doc_id': 'd2'}, 'score': 0.7},
+        ]
+
+
+def _patch_base(monkeypatch, replies):
+    calls = []
+
+    def fake_llm(prompt, system=None, temperature=0.3, max_tokens=2000):
+        calls.append(prompt)
+        idx = min(len(calls) - 1, len(replies) - 1)
+        return replies[idx]
+
+    monkeypatch.setattr('services.ai.knowledge_base.get_llm_response', fake_llm)
+    monkeypatch.setattr(kb_agent, '_all_rows', lambda: list(_ROWS))
+    monkeypatch.setattr('services.plan_progress._load_plans', lambda user_id=1: [])
+    return calls
+
+
+def test_tool_then_final(monkeypatch):
+    replies = [
+        json.dumps({'thought': '先看项目', 'action': 'list_projects', 'input': {}}),
+        json.dumps({'thought': '够了', 'action': 'final', 'answer': 'Arceau Lite 当前未解决 1 个。'}),
+    ]
+    calls = _patch_base(monkeypatch, replies)
+    events = list(kb_agent.run_stream('Arceau Lite 现在几个未解决'))
+    finals = [e for e in events if e['type'] == 'final']
+    statuses = [e for e in events if e['type'] == 'status']
+    assert len(finals) == 1
+    assert '未解决 1 个' in finals[0]['answer']
+    assert statuses and statuses[0]['stage'] == 'read'
+    assert len(calls) == 2
+    # 第二轮 prompt 里带上了工具观察
+    assert 'list_projects' in calls[1] and 'EKARCEAULT' in calls[1]
+
+
+def test_search_knowledge_collects_contexts(monkeypatch):
+    replies = [
+        json.dumps({'thought': '查文档', 'action': 'search_knowledge', 'input': {'query': 'NFC 认证'}}),
+        json.dumps({'thought': '答', 'action': 'final', 'answer': 'NFC 认证先过 TTIA。'}),
+    ]
+    _patch_base(monkeypatch, replies)
+    monkeypatch.setattr('services.ai.knowledge_base.get_knowledge_base', lambda user_id=1: _FakeKB())
+    events = list(kb_agent.run_stream('NFC 认证流程是什么'))
+    fin = [e for e in events if e['type'] == 'final'][0]
+    titles = [c['title'] for c in fin['contexts']]
+    assert titles == ['NFC 认证', 'Fidesmo SDK']     # 同名文档只留一份
+    assert fin['steps'][0]['action'] == 'search_knowledge'
+
+
+def test_duplicate_tool_call_not_reexecuted(monkeypatch):
+    replies = [
+        json.dumps({'thought': '1', 'action': 'list_projects', 'input': {}}),
+        json.dumps({'thought': '2', 'action': 'list_projects', 'input': {}}),
+        json.dumps({'thought': '完', 'action': 'final', 'answer': '只有 Arceau Lite 一个项目。'}),
+    ]
+    _patch_base(monkeypatch, replies)
+    calls = {'n': 0}
+    real_exec = kb_agent._execute
+
+    def counting_exec(action, args, user_id, doc_filter=None):
+        calls['n'] += 1
+        return real_exec(action, args, user_id, doc_filter=doc_filter)
+
+    monkeypatch.setattr(kb_agent, '_execute', counting_exec)
+    events = list(kb_agent.run_stream('有哪些项目'))
+    assert calls['n'] == 1
+    assert [e for e in events if e['type'] == 'final'][0]['answer'].startswith('只有')
+
+
+def test_unknown_tool_is_ignored(monkeypatch):
+    replies = [
+        json.dumps({'thought': '1', 'action': 'delete_everything', 'input': {}}),
+        json.dumps({'thought': '完', 'action': 'final', 'answer': '不能做。'}),
+    ]
+    calls = _patch_base(monkeypatch, replies)
+    events = list(kb_agent.run_stream('删库'))
+    assert [e for e in events if e['type'] == 'final'][0]['answer'] == '不能做。'
+    assert '未知工具' in calls[1]
+
+
+def test_llm_error_text_yields_error(monkeypatch):
+    _patch_base(monkeypatch, ['模型调用超限（429）。请等 30–60 秒再问'])
+    events = list(kb_agent.run_stream('任意问题'))
+    assert events and events[-1]['type'] == 'error'
+    assert '429' in events[-1]['error']
+
+
+def test_invalid_json_gets_one_repair_chance(monkeypatch):
+    replies = [
+        '不是 JSON',
+        json.dumps({'thought': '修好了', 'action': 'final', 'answer': '修好了的回答'}),
+    ]
+    calls = _patch_base(monkeypatch, replies)
+    events = list(kb_agent.run_stream('问题'))
+    assert [e for e in events if e['type'] == 'final'][0]['answer'] == '修好了的回答'
+    assert any('不是合法 JSON' in c for c in calls)
+
+
+def test_force_finalize_when_steps_exhausted(monkeypatch):
+    # 模型每轮都还在调工具，用完 max_steps 后强制收口
+    replies = [json.dumps({'thought': '查', 'action': 'list_projects', 'input': {}}),
+               json.dumps({'thought': '查', 'action': 'list_projects', 'input': {}}),
+               '汇总后的回答']
+    _patch_base(monkeypatch, replies)
+    events = list(kb_agent.run_stream('问题', max_steps=2))
+    fin = [e for e in events if e['type'] == 'final'][0]
+    assert fin['answer'] == '汇总后的回答'
+    assert len(fin['steps']) == 2
+
+
+def test_query_cr_status_unknown_project_lists_keys(monkeypatch):
+    monkeypatch.setattr(kb_agent, '_all_rows', lambda: list(_ROWS))
+    obs, ctxs, _status = kb_agent._tool_query_cr_status({'project_key': 'EKNOPE'}, 1)
+    assert isinstance(obs, dict) and '未找到项目' in obs['error']
+    assert 'EKARCEAULT' in obs['error']

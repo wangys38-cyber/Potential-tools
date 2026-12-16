@@ -1,5 +1,15 @@
 # Potential-tools 更新日志
 
+# v13.3.7 — 2026-12-16
+
+## 智能知识库升级为问答智能体（工具调用）
+
+- 新增 `services/kb_agent.py`：只读的 ReAct 循环（JSON 协议，不依赖供应商原生 function calling，弱模型也能跑）。模型每轮只输出一个 JSON —— `{"action":"工具名","input":{...}}` 或 `{"action":"final","answer":"..."}`，后端解析、执行工具、把结果回填后再让模型决定下一步，最多 5 步后强制收口。
+- 5 个只读工具：`list_projects`（项目清单与 CR 概况）、`query_cr_status`（单项目 CR 快照）、`query_plan_progress`（计划进度 / 完成度，可限定 bring up / Device SW / Device HW / Companion APP / MR0 等范围）、`query_ebl`（EBL / DOU 最新值与固件趋势）、`search_knowledge`（知识库语义检索，返回片段并收集来源）。
+- 可靠性与防幻觉：首轮给出「建议调用哪个工具 / 项目 key 可能是谁」的预判提示；模型一步不查就想直接答会被提醒先调工具；重复调用同一工具自动去重；未知工具、非法 JSON、工具无数据都有兜底；模型调用失败则自动退回原普通问答链路。
+- 知识库页面输入框上方新增「智能体」开关（药丸按钮，记忆在浏览器本地），开启后请求携带 `agent: true`，`/knowledge-base/api/ask` 与 `/api/ask-stream` 两条链路都支持；智能体执行过程中状态栏实时显示当前在查什么（如「计算 EKARCEAULT 的计划进度…」）。
+- 拆分 `services/plan_progress.answer_for(project_key, scope)` 与 `services/ebl_answer.answer_for_project(key)` 作为工具入口，原问答行为不变。新增 `tests/test_kb_agent.py`（16 例）。
+
 # v13.3.6 — 2026-12-16
 
 ## DOU / EBL 问题直接给快照数据

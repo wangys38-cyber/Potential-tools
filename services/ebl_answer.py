@@ -91,7 +91,13 @@ def answer_for_question(question: str) -> Optional[str]:
     key = _match_project(question)
     if not key:
         return None
+    return answer_for_project(key)
 
+
+def answer_for_project(key: str) -> Optional[str]:
+    """按 project_key 直接出 EBL / DOU 答案（知识库智能体的工具入口）。"""
+    if not key:
+        return None
     try:
         from services import ebl_data
         payload = ebl_data.build_payload(key)
