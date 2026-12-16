@@ -373,6 +373,47 @@ def _execute(action: str, args: Dict[str, Any], user_id: int, doc_filter=None):
             [], '调用工具…')
 
 
+# ==================== 回答质量兜底 ====================
+# 小模型（如 glm-4-flash）在 JSON 协议下偶尔会吐出 {"action":"final","answer":"足够"}
+# 这类把「思考词」当答案的垃圾输出。判为坏回答时不直接给用户，改用普通散文再汇总一次。
+_BAD_ANSWERS = {'足够', '可以回答', '可以了', '回答', '答案', '结论', '好', '好的', 'ok', 'okay',
+                'final', 'done', '是', '否', '无', '暂无', '没有', '是的', '否的', '...'}
+
+_COMPOSE_SYSTEM = ('你是「项目状态助手 · 智能知识库」的问答助手。只依据用户消息里给出的工具结果回答：'
+                   '先给结论，再列关键数据；数字必须与工具结果一致，不得编造；'
+                   '工具结果里没有的就如实说没有。用中文回答，简洁，不要提"工具""JSON"等内部字眼。')
+
+
+def _looks_bad_answer(ans: str) -> bool:
+    """LLM 给的 final 文本是否明显不可用（空 / 太短 / 思考词 / JSON 残片）。"""
+    t = (ans or '').strip()
+    if not t:
+        return True
+    if t.strip('。.!！ ') in _BAD_ANSWERS or t.lower() in _BAD_ANSWERS:
+        return True
+    if t.startswith('{') or '"action"' in t or '"thought"' in t:
+        return True
+    if len(t) < 12:
+        return True
+    return False
+
+
+def _compose_answer(question: str, history: List[str], get_llm_response) -> str:
+    """拿工具观察结果做一次普通散文汇总，返回整理好的回答；失败返回空串。"""
+    from services.ai.knowledge_base import _is_llm_error_text
+    prompt = ('用户问题：%s\n\n以下是系统查到的真实数据：\n%s\n\n'
+              '请直接写出给用户的回答（只输出回答正文，不要 JSON，不要再调用工具）。'
+              % (question, '\n'.join(history)))
+    try:
+        ans = get_llm_response(prompt, system=_COMPOSE_SYSTEM, temperature=0.2, max_tokens=1500)
+    except Exception as e:
+        logger.debug('kb_agent 收口回答失败: %s', e)
+        return ''
+    if not ans or _is_llm_error_text(ans):
+        return ''
+    return ans.strip()
+
+
 # ==================== 主循环 ====================
 def run_stream(question: str, user_id: int = 1, doc_filter: Optional[List[str]] = None,
                max_steps: int = MAX_STEPS):
@@ -447,6 +488,10 @@ def run_stream(question: str, user_id: int = 1, doc_filter: Optional[List[str]] 
                          '如果只是纯闲聊或通用概念，再输出 final。')
                 continue
             answer = ans
+            # 已有工具结果、但模型给的 final 是「足够」这类垃圾：别直接给用户，走下面的散文重汇总
+            if history and _looks_bad_answer(answer):
+                logger.info('kb_agent final 文本异常，改为重新汇总: %r', answer[:40])
+                answer = ''
             break
 
         if action not in _TOOL_NAMES:
@@ -480,19 +525,12 @@ def run_stream(question: str, user_id: int = 1, doc_filter: Optional[List[str]] 
             contexts.append(c)
 
     if not answer and history:
-        # 工具次数用完还没给 final：强制收口
+        # 工具次数用完 / final 文本异常：用普通散文根据观察结果重新汇总
         yield {'type': 'status', 'stage': 'generate', 'text': '正在汇总回答…'}
-        final_prompt = ('用户问题：%s\n\n已执行的工具调用与结果：\n%s\n\n'
-                        '请基于以上结果直接回答用户问题（只输出回答正文，不要再调用工具，不要输出 JSON）。'
-                        % (question, '\n'.join(history)))
-        try:
-            ans = get_llm_response(final_prompt, system='你是「项目状态助手 · 智能知识库」的问答助手，'
-                                                          '只依据给定数据回答，数字不得编造。',
-                                   temperature=0.2, max_tokens=1500)
-            if not _is_llm_error_text(ans):
-                answer = ans.strip()
-        except Exception as e:
-            logger.debug('kb_agent 收口回答失败: %s', e)
+        answer = _compose_answer(question, history, get_llm_response)
+        if answer and _looks_bad_answer(answer):
+            logger.info('kb_agent 汇总文本仍异常: %r', answer[:40])
+            answer = ''
 
     if not answer:
         if history:

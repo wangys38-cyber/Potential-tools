@@ -135,11 +135,11 @@ def test_duplicate_tool_call_not_reexecuted(monkeypatch):
 def test_unknown_tool_is_ignored(monkeypatch):
     replies = [
         json.dumps({'thought': '1', 'action': 'delete_everything', 'input': {}}),
-        json.dumps({'thought': '完', 'action': 'final', 'answer': '不能做。'}),
+        json.dumps({'thought': '完', 'action': 'final', 'answer': '这个操作我不能执行，系统只支持只读查询。'}),
     ]
     calls = _patch_base(monkeypatch, replies)
     events = list(kb_agent.run_stream('删库'))
-    assert [e for e in events if e['type'] == 'final'][0]['answer'] == '不能做。'
+    assert [e for e in events if e['type'] == 'final'][0]['answer'] == '这个操作我不能执行，系统只支持只读查询。'
     assert '未知工具' in calls[1]
 
 
@@ -165,11 +165,11 @@ def test_force_finalize_when_steps_exhausted(monkeypatch):
     # 模型每轮都还在调工具，用完 max_steps 后强制收口
     replies = [json.dumps({'thought': '查', 'action': 'list_projects', 'input': {}}),
                json.dumps({'thought': '查', 'action': 'list_projects', 'input': {}}),
-               '汇总后的回答']
+               '当前只有 Arceau Lite 一个项目，未解决 1 个 Bug，健康分 80。']
     _patch_base(monkeypatch, replies)
     events = list(kb_agent.run_stream('问题', max_steps=2))
     fin = [e for e in events if e['type'] == 'final'][0]
-    assert fin['answer'] == '汇总后的回答'
+    assert fin['answer'].startswith('当前只有 Arceau Lite')
     assert len(fin['steps']) == 2
 
 
@@ -178,3 +178,50 @@ def test_query_cr_status_unknown_project_lists_keys(monkeypatch):
     obs, ctxs, _status = kb_agent._tool_query_cr_status({'project_key': 'EKNOPE'}, 1)
     assert isinstance(obs, dict) and '未找到项目' in obs['error']
     assert 'EKARCEAULT' in obs['error']
+
+
+# ==================== 回答质量兜底（v13.3.8） ====================
+@pytest.mark.parametrize('ans', ['', '  ', '足够', '足够。', 'OK', 'final', '好',
+                                 '{"action":"final","answer":"x"}', '{"thought":"t"}',
+                                 '短', '8.19'])
+def test_looks_bad_answer_rejects(ans):
+    assert kb_agent._looks_bad_answer(ans) is True
+
+
+@pytest.mark.parametrize('ans', [
+    'Arceau Lite 的 bringup 完成度为 100.0%。',
+    'Santos 的 DOU 最新值为 8.19 天（固件 v1.101.17.11）。',
+    'Arceau Lite 当前还有 1 个未解决 Bug，健康分 80。',
+])
+def test_looks_bad_answer_accepts(ans):
+    assert kb_agent._looks_bad_answer(ans) is False
+
+
+def test_garbage_final_is_recomposed(monkeypatch):
+    """复现用户截图：模型调完 search_knowledge 后 final 回了「足够」。"""
+    replies = [
+        json.dumps({'thought': '查文档', 'action': 'search_knowledge', 'input': {'query': 'Arceau Lite 功能'}}),
+        json.dumps({'thought': '', 'action': 'final', 'answer': '足够'}),
+        'Arceau Lite 的功能列表包括：血氧监测、睡眠跟踪、NFC 支付、消息通知等。',
+    ]
+    calls = _patch_base(monkeypatch, replies)
+    monkeypatch.setattr('services.ai.knowledge_base.get_knowledge_base', lambda user_id=1: _FakeKB())
+    events = list(kb_agent.run_stream('Arceau Lite 的功能 list'))
+    fin = [e for e in events if e['type'] == 'final'][0]
+    assert fin['answer'].startswith('Arceau Lite 的功能列表包括')
+    assert '足够' not in fin['answer']
+    # 第三次是散文汇总调用，不是 JSON 协议那套
+    assert '只输出回答正文' in calls[2]
+
+
+def test_recompose_garbage_falls_back_to_raw_data(monkeypatch):
+    replies = [
+        json.dumps({'thought': '查文档', 'action': 'search_knowledge', 'input': {'query': 'Arceau Lite 功能'}}),
+        json.dumps({'thought': '', 'action': 'final', 'answer': '足够'}),
+        '足够',                      # 汇总又给垃圾 → 退回原始数据
+    ]
+    _patch_base(monkeypatch, replies)
+    monkeypatch.setattr('services.ai.knowledge_base.get_knowledge_base', lambda user_id=1: _FakeKB())
+    events = list(kb_agent.run_stream('Arceau Lite 的功能 list'))
+    fin = [e for e in events if e['type'] == 'final'][0]
+    assert '我查到了以下数据' in fin['answer']
