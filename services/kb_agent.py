@@ -27,9 +27,11 @@ model / temperature / max_tokens，各家兼容层的 tools 字段支持不一�
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import re
+import time
 from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger(__name__)
@@ -37,6 +39,57 @@ logger = logging.getLogger(__name__)
 MAX_STEPS = 5
 _OBS_LIMIT = 1400          # 每条观察喂回模型的字符上限
 _SEARCH_TOP_K = 6
+
+# 工具输出本身就是完整答案的（不必再让模型转述一遍）：单工具直达用
+_DIRECT_TOOLS = {'query_cr_status', 'query_plan_progress', 'query_ebl', 'query_stability'}
+
+# ==================== 答案缓存 ====================
+# key = (user_id, 问题, doc_filter, 数据版本戳)；数据版本由 CR 快照 + 计划清单算出，
+# 快照或计划一更新 key 就变，不会拿旧数据答新问题。
+_AGENT_CACHE: Dict[Tuple, Dict[str, Any]] = {}
+_AGENT_CACHE_TTL = 1800
+_AGENT_CACHE_MAX = 200
+
+
+def clear_cache() -> None:
+    _AGENT_CACHE.clear()
+
+
+def _data_stamp(user_id: int = 1) -> str:
+    bits: List[str] = []
+    try:
+        for r in _all_rows():
+            bits.append('%s:%s:%s:%s' % (r.get('key'), r.get('total'),
+                                         r.get('unresolved'), r.get('update_time')))
+    except Exception as e:
+        logger.debug('kb_agent 数据戳（快照）失败: %s', e)
+    try:
+        from services.plan_progress import _load_plans
+        for p in (_load_plans(user_id) or []):
+            bits.append('p:%s:%s' % (p.get('id'),
+                                     p.get('updatedAt') or p.get('updated_at') or p.get('updateTime') or ''))
+    except Exception as e:
+        logger.debug('kb_agent 数据戳（计划）失败: %s', e)
+    return hashlib.md5('|'.join(bits).encode('utf-8')).hexdigest()[:12]
+
+
+def _cache_get(key):
+    ent = _AGENT_CACHE.get(key)
+    if not ent:
+        return None
+    if time.time() - ent.get('ts', 0) > _AGENT_CACHE_TTL:
+        _AGENT_CACHE.pop(key, None)
+        return None
+    return ent
+
+
+def _cache_put(key, answer: str, contexts: List[Dict[str, Any]]) -> None:
+    if key is None:
+        return
+    if len(_AGENT_CACHE) >= _AGENT_CACHE_MAX:
+        for k in sorted(_AGENT_CACHE, key=lambda k: _AGENT_CACHE[k].get('ts', 0))[:50]:
+            _AGENT_CACHE.pop(k, None)
+    _AGENT_CACHE[key] = {'answer': answer, 'contexts': contexts, 'ts': time.time()}
 
 
 # ==================== 工具清单 ====================
@@ -457,6 +510,20 @@ def run_stream(question: str, user_id: int = 1, doc_filter: Optional[List[str]] 
         yield {'type': 'error', 'error': '问题不能为空'}
         return
 
+    # 缓存：同问题 + 同数据版本 → 直接回上次的答案
+    cache_key = None
+    try:
+        cache_key = (int(user_id or 1), question, tuple(doc_filter or ()), _data_stamp(user_id))
+        ent = _cache_get(cache_key)
+    except Exception as e:
+        logger.debug('kb_agent 缓存查询失败: %s', e)
+        ent = None
+    if ent:
+        yield {'type': 'status', 'stage': 'generate', 'text': '命中缓存，直接回答…'}
+        yield {'type': 'final', 'answer': ent['answer'], 'contexts': ent.get('contexts') or [],
+               'steps': [], 'cached': True}
+        return
+
     system = _system_prompt()
     hint = _intent_hint(question)
     hint_bits = []
@@ -556,6 +623,16 @@ def run_stream(question: str, user_id: int = 1, doc_filter: Optional[List[str]] 
                 seen_ctx.add(t)
             contexts.append(c)
 
+        # 单工具直达：问题预判只需要这一个工具，且工具输出已是完整 Markdown 答案
+        # → 直接把工具结果当回答，省掉最后一轮 LLM 汇总（又快，又不会被小模型概括坏）
+        if (isinstance(obs, str) and len(obs.strip()) >= 30 and action in _DIRECT_TOOLS
+                and hint.get('tools') == [action]):
+            answer = obs.strip()
+            _cache_put(cache_key, answer, contexts)
+            yield {'type': 'final', 'answer': answer, 'contexts': contexts,
+                   'steps': steps, 'direct': True}
+            return
+
     if not answer and history:
         # 工具次数用完 / final 文本异常：用普通散文根据观察结果重新汇总
         yield {'type': 'status', 'stage': 'generate', 'text': '正在汇总回答…'}
@@ -572,5 +649,6 @@ def run_stream(question: str, user_id: int = 1, doc_filter: Optional[List[str]] 
             return
 
     answer = answer.strip()
+    _cache_put(cache_key, answer, contexts)
     # 统一以 token 形式在终态里给出（路由负责发 token + done）
     yield {'type': 'final', 'answer': answer, 'contexts': contexts, 'steps': steps}

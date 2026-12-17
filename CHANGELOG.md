@@ -1,5 +1,14 @@
 # Potential-tools 更新日志
 
+# v13.3.10 — 2026-12-17
+
+## 智能体提速与提准：确定性直达 + 单工具直达 + 答案缓存
+
+- **确定性直达**：智能体模式（agent: true）不再一股脑先交给模型——入口先过 `_fast_deterministic_answer`（全项目汇总 / EBL / 计划进度 / 稳定性 / 单项目 CR 快照），命中直接返回确定性答案，不让模型白跑一轮，也不会被弱模型概括失真。实测：Santos 稳定性 8.5s → 0.18s，bringup 完成度 0.02s，Santos DOU 0.10s。
+- **单工具直达**：智能体循环里，若问题预判只需要一个工具（`query_cr_status / query_plan_progress / query_ebl / query_stability`）且工具返回已是完整 Markdown 答案，直接把它作为最终答案，省掉最后一轮 LLM 汇总（少一次调用、少一次编造机会）；多意图问题（如「进度 + EBL」）仍走模型汇总。
+- **答案缓存**：智能体答案按 `(user_id, 问题, @引用, 数据版本戳)` 缓存 30 分钟；数据版本戳由 CR 快照（key/total/unresolved/update_time）+ 计划清单实时计算，数据一更新自动失效。重复问题秒回（实测 148s → 0.14s）。
+- 新增 `kb_agent.clear_cache()`；`tests/test_kb_agent.py` 增补 4 例（单工具直达 / 多意图不做直达 / 缓存命中不再调模型 / 数据变化后缓存失效），`tests/test_stability_answer.py` 增补 1 例（确定性直达命中稳定性）。
+
 # v13.3.9 — 2026-12-17
 
 ## 「XX 有哪些稳定性问题」直接给稳定性专项清单

@@ -14,6 +14,14 @@ import pytest
 from services import kb_agent
 
 
+@pytest.fixture(autouse=True)
+def _clear_agent_cache():
+    """智能体有答案缓存（v13.3.10），用例之间互相隔离。"""
+    kb_agent.clear_cache()
+    yield
+    kb_agent.clear_cache()
+
+
 # ==================== JSON 解析 ====================
 def test_parse_action_plain():
     obj = kb_agent._parse_action('{"thought":"t","action":"final","answer":"ok"}')
@@ -225,3 +233,63 @@ def test_recompose_garbage_falls_back_to_raw_data(monkeypatch):
     events = list(kb_agent.run_stream('Arceau Lite 的功能 list'))
     fin = [e for e in events if e['type'] == 'final'][0]
     assert '我查到了以下数据' in fin['answer']
+
+
+# ==================== 单工具直达 + 答案缓存（v13.3.10） ====================
+def test_single_tool_direct_answer_skips_final_llm(monkeypatch):
+    replies = [json.dumps({'thought': '查稳定性', 'action': 'query_stability',
+                           'input': {'project_key': 'EKSANTOS'}})]
+    calls = _patch_base(monkeypatch, replies)
+    long_ans = '**Santos 的稳定性问题**：历史累计命中 1075 条（死机/卡死 451、重启 659），未解决 22 条。'
+    monkeypatch.setattr('services.stability.answer_for_project', lambda key: long_ans)
+    events = list(kb_agent.run_stream('Santos 有哪些稳定性问题'))
+    fin = [e for e in events if e['type'] == 'final'][0]
+    assert fin['answer'] == long_ans
+    assert fin.get('direct') is True
+    assert len(calls) == 1                     # 只调了一次模型（规划），没有再调汇总
+
+
+def test_direct_shortcut_skipped_when_question_has_multiple_intents(monkeypatch):
+    # 「进度 + EBL」两个意图都有，不能只拿第一个工具的输出当答案
+    replies = [
+        json.dumps({'thought': '查进度', 'action': 'query_plan_progress',
+                    'input': {'project_key': 'EKARCEAULT'}}),
+        json.dumps({'thought': '汇总', 'action': 'final',
+                    'answer': 'Arceau Lite 的 bringup 进度 100%，EBL 数据未同步。'}),
+    ]
+    calls = _patch_base(monkeypatch, replies)
+    import services.plan_progress as pp
+    monkeypatch.setattr(pp, 'answer_for',
+                        lambda project_key=None, scope=None, user_id=1:
+                        '**Arceau Lite 计划进度**：完成度 100%（12/12 节点已完成）。')
+    events = list(kb_agent.run_stream('Arceau Lite 的 bringup 进度和 EBL 数据'))
+    fin = [e for e in events if e['type'] == 'final'][0]
+    assert fin.get('direct') is not True
+    assert len(calls) == 2
+
+
+def test_agent_cache_second_call_is_free(monkeypatch):
+    replies = [
+        json.dumps({'thought': '查', 'action': 'list_projects', 'input': {}}),
+        json.dumps({'thought': '完', 'action': 'final',
+                    'answer': '目前只有 Arceau Lite 一个项目，未解决 1 个 Bug。'}),
+    ]
+    calls = _patch_base(monkeypatch, replies)
+    list(kb_agent.run_stream('有哪些项目'))
+    n1 = len(calls)
+    events2 = list(kb_agent.run_stream('有哪些项目'))
+    assert len(calls) == n1                    # 第二次完全没调模型
+    fin = [e for e in events2 if e['type'] == 'final'][0]
+    assert fin.get('cached') is True
+    assert 'Arceau Lite' in fin['answer']
+
+
+def test_agent_cache_key_changes_with_data(monkeypatch):
+    _patch_base(monkeypatch, ['x'])
+    monkeypatch.setattr(kb_agent, '_all_rows', lambda: [
+        {'key': 'EKSANTOS', 'project': 'Santos', 'total': 10, 'unresolved': 3, 'update_time': '12-17 12:00'}])
+    s1 = kb_agent._data_stamp(1)
+    monkeypatch.setattr(kb_agent, '_all_rows', lambda: [
+        {'key': 'EKSANTOS', 'project': 'Santos', 'total': 10, 'unresolved': 2, 'update_time': '12-17 12:05'}])
+    s2 = kb_agent._data_stamp(1)
+    assert s1 != s2

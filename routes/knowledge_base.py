@@ -355,6 +355,34 @@ def _kb_agent_sync(question, user_id, doc_filter=None):
     return {'answer': answer, 'contexts': contexts}
 
 
+def _fast_deterministic_answer(question, user_id=1, doc_filter=None):
+    """确定性可秒回的问题（全项目汇总 / EBL / 计划进度 / 稳定性 / 单项目 CR 快照）。
+
+    智能体模式下也先过这一层：命中就直接返回，不让模型白跑一轮（5–10s 省掉，
+    也避免弱模型把完整清单概括成一句话）。返回 (answer, contexts) 或 None。
+    """
+    if doc_filter:
+        return None
+    try:
+        if _wants_all_projects(question):
+            return _all_projects_answer(question)
+        ebl_ans = _ebl_answer(question)
+        if ebl_ans:
+            return ebl_ans, []
+        plan_ans = _plan_progress_answer(question, user_id=user_id)
+        if plan_ans:
+            return plan_ans, []
+        stab_ans = _stability_answer(question)
+        if stab_ans:
+            return stab_ans, []
+        row = _status_row(question)
+        if row is not None and not kb_synthesis.is_summary_question(question):
+            return _project_cr_answer(row)
+    except Exception as e:
+        logger.debug('确定性直达失败，交给智能体: %s', e)
+    return None
+
+
 def _stability_answer(question):
     """稳定性问题（死机 / 重启 / 冻屏 / 崩溃）的确定性回答；不命中/没点名项目返回 None。"""
     try:
@@ -839,8 +867,17 @@ def ask():
         doc_filter = [d for d in (data.get('doc_filter') or []) if isinstance(d, str) and d.strip()]
         kb = get_knowledge_base(user_id)
 
-        # 智能体模式（前端开关 agent: true）：先走工具调用智能体；失败则退回下面的普通链路
+        # 智能体模式（前端开关 agent: true）：确定性可秒回的先用规则直达，
+        # 其余才走工具调用智能体；失败则退回下面的普通链路
         if _wants_kb_agent(data):
+            fast = _fast_deterministic_answer(question, user_id, doc_filter)
+            if fast:
+                ans, ctxs = fast
+                save_chat_history(user_id, question, ans)
+                return jsonify({"status": "success", "answer": ans,
+                                "contexts": ctxs or [], "citations": [],
+                                "insufficient": False,
+                                "suggestions": build_suggestions(question, ctxs or [])})
             agent_res = _kb_agent_sync(question, user_id, doc_filter)
             if agent_res:
                 save_chat_history(user_id, question, agent_res['answer'])
@@ -1046,8 +1083,18 @@ def ask_stream_route():
 
     def generate():
         try:
-            # 智能体模式（前端开关 agent: true）：工具调用循环；失败则退回到下面的普通链路
+            # 智能体模式（前端开关 agent: true）：确定性可秒回的先用规则直达（不让模型白跑），
+            # 其余才走工具调用循环；失败则退回到下面的普通链路
             if _wants_kb_agent(data):
+                _fast = _fast_deterministic_answer(question, user_id, doc_filter)
+                if _fast:
+                    _fans, _fctx = _fast
+                    yield sse({"type": "token", "token": _fans})
+                    yield sse({"type": "done", "contexts": _fctx or [], "citations": [],
+                               "insufficient": False,
+                               "suggestions": build_suggestions(question, _fctx or [])})
+                    save_chat_history(user_id, question, _fans)
+                    return
                 try:
                     from services import kb_agent
                 except Exception as _e:

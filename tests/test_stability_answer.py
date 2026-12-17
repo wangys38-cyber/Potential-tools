@@ -113,3 +113,14 @@ def test_agent_hint_points_to_stability_tool(monkeypatch):
     hint = kb_agent._intent_hint('Santos 有哪些稳定性问题')
     assert hint['tools'] == ['query_stability']
     assert hint['key'] == 'EKSANTOS'
+
+
+def test_fast_deterministic_hits_stability(monkeypatch):
+    """智能体模式也先走确定性直达（v13.3.10）：稳定性问题不该让模型白跑。"""
+    from routes import knowledge_base as kb_routes
+    monkeypatch.setattr(kb_routes, '_stability_answer',
+                        lambda q: '**Santos 的稳定性问题**：未解决 22 条。')
+    res = kb_routes._fast_deterministic_answer('Santos 有哪些稳定性问题', 1, None)
+    assert res and '未解决 22 条' in res[0]
+    # @ 指定了文档时不走确定性直达
+    assert kb_routes._fast_deterministic_answer('Santos 有哪些稳定性问题', 1, ['doc1']) is None
