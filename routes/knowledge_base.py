@@ -372,6 +372,9 @@ def _fast_deterministic_answer(question, user_id=1, doc_filter=None):
         plan_ans = _plan_progress_answer(question, user_id=user_id)
         if plan_ans:
             return plan_ans, []
+        trend_ans = _cr_trend_answer(question)
+        if trend_ans:
+            return trend_ans, []
         stab_ans = _stability_answer(question)
         if stab_ans:
             return stab_ans, []
@@ -381,6 +384,29 @@ def _fast_deterministic_answer(question, user_id=1, doc_filter=None):
     except Exception as e:
         logger.debug('确定性直达失败，交给智能体: %s', e)
     return None
+
+
+def _cr_trend_answer(question):
+    """CR 新增 / 解决趋势（近 N 天）的确定性回答；不命中/没点名项目返回 None。"""
+    try:
+        from services.cr_trend import is_trend_question, parse_days, answer_for
+    except Exception as e:
+        logger.debug('CR 趋势模块不可用: %s', e)
+        return None
+    if not is_trend_question(question):
+        return None
+    from services.kb_sources import cr_projects
+    rows = cr_projects() or []
+    if not rows:
+        return None
+    row = _match_project_row(rows, question)
+    if not row or not row.get('key'):
+        return None
+    try:
+        return answer_for(row.get('key'), parse_days(question))
+    except Exception as e:
+        logger.debug('CR 趋势回答失败: %s', e)
+        return None
 
 
 def _stability_answer(question):
@@ -920,6 +946,14 @@ def ask():
                             "contexts": [], "citations": [], "insufficient": False,
                             "suggestions": build_suggestions(question, [])})
 
+        # CR 新增 / 解决趋势（近 N 天）：读快照 daily_stats，直接给汇总 + 明细表
+        trend_ans = None if doc_filter else _cr_trend_answer(question)
+        if trend_ans:
+            save_chat_history(user_id, question, trend_ans)
+            return jsonify({"status": "success", "answer": trend_ans,
+                            "contexts": [], "citations": [], "insufficient": False,
+                            "suggestions": build_suggestions(question, [])})
+
         # 稳定性问题（死机 / 重启 / 冻屏 / 崩溃）：直接读快照的 stability 专项
         stab_ans = None if doc_filter else _stability_answer(question)
         if stab_ans:
@@ -1164,6 +1198,16 @@ def ask_stream_route():
                            "insufficient": False,
                            "suggestions": build_suggestions(question, [])})
                 save_chat_history(user_id, question, plan_ans)
+                return
+
+            # CR 新增 / 解决趋势（近 N 天）：读快照 daily_stats，直接给汇总 + 明细表
+            trend_ans = None if doc_filter else _cr_trend_answer(question)
+            if trend_ans:
+                yield sse({"type": "token", "token": trend_ans})
+                yield sse({"type": "done", "contexts": [], "citations": [],
+                           "insufficient": False,
+                           "suggestions": build_suggestions(question, [])})
+                save_chat_history(user_id, question, trend_ans)
                 return
 
             # 稳定性问题（死机 / 重启 / 冻屏 / 崩溃）：直接读快照的 stability 专项

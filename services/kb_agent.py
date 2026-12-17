@@ -41,7 +41,8 @@ _OBS_LIMIT = 1400          # 每条观察喂回模型的字符上限
 _SEARCH_TOP_K = 6
 
 # 工具输出本身就是完整答案的（不必再让模型转述一遍）：单工具直达用
-_DIRECT_TOOLS = {'query_cr_status', 'query_plan_progress', 'query_ebl', 'query_stability'}
+_DIRECT_TOOLS = {'query_cr_status', 'query_plan_progress', 'query_ebl', 'query_stability',
+                 'query_cr_trend'}
 
 # ==================== 答案缓存 ====================
 # key = (user_id, 问题, doc_filter, 数据版本戳)；数据版本由 CR 快照 + 计划清单算出，
@@ -132,6 +133,13 @@ TOOL_SPECS: List[Dict[str, Any]] = [
                        "历史命中数、按类型分布、未解决数、未解决清单（CR 号、标题、模块、状态、严重度）。",
         "input": {"project_key": "项目 key，如 EKSANTOS（必填）"},
     },
+    {
+        "name": "query_cr_trend",
+        "description": "查询单个项目近 N 天的 CR（Bug 单）每日新增与解决数据：汇总、每日明细表、峰值与最近 7 天观察。"
+                       "适合「近 20 天 CR 新增和解决」「最近一周解决趋势」这类问题。",
+        "input": {"project_key": "项目 key，如 EKSANTOS（必填）",
+                  "days": "天数，默认 14；「近 20 天」填 20"},
+    },
 ]
 
 _TOOL_NAMES = {t["name"] for t in TOOL_SPECS}
@@ -145,15 +153,24 @@ _SYSTEM_TMPL = """你是「项目状态助手 · 智能知识库」的问答智�
 4. query_ebl 参数 {"project_key":"EK..."} —— EBL / DOU（单次充电可用天数）最新值、固件趋势。
 5. search_knowledge 参数 {"query":"..."} —— 知识库语义检索（规范、流程、方案、会议纪要等文档）。
 6. query_stability 参数 {"project_key":"EK..."} —— 项目的稳定性专项（死机 / 卡死 / 重启 / 冻屏 / 崩溃 / 闪退类 CR）：命中数、类型分布、未解决数与清单。
+7. query_cr_trend 参数 {"project_key":"EK...","days":20} —— 项目近 N 天 CR 每日新增与解决数据：汇总、每日明细、峰值与近 7 天观察。
 
 【必须遵守】
 - 问「稳定性 / 死机 / 重启 / 冻屏 / 崩溃 / 闪退」→ 必须调 query_stability，并在回答里列出未解决条目（保留 CR 号、标题要点、模块、严重度），不要只给个数。
+- 问「近 N 天 / 最近 N 周 CR 新增、解决、趋势」→ 必须调 query_cr_trend（days 按问题里的天数填），并把返回的汇总表、每日明细表、观察完整给出。
 - 问「进度 / 完成度 / 百分比 / bringup / 里程碑」→ 必须调 query_plan_progress；只调 list_projects 不够。
 - 问「Bug / CR / 未解决 / 解决率 / 健康分 / 风险 / 状态」→ 必须调 query_cr_status。
 - 问「EBL / DOU / 续航 / 可用天数」→ 必须调 query_ebl。
 - 文档内容类问题 → 必须调 search_knowledge。
 - 所有数字必须来自工具返回，禁止凭记忆猜测；工具说没有数据就如实说没有数据。
 - 不知道项目 key 就先 list_projects 再调对应工具；最多 %MAX% 次工具调用。
+
+【回答格式（必须）】
+- 第一句给结论，带上关键数字。
+- 再给结构化数据：能用 Markdown 表格就用表格（汇总一行一指标；多条目用明细表）。
+- 多条目问题逐条列出（保留 CR 号 / 模块 / 严重度 / 状态等字段），禁止用「包括 xxx 等」「主要是…」一笔带过。
+- 结尾给 1–3 条短观察（峰值、趋势、风险项），没有就不写。
+- 不要空话和套话，不要提工具、JSON 等内部过程。
 
 【输出格式】只输出一个 JSON 对象，不要代码块、不要任何解释文字：
 调工具：{"thought":"简短思考","action":"工具名","input":{...}}
@@ -173,11 +190,18 @@ def _intent_hint(question: str) -> Dict[str, Any]:
     q = question or ''
     tools: List[str] = []
     try:
-        from services.stability import is_stability_question
-        if is_stability_question(q):
-            tools.append('query_stability')
+        from services.cr_trend import is_trend_question
+        if is_trend_question(q):
+            tools.append('query_cr_trend')
     except Exception as e:
-        logger.debug('kb_agent 稳定性预判失败: %s', e)
+        logger.debug('kb_agent 趋势预判失败: %s', e)
+    if not tools:
+        try:
+            from services.stability import is_stability_question
+            if is_stability_question(q):
+                tools.append('query_stability')
+        except Exception as e:
+            logger.debug('kb_agent 稳定性预判失败: %s', e)
     if not tools:
         try:
             from services.plan_progress import is_progress_question
@@ -203,10 +227,11 @@ def _intent_hint(question: str) -> Dict[str, Any]:
     try:
         rows = _all_rows()
         ql = ' ' + _norm_text(q) + ' '
+        ql_c = ql.replace(' ', '')
         for r in rows:
             nm = _norm_text(r.get('project'))
             kk = str(r.get('key') or '')
-            if nm and (' %s ' % nm) in ql:
+            if nm and ((' %s ' % nm) in ql or nm.replace(' ', '') in ql_c):
                 key = kk
                 break
             if kk and kk.lower() in ql.replace(' ', ''):
@@ -352,6 +377,26 @@ def _tool_query_stability(args, user_id):
     return ans, [], '查询 %s 的稳定性问题…' % key
 
 
+def _tool_query_cr_trend(args, user_id):
+    key = _resolve_key(args.get('project_key') or args.get('project') or '')
+    if not key:
+        return {'error': '缺少 project_key'}, [], '查询 CR 新增 / 解决趋势…'
+    try:
+        days = int(args.get('days') or args.get('day') or 14)
+    except (TypeError, ValueError):
+        days = 14
+    try:
+        from services.cr_trend import answer_for
+        ans = answer_for(key, days)
+    except Exception as e:
+        logger.debug('kb_agent CR 趋势取数失败: %s', e)
+        ans = None
+    if not ans:
+        return ({'error': '没有读取到 %s 的 CR 每日趋势数据（可能快照不存在）。' % key},
+                [], '查询 %s 的 CR 趋势…' % key)
+    return ans, [], '查询 %s 近 %d 天 CR 新增 / 解决…' % (key, days)
+
+
 def _tool_search_knowledge(args, user_id, doc_filter=None):
     q = str(args.get('query') or args.get('question') or '').strip()
     if not q:
@@ -452,6 +497,8 @@ def _execute(action: str, args: Dict[str, Any], user_id: int, doc_filter=None):
         return _tool_query_ebl(args, user_id)
     if action == 'query_stability':
         return _tool_query_stability(args, user_id)
+    if action == 'query_cr_trend':
+        return _tool_query_cr_trend(args, user_id)
     if action == 'search_knowledge':
         return _tool_search_knowledge(args, user_id, doc_filter=doc_filter)
     return ({'error': '未知工具 %s，可用工具：%s' % (action, ', '.join(sorted(_TOOL_NAMES)))},
@@ -465,8 +512,10 @@ _BAD_ANSWERS = {'足够', '可以回答', '可以了', '回答', '答案', '结�
                 'final', 'done', '是', '否', '无', '暂无', '没有', '是的', '否的', '...'}
 
 _COMPOSE_SYSTEM = ('你是「项目状态助手 · 智能知识库」的问答助手。只依据用户消息里给出的工具结果回答：'
-                   '先给结论，再列关键数据；数字必须与工具结果一致，不得编造；'
-                   '工具结果里没有的就如实说没有。用中文回答，简洁，不要提"工具""JSON"等内部字眼。')
+                   '第一句给结论并带上关键数字；能用表格就用 Markdown 表格（汇总一行一指标，多条目逐条列出，'
+                   '保留 CR 号 / 模块 / 严重度 / 状态等字段），不要用「包括…等」一笔带过；'
+                   '结尾最多 3 条短观察；数字必须与工具结果一致，不得编造；'
+                   '工具结果里没有的就如实说没有。用中文回答，不要空话套话，不要提"工具""JSON"等内部字眼。')
 
 
 def _looks_bad_answer(ans: str) -> bool:
