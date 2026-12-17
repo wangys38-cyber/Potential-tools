@@ -1,5 +1,15 @@
 # Potential-tools 更新日志
 
+# v13.3.9 — 2026-12-17
+
+## 「XX 有哪些稳定性问题」直接给稳定性专项清单
+
+- 现象：问「Santos 有哪些稳定性问题」，被泛泛答成「未解决的 Bug，包括 Blocker 和 Critical 级别，如开机时长、功耗等」——既没有用快照里已经算好的 stability 专项（死机/重启/冻屏/崩溃），也没列具体条目。
+- 修复：`services/stability.py` 新增 `is_stability_question` 与 `answer_for_project(key)`——读项目快照的 `stability` 块（旧快照没有时退回 BC + 模块 Top CR 扫描），直接输出：历史累计命中数 + 四类分布（死机/卡死、重启、冻屏/黑屏、崩溃/闪退）+ 未解决条数 + 未解决清单表（CR 号、标题、类型、模块、状态、严重度）。
+- 知识库问答两条链路（`/api/ask`、`/api/ask-stream`）在计划进度之后、CR 状态之前接入稳定性分支：命中即秒回确定性答案，不受小模型概括能力影响；@ 指定文档时不接管。
+- 智能体新增第 6 个只读工具 `query_stability(project_key)`，并把「稳定性 / 死机 / 重启 / 冻屏 / 崩溃 / 闪退」加入意图预判与工具路由规则（要求列出未解决条目的 CR 号、模块、严重度）。
+- 实测：Santos 命中 1075 条、未解决 22 条（Blocker 1、Critical 4 + Major 等，含 EKSANTOS-10365 / 10364 / 10352 等）；Arceau Lite 当前无命中。新增 `tests/test_stability_answer.py`（22 例）。
+
 # v13.3.8 — 2026-12-16
 
 ## 修智能体把「足够」当答案返回

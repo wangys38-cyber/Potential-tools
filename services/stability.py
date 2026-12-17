@@ -181,6 +181,74 @@ def _fallback_issues(snap):
     return out
 
 
+_STABILITY_Q = re.compile(
+    r'稳定性|稳定度|死机|宕机|重启|卡死|冻屏|黑屏|白屏|崩溃|闪退'
+    r'|(?<![a-z0-9])(?:hang|reboot|restart|crash|freeze|frozen|unresponsive)(?![a-z0-9])',
+    re.I)
+
+
+def is_stability_question(question):
+    """问题是否在问稳定性（死机 / 重启 / 冻屏 / 崩溃）类问题。"""
+    return bool(_STABILITY_Q.search(question or ''))
+
+
+def answer_for_project(project_key):
+    """按项目 key 生成稳定性问题的确定性回答（知识库问答 / 智能体工具共用）。"""
+    try:
+        from services.pa_snapshot import load_snapshot
+    except Exception:
+        return None
+    snap = load_snapshot(project_key) or {}
+    if not snap:
+        return None
+    name = snap.get('project_name') or project_key
+    data = snap.get('stability')
+    sampled = False
+    if not data:
+        data = scan(_fallback_issues(snap))
+        sampled = True
+
+    total = int(data.get('total') or 0)
+    unresolved = int(data.get('unresolved') or 0)
+    by_cat = data.get('by_category') or {}
+    as_of = str(snap.get('generated_at') or '')[:16].replace('T', ' ')
+
+    if not total:
+        return ('**%s 的稳定性问题**：当前快照（数据时间 %s）的 CR 标题中没有检索到死机、重启、'
+                '冻屏、崩溃类问题。' % (name, as_of or '—'))
+
+    parts = '、'.join('%s %d' % (CATEGORY_LABELS[k], int(by_cat.get(k) or 0))
+                     for k, _ in CATEGORY_RULES)
+    lines = ['**%s 的稳定性问题**：历史累计命中 %d 条（%s），其中未解决 **%d** 条（数据时间 %s）。'
+             % (name, total, parts, unresolved, as_of or '—'), '']
+    if sampled:
+        lines.append('注：本快照未包含全量稳定性扫描，以下仅覆盖未解决 BC 与各模块 Top CR。')
+        lines.append('')
+
+    pending = [h for h in (data.get('items') or []) if h.get('unresolved')]
+    if pending:
+        lines.append('| CR | 问题 | 类型 | 模块 | 状态 | 严重度 |')
+        lines.append('|---|---|---|---|---|---|')
+        for h in pending:
+            lines.append('| %s | %s | %s | %s | %s | %s |' % (
+                h.get('issue_id') or '-',
+                _clip(h.get('title'), 50),
+                '/'.join(CATEGORY_LABELS.get(c, c) for c in (h.get('categories') or [])) or '-',
+                (h.get('module') or '-').replace('|', '/'),
+                h.get('status') or '-',
+                (h.get('severity') or 'unknown').capitalize()))
+        lines.append('')
+        if unresolved > len(pending):
+            lines.append('（仅列出快照中的前 %d 条未解决项，完整清单见项目助手 / CR 项目。）' % len(pending))
+            lines.append('')
+    else:
+        lines.append('未解决项为 0。')
+        lines.append('')
+    lines.append('口径：按 CR 标题关键词（死机/卡死/重启/冻屏/黑屏/白屏/崩溃/闪退）检索；'
+                 '已关闭（含 Verified）不计入未解决。')
+    return '\n'.join(lines)
+
+
 def render(snap):
     """返回日报/周报可直接 extend 的 Markdown 行；无命中时也保留模块，避免读报告的人
     误以为「这期没查」。"""

@@ -355,6 +355,29 @@ def _kb_agent_sync(question, user_id, doc_filter=None):
     return {'answer': answer, 'contexts': contexts}
 
 
+def _stability_answer(question):
+    """稳定性问题（死机 / 重启 / 冻屏 / 崩溃）的确定性回答；不命中/没点名项目返回 None。"""
+    try:
+        from services.stability import is_stability_question, answer_for_project
+    except Exception as e:
+        logger.debug('稳定性问答模块不可用: %s', e)
+        return None
+    if not is_stability_question(question):
+        return None
+    from services.kb_sources import cr_projects
+    rows = cr_projects() or []
+    if not rows:
+        return None
+    row = _match_project_row(rows, question)
+    if not row or not row.get('key'):
+        return None
+    try:
+        return answer_for_project(row.get('key'))
+    except Exception as e:
+        logger.debug('稳定性回答失败: %s', e)
+        return None
+
+
 def _status_row(question):
     """问题点名了某个项目且在问 CR / 状态 → 返回该项目在项目助手里的行，否则 None。"""
     if not _wants_project_cr(question):
@@ -860,6 +883,14 @@ def ask():
                             "contexts": [], "citations": [], "insufficient": False,
                             "suggestions": build_suggestions(question, [])})
 
+        # 稳定性问题（死机 / 重启 / 冻屏 / 崩溃）：直接读快照的 stability 专项
+        stab_ans = None if doc_filter else _stability_answer(question)
+        if stab_ans:
+            save_chat_history(user_id, question, stab_ans)
+            return jsonify({"status": "success", "answer": stab_ans,
+                            "contexts": [], "citations": [], "insufficient": False,
+                            "suggestions": build_suggestions(question, [])})
+
         # 单项目 CR / 状态：纯查数秒回确定性答案；「最近状态 / 风险 / 进展」类走综述
         row = _status_row(question)
         if row is not None:
@@ -1086,6 +1117,16 @@ def ask_stream_route():
                            "insufficient": False,
                            "suggestions": build_suggestions(question, [])})
                 save_chat_history(user_id, question, plan_ans)
+                return
+
+            # 稳定性问题（死机 / 重启 / 冻屏 / 崩溃）：直接读快照的 stability 专项
+            stab_ans = None if doc_filter else _stability_answer(question)
+            if stab_ans:
+                yield sse({"type": "token", "token": stab_ans})
+                yield sse({"type": "done", "contexts": [], "citations": [],
+                           "insufficient": False,
+                           "suggestions": build_suggestions(question, [])})
+                save_chat_history(user_id, question, stab_ans)
                 return
 
             # 单项目 CR / 状态：纯查数秒回确定性答案；「最近状态 / 风险 / 进展」类走综述。

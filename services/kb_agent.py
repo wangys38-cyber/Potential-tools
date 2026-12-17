@@ -73,6 +73,12 @@ TOOL_SPECS: List[Dict[str, Any]] = [
                        "适合规范、流程、会议纪要、方案、问题记录等文档类问题。",
         "input": {"query": "检索问题或关键词（必填）"},
     },
+    {
+        "name": "query_stability",
+        "description": "查询单个项目的稳定性专项问题（死机 / 卡死 / 重启 / 冻屏 / 黑屏 / 崩溃 / 闪退类 CR）："
+                       "历史命中数、按类型分布、未解决数、未解决清单（CR 号、标题、模块、状态、严重度）。",
+        "input": {"project_key": "项目 key，如 EKSANTOS（必填）"},
+    },
 ]
 
 _TOOL_NAMES = {t["name"] for t in TOOL_SPECS}
@@ -85,8 +91,10 @@ _SYSTEM_TMPL = """你是「项目状态助手 · 智能知识库」的问答智�
 3. query_plan_progress 参数 {"project_key":"EK...","scope":"可选"} —— 计划进度 / 完成度百分比（bringup、里程碑、某模块）；scope 可填 bring up / Device SW / Device HW / Companion APP / MR0。
 4. query_ebl 参数 {"project_key":"EK..."} —— EBL / DOU（单次充电可用天数）最新值、固件趋势。
 5. search_knowledge 参数 {"query":"..."} —— 知识库语义检索（规范、流程、方案、会议纪要等文档）。
+6. query_stability 参数 {"project_key":"EK..."} —— 项目的稳定性专项（死机 / 卡死 / 重启 / 冻屏 / 崩溃 / 闪退类 CR）：命中数、类型分布、未解决数与清单。
 
 【必须遵守】
+- 问「稳定性 / 死机 / 重启 / 冻屏 / 崩溃 / 闪退」→ 必须调 query_stability，并在回答里列出未解决条目（保留 CR 号、标题要点、模块、严重度），不要只给个数。
 - 问「进度 / 完成度 / 百分比 / bringup / 里程碑」→ 必须调 query_plan_progress；只调 list_projects 不够。
 - 问「Bug / CR / 未解决 / 解决率 / 健康分 / 风险 / 状态」→ 必须调 query_cr_status。
 - 问「EBL / DOU / 续航 / 可用天数」→ 必须调 query_ebl。
@@ -112,11 +120,18 @@ def _intent_hint(question: str) -> Dict[str, Any]:
     q = question or ''
     tools: List[str] = []
     try:
-        from services.plan_progress import is_progress_question
-        if is_progress_question(q):
-            tools.append('query_plan_progress')
+        from services.stability import is_stability_question
+        if is_stability_question(q):
+            tools.append('query_stability')
     except Exception as e:
-        logger.debug('kb_agent 进度预判失败: %s', e)
+        logger.debug('kb_agent 稳定性预判失败: %s', e)
+    if not tools:
+        try:
+            from services.plan_progress import is_progress_question
+            if is_progress_question(q):
+                tools.append('query_plan_progress')
+        except Exception as e:
+            logger.debug('kb_agent 进度预判失败: %s', e)
     try:
         from services.ebl_answer import is_ebl_question
         if is_ebl_question(q):
@@ -269,6 +284,21 @@ def _tool_query_ebl(args, user_id):
     return ans, [], '读取 %s 的 EBL / DOU 数据…' % key
 
 
+def _tool_query_stability(args, user_id):
+    key = _resolve_key(args.get('project_key') or args.get('project') or '')
+    if not key:
+        return {'error': '缺少 project_key'}, [], '查询稳定性问题…'
+    try:
+        from services.stability import answer_for_project
+        ans = answer_for_project(key)
+    except Exception as e:
+        logger.debug('kb_agent 稳定性取数失败: %s', e)
+        ans = None
+    if not ans:
+        return {'error': '没有读取到 %s 的稳定性数据（可能快照不存在）。' % key}, [], '查询 %s 的稳定性问题…' % key
+    return ans, [], '查询 %s 的稳定性问题…' % key
+
+
 def _tool_search_knowledge(args, user_id, doc_filter=None):
     q = str(args.get('query') or args.get('question') or '').strip()
     if not q:
@@ -367,6 +397,8 @@ def _execute(action: str, args: Dict[str, Any], user_id: int, doc_filter=None):
         return _tool_query_plan_progress(args, user_id)
     if action == 'query_ebl':
         return _tool_query_ebl(args, user_id)
+    if action == 'query_stability':
+        return _tool_query_stability(args, user_id)
     if action == 'search_knowledge':
         return _tool_search_knowledge(args, user_id, doc_filter=doc_filter)
     return ({'error': '未知工具 %s，可用工具：%s' % (action, ', '.join(sorted(_TOOL_NAMES)))},
