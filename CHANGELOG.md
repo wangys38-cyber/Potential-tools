@@ -1,5 +1,17 @@
 # Potential-tools 更新日志
 
+# v13.3.12 — 2026-12-17
+
+## 数据源页秒开 + 导入提速：不再等 Chroma 全量元数据，Embedding 改本地缓存加载
+
+- **数据源页卡顿（加载中 → 数据不出来）**：`/knowledge-base/sources` 与 `/api/documents` 都要调 `kb.list_documents()` → `collection.get(include=['metadatas'])`，2 万 chunk 冷启动要 8s、热调 2s，页面首屏被它拖住。新增 `KnowledgeBase._fast_list_documents()`：直接读 Chroma 的 `chroma.sqlite3` 元数据表汇总（实测 0.5s，与 Chroma 结果逐字段一致），并加 10 秒短缓存（入库 / 删除时失效）；`/api/documents` 合并元数据从逐条 SELECT 改为一次查询。
+- **数据源页不再同步扫盘**：新增 `kb_sources.dir_stats_fast()`，先返回内存 / 上次落盘（`kb_source_meta` 的 `dir_scan:<id>`）的扫描统计，过期则后台线程刷新；只有从未扫过才同步扫一次。`/sources` 一并补上 `stale`（待更新）字段。实测 `/sources` 8.8s → 0.55s，`/api/documents` ~8s → 0.4s。
+- **导入慢（一）模型重载**：`get_embedding_func()` 原来每次加载 `SentenceTransformer('BAAI/bge-large-zh-v1.5')` 都会联网去 hf-mirror 校验配置，遇 429 退避等待 70s+（实测冷加载 42~134s，空闲释放模型后每次导入都重来一遍）。改为 `local_files_only=True` 优先从本机缓存加载（实测 **1.4s**），缓存缺失才联网。
+- **导入慢（二）线程数**：推理线程由固定 4 线程改为 `min(12, cpu-2)`（22 核实测 12 线程最快：8 条约 7s，4 线程 18s，20 线程反而 8.6s），单 chunk 从 ~2.3s 降到 ~0.9s，保留其余核心给 Web 服务。
+- **导入慢（三）重复归档**：`archive_copy` 对归档已是最新（大小 + mtime 一致）的文件直接跳过，不再每次导入把上百个已索引文件从 OneDrive 重新拷一遍。
+- **导入启动不再阻塞**：`start_index` 把 `scan_path(force=True)` 挪进后台导入线程，POST 立即返回「排队中 / 正在扫描目录…」，由进度条轮询接手。
+- 新增 `tests/test_kb_speed.py`（sqlite 快速列表 / 短缓存与失效 / 目录统计缓存命中 / 归档不重复拷贝）。
+
 # v13.3.11 — 2026-12-17
 
 ## CR 新增 / 解决趋势：确定性表格回答 + 智能体回答格式统一

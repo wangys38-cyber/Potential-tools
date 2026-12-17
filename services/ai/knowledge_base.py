@@ -18,10 +18,12 @@ os.environ['HF_HUB_DISABLE_SYMLINKS_WARNING'] = '1'
 os.environ['HF_HUB_DISABLE_XET'] = '1'
 os.environ['TOKENIZERS_PARALLELISM'] = 'false'
 
-# CPU推理线程优化：充分利用多核，避免默认线程数不足导致embedding/rerank慢
+# CPU推理线程优化：22 核实测 12 线程最快（bge-large-zh 8 条约 7s；4 线程要 18s，20 线程反而更慢），
+# 留出其余核心给 Web 服务，批量导入时问答请求不会被饿死。
+_EMBED_THREADS = max(4, min(12, (os.cpu_count() or 8) - 2))
 try:
     import torch as _torch
-    _torch.set_num_threads(max(4, (os.cpu_count() or 8) - 2))
+    _torch.set_num_threads(_EMBED_THREADS)
 except Exception as e:
     logger.debug('忽略异常: %s', e)
 
@@ -354,16 +356,21 @@ def get_embedding_func():
         return _embedding_model
     try:
         from sentence_transformers import SentenceTransformer
-        # 限制推理线程数：批量导入时不要吃满所有核心，否则问答请求会被饿到超时
+        # 推理线程数：实测最优值（见文件顶部 _EMBED_THREADS）
         try:
-            import torch, os as _os
-            _cpu = _os.cpu_count() or 4
-            torch.set_num_threads(max(1, min(4, _cpu - 2)))
-            _os.environ.setdefault('OMP_NUM_THREADS', '4')
+            import torch
+            torch.set_num_threads(_EMBED_THREADS)
         except Exception as e:
-            logger.debug('忽略异常: %s', e)
-        model = SentenceTransformer('BAAI/bge-large-zh-v1.5')
-        logger.info("加载Embedding模型: bge-large-zh-v1.5")
+            logger.debug('设置推理线程数失败: %s', e)
+        # 只从本地缓存加载：SentenceTransformer 默认每次加载都会去 hf-mirror 校验/拉取
+        # 配置元数据，遇到 429 限流会退避等待 70s+（实测冷加载 42~134s）；
+        # 模型文件本机已缓存，local_files_only 实测 1.4s。缓存缺失时才联网下载。
+        try:
+            model = SentenceTransformer('BAAI/bge-large-zh-v1.5', local_files_only=True)
+        except Exception as e:
+            logger.warning('本地缓存加载 bge-large-zh 失败，改为联网加载: %s', e)
+            model = SentenceTransformer('BAAI/bge-large-zh-v1.5')
+        logger.info("加载Embedding模型: bge-large-zh-v1.5 (threads=%s)", _EMBED_THREADS)
         _embedding_model = lambda texts: model.encode(texts, normalize_embeddings=True).tolist()
         touch_model_use()
         return _embedding_model
@@ -809,6 +816,7 @@ class KnowledgeBase:
         self._client = None
         self._collection = None
         self._bm25 = None
+        self._docs_cache = None      # (ts, [docs])：10 秒短缓存，数据源页两个接口共用
 
     @property
     def client(self):
@@ -919,6 +927,7 @@ class KnowledgeBase:
             logger.info(f"文档已添加: {title} ({doc_category}), {n} chunks")
             # BM25懒重建：不阻塞响应，下次查询时自动建
             self._bm25 = None
+            self._docs_cache = None
             return True
         except Exception as e:
             logger.exception(f"添加文档失败: {e}")
@@ -1693,7 +1702,65 @@ class KnowledgeBase:
                "answer": answer, "timing": _timing,
                "suggestions": build_suggestions(question, unique_contexts)}
 
+    def _fast_list_documents(self) -> Optional[List[Dict]]:
+        """直接读 Chroma 的 sqlite 元数据表汇总文档列表。
+
+        collection.get(include=['metadatas']) 在 2 万 chunk 上冷启动要 8s、热调 2s，
+        数据源页 / 文档列表一进就卡在这；同样的信息 sqlite 一条查询 ~0.3s 就够。
+        读失败（schema 变了 / 文件不存在）返回 None，调用方回退 Chroma 接口。
+        """
+        import sqlite3
+        path = os.path.join(self.db_path, 'chroma.sqlite3')
+        if not os.path.exists(path):
+            return None
+        try:
+            conn = sqlite3.connect('file:%s?mode=ro' % path.replace('\\', '/'), uri=True, timeout=5)
+            try:
+                rows = conn.execute(
+                    "SELECT id, key, string_value, int_value FROM embedding_metadata "
+                    "WHERE key IN ('doc_id','title','category','source_id','source_type')"
+                ).fetchall()
+            finally:
+                conn.close()
+        except Exception as e:
+            logger.debug('读取 Chroma 元数据 sqlite 失败，回退 collection.get: %s', e)
+            return None
+        by_chunk: Dict[Any, Dict[str, Any]] = {}
+        for cid, key, sv, iv in rows:
+            d = by_chunk.setdefault(cid, {})
+            if key == 'source_id':
+                if iv is not None:
+                    d[key] = int(iv)
+                elif sv is not None and str(sv).isdigit():
+                    d[key] = int(sv)
+            else:
+                d[key] = sv
+        docs_map: Dict[str, Dict] = {}
+        for d in by_chunk.values():
+            did = d.get('doc_id')
+            if not did:
+                continue
+            item = docs_map.get(did)
+            if item is None:
+                item = {
+                    "doc_id": did, "title": d.get('title') or '未命名',
+                    "category": d.get('category') or '其他', "chunk_count": 0,
+                    "source_id": d.get('source_id'),
+                    "source_type": d.get('source_type'),
+                }
+                docs_map[did] = item
+            item['chunk_count'] += 1
+        return list(docs_map.values())
+
     def list_documents(self) -> List[Dict]:
+        now = time.time()
+        cached = self._docs_cache
+        if cached and (now - cached[0]) < 10:
+            return [dict(d) for d in cached[1]]
+        fast = self._fast_list_documents()
+        if fast is not None:
+            self._docs_cache = (now, fast)
+            return [dict(d) for d in fast]
         for attempt in range(2):
             try:
                 data = self.collection.get(include=['metadatas'])
@@ -1728,6 +1795,7 @@ class KnowledgeBase:
             if data and data['ids']:
                 self.collection.delete(ids=data['ids'])
             self._bm25 = None  # 懒重建
+            self._docs_cache = None
             return True
         except Exception as e:
             logger.error(f"删除文档失败: {e}")

@@ -87,6 +87,14 @@ def archive_copy(source_id, src_path, rel_path=''):
         rel = os.path.basename(src_path)
     dest = os.path.join(source_docs_dir(source_id), rel)
     os.makedirs(os.path.dirname(dest), exist_ok=True)
+    # 归档已是最新（大小 + 修改时间一致）就不再重复从 OneDrive 拷一遍：
+    # 每次导入都会给已索引文件兜一遍归档，白拷上百个文件会让导入开头卡很久
+    try:
+        st_src, st_dst = os.stat(src_path), os.stat(dest)
+        if st_src.st_size == st_dst.st_size and int(st_src.st_mtime) == int(st_dst.st_mtime):
+            return dest
+    except OSError:
+        pass
     import shutil
     shutil.copy2(src_path, dest)
     return dest
@@ -642,6 +650,85 @@ _BACKFILL_STARTED = set()
 _DIR_SCAN_CACHE = {}
 _DIR_SCAN_LOCK = threading.Lock()
 _DIR_SCAN_TTL = 60
+_DIR_REFRESHING = set()
+_DIR_REFRESH_LOCK = threading.Lock()
+_DIR_STAT_KEYS = ('path', 'supported', 'indexed', 'missing', 'superseded', 'stale', 'total_files')
+
+
+def _dir_stats_payload(info):
+    return {k: info.get(k) for k in _DIR_STAT_KEYS}
+
+
+def _persist_dir_stats(source_id, info):
+    """把扫描统计落到 meta 表：页面进来先拿上次结果，不用等实时扫盘。"""
+    try:
+        _meta_set('dir_scan:%s' % source_id, json.dumps(_dir_stats_payload(info), ensure_ascii=False))
+    except Exception as exc:
+        logger.debug('保存目录扫描统计失败 %s: %s', source_id, exc)
+
+
+def _load_dir_stats(source_id):
+    raw = _meta_get('dir_scan:%s' % source_id, '')
+    if not raw:
+        return None
+    try:
+        data = json.loads(raw)
+        if isinstance(data, dict):
+            data['status'] = 'success'
+            data['cached'] = True
+            return data
+    except (ValueError, TypeError) as exc:
+        logger.debug('读取目录扫描统计失败 %s: %s', source_id, exc)
+    return None
+
+
+def _kick_dir_refresh(source_id, user_id=1):
+    """后台刷新某个目录源的扫描统计（同一源同时只跑一个刷新线程）。"""
+    with _DIR_REFRESH_LOCK:
+        if source_id in _DIR_REFRESHING:
+            return
+        _DIR_REFRESHING.add(source_id)
+
+    def _run():
+        try:
+            dir_scan(source_id, user_id, force=False)
+        except Exception as exc:
+            logger.debug('后台刷新目录统计失败 %s: %s', source_id, exc)
+        finally:
+            with _DIR_REFRESH_LOCK:
+                _DIR_REFRESHING.discard(source_id)
+
+    threading.Thread(target=_run, name='kb-dir-refresh-%s' % source_id, daemon=True).start()
+
+
+def dir_stats_fast(source_id, user_id=1):
+    """页面展示用：先给缓存里的扫描统计（内存 → 上次落盘），过期则后台刷新再返回。
+
+    没有缓存时（从未扫过）返回 None，由调用方回退同步 dir_scan。
+    """
+    from services import kb_workspace
+    source = get_source(source_id, user_id)
+    if not source or source['type'] != DIR_TYPE:
+        return None
+    with _DIR_SCAN_LOCK:
+        cached = _DIR_SCAN_CACHE.get(source_id)
+    fresh = bool(cached and (time.time() - cached[0]) < _DIR_SCAN_TTL)
+    if fresh:
+        data = dict(cached[1])
+        data['job'] = kb_workspace.job_state(source_id)
+        data['cached'] = True
+        return data
+    _kick_dir_refresh(source_id, user_id)
+    if cached:
+        data = dict(cached[1])
+        data['job'] = kb_workspace.job_state(source_id)
+        data['cached'] = True
+        return data
+    persisted = _load_dir_stats(source_id)
+    if persisted:
+        persisted['job'] = kb_workspace.job_state(source_id)
+        return persisted
+    return None
 
 
 def ensure_dir_metadata(user_id=1):
@@ -882,6 +969,7 @@ def dir_scan(source_id, user_id=1, force=False):
                  'job': kb_workspace.job_state(source_id)})
     with _DIR_SCAN_LOCK:
         _DIR_SCAN_CACHE[source_id] = (time.time(), dict(data))
+    _persist_dir_stats(source_id, data)
     _mark(source_id, 'ok', item_count=data.get('indexed', 0))
     _log(source, 'ok', '扫描完成：%d 个文件，已索引 %d，待导入 %d'
          % (data.get('supported', 0), data.get('indexed', 0), data.get('missing', 0)))

@@ -788,12 +788,17 @@ def list_documents():
         user_id = getattr(g, 'user_id', 1) or 1
         kb = get_knowledge_base(user_id)
         docs = kb.list_documents()
-        # 合并数据库元数据
+        # 合并数据库元数据（一次查询建 map，逐条 SELECT 在文档多时也慢）
         conn = _get_db()
-        c = conn.cursor()
+        try:
+            rows = conn.execute(
+                'SELECT doc_id, version, tags, updated_at FROM knowledge_docs WHERE user_id=?',
+                (user_id,)).fetchall()
+        finally:
+            conn.close()
+        meta_map = {r['doc_id']: r for r in rows}
         for d in docs:
-            c.execute('SELECT version, tags, updated_at FROM knowledge_docs WHERE doc_id=?', (d['doc_id'],))
-            row = c.fetchone()
+            row = meta_map.get(d['doc_id'])
             if row:
                 d['version'] = row['version']
                 d['tags'] = row['tags'] or ''
@@ -801,7 +806,6 @@ def list_documents():
             else:
                 d['version'] = 1
                 d['tags'] = ''
-        conn.close()
         return jsonify({"status": "success", "documents": docs})
     except Exception as e:
         logger.error(f"列出文档失败: {e}")
@@ -2440,13 +2444,17 @@ def kb_sources_api():
         for src in items:
             if src['type'] != 'dir':
                 continue
-            info = kb_sources.dir_scan(src['id'], user_id, force=False)
+            # 先用缓存统计秒回（过期后台刷新）；完全没缓存时才同步扫一次
+            info = kb_sources.dir_stats_fast(src['id'], user_id)
+            if not info:
+                info = kb_sources.dir_scan(src['id'], user_id, force=False)
             if info.get('status') == 'success':
                 dir_stats[src['id']] = {
                     'path': info.get('path'),
                     'supported': info.get('supported', 0),
                     'indexed': info.get('indexed', 0),
                     'missing': info.get('missing', 0),
+                    'stale': info.get('stale', 0),
                     'superseded': info.get('superseded', 0),
                     'total_files': info.get('total_files', 0),
                 }

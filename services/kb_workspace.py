@@ -592,9 +592,18 @@ def _worker(source_id, rows, folder_filter):
          finished_at=time.time(), duration=round(time.time() - started, 1))
 
 
-def _run_worker(source_id, rows, folder_filter):
-    """多目录导入共用一把写锁：排队执行，避免并发写向量库。"""
+def _run_worker(source_id, rows, folder_filter, root=''):
+    """多目录导入共用一把写锁：排队执行，避免并发写向量库。
+
+    rows 为 None 时在后台线程里先扫目录（force 重扫），POST 立即返回不再等扫盘。
+    """
     with _IMPORT_LOCK:
+        if rows is None:
+            root = root or ''
+            _set(source_id, status='queued', current='正在扫描目录…')
+            rows, _sources = scan_path(root, force=True)
+            for row in rows:
+                row['root'] = root
         _worker(source_id, rows, folder_filter)
 
 
@@ -610,13 +619,10 @@ def start_index(source_id=0, root=None, folder_filter=''):
     root = os.path.abspath(root) if root else ''
     if not root or not os.path.isdir(root):
         return {'started': False, 'state': job, 'error': '目录不存在或不可访问：%s' % root}
-    rows, _sources = scan_path(root, force=True)
-    for row in rows:
-        row['root'] = root
     _STOPS.setdefault(source_id, threading.Event()).clear()
-    _set(source_id, status='queued', total=0, done=0, failed=[], current='',
+    _set(source_id, status='queued', total=0, done=0, failed=[], current='正在扫描目录…',
          started_at=None, finished_at=None, duration=0)
-    thread = threading.Thread(target=_run_worker, args=(source_id, rows, folder_filter),
+    thread = threading.Thread(target=_run_worker, args=(source_id, None, folder_filter, root),
                               name='kb-workspace-index-%s' % source_id, daemon=True)
     _THREADS[source_id] = thread
     thread.start()
