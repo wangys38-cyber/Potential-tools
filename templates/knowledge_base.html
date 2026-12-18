@@ -1401,6 +1401,7 @@ document.addEventListener('DOMContentLoaded', syncTtsToggle);
 
 function stopTts() {
     _ttsGen++;
+    if (_ttsStream) { try { _ttsStream.cancel(); } catch (e) {} _ttsStream = null; }
     if (typeof _ttsCleanup === 'function') _ttsCleanup();
     if (_ttsSupported()) { try { window.speechSynthesis.cancel(); } catch (e) {} }
     if (_ttsBtn) { _ttsBtn.classList.remove('speaking'); _ttsBtn = null; }
@@ -1597,6 +1598,120 @@ function _speakFallback(text, gen, finish) {
     };
     try { window.speechSynthesis.resume(); } catch (e) {}
     next();
+}
+
+/* ---------- 流式语音播报：回答一边出字一边读，不再等整段生成完 ---------- */
+let _ttsStream = null;
+
+// 从累积文本里切出可以立刻读的片段：句子结束符 / 换行；长句遇到中文逗号或冒号也先切一段开读，首句更快出声
+function _ttsExtractPieces(buf, force) {
+    const pieces = [];
+    let rest = String(buf || '');
+    while (rest.length) {
+        const trimmed = rest.replace(/^\s+/, '');
+        const lead = rest.length - trimmed.length;
+        if (!trimmed) { rest = ''; break; }
+        // 代码块还没流完先不读（close 时 force 会整段交给 mdToSpeech 过滤掉）
+        if (!force && ((trimmed.match(/```/g) || []).length % 2) === 1) break;
+        const isTable = trimmed.charAt(0) === '|';
+        let idx = -1;
+        for (let i = 0; i < rest.length; i++) {
+            const ch = rest[i];
+            if (ch === '\n' || '。！？!?；;'.indexOf(ch) >= 0) { idx = i; break; }
+            if (!isTable && (i - lead) >= 22 && (ch === '，' || ch === '：')) { idx = i; break; }
+        }
+        if (idx < 0) break;
+        let end = idx + 1;
+        if ('。！？!?；;'.indexOf(rest[idx]) >= 0) {
+            while (end < rest.length && '。！？!?；;）)】”"'.indexOf(rest[end]) >= 0) end++;
+        }
+        pieces.push(rest.slice(0, end));
+        rest = rest.slice(end);
+    }
+    if (force && rest.trim()) { pieces.push(rest); rest = ''; }
+    return [pieces, rest];
+}
+
+function _startStreamTts() {
+    stopTts();
+    const gen = ++_ttsGen;
+    const toggle = document.getElementById('ttsToggle');
+    _ttsBtn = toggle || null;
+    if (toggle) toggle.classList.add('speaking');
+    const q = [];
+    let buf = '', closed = false, active = false, fallback = false, spoken = false, cleaned = false;
+
+    function finish() {
+        if (toggle) toggle.classList.remove('speaking');
+        if (_ttsBtn === toggle) _ttsBtn = null;
+        if (_ttsStream === api) _ttsStream = null;
+        if (cleaned) return;
+        cleaned = true;
+        if (gen === _ttsGen) _ttsCleanup();
+    }
+
+    function speakFallback(text) {
+        if (!_ttsSupported()) { active = false; closed = true; q.length = 0; finish(); return; }
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = 'zh-CN'; u.rate = 1.08; u.pitch = 1;
+        const v = _pickZhVoice(); if (v) u.voice = v;
+        const done = function() { if (gen !== _ttsGen) return; active = false; pump(); };
+        u.onend = done; u.onerror = done;
+        try { window.speechSynthesis.resume(); } catch (e) {}
+        try { window.speechSynthesis.speak(u); } catch (e) { done(); }
+    }
+
+    function pump() {
+        if (gen !== _ttsGen || active || cleaned) return;
+        if (!q.length) { if (closed) finish(); return; }
+        const text = q.shift();
+        active = true;
+        if (fallback) { speakFallback(text); return; }
+        fetch('/knowledge-base/api/tts', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: text })
+        }).then(function(r) { if (!r.ok) throw new Error('tts ' + r.status); return r.blob(); })
+          .then(function(blob) {
+              if (gen !== _ttsGen) return;
+              const url = URL.createObjectURL(blob);
+              _ttsUrls.push(url);
+              const a = new Audio(url);
+              _ttsAudio = a;
+              a.onended = function() { if (gen !== _ttsGen) return; active = false; pump(); };
+              a.onerror = function() { if (gen !== _ttsGen) return; active = false; pump(); };
+              const p = a.play();
+              if (p && p.catch) p.catch(function() {
+                  if (gen !== _ttsGen) return;
+                  // 浏览器拦截自动播放：停止本次播报，回答落地后仍可手动点朗读
+                  q.length = 0; closed = true; active = false; finish();
+              });
+          }).catch(function() {
+              if (gen !== _ttsGen) return;
+              // 服务端语音不可用 → 回退浏览器自带语音，后续片段继续走回退
+              fallback = true; q.unshift(text); active = false; pump();
+          });
+    }
+
+    function pushPieces() {
+        const parts = _ttsExtractPieces(buf, closed);
+        const pieces = parts[0];
+        buf = parts[1];
+        pieces.forEach(function(p) {
+            const s = mdToSpeech(p).trim();
+            if (s) { q.push(s); spoken = true; }
+        });
+        if (pieces.length) pump();
+        if (closed && !q.length && !active) finish();
+    }
+
+    const api = {
+        feed: function(delta) { if (closed) return; buf += String(delta || ''); pushPieces(); },
+        close: function() { if (closed) return; closed = true; pushPieces(); if (!active && !q.length) finish(); },
+        spoke: function() { return spoken; },
+        cancel: function() { closed = true; q.length = 0; if (toggle) toggle.classList.remove('speaking'); }
+    };
+    _ttsStream = api;
+    return api;
 }
 
 function handlePaste(e) {
@@ -1814,6 +1929,7 @@ async function askQuestion(q, refs, opts) {
     const streamId = createStreamBubble();
     setStreamStatus(streamId, 'retrieve', '智能体正在理解问题…');
     let fullText = '', finalContexts = [], finalSug = [], stopped = false, finalAnswer = '', traceSteps = [];
+    let ttsStream = null;   // 流式播报器：收到第一个 token 就开读
     _abort = new AbortController();
     btn.textContent = '停止';
     try {
@@ -1839,7 +1955,14 @@ async function askQuestion(q, refs, opts) {
                 if (ev.type === 'status') { setStreamStatus(streamId, ev.stage, ev.text); }
                 else if (ev.type === 'tool') { handleAgentToolEvent(streamId, ev, traceSteps); }
                 else if (ev.type === 'confirm') { showAgentConfirm(streamId, ev); }
-                else if (ev.type === 'token') { fullText += ev.token; updateStreamBubble(streamId, fullText); }
+                else if (ev.type === 'token') {
+                    fullText += ev.token; updateStreamBubble(streamId, fullText);
+                    // 语音播报开启：一边出字一边按句子读，不等整段回答输出完
+                    if (_ttsAuto && _ttsSupported()) {
+                        if (!ttsStream) ttsStream = _startStreamTts();
+                        ttsStream.feed(ev.token);
+                    }
+                }
                 else if (ev.type === 'empty') { fullText = '知识库中没有找到相关信息，请先上传文档。'; updateStreamBubble(streamId, fullText); }
                 else if (ev.type === 'done') { finalContexts = ev.contexts || []; finalSug = ev.suggestions || []; if (ev.answer) finalAnswer = ev.answer; if (ev.steps && ev.steps.length) traceSteps = ev.steps; }
                 else if (ev.type === 'error') { fullText = '出错: ' + (ev.error || ''); updateStreamBubble(streamId, fullText); }
@@ -1849,13 +1972,17 @@ async function askQuestion(q, refs, opts) {
         if (e.name === 'AbortError') {
             stopped = true;
         } else {
+            if (ttsStream) { stopTts(); ttsStream = null; }
             removeMessage(streamId);
             addMessage('ai', '请求失败：' + e.message);
         }
     }
     _abort = null;
     btn.textContent = '发送';
-    if (!document.getElementById(streamId)) return;
+    if (!document.getElementById(streamId)) {
+        if (ttsStream) ttsStream.close();
+        return;
+    }
     removeMessage(streamId);
     const fallback = stopped ? '（已停止生成）' : '（没有收到回答：模型可能限流或超时，请重试）';
     lastMsgId = addMessage('ai', (stopped ? fullText : (finalAnswer || fullText)) || fallback, finalContexts, {
@@ -1863,8 +1990,12 @@ async function askQuestion(q, refs, opts) {
         question: q, refs: refs, stopped: stopped,
         steps: stopped ? [] : traceSteps
     });
-    // 语音播报开启时：回答落地后自动朗读
-    if (_ttsAuto && !stopped && lastMsgId && _ttsSupported()) {
+    // 流式播报收尾：把最后没读完的尾巴补读完；被手动停止则立即闭嘴
+    if (ttsStream) ttsStream.close();
+    if (stopped) stopTts();
+    // 语音播报开启但流式过程中没有可读内容（例如兜底提示）→ 落地后补读整条回答
+    const streamAlreadySpoke = !!(ttsStream && ttsStream.spoke());
+    if (_ttsAuto && !stopped && lastMsgId && _ttsSupported() && !streamAlreadySpoke) {
         const m = document.getElementById(lastMsgId);
         const tbtn = m && m.querySelector('.kb-fb-tts');
         if (tbtn) setTimeout(function() { if (_ttsAuto) speakAnswer(tbtn); }, 80);

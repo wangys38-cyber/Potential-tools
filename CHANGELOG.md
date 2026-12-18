@@ -1,5 +1,14 @@
 # Potential-tools 更新日志
 
+# v13.3.24 — 2026-12-18
+
+## 语音播报边出字边读：回答一开始输出就开念，不再等整段生成完
+
+- **流式播报**：`templates/knowledge_base.html` 新增 `_startStreamTts` / `_ttsExtractPieces`。语音播报开启时，`askQuestion` 收到第一个 `token` 事件就建立播报器并把增量文字喂进去，按句子实时切段、逐段请求 `/knowledge-base/api/tts` 并排队播放（上一段在播时下一段已预取），不再等 `done` 后整段朗读。
+- **首句更快出声**：一段话到 22 个字还没遇到句号时，遇到中文逗号 / 冒号也先切一段开读；Markdown 表格行按行整行读成一句、代码块等闭合后再处理，标记符号仍走 `mdToSpeech` 润色（不念下划线/星号/表格线）。
+- **收尾与打断**：回答结束 `close()` 把最后没读完的尾巴补读；用户点「停止」或关闭播报开关立即 `stopTts()` 闭嘴；服务端语音接口异常时自动回退浏览器自带语音继续逐段读；流式已读过则落地后不重复朗读整段，流式没读到内容（兜底提示）才在落地后补读。
+- 新增 `tests/test_speech.py::test_streaming_tts_starts_on_first_token`；全量测试通过。
+
 # v13.3.23 — 2026-12-18
 
 ## PDF快转支持 HTML 文件转 PDF

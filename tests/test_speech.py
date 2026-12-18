@@ -306,3 +306,21 @@ def test_clarify_projects_for_cr_question_without_known_project():
     assert ans and '哪个项目' in ans
     # 已点名项目 → 不反问
     assert _clarify_projects('把Santos处理的问题经过梳理') is None
+
+
+def test_streaming_tts_starts_on_first_token():
+    """语音播报随回答流式开读：收到 token 就喂给播报器，不等整段回答 done 后再读。"""
+    with open('templates/knowledge_base.html', encoding='utf-8') as f:
+        html = f.read()
+    assert 'function _startStreamTts(' in html and 'function _ttsExtractPieces(' in html
+    assert 'ttsStream.feed(ev.token)' in html
+    # token 分支里就启动流式播报
+    tok_i = html.index("else if (ev.type === 'token')")
+    done_i = html.index("else if (ev.type === 'done')")
+    seg = html[tok_i:done_i]
+    assert '_startStreamTts()' in seg and 'ttsStream.feed(ev.token)' in seg
+    # 流式已经读过就不再在落地后重复整段朗读
+    assert 'streamAlreadySpoke' in html and '!streamAlreadySpoke' in html
+    # 长句在逗号/冒号处先切段，首句更快出声；表格行/代码块不乱切
+    assert "ch === '，' || ch === '：'" in html
+    assert "trimmed.charAt(0) === '|'" in html and "match(/```/g)" in html
