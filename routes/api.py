@@ -995,6 +995,20 @@ def create_api_blueprint(base_dir, static_version):
 
             return jsonify({'status': 'error', 'error': '收件人、主题、正文不能为空'}), 400
 
+        # 语音/口语收件人（姓名、同音字、我）→ 邮件通讯录解析成真实邮箱
+        from services import email_contacts as _ec
+
+        _self_name = (user.get('name') or user.get('username') or '') if isinstance(user, dict) else ''
+
+        _resolved_emails, _recips, _rerr = _ec.resolve_to_emails(
+            to, self_name=_self_name, self_email=_ec.self_email_hint())
+
+        if _rerr:
+
+            return jsonify({'status': 'error', 'error': _rerr}), 400
+
+        to = ', '.join(_resolved_emails)
+
         cfg = db.get_config('smtp_mail_config') or {}
 
         from services import mail_transport
@@ -1035,7 +1049,16 @@ def create_api_blueprint(base_dir, static_version):
 
                 return jsonify({'status': 'error', 'error': result['message']}), 502
 
-            return jsonify({'status': 'success', 'message': result['message'], 'channel': result['channel']})
+            try:
+
+                _ec.record_usage_by_emails(_resolved_emails)
+
+            except Exception as _exc:
+
+                logger.debug('记录邮件通讯录使用次数失败: %s', _exc)
+
+            return jsonify({'status': 'success', 'message': result['message'], 'channel': result['channel'],
+                            'resolved_to': [{'name': r.get('name') or '', 'email': r.get('email') or ''} for r in _recips]})
 
         except Exception as e:
 

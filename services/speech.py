@@ -98,6 +98,15 @@ _POLISH_TIMEOUT = 4.0
 _POLISH_BAD_MARKS = ('未配置', '失败', '抱歉', '无法回答', 'AI 服务', '模型错误', '请求超时')
 
 
+def _contact_words():
+    """邮件通讯录里的联系人姓名/别名：加入识别提示词，提升语音说人名的准确率。"""
+    try:
+        from services import email_contacts as _ec
+        return [n for n in _ec.names_for_prompt(limit=30) if n]
+    except Exception:
+        return []
+
+
 def _accept_polish(src: str, out: str) -> Optional[str]:
     """LLM 校对结果验收：像一句被修好的原话才收，否则丢回规则结果。"""
     t = (out or '').strip().strip('"\'“”‘’').splitlines()
@@ -122,10 +131,16 @@ def polish_transcript(text: str) -> str:
     t = apply_hotword_fixes(text)
     if not t or not _NEEDS_POLISH_RE.search(t):
         return t
+    _names = _contact_words()
+    _prompt = _POLISH_PROMPT
+    if _names:
+        _prompt = _prompt.replace(
+            '原句：%s',
+            '通讯录联系人姓名（语音可能听成同音字，如「张威」其实是「张伟」）：' + '、'.join(_names) + '。\n原句：%s')
     try:
         from services.ai.knowledge_base import get_llm_response
         fut = _POLISH_POOL.submit(
-            get_llm_response, _POLISH_PROMPT % t, system=_POLISH_SYSTEM,
+            get_llm_response, _prompt % t, system=_POLISH_SYSTEM,
             temperature=0.0, max_tokens=100)
         raw = fut.result(timeout=_POLISH_TIMEOUT)
     except Exception as exc:
@@ -212,10 +227,15 @@ def _decode_16k(path: str):
 
 def _decode_pass(model, src, beam: int):
     """跑一遍解码，返回 (文本, 平均对数概率)；低置信片段在这里丢弃。"""
+    prompt, hot = _INITIAL_PROMPT, _HOTWORDS
+    _names = _contact_words()
+    if _names:
+        prompt = _INITIAL_PROMPT + ' 可能出现联系人姓名：' + '、'.join(_names) + '。'
+        hot = _HOTWORDS + ' ' + ' '.join(_names)
     segments, _info = model.transcribe(
         src, language='zh', beam_size=beam, temperature=0.0,
         vad_filter=True, vad_parameters={'min_silence_duration_ms': 400},
-        initial_prompt=_INITIAL_PROMPT, hotwords=_HOTWORDS,
+        initial_prompt=prompt, hotwords=hot,
         condition_on_previous_text=False, without_timestamps=True,
     )
     kept, logps = [], []

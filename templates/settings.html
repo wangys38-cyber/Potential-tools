@@ -32,6 +32,7 @@
         <nav class="st-nav" id="stNav">
             <a href="#sec-ai">AI 配置</a>
             <a href="#sec-mail">邮件发送</a>
+            <a href="#sec-contacts">邮件通讯录</a>
             <a href="#sec-feishu">飞书推送</a>
             <a href="#sec-push">推送记录</a>
             <a href="#sec-sync">云端同步</a>
@@ -217,6 +218,62 @@
                     <span id="smtpTestResult" class="st-inline-result"></span>
                 </div>
             </div>
+        </section>
+
+        <!-- ========== 邮件通讯录 ========== -->
+        <section class="st-sec" id="sec-contacts">
+            <div class="st-head">
+                <div class="st-head-row">
+                    <h2 class="st-h">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                        邮件通讯录
+                    </h2>
+                    <span id="ecCount" class="st-inline-state"></span>
+                </div>
+                <p class="st-desc">发邮件时直接说收件人姓名即可（如「把 Santos 的 Blocker 发给张伟」），系统会按姓名、别名、拼音同音字自动查找邮箱；说「我」「发我邮箱」会发到本人邮箱。语音识别也会用这里的姓名做提示词。</p>
+            </div>
+
+            <div class="st-grid">
+                <div class="st-field">
+                    <label class="st-label" for="ecName">姓名</label>
+                    <input type="text" class="form-input" id="ecName" placeholder="如：张伟" autocomplete="off">
+                </div>
+                <div class="st-field">
+                    <label class="st-label" for="ecEmail">邮箱地址</label>
+                    <input type="email" class="form-input" id="ecEmail" placeholder="zhangwei@company.com" autocomplete="off">
+                </div>
+                <div class="st-field">
+                    <label class="st-label" for="ecAliases">别名（可选，逗号分隔）</label>
+                    <input type="text" class="form-input" id="ecAliases" placeholder="如：老张, Wei" autocomplete="off">
+                </div>
+                <div class="st-field">
+                    <label class="st-label" for="ecNote">备注（可选）</label>
+                    <input type="text" class="form-input" id="ecNote" placeholder="如：质量部 / 上级 / 抄送人" autocomplete="off">
+                </div>
+            </div>
+            <label class="st-check">
+                <input type="checkbox" id="ecIsSelf">
+                <span>这是我的邮箱（说「发我邮箱」「发给我」时用它）</span>
+            </label>
+            <div class="st-actions">
+                <button class="btn btn-primary" onclick="ecSave()">添加到通讯录</button>
+                <button class="btn btn-secondary" onclick="ecImportOutlook()">从本机 Outlook 导入</button>
+                <span id="ecState" class="st-inline-result"></span>
+            </div>
+
+            <div style="margin-top:14px;">
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                    <input type="text" class="form-input" id="ecSearch" placeholder="搜索姓名 / 别名 / 邮箱（支持拼音）" style="flex:1;min-width:200px;" autocomplete="off">
+                    <button class="btn btn-ghost" onclick="ecReload()">搜索</button>
+                </div>
+                <textarea class="form-input" id="ecBulk" rows="3" placeholder="批量导入：每行一个，格式 姓名, 邮箱（或 姓名 &lt;邮箱&gt;），可直接从 Excel 复制两列粘贴" style="margin-top:8px;width:100%;font-family:inherit;"></textarea>
+                <div class="st-actions" style="margin-top:6px;">
+                    <button class="btn btn-secondary" onclick="ecImportBulk()">批量导入</button>
+                    <span class="st-hint" id="ecSelfHint" style="margin-left:6px;"></span>
+                </div>
+            </div>
+
+            <div id="ecList" style="margin-top:12px;">加载中…</div>
         </section>
 
         <!-- ========== 飞书推送 ========== -->
@@ -452,6 +509,7 @@
 <script src="/static/js/ux-enhancements.js?v={{ STATIC_VERSION }}"></script>
 
 <script src="/static/js/page/settings.js?v={{ STATIC_VERSION }}"></script>
+<script src="/static/js/page/email_contacts.js?v={{ STATIC_VERSION }}"></script>
 <script>
 /* 页脚版本 + 导航滚动高亮（纯呈现层，不影响设置页业务逻辑） */
 document.addEventListener('DOMContentLoaded', function () {

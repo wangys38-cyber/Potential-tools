@@ -15,6 +15,7 @@
 
 import logging
 import os
+import re
 import shutil
 import tempfile
 import time
@@ -166,6 +167,79 @@ def list_accounts():
                     logger.debug('Outlook 线程 COM 反初始化失败（忽略）', exc_info=True)
     except Exception:
         logger.debug('列出 Outlook 账号失败', exc_info=True)
+        return []
+
+
+def list_contacts(limit=800):
+    """读取本机 Outlook「联系人」文件夹（olFolderContacts=10），返回 [{name, email, company, title}]。
+
+    Outlook 不可用 / 未登录时返回 []，绝不抛异常拖垮调用方。
+    """
+    if not available():
+        return []
+    try:
+        import pythoncom
+        import win32com.client
+        co_initialized = False
+        try:
+            pythoncom.CoInitialize()
+            co_initialized = True
+        except Exception:
+            co_initialized = False
+        outlook = None
+        try:
+            outlook = win32com.client.Dispatch('Outlook.Application')
+            ns = outlook.GetNamespace('MAPI')
+            folder = ns.GetDefaultFolder(10)
+            items = folder.Items
+            try:
+                items.Sort('[FullName]')
+            except Exception:
+                logger.debug('Outlook 联系人排序失败（忽略）', exc_info=True)
+            try:
+                total = int(items.Count)
+            except Exception:
+                total = 0
+            out, seen = [], set()
+            email_re = re.compile(r'^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}$')
+            for idx in range(1, total + 1):
+                if len(out) >= limit:
+                    break
+                try:
+                    it = items.Item(idx)
+                    name = str(getattr(it, 'FullName', '') or '').strip()
+                    company = str(getattr(it, 'CompanyName', '') or '').strip()
+                    title = str(getattr(it, 'JobTitle', '') or '').strip()
+                    raw_emails = [str(getattr(it, a, '') or '').strip() for a in
+                                  ('Email1Address', 'Email2Address', 'Email3Address')]
+                except Exception:
+                    logger.debug('读取 Outlook 联系人第 %s 条失败，跳过', idx, exc_info=True)
+                    continue
+                for em in raw_emails:
+                    if em.upper().startswith('SMTP:'):
+                        em = em[5:]
+                    if not email_re.match(em):
+                        continue
+                    key = em.lower()
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    out.append({'name': name or em.split('@', 1)[0], 'email': em,
+                                'company': company, 'title': title})
+                    break
+            return out
+        finally:
+            try:
+                del outlook
+            except NameError:
+                pass
+            if co_initialized:
+                try:
+                    pythoncom.CoUninitialize()
+                except Exception:
+                    logger.debug('Outlook 联系人线程 COM 反初始化失败（忽略）', exc_info=True)
+    except Exception:
+        logger.debug('读取 Outlook 联系人失败', exc_info=True)
         return []
 
 

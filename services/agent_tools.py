@@ -586,7 +586,23 @@ def register_builtin_tools():
         body = params.get('body', '')
         # 处理 AUTO_DETECT 占位符
         if not to or to == 'AUTO_DETECT':
-            return {'error': '未指定收件人，请在任务中明确收件人邮箱'}
+            return {'error': '未指定收件人，请在任务中明确收件人姓名或邮箱'}
+        # 语音 / 口语收件人（人名、同音字、我/自己）→ 邮件通讯录解析成真实邮箱地址
+        from services import email_contacts as _ec
+        _self_name = ''
+        try:
+            _uid = ctx.data.get('user_id')
+            if _uid:
+                from db import get_user_by_id
+                _u = get_user_by_id(_uid) or {}
+                _self_name = _u.get('name') or _u.get('username') or ''
+        except Exception:
+            _self_name = ''
+        _resolved_emails, _recips, _resolve_err = _ec.resolve_to_emails(
+            to, self_name=_self_name, self_email=_ec.self_email_hint())
+        if _resolve_err:
+            return {'error': _resolve_err}
+        to = ', '.join(_resolved_emails)
         # body 为 AUTO_DETECT 或空时，使用上下文中的报告
         if not body or body == 'AUTO_DETECT':
             body = ctx.data.get('last_report', '')
@@ -840,7 +856,13 @@ def register_builtin_tools():
             _rcpts = [x.strip() for x in str(to).split(',') if x.strip()]
             _res = mail_transport.send_mail(msg, recipients=_rcpts, cfg=cfg)
             if _res['ok']:
-                return {'sent': True, 'to': to, 'subject': subject,
+                try:
+                    _ec.record_usage_by_emails(_resolved_emails)
+                except Exception as _exc:
+                    logger.debug('记录邮件通讯录使用次数失败: %s', _exc)
+                return {'sent': True, 'to': to,
+                        'recipients': [{'name': r.get('name') or '', 'email': r.get('email') or ''} for r in _recips],
+                        'subject': subject,
                         'channel': _res['channel'], 'message': _res.get('message', '')}
             return {'sent': False, 'error': _res['message']}
         except Exception as e:
@@ -856,11 +878,11 @@ def register_builtin_tools():
 
     tool_registry.register(Tool(
         name='send_email',
-        description='发送邮件给指定收件人，支持发送状态报告',
+        description='发送邮件给指定收件人（收件人可以是邮箱地址，也可以是邮件通讯录里的姓名/昵称，系统会自动查通讯录并支持同音字），支持发送状态报告',
         parameters={
             'type': 'object',
             'properties': {
-                'to': {'type': 'string', 'description': '收件人邮箱'},
+                'to': {'type': 'string', 'description': '收件人：邮箱地址，或通讯录里的姓名/昵称（如「张伟」「我」）'},
                 'subject': {'type': 'string', 'description': '邮件主题'},
                 'body': {'type': 'string', 'description': '邮件正文，默认为上次生成的报告'}
             },
@@ -868,6 +890,34 @@ def register_builtin_tools():
         },
         handler=_send_email,
         requires_confirmation=True,  # 发送邮件需要用户确认
+        category='communication'
+    ))
+
+    # ===== 查邮件通讯录（只读） =====
+    def _search_email_contacts(params, ctx):
+        """按姓名 / 别名 / 拼音查邮件通讯录，返回匹配的邮箱地址。"""
+        from services import email_contacts as _ec
+        query = str(params.get('query') or '').strip()
+        items = _ec.find_contacts(query, limit=8)
+        return {
+            'query': query,
+            'count': len(items),
+            'contacts': [{'name': c.get('name') or '', 'email': c.get('email') or '',
+                          'aliases': list(c.get('aliases') or [])} for c in items],
+        }
+
+    tool_registry.register(Tool(
+        name='search_email_contacts',
+        description='按姓名 / 别名 / 拼音搜索本地邮件通讯录，返回匹配联系人的邮箱地址；用户用语音说的是人名而不是邮箱时，发邮件前先用它查邮箱',
+        parameters={
+            'type': 'object',
+            'properties': {
+                'query': {'type': 'string', 'description': '要查的姓名或昵称（可以是语音转写的同音字）'}
+            },
+            'required': ['query']
+        },
+        handler=_search_email_contacts,
+        requires_confirmation=False,
         category='communication'
     ))
 

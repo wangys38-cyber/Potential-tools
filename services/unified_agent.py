@@ -52,6 +52,7 @@ _EXPOSED_AGENT_TOOLS = (
     'list_plans',
     'create_note',
     'send_email',
+    'search_email_contacts',
     'send_feishu_notification',
     'create_cr',
 )
@@ -75,12 +76,15 @@ TOOL_LABELS = {
     'list_plans': '查看计划库',
     'create_note': '写入牛马笔记',
     'send_email': '发送邮件',
+    'search_email_contacts': '查邮件通讯录',
     'send_feishu_notification': '发送飞书通知',
     'create_cr': '创建 CR 工单',
 }
 
 # 会写入 / 对外发送的工具（不参与"最近一次查询结果"的正文兜底）
 _WRITE_TOOLS = {'create_plan', 'create_note', 'send_email', 'send_feishu_notification', 'create_cr'}
+# 辅助查询工具：只查通讯录等，不应覆盖「最近一次项目数据结果」（否则邮件正文会变成通讯录）
+_AUX_TOOLS = {'search_email_contacts'}
 
 _KB_TOOL_NAMES = {t['name'] for t in kb_agent.TOOL_SPECS} | set()
 
@@ -221,7 +225,8 @@ _SYSTEM_TMPL = """你是「项目智能体」——项目团队的统一入口�
 二、执行任务（用户要你办事：发邮件、生成计划、记到笔记、发飞书、建 CR 等）
 - 必须真的调用对应任务工具把事情做完，再输出 final 汇报结果；不能只回答「我可以帮你发」而不调用工具。
 - send_email：先用查询工具拿到要发的内容（query_cr_status / query_cr_trend / query_stability / generate_report / search_knowledge 等），再调 send_email；body 写成完整、可直接发出的 Markdown 正文（第一行结论 + 表格 / 明细），subject 写清项目与内容。
-  * 用户没给收件人邮箱时不要编造邮箱，直接 final 问用户要收件人。
+  * 收件人是人名 / 昵称 / 同音字 / 「我」「我自己」而不是邮箱地址时：先用 search_email_contacts 查通讯录拿到邮箱再调 send_email；也可以把该姓名直接填进 to，系统会自动查通讯录解析（支持拼音同音字，「我」会匹配本人邮箱）。
+  * 通讯录里找不到收件人时不要编造邮箱，直接 final 告诉用户没找到，请用户给出邮箱地址或先到「设置 → 邮件通讯录」添加。
   * body 省略时系统会自动用最近一次查询 / 报告结果作正文。
 - create_plan：把用户给的节点名、工期、日期、负责人逐条照抄进 nodes（禁止用「节点 1」占位），或把原文放进 text 由服务端解析；一次任务只调一次。
 - create_note：title 写清楚，content 写完整正文（日报 / 周报 / 数据摘要）。
@@ -304,7 +309,8 @@ def _format_confirm_details(tool_name: str, args: Dict[str, Any]) -> str:
     args = args or {}
     lines: List[str] = []
     if tool_name == 'send_email':
-        lines.append('收件人：' + str(args.get('to') or '（未填）'))
+        _rcpt_show = '；'.join(str(x) for x in (args.get('to_resolved') or []) if x) or str(args.get('to') or '（未填）')
+        lines.append('收件人：' + _rcpt_show)
         lines.append('主题：' + str(args.get('subject') or '（自动生成）'))
         body = str(args.get('body') or '')
         lines.append('正文：')
@@ -364,6 +370,27 @@ def _normalize_action_args(name: str, args: Dict[str, Any], ctx: ExecutionContex
             fallback = str(ctx.data.get('last_report') or last_data_text or '').strip()
             if fallback:
                 out['body'] = fallback
+        # 说话/语音给出的人名先解析成邮箱，确认卡片上直接展示真实收件地址
+        to_raw = str(out.get('to') or '').strip()
+        if to_raw and to_raw != 'AUTO_DETECT' and not out.get('to_resolved'):
+            try:
+                from services import email_contacts as _ec
+                self_name = ''
+                try:
+                    from db import get_user_by_id
+                    u = get_user_by_id(ctx.data.get('user_id')) or {}
+                    self_name = u.get('name') or u.get('username') or ''
+                except Exception:
+                    self_name = ''
+                res = _ec.resolve_recipient(to_raw, self_name=self_name, self_email=_ec.self_email_hint())
+                if res['ok'] and res['emails']:
+                    out['to'] = ', '.join(res['emails'])
+                    out['to_resolved'] = [
+                        ('%s（%s）' % (r['name'], r['email'])) if r.get('name') else r['email']
+                        for r in res['recipients']
+                    ]
+            except Exception as exc:
+                logger.debug('统一智能体解析邮件收件人失败: %s', exc)
     return out
 
 
@@ -502,12 +529,41 @@ def _force_action(action_kinds: List[str], question: str, user_id: Any, ctx: Exe
 
         # ---------- 发邮件 ----------
         if kind == 'email':
-            m = _EMAIL_RE.search(question or '')
-            if not m:
+            # 收件人：明确邮箱 → 通讯录按姓名/别名/拼音同音字匹配 → 「我/自己」→ 本人邮箱
+            from services import email_contacts as _ec
+            _self_name = ''
+            try:
+                from db import get_user_by_id
+                _u = get_user_by_id(user_id) or {}
+                _self_name = _u.get('name') or _u.get('username') or ''
+            except Exception:
+                _self_name = ''
+            _hit = _ec.recipient_from_text(question or '', self_name=_self_name,
+                                           self_email=_ec.self_email_hint())
+            if _hit['status'] == 'ambiguous':
+                _opts = '、'.join('%s（%s）' % (c.get('name') or c.get('email'), c.get('email'))
+                                 for c in (_hit.get('candidates') or []))
                 yield {'type': '_forced_final',
-                       'answer': '好的，请告诉我要发送到哪个邮箱地址，我再把整理好的内容发过去。'}
+                       'answer': '收件人「%s」在邮件通讯录里匹配到多个联系人：%s。请说全名或直接给邮箱地址。' % (
+                           _hit.get('token') or '', _opts)}
                 return
-            to = m.group(0)
+            if _hit['status'] == 'unresolved':
+                yield {'type': '_forced_final',
+                       'answer': '邮件通讯录里没找到收件人「%s」。请先在「设置 → 邮件通讯录」里添加，或直接说完整邮箱地址。' % (
+                           _hit.get('token') or '')}
+                return
+            if _hit['status'] != 'ok' or not _hit.get('emails'):
+                yield {'type': '_forced_final',
+                       'answer': '好的，请告诉我要发给谁（通讯录里的姓名，或直接说邮箱地址），我再把整理好的内容发过去。'}
+                return
+            _hit_emails = list(_hit['emails'])
+            _hit_names = list(_hit.get('names') or [])
+            _to_resolved = [
+                ('%s（%s）' % (_hit_names[i], e)) if i < len(_hit_names) and _hit_names[i] else e
+                for i, e in enumerate(_hit_emails)
+            ]
+            to = ', '.join(_hit_emails)
+            to_label = '、'.join(_to_resolved)
             body = (fallback_obs or '').strip()
             if not body:
                 data_action = _pick_data_tool(question, hint)
@@ -535,7 +591,7 @@ def _force_action(action_kinds: List[str], question: str, user_id: Any, ctx: Exe
                 body = body[:6000] + '…（正文过长已截断）'
             where = (pname + ' ') if pname else ''
             subject = '%s%s - %s' % (where, _topic_for(question), today)
-            args = {'to': to, 'subject': subject, 'body': body}
+            args = {'to': to, 'subject': subject, 'body': body, 'to_resolved': _to_resolved}
             label = TOOL_LABELS['send_email']
             ctx.data['project_key'] = key
             approved = yield from _await_confirm('send_email', args, user_id, label)
@@ -550,7 +606,7 @@ def _force_action(action_kinds: List[str], question: str, user_id: Any, ctx: Exe
             yield {'type': 'tool', 'name': 'send_email', 'label': label, 'status': 'done' if ok else 'failed'}
             if ok:
                 ch = '本机 Outlook' if res.get('channel') == 'outlook' else '公共邮箱 SMTP'
-                ans = '已把《%s》发送到 %s（渠道：%s）。' % (subject, to, ch)
+                ans = '已把《%s》发送到 %s（渠道：%s）。' % (subject, to_label, ch)
                 if res.get('message'):
                     ans += '\n' + str(res.get('message'))
                 ans += '\n\n正文摘要：\n' + body[:300] + ('…' if len(body) > 300 else '')
@@ -859,7 +915,7 @@ def run_stream(question: str, user_id: int = 1, doc_filter: Optional[List[str]] 
         steps.append({'action': action, 'label': label, 'ok': not failed})
         yield {'type': 'tool', 'name': action, 'label': label,
                'status': 'failed' if failed else 'done'}
-        if action not in _WRITE_TOOLS:
+        if action not in _WRITE_TOOLS and action not in _AUX_TOOLS:
             last_data_text = obs_text
 
     # 任务请求但模型始终没有调用任何行动工具（小模型常见：只回一句「正在准备发送…」/反问项目 key）

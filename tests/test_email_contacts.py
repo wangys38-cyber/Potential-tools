@@ -1,0 +1,252 @@
+# -*- coding: utf-8 -*-
+"""邮件通讯录（v13.3.28）：姓名/同音字/「我」→ 邮箱解析、API、发信链路接入。"""
+import time
+
+import pytest
+
+from services import email_contacts as ec
+
+
+@pytest.fixture
+def store(tmp_path, monkeypatch):
+    path = tmp_path / 'email_contacts.json'
+    monkeypatch.setenv('PT_EMAIL_CONTACTS_FILE', str(path))
+    monkeypatch.setattr(ec, 'self_email_hint', lambda: '')
+    return ec
+
+
+def test_crud_and_dedupe(store):
+    c = store.add_contact('张伟', 'zhangwei@corp.com', aliases=['老张'])
+    assert c['id'].startswith('ct_') and c['name'] == '张伟'
+    # 同邮箱再添加 → 合并别名，不新增
+    store.add_contact('张伟', 'zhangwei@corp.com', aliases=['Wei'])
+    items = store.list_contacts()
+    assert len(items) == 1 and set(items[0]['aliases']) == {'老张', 'Wei'}
+    # 非法邮箱
+    with pytest.raises(ValueError):
+        store.add_contact('坏邮箱', 'not-an-email')
+    # 更新
+    up = store.update_contact(c['id'], name='张大伟', favorite=True)
+    assert up['name'] == '张大伟' and up['favorite'] is True
+    assert store.update_contact('ct_nope', name='x') is None
+    # 删除
+    assert store.delete_contact(c['id']) is True
+    assert store.delete_contact(c['id']) is False
+
+
+def test_resolve_exact_alias_and_homophone(store):
+    store.add_contact('张伟', 'zhangwei@corp.com', aliases=['老张', 'Wei'])
+    store.add_contact('李娜', 'lina@corp.com')
+    assert store.resolve_to_emails('张伟')[0] == ['zhangwei@corp.com']
+    assert store.resolve_to_emails('老张')[0] == ['zhangwei@corp.com']
+    # 同音字：张威 → 张伟（拼音 zhangwei）
+    emails, recips, err = store.resolve_to_emails('张威')
+    assert not err and emails == ['zhangwei@corp.com'] and recips[0]['name'] == '张伟'
+    # 多个收件人
+    emails, _, err = store.resolve_to_emails('张伟、李娜')
+    assert not err and set(emails) == {'zhangwei@corp.com', 'lina@corp.com'}
+    # 直接邮箱
+    emails, _, err = store.resolve_to_emails('other@x.com')
+    assert not err and emails == ['other@x.com']
+
+
+def test_ambiguous_returns_candidates_without_guessing(store):
+    store.add_contact('张伟', 'zw1@corp.com')
+    store.add_contact('张伟', 'zw2@corp.com')
+    emails, _, err = store.resolve_to_emails('张伟')
+    assert emails == [] and '多个联系人' in err
+    hit = store.recipient_from_text('把 Santos 的 Blocker 发给张伟', self_name='王永硕', self_email='me@x.com')
+    assert hit['status'] == 'ambiguous' and len(hit['candidates']) == 2
+
+
+def test_unresolved_and_empty(store):
+    emails, _, err = store.resolve_to_emails('路人甲')
+    assert emails == [] and '没找到' in err
+    emails, _, err = store.resolve_to_emails('')
+    assert emails == [] and err
+
+
+def test_self_resolution(store, monkeypatch):
+    store.add_contact('张伟', 'zhangwei@corp.com')
+    # 设置里的发件邮箱
+    monkeypatch.setattr(ec, 'self_email_hint', lambda: 'me@corp.com')
+    emails, _, err = store.resolve_to_emails('我', self_name='王永硕', self_email='me@corp.com')
+    assert not err and emails == ['me@corp.com']
+    # 通讯录里标记 is_self 优先于兜底邮箱
+    me = store.add_contact('王永硕', 'wys@corp.com', is_self=True)
+    emails, _, err = store.resolve_to_emails('我自己', self_name='王永硕', self_email='me@corp.com')
+    assert not err and emails == ['wys@corp.com']
+    assert me['is_self'] is True
+    # 整句「发我邮箱」
+    hit = store.recipient_from_text('把 Santos 的 Blocker 发我邮箱', self_name='王永硕', self_email='me@corp.com')
+    assert hit['status'] == 'ok' and hit['emails'] == ['wys@corp.com']
+
+
+def test_recipient_from_text_voice_sentence(store):
+    store.add_contact('张伟', 'zhangwei@corp.com', aliases=['老张'])
+    hit = store.recipient_from_text('把 Santos 的 Blocker 发给张伟', self_name='王永硕', self_email='me@corp.com')
+    assert hit['status'] == 'ok' and hit['emails'] == ['zhangwei@corp.com'] and hit['names'] == ['张伟']
+    # 同音字出现在「发给 XXX」后面
+    hit2 = store.recipient_from_text('把 Santos 的稳定性问题发给张威', self_name='王永硕', self_email='me@corp.com')
+    assert hit2['status'] == 'ok' and hit2['emails'] == ['zhangwei@corp.com']
+    # 明确邮箱优先
+    hit3 = store.recipient_from_text('把日报发给 boss@corp.com', self_name='王永硕', self_email='me@corp.com')
+    assert hit3['status'] == 'ok' and hit3['emails'] == ['boss@corp.com']
+    # 找不到
+    hit4 = store.recipient_from_text('把 Santos 的报告发给路人甲', self_name='王永硕', self_email='me@corp.com')
+    assert hit4['status'] != 'ok' and not hit4['emails']
+
+
+def test_import_from_text_formats(store):
+    txt = '张伟, zhangwei@corp.com\n李娜 <lina@corp.com>\nboss@corp.com, 老板\n王五：wangwu@corp.com\n无邮箱的行\n# 注释\n'
+    stats = store.import_from_text(txt)
+    assert stats['added'] == 4
+    by_email = {c['email']: c['name'] for c in store.list_contacts()}
+    assert by_email['zhangwei@corp.com'] == '张伟'
+    assert by_email['lina@corp.com'] == '李娜'
+    assert by_email['boss@corp.com'] == '老板'
+    assert by_email['wangwu@corp.com'] == '王五'
+    # 重复导入 → 合并，不新增
+    stats2 = store.import_from_text('张伟, zhangwei@corp.com')
+    assert stats2['added'] == 0 and stats2['updated'] == 1
+    assert len(store.list_contacts()) == 4
+
+
+def test_usage_record_and_names_for_prompt(store):
+    store.add_contact('张伟', 'zhangwei@corp.com', aliases=['老张'])
+    store.add_contact('李娜', 'lina@corp.com')
+    store.record_usage_by_emails(['zhangwei@corp.com'])
+    assert store.list_contacts()[0]['email'] == 'zhangwei@corp.com'
+    names = store.names_for_prompt()
+    assert '张伟' in names and '老张' in names
+
+
+# ==================== API ====================
+def _client():
+    import app as app_mod
+    a = app_mod.app
+    a.config['TESTING'] = True
+    c = a.test_client()
+    with c.session_transaction() as s:
+        tok = 'contacts-test-token'
+        s['user_id'] = 1
+        s['user_name'] = 'smoke'
+        s['last_activity'] = time.time()
+        s['_csrf_token'] = tok
+    return c, {'X-CSRF-Token': tok}
+
+
+def test_api_contacts_crud_and_resolve(store, monkeypatch):
+    monkeypatch.setattr(ec, 'self_email_hint', lambda: '')
+    c, h = _client()
+    r = c.post('/api/email/contacts', json={'name': '张伟', 'email': 'zhangwei@corp.com', 'aliases': '老张,Wei'}, headers=h)
+    assert r.status_code == 200 and r.get_json()['status'] == 'success'
+    cid = r.get_json()['contact']['id']
+    r = c.get('/api/email/contacts?q=张威')
+    body = r.get_json()
+    assert r.status_code == 200 and body['status'] == 'success' and len(body['contacts']) == 1
+    # 解析同音字
+    r = c.post('/api/email/contacts/resolve', json={'text': '把 Santos 发给张威'}, headers=h)
+    b = r.get_json()
+    assert b['matched'] is True and b['recipients'][0]['email'] == 'zhangwei@corp.com'
+    # 修改
+    r = c.put('/api/email/contacts/' + cid, json={'favorite': True}, headers=h)
+    assert r.status_code == 200 and r.get_json()['contact']['favorite'] is True
+    # 删除
+    r = c.delete('/api/email/contacts/' + cid, headers=h)
+    assert r.status_code == 200 and c.get('/api/email/contacts').get_json()['count'] == 0
+
+
+def test_api_email_send_resolves_contact_name(store, monkeypatch):
+    store.add_contact('张伟', 'zhangwei@corp.com')
+    monkeypatch.setattr(ec, 'self_email_hint', lambda: '')
+    c, h = _client()
+    sent = {}
+
+    from services import mail_transport
+    monkeypatch.setattr(mail_transport, 'outlook_ready', lambda: True)
+    monkeypatch.setattr(mail_transport, 'smtp_ready', lambda cfg: False)
+
+    def fake_send(msg, recipients=None, cfg=None, timeout=25):
+        sent['to'] = msg['To']
+        sent['recipients'] = recipients
+        return {'ok': True, 'channel': 'outlook', 'message': '已通过 Outlook 发送'}
+
+    monkeypatch.setattr(mail_transport, 'send_mail', fake_send)
+    r = c.post('/api/email/send', json={'to': '张威', 'subject': '日报', 'body': '内容'}, headers=h)
+    b = r.get_json()
+    assert r.status_code == 200 and b['status'] == 'success'
+    assert sent['recipients'] == ['zhangwei@corp.com']
+    assert b['resolved_to'][0]['name'] == '张伟'
+    # 找不到的联系人 → 400 明确提示，不发出
+    sent.clear()
+    r = c.post('/api/email/send', json={'to': '路人甲', 'subject': '日报', 'body': '内容'}, headers=h)
+    assert r.status_code == 400 and '没找到' in r.get_json()['error'] and not sent
+
+
+def test_agent_send_email_and_search_tool_resolve_name(store, monkeypatch):
+    store.add_contact('张伟', 'zhangwei@corp.com')
+    monkeypatch.setattr(ec, 'self_email_hint', lambda: '')
+
+    from services import mail_transport
+    from services.agent_engine import ExecutionContext, tool_registry
+    from services.agent_tools import register_builtin_tools
+    sent = {}
+
+    def fake_send(msg, recipients=None, cfg=None, timeout=25):
+        sent['recipients'] = recipients
+        return {'ok': True, 'channel': 'outlook', 'message': 'ok'}
+
+    monkeypatch.setattr(mail_transport, 'send_mail', fake_send)
+    register_builtin_tools()
+    ctx = ExecutionContext(agent_id='agent_test', task='test')
+    ctx.data['user_id'] = 1
+    res = tool_registry.get('search_email_contacts').handler({'query': '张威'}, ctx)
+    assert res['count'] == 1 and res['contacts'][0]['email'] == 'zhangwei@corp.com'
+    res = tool_registry.get('send_email').handler({'to': '张威', 'subject': 'S', 'body': 'B'}, ctx)
+    assert res.get('sent') is True and sent['recipients'] == ['zhangwei@corp.com']
+    # 通讯录没有 → 返回可读错误，不发信
+    sent.clear()
+    res = tool_registry.get('send_email').handler({'to': '路人甲', 'subject': 'S', 'body': 'B'}, ctx)
+    assert 'error' in res and not sent
+
+
+def test_force_action_email_uses_contact_and_asks_when_missing(store, monkeypatch):
+    store.add_contact('张伟', 'zhangwei@corp.com')
+    monkeypatch.setattr(ec, 'self_email_hint', lambda: '')
+    from services import unified_agent as ua
+
+    ctx = ua._new_ctx('把 Santos 的稳定性问题发给张威', 1, {})
+    ctx.data['project_key'] = 'SANTOS'
+
+    # 通讯录里没有：不发信，直接反问
+    evs = list(ua._force_action(['email'], '把 Santos 的报告发给路人甲', 1, ctx, {'projects': ['SANTOS']}, None, '正文'))
+    final = [e for e in evs if e.get('type') == '_forced_final']
+    assert final and '没找到' in final[-1]['answer']
+
+    # 同音字能解析：走到确认环节，确认卡片里展示真实邮箱
+    gen = ua._force_action(['email'], '把 Santos 的报告发给张威', 1, ctx, {'projects': ['SANTOS']}, None, '正文')
+    evs = []
+    for ev in gen:
+        evs.append(ev)
+        if ev.get('type') == 'confirm':
+            break
+    gen.close()
+    conf = [e for e in evs if e.get('type') == 'confirm']
+    assert conf, evs
+    details = conf[0].get('details') or ''
+    assert 'zhangwei@corp.com' in details and '张伟' in details
+    ua.drop_confirmation(conf[0].get('confirm_id'))
+
+
+def test_speech_prompt_includes_contact_names(store, monkeypatch):
+    store.add_contact('张伟', 'zhangwei@corp.com')
+    from services import speech
+    assert '张伟' in speech._contact_words()
+
+
+def test_settings_page_has_contacts_section():
+    with open('templates/settings.html', encoding='utf-8') as fh:
+        html = fh.read()
+    assert 'id="sec-contacts"' in html and 'email_contacts.js' in html
+    assert 'ecSave' in html and 'ecImportOutlook' in html

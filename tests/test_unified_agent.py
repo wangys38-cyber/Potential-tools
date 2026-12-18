@@ -340,7 +340,11 @@ def test_force_email_runs_when_model_never_calls_tools(monkeypatch):
     assert [s['action'] for s in fin['steps']] == ['query_cr_status', 'send_email']
 
 
-def test_force_email_asks_for_recipient_when_missing(monkeypatch):
+def test_force_email_asks_for_recipient_when_missing(monkeypatch, tmp_path):
+    # 隔离真实通讯录与配置：没有任何「我的邮箱」，应反问收件人
+    monkeypatch.setenv('PT_EMAIL_CONTACTS_FILE', str(tmp_path / 'empty_contacts.json'))
+    from services import email_contacts as _ec
+    monkeypatch.setattr(_ec, 'self_email_hint', lambda: '')
     monkeypatch.setattr(kb_agent, '_intent_hint',
                         lambda q: {'tools': ['query_cr_status'], 'key': 'EKSANTOS'})
     called = {'n': 0}
