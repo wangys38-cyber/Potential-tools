@@ -80,3 +80,9 @@ def test_desktop_launcher_contract():
     assert 'frameless=True' in src and 'on_top=True' in src and 'easy_drag=False' in src
     assert "webview.create_window(" in src
     assert 'try:\n        import webview' in src or 'import webview' in src
+    # 窗口默认更紧凑 + 任务栏/桌面图标
+    assert 'DEFAULT_SIZE = (360, 520)' in src
+    assert 'agent.ico' in src and '_apply_window_chrome' in src
+    assert 'pt-float-icon' in open('templates/knowledge_base.html', encoding='utf-8').read()
+    import os
+    assert os.path.exists('static/desktop/agent.ico') and os.path.exists('static/desktop/agent.png')

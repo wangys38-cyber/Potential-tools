@@ -22,8 +22,9 @@ import urllib.request
 ROOT = os.path.dirname(os.path.abspath(__file__))
 BASE_URL = os.environ.get('PT_DESKTOP_BASE', 'http://127.0.0.1:5000').rstrip('/')
 TOKEN_FILE = 'desktop_token.json'
-SIZES = [(420, 680), (560, 780), (780, 900)]
-DEFAULT_SIZE = (420, 680)
+SIZES = [(360, 520), (440, 640), (560, 780)]
+DEFAULT_SIZE = (360, 520)
+ICON_PATH = os.path.join(ROOT, 'static', 'desktop', 'agent.ico')
 
 
 def _runtime_dir():
@@ -164,8 +165,43 @@ class FloatingApi:
             _log('关闭失败: %s' % e)
 
 
+def _apply_window_chrome(window):
+    """给无边框窗口设置任务栏图标 + Win11 圆角。"""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+        ctrl = window.native.webview
+        hwnd_ctrl = int(ctrl.Handle.ToInt64())
+        user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
+        user32.GetAncestor.restype = wintypes.HWND
+        hwnd = user32.GetAncestor(hwnd_ctrl, 2)  # GA_ROOT
+        if not hwnd:
+            return
+        if os.path.exists(ICON_PATH):
+            IMAGE_ICON, LR_LOADFROMFILE, WM_SETICON = 1, 0x10, 0x80
+            user32.LoadImageW.argtypes = [wintypes.HINSTANCE, wintypes.LPCWSTR, wintypes.UINT,
+                                          ctypes.c_int, ctypes.c_int, wintypes.UINT]
+            user32.LoadImageW.restype = wintypes.HANDLE
+            user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+            user32.SendMessageW.restype = wintypes.LPARAM
+            hsmall = user32.LoadImageW(0, ICON_PATH, IMAGE_ICON, 16, 16, LR_LOADFROMFILE)
+            hbig = user32.LoadImageW(0, ICON_PATH, IMAGE_ICON, 32, 32, LR_LOADFROMFILE)
+            if hsmall:
+                user32.SendMessageW(hwnd, WM_SETICON, 0, hsmall)
+            if hbig:
+                user32.SendMessageW(hwnd, WM_SETICON, 1, hbig)
+        try:  # Win11 圆角（旧系统忽略）
+            prefer = ctypes.c_int(2)  # DWMWCP_ROUND
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(prefer), 4)
+        except Exception:
+            pass
+    except Exception as e:
+        _log('设置窗口图标/圆角失败: %s' % e)
+
+
 def _configure_webview(window):
-    """在 UI 线程上配置 WebView2：自动放行麦克风权限、去掉默认右键菜单与状态栏。"""
+    """在 UI 线程上配置 WebView2：自动放行麦克风权限、去掉默认右键菜单与状态栏、设置图标。"""
     try:
         from System import Action
         ctrl = window.native.webview
@@ -194,6 +230,7 @@ def _configure_webview(window):
                 pass
         except Exception as e:
             _log('WebView2 配置失败（麦克风按默认策略）: %s' % e)
+        _apply_window_chrome(window)
 
     try:
         ctrl.Invoke(Action(_apply))
@@ -236,7 +273,7 @@ def main():
         easy_drag=False,
         on_top=True,
         resizable=True,
-        min_size=(340, 480),
+        min_size=(300, 400),
         background_color='#0b0d14',
         js_api=api,
     )
