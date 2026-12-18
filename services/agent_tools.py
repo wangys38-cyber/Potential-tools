@@ -878,7 +878,7 @@ def register_builtin_tools():
 
     tool_registry.register(Tool(
         name='send_email',
-        description='发送邮件给指定收件人（收件人可以是邮箱地址，也可以是邮件通讯录里的姓名/昵称，系统会自动查通讯录并支持同音字），支持发送状态报告',
+        description='发送邮件给指定收件人（收件人可以是邮箱地址，也可以是邮件通讯录里的姓名/昵称，系统会自动查通讯录并支持同音字），支持发送状态报告。邮件一律通过本机已登录的 Outlook 发送（Outlook 没开会自动拉起），发送成功后请在回答里说明「已通过本机 Outlook 发送」',
         parameters={
             'type': 'object',
             'properties': {

@@ -158,19 +158,35 @@ def send_via_outlook(mime_msg, cfg=None):
         return False, str(exc)
 
 
+def allow_smtp_fallback(cfg=None):
+    """公共邮箱 SMTP 兜底是否启用。
+
+    默认关闭（v13.3.32 起）：邮件一律走本机已登录的 Outlook，
+    不允许悄悄改用公共邮箱发出去。需要兜底时在设置页显式勾选。
+    """
+    cfg = cfg or {}
+    return bool(cfg.get('allow_smtp_fallback', False))
+
+
 def send_mail(mime_msg, recipients=None, cfg=None, timeout=25):
-    """统一发信：本机已登录的 Outlook 优先 → 不可用/失败时才用公共邮箱 SMTP 兜底。
+    """统一发信：本机已登录的 Outlook 优先；默认不再自动改用公共邮箱。
 
     返回 dict: {'ok': bool, 'channel': 'outlook'|'smtp'|'', 'message': str, 'smtp_error': str}
-    smtp_error 仅在备用 SMTP 也失败时填入其错误原因。
     """
     cfg = get_smtp_config() if cfg is None else (cfg or {})
-    outlook_err = ''
     ok, omsg = send_via_outlook(mime_msg, cfg)
     if ok:
         return {'ok': True, 'channel': 'outlook', 'message': omsg, 'smtp_error': ''}
     outlook_err = f'本机 Outlook 发送失败（{omsg}）' if outlook_ready() else omsg
-    logger.warning('本机 Outlook 不可用，改用公共邮箱 SMTP 兜底: %s', outlook_err)
+    logger.warning('本机 Outlook 发送失败: %s', outlook_err)
+
+    if not allow_smtp_fallback(cfg):
+        return {
+            'ok': False,
+            'channel': '',
+            'message': f'{outlook_err}；公共邮箱兜底已关闭，邮件未发出（设置页可开启兜底）',
+            'smtp_error': '',
+        }
 
     if smtp_ready(cfg):
         try:

@@ -119,6 +119,7 @@ def test_send_reminders_uses_one_message_per_owner(monkeypatch, tmp_path):
         'smtp_host': 'smtp.example.com', 'smtp_port': 2525,
         'username': 'sender@example.com', 'from_name': 'Potential Tools',
         'password': base64.b64encode(b'secret').decode('utf-8'),
+        'allow_smtp_fallback': True,
     }
     monkeypatch.setattr(cr_reminder.db, 'get_config',
                         lambda key, *a, **k: smtp_cfg if key == 'smtp_mail_config' else {})

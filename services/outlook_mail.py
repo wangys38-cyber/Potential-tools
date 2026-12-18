@@ -121,6 +121,87 @@ def _collect(mime_msg):
     return html_body, text_body, inline_images, attachments
 
 
+def _find_outlook_exe():
+    """定位经典 Outlook（OUTLOOK.EXE）的安装路径；找不到返回空串。
+
+    注意：Windows 11 的「新版 Outlook」（olk.exe）不支持 COM 自动化，
+    只有 Office 自带的经典 Outlook 才能被 Dispatch 借用发信。
+    """
+    if os.name != 'nt':
+        return ''
+    try:
+        import winreg
+        for root in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+            try:
+                key = winreg.OpenKey(
+                    root, r'SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\OUTLOOK.EXE')
+                try:
+                    path = winreg.QueryValue(key, None)
+                finally:
+                    key.Close()
+                if path:
+                    path = str(path).strip('"')
+                    if path and os.path.exists(path):
+                        return path
+            except OSError:
+                continue
+    except Exception:
+        logger.debug('读取 Outlook 安装路径失败', exc_info=True)
+    for path in (
+        r'C:\Program Files\Microsoft Office\root\Office16\OUTLOOK.EXE',
+        r'C:\Program Files (x86)\Microsoft Office\root\Office16\OUTLOOK.EXE',
+        r'C:\Program Files\Microsoft Office\Office16\OUTLOOK.EXE',
+        r'C:\Program Files (x86)\Microsoft Office\Office16\OUTLOOK.EXE',
+    ):
+        if os.path.exists(path):
+            return path
+    return ''
+
+
+def _launch_outlook():
+    """后台拉起经典 Outlook（不抢焦点）。返回 (是否已发出启动命令, 说明)。"""
+    exe = _find_outlook_exe()
+    if not exe:
+        return False, '本机没有经典 Outlook（OUTLOOK.EXE）；新版 Outlook 不支持 COM 发信'
+    try:
+        import subprocess
+        flags = 0
+        if hasattr(subprocess, 'DETACHED_PROCESS'):
+            flags = subprocess.DETACHED_PROCESS | getattr(subprocess, 'CREATE_NEW_PROCESS_GROUP', 0)
+        subprocess.Popen([exe, '/recycle'], close_fds=True, creationflags=flags)
+        logger.info('经典 Outlook 未运行，已自动启动：%s', exe)
+        return True, exe
+    except Exception as exc:
+        logger.warning('自动启动经典 Outlook 失败：%s', exc)
+        return False, str(exc)
+
+
+def _connect_outlook(wait=45):
+    """拿到 Outlook COM 应用；未运行则自动拉起经典客户端并轮询重连。
+
+    :raises OutlookMailError: 连不上时给出可直接展示的中文原因
+    """
+    import win32com.client
+    try:
+        return win32com.client.Dispatch('Outlook.Application')
+    except Exception as first_exc:
+        launched, info = _launch_outlook()
+        if not launched:
+            raise OutlookMailError(
+                '无法连接本机 Outlook 客户端（%s）。%s，请手动打开 Outlook 并确认账号已登录' % (first_exc, info))
+        deadline = time.time() + max(5, int(wait))
+        last_exc = first_exc
+        while time.time() < deadline:
+            time.sleep(2)
+            try:
+                return win32com.client.Dispatch('Outlook.Application')
+            except Exception as exc:
+                last_exc = exc
+        raise OutlookMailError(
+            '已尝试自动启动经典 Outlook，但 %d 秒内仍未连上（%s）。请手动打开 Outlook 并确认账号已登录'
+            % (wait, last_exc))
+
+
 def available():
     """本机是否具备 Outlook COM 通道（Windows + pywin32）"""
     if os.name != 'nt':
@@ -146,7 +227,7 @@ def list_accounts():
         except Exception:
             co_initialized = False
         try:
-            outlook = win32com.client.Dispatch('Outlook.Application')
+            outlook = _connect_outlook()
             accounts = outlook.GetNamespace('MAPI').Accounts
             out = []
             for idx in range(1, accounts.Count + 1):
@@ -188,7 +269,7 @@ def list_contacts(limit=800):
             co_initialized = False
         outlook = None
         try:
-            outlook = win32com.client.Dispatch('Outlook.Application')
+            outlook = _connect_outlook(wait=30)
             ns = outlook.GetNamespace('MAPI')
             folder = ns.GetDefaultFolder(10)
             items = folder.Items
@@ -284,12 +365,17 @@ def send_mime_via_outlook(mime_msg):
             co_initialized = False
 
         try:
-            outlook = win32com.client.Dispatch('Outlook.Application')
-            mail = outlook.CreateItem(OL_MAIL_ITEM)
+            outlook = _connect_outlook()
+        except OutlookMailError:
+            raise
         except Exception as exc:
             raise OutlookMailError(
                 '无法连接本机 Outlook 客户端（%s）。请先打开 Outlook 并确认账号已登录' % exc
             )
+        try:
+            mail = outlook.CreateItem(OL_MAIL_ITEM)
+        except Exception as exc:
+            raise OutlookMailError('本机 Outlook 无法新建邮件（%s）' % exc)
 
         # 发件人：Outlook 只允许用「已配置在客户端里的账号」发信。
         # 若邮件头里的 From 正好是某个已登录账号，就用 SendUsingAccount 指定它；否则沿用默认账号。

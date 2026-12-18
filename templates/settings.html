@@ -175,7 +175,7 @@
                     </h2>
                     <span id="smtpConfigStatus" class="st-inline-state"></span>
                 </div>
-                <p class="st-desc">邮件默认通过本机已登录的 Outlook 发送；下面的公共邮箱 SMTP 作为备用通道，仅在 Outlook 不可用时启用。</p>
+                <p class="st-desc">邮件一律通过本机已登录的 Outlook 发送；下面的公共邮箱 SMTP 默认只做备份，不勾选「允许兜底」就绝不会偷偷用它发信。</p>
             </div>
 
             <div id="smtpConfigForm">
@@ -209,7 +209,11 @@
                     <input type="checkbox" id="smtpUseTls" checked>
                     <span>使用 TLS 加密</span>
                 </label>
-                <p class="st-hint" id="smtpOutlookHint">本机 Outlook 可用：所有邮件优先通过本机已登录的 Outlook 发送（借用 Outlook 自己的登录态，邮件真实送达）；Outlook 不可用或发送失败时，才自动改用下方配置的公共邮箱 SMTP。</p>
+                <label class="st-check">
+                    <input type="checkbox" id="smtpAllowFallback">
+                    <span>本机 Outlook 发不出去时，允许改用下面的公共邮箱 SMTP 兜底</span>
+                </label>
+                <p class="st-hint" id="smtpOutlookHint">本机 Outlook 可用：所有邮件都通过本机已登录的 Outlook 发送（Outlook 没开时会自动拉起经典 Outlook）。兜底默认关闭，发不出去会直接报错，不会偷偷换通道。</p>
 
                 <div class="st-actions">
                     <button class="btn btn-primary" onclick="saveSmtpConfig()">保存备用 SMTP 配置</button>

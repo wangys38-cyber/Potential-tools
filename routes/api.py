@@ -620,6 +620,8 @@ def create_api_blueprint(base_dir, static_version):
 
             'outlook_primary': True,
 
+            'allow_smtp_fallback': mail_transport.allow_smtp_fallback(cfg),
+
             'outlook_available': mail_transport.outlook_ready()
 
         })
@@ -651,6 +653,16 @@ def create_api_blueprint(base_dir, static_version):
         cfg['from_name'] = (data.get('from_name') or '').strip()
 
         cfg['use_tls'] = bool(data.get('use_tls', True))
+
+        if 'allow_smtp_fallback' in data:
+
+            # 默认关闭：邮件只走本机 Outlook，避免悄悄用公共邮箱发出去
+
+            cfg['allow_smtp_fallback'] = bool(data.get('allow_smtp_fallback'))
+
+        else:
+
+            cfg['allow_smtp_fallback'] = bool(cfg.get('allow_smtp_fallback', False))
 
         new_pw = data.get('password') or ''
 
