@@ -1911,8 +1911,8 @@ def tts():
         if not text:
             return jsonify({"status": "error", "error": "文本为空"}), 400
         from services import tts as tts_svc
-        # 朗读稿润色：下划线 / 箭头 / 斜杠 / Markdown 残留统一整理成正常口读文本
-        audio = tts_svc.synthesize(tts_svc.speech_text(text), data.get('voice') or '')
+        # 朗读稿润色统一在 synthesize() 内部做一次（路由不再重复 speech_text，省一层正则）
+        audio = tts_svc.synthesize(text, data.get('voice') or '')
         if not audio:
             return jsonify({"status": "error", "error": "语音合成失败"}), 500
         resp = Response(audio, mimetype='audio/mpeg')

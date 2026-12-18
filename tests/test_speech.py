@@ -118,7 +118,7 @@ def test_tts_endpoint_and_voice_mapping(monkeypatch):
     r = c.post('/knowledge-base/api/tts', headers=h, json={'text': '你好 Santos', 'voice': 'xiaoxiao'})
     assert r.status_code == 200 and r.data == b'ID3fake-mp3-bytes'
     assert r.mimetype == 'audio/mpeg'
-    assert seen['text'] == '你好 Santos。' and seen['voice'] == 'xiaoxiao'
+    assert seen['text'] == '你好 Santos' and seen['voice'] == 'xiaoxiao'
 
     def boom(text, voice=''):
         raise RuntimeError('网络不可用')
@@ -324,3 +324,58 @@ def test_streaming_tts_starts_on_first_token():
     # 长句在逗号/冒号处先切段，首句更快出声；表格行/代码块不乱切
     assert "ch === '，' || ch === '：'" in html
     assert "trimmed.charAt(0) === '|'" in html and "match(/```/g)" in html
+
+
+# ==================== v13.3.25 语音链路性能 + 准确性 ====================
+
+def test_tts_speech_text_strips_thousands_separator():
+    from services import tts as tts_svc
+    out = tts_svc.speech_text('总 Bug 10,153，解决率 96.6%')
+    assert '10153' in out and '10,153' not in out
+    # 非千分位的逗号（列表/范围）不动
+    assert '1,2,3' in tts_svc.speech_text('编号 1,2,3')
+
+
+def test_asr_two_pass_decoding_uses_beam1_then_retries_low_confidence(monkeypatch):
+    calls = []
+
+    class Seg:
+        def __init__(self, text, alp):
+            self.text = text
+            self.no_speech_prob = 0.05
+            self.avg_logprob = alp
+
+    class FakeModel:
+        def __init__(self, by_beam):
+            self.by_beam = by_beam
+
+        def transcribe(self, path, **kw):
+            calls.append(kw.get('beam_size'))
+            return iter(self.by_beam[kw.get('beam_size')]), None
+
+    monkeypatch.setattr(speech, '_decode_16k', lambda p: None)
+    # 1) 高置信：只跑 beam=1，不再跑 beam=3
+    monkeypatch.setattr(speech, 'get_model', lambda: FakeModel({
+        1: [Seg('Santos 最近七天有几个 Blocker', -0.15)], 3: [Seg('不该走到这里', -0.1)]}))
+    assert speech.transcribe('x.wav') == 'Santos 最近七天有几个 Blocker'
+    assert calls == [1]
+    # 2) 低置信：beam=1 后用 beam=3 复算，并采用复算结果
+    calls.clear()
+    monkeypatch.setattr(speech, 'get_model', lambda: FakeModel({
+        1: [Seg('三朝最近有啥问题', -0.9)], 3: [Seg('Santos 最近七天的未解决 CR', -0.2)]}))
+    assert speech.transcribe('x.wav') == 'Santos 最近七天的未解决 CR'
+    assert calls == [1, 3]
+
+
+def test_hotword_fixes_arceau_full_variants():
+    assert speech.apply_hotword_fixes('阿尔索莱特的状态') == 'Arceau Lite的状态'
+    assert speech.apply_hotword_fixes('阿索莱特的状态') == 'Arceau Lite的状态'
+    assert speech.apply_hotword_fixes('阿所来特的状态') == 'Arceau Lite的状态'
+
+
+def test_stream_tts_prefetches_next_chunk_and_aborts_cleanly():
+    with open('templates/knowledge_base.html', encoding='utf-8') as f:
+        html = f.read()
+    assert 'function prefetchNext(' in html and 'prefetchNext(2)' in html
+    assert "new AbortController()" in html and 'ac.abort()' in html
+    assert 'item.p.catch(function() {})' in html

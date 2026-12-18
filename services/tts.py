@@ -27,7 +27,7 @@ VOICES = {
 }
 RATE = '+6%'
 MAX_CHARS = 1500
-_CACHE_MAX = 64
+_CACHE_MAX = 128
 
 _cache: 'OrderedDict[str, bytes]' = OrderedDict()
 _cache_lock = threading.Lock()
@@ -111,6 +111,8 @@ def speech_text(text: str) -> str:
     s = '\n'.join(lines)
     # 日期：2026-12-18 → 2026年12月18日
     s = re.sub(r'(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})', r'\1年\2月\3日', s)
+    # 千分位逗号：10,153 → 10153（否则中文语音会把逗号读成停顿「10，153」）
+    s = re.sub(r'(?<=\d),(?=\d{3}(?!\d))', '', s)
     # 下划线：不再读「下划线」
     s = re.sub(r'([0-9A-Za-z\u4e00-\u9fff])_+([0-9A-Za-z\u4e00-\u9fff])', r'\1 \2', s)
     s = re.sub(r'_+', ' ', s)

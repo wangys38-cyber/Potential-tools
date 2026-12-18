@@ -30,13 +30,19 @@ logger = logging.getLogger(__name__)
 _MODEL_NAME = os.environ.get('PT_KB_WHISPER_MODEL', 'large-v3-turbo').strip() or 'large-v3-turbo'
 _INITIAL_PROMPT = (
     '以下是关于智能手表项目的中文提问，可能出现 Santos、Arceau Lite、Pasha、Atlas、Harmony、Andes、Qira、Moto、'
-    'CR、Bug、Blocker、Critical、EBL、DOU、bring up、CP0、CP1、MR0、ODM、固件、版本、稳定性、新增、解决、'
-    '续航、功耗、日报、周报 等词。'
+    'Juste、CR、Bug、Blocker、Critical、Major、EBL、DOU、bring up、CP0、CP1、MR0、ODM、NFC、OTA、固件、版本、稳定性、'
+    '新增、解决、续航、功耗、日报、周报、纪要、计划、邮件、知识库 等词。'
 )
 _HOTWORDS = (
-    'Santos Arceau Lite Pasha Atlas Harmony Andes Qira Moto CR Bug Blocker Critical '
-    'EBL DOU bring up CP0 CP1 MR0 ODM 桑托斯'
+    'Santos Arceau Lite Pasha Atlas Harmony Andes Qira Moto Juste CR Bug Blocker Critical Major '
+    'EBL DOU bring up CP0 CP1 MR0 ODM NFC OTA 桑托斯 日报 周报 纪要 计划 邮件'
 )
+# 两遍解码：先用贪心（beam=1）快速出字；平均对数概率偏低 / 结果过短时再用 beam=3 复算，
+# 常见清晰语音更快，含糊的长句仍然拿高准确率结果。
+_BEAM_FAST = 1
+_BEAM_ACCURATE = 3
+_RETRY_LOGP = -0.45
+_RETRY_MIN_CHARS = 4
 
 _model = None
 _lock = threading.Lock()
@@ -57,7 +63,7 @@ _FIX_RULES = [
     (re.compile(r'[桑森圣三]托[斯寺士特司]|三特斯|桑特斯|桑托司'), 'Santos'),
     # 「三朝 / 三超 / 三潮」：whisper 听快读的 Santos 常落的同音字
     (re.compile(r'三\s*[朝超潮巢]'), 'Santos'),
-    (re.compile(r'阿\s*[索搜所]\s*[莱利来]\s*特|阿[尔]?索\s*lite', re.IGNORECASE), 'Arceau Lite'),
+    (re.compile(r'(?:阿|阿尔)[索搜所]\s*[莱利来]\s*特|阿[尔]?索\s*lite', re.IGNORECASE), 'Arceau Lite'),
     (re.compile(r'(?:阿索|阿尔索|阿搜|艾索)(?!\s*[A-Za-z])'), 'Arceau'),
     (re.compile(r'普拉萨|帕莎|普沙|帕萨'), 'Pasha'),
     (re.compile(r'阿特[拉勒]斯|亚特拉斯'), 'Atlas'),
@@ -204,18 +210,15 @@ def _decode_16k(path: str):
         return None
 
 
-def transcribe(path: str) -> str:
-    """把音频文件转成文字；没识别到 / 只有幻觉字幕返回空串。"""
-    model = get_model()
-    arr = _decode_16k(path)
-    src = arr if arr is not None else path
+def _decode_pass(model, src, beam: int):
+    """跑一遍解码，返回 (文本, 平均对数概率)；低置信片段在这里丢弃。"""
     segments, _info = model.transcribe(
-        src, language='zh', beam_size=3, temperature=0.0,
+        src, language='zh', beam_size=beam, temperature=0.0,
         vad_filter=True, vad_parameters={'min_silence_duration_ms': 400},
         initial_prompt=_INITIAL_PROMPT, hotwords=_HOTWORDS,
         condition_on_previous_text=False, without_timestamps=True,
     )
-    kept = []
+    kept, logps = [], []
     for seg in segments:
         t = getattr(seg, 'text', '') or ''
         if not t.strip():
@@ -226,7 +229,32 @@ def transcribe(path: str) -> str:
         if nsp > 0.6 and alp < -0.6:
             continue
         kept.append(t)
+        logps.append(float(alp))
     text = clean_text(''.join(kept))
+    return text, (sum(logps) / len(logps) if logps else 0.0)
+
+
+def transcribe(path: str) -> str:
+    """把音频文件转成文字；没识别到 / 只有幻觉字幕返回空串。
+
+    两遍解码：先 beam=1 贪心快出字；平均对数概率偏低或结果过短，再 beam=3 复算一遍。
+    """
+    import time as _time
+    model = get_model()
+    arr = _decode_16k(path)
+    src = arr if arr is not None else path
+    _t0 = _time.time()
+    text, logp = _decode_pass(model, src, _BEAM_FAST)
+    if not text or logp < _RETRY_LOGP or len(text) < _RETRY_MIN_CHARS:
+        _t1 = _time.time()
+        _first_logp = logp
+        text2, logp2 = _decode_pass(model, src, _BEAM_ACCURATE)
+        logger.info('语音识别两遍解码: 首遍 %.2fs(logp=%.2f) 复算 %.2fs(logp=%.2f)',
+                    _t1 - _t0, _first_logp, _time.time() - _t1, logp2)
+        if text2:
+            text, logp = text2, logp2
+    else:
+        logger.info('语音识别一次通过: %.2fs(logp=%.2f)', _time.time() - _t0, logp)
     if text and len(text) <= 40 and _HALLUCINATION_RE.search(text):
         return ''
     return polish_transcript(text)

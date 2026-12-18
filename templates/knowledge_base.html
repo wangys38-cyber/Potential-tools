@@ -1638,7 +1638,8 @@ function _startStreamTts() {
     const toggle = document.getElementById('ttsToggle');
     _ttsBtn = toggle || null;
     if (toggle) toggle.classList.add('speaking');
-    const q = [];
+    const q = [];              // { text, p: Promise<Blob>|null }
+    const ac = (typeof AbortController !== 'undefined') ? new AbortController() : null;
     let buf = '', closed = false, active = false, fallback = false, spoken = false, cleaned = false;
 
     function finish() {
@@ -1661,45 +1662,62 @@ function _startStreamTts() {
         try { window.speechSynthesis.speak(u); } catch (e) { done(); }
     }
 
+    function fetchBlob(item) {
+        if (!item.p) {
+            item.p = fetch('/knowledge-base/api/tts', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ text: item.text }),
+                signal: ac ? ac.signal : undefined
+            }).then(function(r) { if (!r.ok) throw new Error('tts ' + r.status); return r.blob(); });
+            // 预取的 promise 可能没人 await（用户停止/取消），先挂个空 catch 避免未处理拒绝
+            item.p.catch(function() {});
+        }
+        return item.p;
+    }
+    // 预取：当前句在播 / 在合成时，下一句提前向服务端要语音，句子之间衔接更顺
+    function prefetchNext(limit) {
+        if (fallback) return;
+        for (let i = 0; i < q.length && i < (limit || 2); i++) fetchBlob(q[i]);
+    }
+
     function pump() {
         if (gen !== _ttsGen || active || cleaned) return;
         if (!q.length) { if (closed) finish(); return; }
-        const text = q.shift();
+        const item = q.shift();
         active = true;
-        if (fallback) { speakFallback(text); return; }
-        fetch('/knowledge-base/api/tts', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ text: text })
-        }).then(function(r) { if (!r.ok) throw new Error('tts ' + r.status); return r.blob(); })
-          .then(function(blob) {
-              if (gen !== _ttsGen) return;
-              const url = URL.createObjectURL(blob);
-              _ttsUrls.push(url);
-              const a = new Audio(url);
-              _ttsAudio = a;
-              a.onended = function() { if (gen !== _ttsGen) return; active = false; pump(); };
-              a.onerror = function() { if (gen !== _ttsGen) return; active = false; pump(); };
-              const p = a.play();
-              if (p && p.catch) p.catch(function() {
-                  if (gen !== _ttsGen) return;
-                  // 浏览器拦截自动播放：停止本次播报，回答落地后仍可手动点朗读
-                  q.length = 0; closed = true; active = false; finish();
-              });
-          }).catch(function() {
-              if (gen !== _ttsGen) return;
-              // 服务端语音不可用 → 回退浏览器自带语音，后续片段继续走回退
-              fallback = true; q.unshift(text); active = false; pump();
-          });
+        prefetchNext(1);
+        if (fallback) { speakFallback(item.text); return; }
+        fetchBlob(item).then(function(blob) {
+            if (gen !== _ttsGen) return;
+            const url = URL.createObjectURL(blob);
+            _ttsUrls.push(url);
+            const a = new Audio(url);
+            _ttsAudio = a;
+            a.onended = function() { if (gen !== _ttsGen) return; active = false; pump(); };
+            a.onerror = function() { if (gen !== _ttsGen) return; active = false; pump(); };
+            const p = a.play();
+            if (p && p.catch) p.catch(function() {
+                if (gen !== _ttsGen) return;
+                // 浏览器拦截自动播放：停止本次播报，回答落地后仍可手动点朗读
+                q.length = 0; closed = true; active = false; finish();
+            });
+        }).catch(function() {
+            if (gen !== _ttsGen) return;
+            // 服务端语音不可用 → 回退浏览器自带语音，后续片段继续走回退
+            fallback = true; q.unshift(item); active = false; pump();
+        });
     }
 
     function pushPieces() {
         const parts = _ttsExtractPieces(buf, closed);
         const pieces = parts[0];
         buf = parts[1];
+        let added = false;
         pieces.forEach(function(p) {
             const s = mdToSpeech(p).trim();
-            if (s) { q.push(s); spoken = true; }
+            if (s) { q.push({ text: s, p: null }); spoken = true; added = true; }
         });
+        if (added) prefetchNext(2);
         if (pieces.length) pump();
         if (closed && !q.length && !active) finish();
     }
@@ -1708,7 +1726,11 @@ function _startStreamTts() {
         feed: function(delta) { if (closed) return; buf += String(delta || ''); pushPieces(); },
         close: function() { if (closed) return; closed = true; pushPieces(); if (!active && !q.length) finish(); },
         spoke: function() { return spoken; },
-        cancel: function() { closed = true; q.length = 0; if (toggle) toggle.classList.remove('speaking'); }
+        cancel: function() {
+            closed = true; q.length = 0;
+            if (ac) { try { ac.abort(); } catch (e) {} }
+            if (toggle) toggle.classList.remove('speaking');
+        }
     };
     _ttsStream = api;
     return api;
