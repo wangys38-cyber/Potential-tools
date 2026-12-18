@@ -1366,6 +1366,7 @@ document.addEventListener('DOMContentLoaded', syncTtsToggle);
 
 function stopTts() {
     _ttsGen++;
+    if (typeof _ttsCleanup === 'function') _ttsCleanup();
     if (_ttsSupported()) { try { window.speechSynthesis.cancel(); } catch (e) {} }
     if (_ttsBtn) { _ttsBtn.classList.remove('speaking'); _ttsBtn = null; }
 }
@@ -1413,35 +1414,98 @@ function _ttsChunks(text, maxLen) {
     return out;
 }
 
+/* ---------- 语音播报：优先服务端神经语音（edge-tts，自然度接近真人），失败回退浏览器自带语音 ---------- */
+let _ttsAudio = null;   // 当前正在播放的 Audio
+let _ttsUrls = [];      // 需 revoke 的 blob URL
+
+function _ttsCleanup() {
+    if (_ttsAudio) { try { _ttsAudio.onended = null; _ttsAudio.onerror = null; _ttsAudio.pause(); } catch (e) {} _ttsAudio = null; }
+    _ttsUrls.forEach(function(u) { try { URL.revokeObjectURL(u); } catch (e) {} });
+    _ttsUrls = [];
+}
+function _ttsIsPlaying() {
+    return !!(_ttsAudio && !_ttsAudio.paused) || (_ttsSupported() && window.speechSynthesis.speaking);
+}
+
 function speakAnswer(btn) {
-    if (!_ttsSupported()) { alert('当前浏览器不支持语音播报'); return; }
     const msg = btn.closest('.kb-msg');
     if (!msg) return;
-    if (_ttsBtn === btn && window.speechSynthesis.speaking) { stopTts(); return; }
+    if (_ttsBtn === btn && _ttsIsPlaying()) { stopTts(); return; }
     stopTts();
     let raw = msg._raw || '';
     if (!raw) { const b = msg.querySelector('.kb-bubble'); raw = b ? b.innerText : ''; }
     const text = mdToSpeech(raw);
     if (!text) return;
-    const chunks = _ttsChunks(text);
+    const chunks = _ttsChunks(text, 180);
+    if (!chunks.length) return;
     const gen = ++_ttsGen;
     _ttsBtn = btn;
     btn.classList.add('speaking');
-    const voice = _pickZhVoice();
+    const finish = function() {
+        if (gen !== _ttsGen) return;
+        _ttsCleanup();
+        if (_ttsBtn) _ttsBtn.classList.remove('speaking');
+        _ttsBtn = null;
+    };
+
+    // 逐块向服务端要语音：当前块在播时预取下一块，衔接更顺
+    const blobs = new Array(chunks.length);
+    function fetchChunk(i) {
+        if (i >= chunks.length) return null;
+        if (!blobs[i]) {
+            blobs[i] = fetch('/knowledge-base/api/tts', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ text: chunks[i] })
+            }).then(function(r) { if (!r.ok) throw new Error('tts ' + r.status); return r.blob(); });
+            blobs[i].catch(function() {});
+        }
+        return blobs[i];
+    }
+
     let i = 0;
+    function playNext() {
+        if (gen !== _ttsGen) return;
+        if (i >= chunks.length) { finish(); return; }
+        const idx = i++;
+        fetchChunk(idx + 1);
+        fetchChunk(idx).then(function(blob) {
+            if (gen !== _ttsGen) return;
+            const url = URL.createObjectURL(blob);
+            _ttsUrls.push(url);
+            const a = new Audio(url);
+            _ttsAudio = a;
+            a.onended = function() { if (gen !== _ttsGen) return; playNext(); };
+            a.onerror = function() { if (gen !== _ttsGen) return; playNext(); };
+            const p = a.play();
+            if (p && p.catch) p.catch(function() {
+                // 自动播放被浏览器拦截：不报错，保留按钮高亮让用户再点一次
+                if (gen !== _ttsGen) return;
+                finish();
+            });
+        }).catch(function() {
+            // 服务端语音不可用（断网 / 接口异常）→ 回退浏览器自带 speechSynthesis
+            if (gen !== _ttsGen) return;
+            _speakFallback(chunks.slice(idx).join(''), gen, finish);
+        });
+    }
+    playNext();
+}
+
+// 回退：浏览器自带语音（机械但离线可用）
+function _speakFallback(text, gen, finish) {
+    if (!_ttsSupported()) { finish(); return; }
+    const parts = _ttsChunks(text, 150);
+    const voice = _pickZhVoice();
+    let j = 0;
     const next = function() {
         if (gen !== _ttsGen) return;
-        if (i >= chunks.length) {
-            if (_ttsBtn) _ttsBtn.classList.remove('speaking');
-            _ttsBtn = null;
-            return;
-        }
-        const u = new SpeechSynthesisUtterance(chunks[i++]);
+        if (j >= parts.length) { finish(); return; }
+        const u = new SpeechSynthesisUtterance(parts[j++]);
         u.lang = 'zh-CN'; u.rate = 1.08; u.pitch = 1;
         if (voice) u.voice = voice;
         u.onend = next;
         u.onerror = next;
-        try { window.speechSynthesis.speak(u); } catch (e) { stopTts(); }
+        try { window.speechSynthesis.speak(u); } catch (e) { finish(); }
     };
     try { window.speechSynthesis.resume(); } catch (e) {}
     next();

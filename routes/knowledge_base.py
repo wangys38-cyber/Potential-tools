@@ -1848,6 +1848,26 @@ def speech_to_text():
                 pass
 
 
+@kb_bp.route('/api/tts', methods=['POST'])
+def tts():
+    """语音播报：文本 → mp3（edge-tts 神经语音，比浏览器自带语音自然）。"""
+    try:
+        data = request.get_json(silent=True) or {}
+        text = (data.get('text') or '').strip()
+        if not text:
+            return jsonify({"status": "error", "error": "文本为空"}), 400
+        from services import tts as tts_svc
+        audio = tts_svc.synthesize(text, data.get('voice') or '')
+        if not audio:
+            return jsonify({"status": "error", "error": "语音合成失败"}), 500
+        resp = Response(audio, mimetype='audio/mpeg')
+        resp.headers['Cache-Control'] = 'no-store'
+        return resp
+    except Exception as e:
+        logger.warning('语音播报合成失败: %s', e)
+        return jsonify({"status": "error", "error": f"语音合成失败: {e}"}), 500
+
+
 @kb_bp.route('/api/export-report', methods=['GET'])
 def export_weekly_report():
     """导出为周报格式（Markdown）"""

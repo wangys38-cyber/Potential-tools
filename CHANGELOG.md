@@ -1,5 +1,15 @@
 # Potential-tools 更新日志
 
+# v13.3.16 — 2026-12-18
+
+## 语音播报换神经音色：服务端 edge-tts（晓晓）替代机械的浏览器自带朗读
+
+- **问题**：浏览器 `speechSynthesis` 用的是 Windows 老 SAPI 语音（Huihui / Yaoyao / Kangkang），念得很机械生硬。
+- **服务端神经语音**：新增 `services/tts.py`，用 edge-tts（微软 Edge 朗读引擎的神经音色）合成 mp3，默认 **zh-CN-XiaoxiaoNeural（晓晓）**，语速 +6%；可选 xiaoyi / yunxi / yunyang / yunxia 或直接传 `zh-CN-XxxNeural`。无需 API Key，结果按文本做 64 条内存缓存（同一条回答重播不再请求）。
+- **新接口**：`POST /knowledge-base/api/tts`，JSON `{text, voice?}` → `audio/mpeg`；空文本 400，合成失败 500 返回可读错误。`requirements.txt` 增加 `edge-tts==7.4.2`。
+- **前端播报重写**：`speakAnswer()` 改为逐句向服务端取语音、用 `<audio>` 播放（Blob URL），播当前句时**预取下一句**衔接更顺；「朗读」按钮高亮态、再点停止、切问题/开始录音自动停都保留。服务端语音不可用（断网 / 接口异常 / 自动播放被拦）时自动回退浏览器自带 `speechSynthesis`（`_speakFallback`），离线也能用。
+- 新增 `tests/test_speech.py` 2 条（`/api/tts` 正常/空文本/异常路径与音色映射、模板改为神经语音 + 回退钩子）。
+
 # v13.3.15 — 2026-12-18
 
 ## 语音识别准确率优化：模型升级 large-v3-turbo、音量归一化、项目热词纠错

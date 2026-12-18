@@ -96,6 +96,47 @@ def test_default_model_is_turbo():
     assert speech._HOTWORDS and 'EBL' in speech._HOTWORDS
 
 
+def test_tts_endpoint_and_voice_mapping(monkeypatch):
+    from services import tts as tts_svc
+    assert tts_svc._voice_name('') == 'zh-CN-XiaoxiaoNeural'
+    assert tts_svc._voice_name('yunxi') == 'zh-CN-YunxiNeural'
+    assert tts_svc._voice_name('zh-CN-XiaoyiNeural') == 'zh-CN-XiaoyiNeural'
+    assert tts_svc._voice_name('<script>') == 'zh-CN-XiaoxiaoNeural'
+
+    c, h = _client()
+    r = c.post('/knowledge-base/api/tts', headers=h, json={'text': ''})
+    assert r.status_code == 400 and r.get_json()['status'] == 'error'
+
+    seen = {}
+
+    def fake_synth(text, voice=''):
+        seen['text'] = text
+        seen['voice'] = voice
+        return b'ID3fake-mp3-bytes'
+
+    monkeypatch.setattr(tts_svc, 'synthesize', fake_synth)
+    r = c.post('/knowledge-base/api/tts', headers=h, json={'text': '你好 Santos', 'voice': 'xiaoxiao'})
+    assert r.status_code == 200 and r.data == b'ID3fake-mp3-bytes'
+    assert r.mimetype == 'audio/mpeg'
+    assert seen['text'] == '你好 Santos' and seen['voice'] == 'xiaoxiao'
+
+    def boom(text, voice=''):
+        raise RuntimeError('网络不可用')
+
+    monkeypatch.setattr(tts_svc, 'synthesize', boom)
+    r = c.post('/knowledge-base/api/tts', headers=h, json={'text': '你好'})
+    assert r.status_code == 500 and '语音合成失败' in r.get_json()['error']
+
+
+def test_template_prefers_neural_tts_with_fallback():
+    with open('templates/knowledge_base.html', encoding='utf-8') as f:
+        html = f.read()
+    assert '/knowledge-base/api/tts' in html
+    assert 'function _speakFallback(' in html
+    assert 'new Audio(url)' in html
+    assert 'speechSynthesis' in html
+
+
 def test_clean_text_normalizes_spaces():
     assert speech.clean_text('  Santos 项目\n最近 20 天 ') == 'Santos 项目 最近 20 天'
     assert speech.clean_text('') == ''
