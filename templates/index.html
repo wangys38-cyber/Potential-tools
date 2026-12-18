@@ -816,12 +816,12 @@
             <div>
                 <div class="about-eyebrow">关于</div>
                 <h2 class="about-title">关于 Potential Tools</h2>
-                <p class="about-desc">集成 CR 智能分析、智能知识库、邮件助手、牛马笔记、研发知识图谱等核心工具，把研发流程收进一个工作台。</p>
+                <p class="about-desc">集成 CR 智能分析、智能体（知识库问答 + 发邮件 / 生成计划 / 写笔记）、邮件助手、牛马笔记、研发知识图谱等核心工具，把研发流程收进一个工作台。</p>
             </div>
             <div>
                 <div class="about-fact">
                     <div class="about-fact-k">核心功能</div>
-                    <div class="about-fact-v">CR 智能分析 · 项目状态日报 · 智能知识库问答 · AI Agent 自主任务执行 · 邮件助手一键发送</div>
+                    <div class="about-fact-v">CR 智能分析 · 项目状态日报 · 智能体统一入口（问答 / 查数据 / 发邮件 / 生成计划 / 写笔记） · 邮件助手一键发送</div>
                 </div>
                 <div class="about-fact">
                     <div class="about-fact-k">技术栈</div>
@@ -931,8 +931,7 @@
     { name: '项目工作台', url: '/project/EKSANTOS' },
     { name: '多项目监控', url: '/multi-monitor' },
     { name: '智能预警', url: '/alerts' },
-    { name: 'AI Agent', url: '/ai-agent' },
-    { name: '智能知识库', url: '/knowledge-base' }
+    { name: '智能体', url: '/knowledge-base' }
   ];
 
   function renderHeroQuick() {
@@ -1039,7 +1038,6 @@
     var moreList = document.getElementById('heroMoreList');
     if (moreList) {
       var otherTools = [
-        { name: 'AI Agent', url: '/ai-agent', group: 'V{{ VERSION_SHORT }}新功能' },
         { name: '工作流编辑器', url: '/workflow-editor', group: 'V{{ VERSION_SHORT }}新功能' },
         { name: '项目工作台', url: '/project/EKSANTOS', group: 'V{{ VERSION_SHORT }}新功能' },
         { name: 'EBL 电池寿命', url: '/ebl?project=EKSANTOS', group: 'V{{ VERSION_SHORT }}新功能' },
@@ -1056,7 +1054,7 @@
         { name: '每日站会', url: '/daily-standup', group: '研发效能' },
         { name: '周报', url: '/weekly-report', group: '研发效能' },
         { name: '发布检查', url: '/release-checklist', group: '研发效能' },
-        { name: '智能知识库', url: '/knowledge-base', group: 'AI助手' },
+        { name: '智能体（问答 + 办事）', url: '/knowledge-base', group: 'AI助手' },
         { name: '牛马笔记', url: '/notes', group: 'AI助手' },
         { name: '研发知识图谱', url: '/knowledge-graph', group: 'AI助手' },
         { name: 'AI报告', url: '/ai-reports', group: 'AI助手' },

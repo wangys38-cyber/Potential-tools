@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>智能知识库 - 工具集</title>
+    <title>智能体 - 工具集</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233b82f6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 19.5A2.5 2.5 0 0 1 6.5 17H20'/><path d='M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z'/></svg>">
     <link rel="stylesheet" href="/static/css/theme.css?v={{ STATIC_VERSION }}">
     <link rel="stylesheet" href="/static/css/ux-enhancements.css?v={{ STATIC_VERSION }}">
@@ -664,6 +664,23 @@
         .kb-cloud-file-meta.missing { color: #e0b36a; }
         .kb-cloud-files-actions { margin-top: 8px; }
         .kb-cloud-files-actions .kb-btn { width: 100%; height: 28px; font-size: 12px; }
+
+        /* ---- 统一智能体：工具步骤 + 写操作确认卡片 ---- */
+        .kb-steps { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+        .kb-step { display: inline-flex; align-items: center; gap: 4px; height: 24px; padding: 0 9px; border-radius: 999px; font-size: 12px; line-height: 24px; color: #aab3c5; background: rgba(238,240,245,.05); border: 1px solid rgba(238,240,245,.08); }
+        .kb-step::before { content: '✓'; font-size: 11px; color: #7fd3a5; }
+        .kb-step.fail::before { content: '✕'; color: #e08a8a; }
+        .kb-step.cancel { opacity: .6; }
+        .kb-step.cancel::before { content: '–'; color: #9aa3b5; }
+        .kb-confirm-card { margin: 10px 0 2px; padding: 12px 14px; border-radius: 10px; border: 1px solid rgba(238,240,245,.14); background: #151924; }
+        .kb-confirm-title { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: #eef0f5; margin-bottom: 8px; }
+        .kb-confirm-details { margin: 0 0 10px; padding: 10px 12px; border-radius: 8px; background: #0d1017; color: #c9cfdc; font-size: 12px; line-height: 19px; white-space: pre-wrap; word-break: break-word; max-height: 240px; overflow: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+        .kb-confirm-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .kb-confirm-btn { height: 30px; padding: 0 14px; border-radius: 8px; border: 1px solid rgba(238,240,245,.16); background: transparent; color: #eef0f5; font-size: 13px; cursor: pointer; }
+        .kb-confirm-btn.primary { background: #eef0f5; color: #0b0d14; border-color: #eef0f5; font-weight: 600; }
+        .kb-confirm-btn:disabled { opacity: .45; cursor: default; }
+        .kb-confirm-state { font-size: 12px; color: #9aa3b5; }
+        .kb-confirm-card.ok .kb-confirm-state { color: #7fd3a5; }
     </style>
     <meta name="theme-color" content="#0b0d14">
     <meta name="msapplication-TileColor" content="#0b0d14">
@@ -678,8 +695,8 @@
     <div class="kb-main">
         <div class="kb-chat" id="chatArea">
             <div class="kb-empty" id="kbEmpty">
-                <div class="title">问项目里的任何一件事</div>
-                <div class="desc" id="kbEmptyDesc">答案会标出引用的文档与片段，可直接跳到原文</div>
+                <div class="title">一个入口，问数据、发邮件、做计划、办任务</div>
+                <div class="desc" id="kbEmptyDesc">智能体会自动查项目数据、检索知识库，也能替你发邮件、生成计划、写笔记、发飞书通知</div>
 
                 <div class="kb-inventory" id="kbInventory" hidden>
                     <div class="kb-stats">
@@ -691,10 +708,11 @@
 
                 <div class="kb-samples-label">试试这些</div>
                 <div class="kb-samples">
-                    <button class="kb-sample" onclick="fillSample(this)">Santos 的性能数据如何？</button>
                     <button class="kb-sample" onclick="fillSample(this)">Santos 当前有哪些 Blocker 问题？</button>
-                    <button class="kb-sample" onclick="fillSample(this)">Santos 的续航 EBL 数据怎么样？</button>
                     <button class="kb-sample" onclick="fillSample(this)">所有项目的状态汇总</button>
+                    <button class="kb-sample" onclick="fillSample(this)">Santos 的续航 EBL 数据怎么样？</button>
+                    <button class="kb-sample" onclick="fillSample(this)">我有哪些计划？</button>
+                    <button class="kb-sample" onclick="fillSample(this)">把这段排期做成计划：需求评审 2 周；开发 4 周；测试 2 周</button>
                 </div>
             </div>
         </div>
@@ -734,11 +752,10 @@
             <div class="kb-composer">
                 <div class="kb-refs" id="kbRefs"></div>
                 <div class="kb-agent-row">
-                    <button class="kb-agent-toggle" id="agentToggle" type="button" onclick="toggleAgentMode()" aria-pressed="false" title="智能体模式：自动调用项目状态 / 计划进度 / EBL / 知识库检索等工具后再回答"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.9L19 9.7l-4.2 3.1L16 18l-4-2.6L8 18l1.2-5.2L5 9.7l5.2-1.8z"/></svg><span>智能体</span></button>
                     <button class="kb-agent-toggle" id="ttsToggle" type="button" onclick="toggleTts()" aria-pressed="false" title="语音播报：回答生成后自动朗读"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.2a9 9 0 0 1 0 13.6"/></svg><span>语音播报</span></button>
                 </div>
                 <div class="kb-input-wrap">
-                    <input type="text" class="kb-input" id="questionInput" name="kb_query_field" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="提问，输入 @ 可指定文档" onkeydown="composerKey(event)" oninput="composerInput(event)" onpaste="handlePaste(event)">
+                    <input type="text" class="kb-input" id="questionInput" name="kb_query_field" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="提问或下达任务，如「把 Santos 的 Blocker 发我邮箱」，输入 @ 可指定文档" onkeydown="composerKey(event)" oninput="composerInput(event)" onpaste="handlePaste(event)">
                     <button class="kb-mic" id="micBtn" onclick="toggleMic()" title="语音提问（点一下说话，说完自动发送）"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg></button>
                     <button class="kb-send" id="sendBtn" onclick="sendQuestion()">发送</button>
                 </div>
@@ -1556,8 +1573,8 @@ function createStreamBubble() {
         '<div class="kb-loading-wrap">' +
             '<div class="kb-loading-status"><span class="kb-loading-spinner"></span><span id="' + id + '_status">正在检索知识库…</span></div>' +
             '<div class="kb-loading-steps">' +
-                '<div class="kb-loading-step active" id="' + id + '_step1"><span class="dot"></span>检索知识库</div>' +
-                '<div class="kb-loading-step" id="' + id + '_step2"><span class="dot"></span>阅读文档</div>' +
+                '<div class="kb-loading-step active" id="' + id + '_step1"><span class="dot"></span>理解任务</div>' +
+                '<div class="kb-loading-step" id="' + id + '_step2"><span class="dot"></span>查询数据 / 执行动作</div>' +
                 '<div class="kb-loading-step" id="' + id + '_step3"><span class="dot"></span>生成回答</div>' +
             '</div>' +
         '</div>' +
@@ -1622,23 +1639,85 @@ function updateStreamBubble(id, text) {
 
 let _abort = null;   // 流式进行中的 AbortController；存在即表示「发送」键当前是「停止」
 
-// ===== 智能体模式开关（记忆在 localStorage）=====
-let _agentMode = false;
-try { _agentMode = localStorage.getItem('kb_agent_mode') === '1'; } catch (e) {}
-function syncAgentToggle() {
-    const b = document.getElementById('agentToggle');
-    if (!b) return;
-    b.classList.toggle('on', _agentMode);
-    b.setAttribute('aria-pressed', _agentMode ? 'true' : 'false');
+// ===== 统一智能体：始终开启（一个入口，既能问答查数据，也能发邮件、做计划、办任务）=====
+const _agentMode = true;
+
+// 工具事件：running 时更新状态文案；结束时记入步骤轨迹（最终以 done 事件里的 steps 为准）
+function handleAgentToolEvent(streamId, ev, traceSteps) {
+    const label = ev.label || ev.name || '操作';
+    if (ev.status === 'running') {
+        setStreamStatus(streamId, 'read', '正在' + label + '…');
+    } else if (ev.status === 'done' || ev.status === 'failed' || ev.status === 'cancelled') {
+        if (traceSteps) {
+            traceSteps.push({
+                action: ev.name || '', label: label,
+                ok: ev.status === 'done',
+                cancelled: ev.status === 'cancelled'
+            });
+        }
+    }
 }
-function toggleAgentMode() {
-    _agentMode = !_agentMode;
-    try { localStorage.setItem('kb_agent_mode', _agentMode ? '1' : '0'); } catch (e) {}
-    syncAgentToggle();
-    const inp = document.getElementById('questionInput');
-    if (inp) inp.focus();
+
+// 写操作确认卡片：渲染在正在生成的回答气泡里，点「确认执行 / 取消」回传后端
+function showAgentConfirm(streamId, ev) {
+    const el = document.getElementById(streamId);
+    if (!el) return;
+    const bubble = el.querySelector('.kb-bubble');
+    if (!bubble) return;
+    const label = ev.label || ev.tool || '此操作';
+    setStreamStatus(streamId, 'read', '等待你确认：' + label);
+    const cid = ev.confirm_id || '';
+    if (bubble.querySelector('.kb-confirm-card[data-cid="' + cid + '"]')) return;
+    // 同一轮里可能先后出现多个确认（如先发邮件再发飞书）：旧卡片置灰，新卡片追加
+    bubble.querySelectorAll('.kb-confirm-card').forEach(function(old) {
+        old.querySelectorAll('button').forEach(function(b) { b.disabled = true; });
+        const os = old.querySelector('.kb-confirm-state');
+        if (os && !os.textContent) os.textContent = '已处理';
+    });
+    const card = document.createElement('div');
+    card.className = 'kb-confirm-card';
+    card.dataset.cid = cid;
+    card.innerHTML = '<div class="kb-confirm-title">' +
+        '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4"/><path d="M12 17h.01"/><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>' +
+        '需要你确认：' + escapeHtml(label) + '</div>' +
+        '<pre class="kb-confirm-details">' + escapeHtml(ev.details || '') + '</pre>' +
+        '<div class="kb-confirm-actions">' +
+        '<button class="kb-confirm-btn primary" type="button" onclick="confirmAgentAction(this, true)">确认执行</button>' +
+        '<button class="kb-confirm-btn" type="button" onclick="confirmAgentAction(this, false)">取消</button>' +
+        '<span class="kb-confirm-state"></span></div>';
+    bubble.appendChild(card);
+    const area = document.getElementById('chatArea');
+    if (area) area.scrollTop = area.scrollHeight;
 }
-document.addEventListener('DOMContentLoaded', syncAgentToggle);
+
+async function confirmAgentAction(btn, approved) {
+    const card = btn.closest('.kb-confirm-card');
+    if (!card) return;
+    const cid = card.dataset.cid;
+    const state = card.querySelector('.kb-confirm-state');
+    card.querySelectorAll('button').forEach(function(b) { b.disabled = true; });
+    if (state) state.textContent = '提交中…';
+    try {
+        const res = await fetch('/knowledge-base/api/agent/confirm', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ confirm_id: cid, approved: !!approved })
+        });
+        const data = await res.json().catch(function() { return {}; });
+        if (res.ok && data.status === 'success') {
+            card.classList.add(approved ? 'ok' : 'cancel');
+            if (state) state.textContent = approved ? '已确认，正在执行…' : '已取消';
+            const msg = card.closest('.kb-msg');
+            const st = msg && msg.querySelector('.kb-loading-status span:last-child');
+            if (st) st.textContent = approved ? '已确认，正在执行…' : '已取消，智能体正在整理回复…';
+        } else {
+            if (state) state.textContent = data.error || '确认失败，请重新提问';
+            card.querySelectorAll('button').forEach(function(b) { b.disabled = false; });
+        }
+    } catch (e) {
+        if (state) state.textContent = '确认失败：' + e.message;
+        card.querySelectorAll('button').forEach(function(b) { b.disabled = false; });
+    }
+}
 
 function sendQuestion() {
     if (_abort) { stopStream(); return; }
@@ -1662,16 +1741,17 @@ async function askQuestion(q, refs, opts) {
     const btn = document.getElementById('sendBtn');
     if (!opts.skipUserMsg) addMessage('user', q);
     const streamId = createStreamBubble();
-    if (_agentMode) setStreamStatus(streamId, 'read', '智能体正在分析问题…');
-    let fullText = '', finalContexts = [], finalSug = [], stopped = false, finalAnswer = '';
+    setStreamStatus(streamId, 'retrieve', '智能体正在理解问题…');
+    let fullText = '', finalContexts = [], finalSug = [], stopped = false, finalAnswer = '', traceSteps = [];
     _abort = new AbortController();
     btn.textContent = '停止';
     try {
         const res = await fetch('/knowledge-base/api/ask-stream', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ question: q, doc_filter: (refs || []).map(r => r.id), agent: _agentMode }),
+            body: JSON.stringify({ question: q, doc_filter: (refs || []).map(r => r.id), agent: true }),
             signal: _abort.signal
         });
+        if (!res.ok || !res.body) throw new Error('HTTP ' + res.status);
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let buffer = '';
@@ -1686,9 +1766,11 @@ async function askQuestion(q, refs, opts) {
                 let ev;
                 try { ev = JSON.parse(line.slice(6)); } catch (e) { continue; }
                 if (ev.type === 'status') { setStreamStatus(streamId, ev.stage, ev.text); }
+                else if (ev.type === 'tool') { handleAgentToolEvent(streamId, ev, traceSteps); }
+                else if (ev.type === 'confirm') { showAgentConfirm(streamId, ev); }
                 else if (ev.type === 'token') { fullText += ev.token; updateStreamBubble(streamId, fullText); }
                 else if (ev.type === 'empty') { fullText = '知识库中没有找到相关信息，请先上传文档。'; updateStreamBubble(streamId, fullText); }
-                else if (ev.type === 'done') { finalContexts = ev.contexts || []; finalSug = ev.suggestions || []; if (ev.answer) finalAnswer = ev.answer; }
+                else if (ev.type === 'done') { finalContexts = ev.contexts || []; finalSug = ev.suggestions || []; if (ev.answer) finalAnswer = ev.answer; if (ev.steps && ev.steps.length) traceSteps = ev.steps; }
                 else if (ev.type === 'error') { fullText = '出错: ' + (ev.error || ''); updateStreamBubble(streamId, fullText); }
             }
         }
@@ -1707,7 +1789,8 @@ async function askQuestion(q, refs, opts) {
     const fallback = stopped ? '（已停止生成）' : '（没有收到回答：模型可能限流或超时，请重试）';
     lastMsgId = addMessage('ai', (stopped ? fullText : (finalAnswer || fullText)) || fallback, finalContexts, {
         suggestions: stopped ? [] : finalSug,
-        question: q, refs: refs, stopped: stopped
+        question: q, refs: refs, stopped: stopped,
+        steps: stopped ? [] : traceSteps
     });
     // 语音播报开启时：回答落地后自动朗读
     if (_ttsAuto && !stopped && lastMsgId && _ttsSupported()) {
@@ -1729,7 +1812,7 @@ function copyAnswer(btn) {
     if (!msg) return;
     const bubble = msg.querySelector('.kb-bubble');
     const clone = bubble.cloneNode(true);
-    clone.querySelectorAll('.kb-feedback,.kb-sugg,.kb-context').forEach(n => n.remove());
+    clone.querySelectorAll('.kb-feedback,.kb-sugg,.kb-context,.kb-steps').forEach(n => n.remove());
     const text = clone.innerText.replace(/\s+$/,'').trim();
     const done = () => {
         btn.classList.add('on');
@@ -1810,6 +1893,14 @@ function addMessage(role, content, contexts, opts) {
     div._raw = (role === 'ai' && typeof content === 'string') ? content : '';
     const avatar = role === 'user' ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>' : '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 4v4"/><circle cx="12" cy="2" r="1.5"/><line x1="8" y1="12" x2="8" y2="14"/><line x1="16" y1="12" x2="16" y2="14"/></svg>';
     let html = `<div class="kb-avatar">${avatar}</div><div class="kb-bubble">`;
+    // 统一智能体：这条回答执行过的工具步骤（✓ 完成 / ✕ 失败 / – 已取消）
+    if (role === 'ai' && opts.steps && opts.steps.length) {
+        html += '<div class="kb-steps">' + opts.steps.map(function(s) {
+            const cls = s.cancelled ? ' cancel' : (s.ok === false ? ' fail' : '');
+            const suffix = s.cancelled ? ' · 已取消' : (s.ok === false ? ' · 失败' : '');
+            return '<span class="kb-step' + cls + '">' + escapeHtml(s.label || s.action || '') + suffix + '</span>';
+        }).join('') + '</div>';
+    }
     let answerHtml = (role === 'ai' && content.includes('<span')) ? content : (role === 'ai' ? renderMD(content) : content);
     // 引用角标：hover 看原文片段，点开右侧来源面板
     if (role === 'ai' && contexts && contexts.length) {

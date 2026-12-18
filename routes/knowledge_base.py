@@ -721,7 +721,7 @@ kb_bp = Blueprint('knowledge_base', __name__, url_prefix='/knowledge-base')
 @kb_bp.route('/')
 def index():
     """知识库主页"""
-    return render_template('knowledge_base.html', nav_title='智能知识库')
+    return render_template('knowledge_base.html', nav_title='智能体')
 
 
 @kb_bp.route('/api/archive', methods=['GET'])
@@ -1121,44 +1121,58 @@ def ask_stream_route():
 
     def generate():
         try:
-            # 智能体模式（前端开关 agent: true）：确定性可秒回的先用规则直达（不让模型白跑），
-            # 其余才走工具调用循环；失败则退回到下面的普通链路
+            # 统一智能体（前端默认 agent: true）：既能查数据/知识库，也能发邮件、生成计划、写笔记等。
+            # 纯问答且确定性可秒回的先规则直达（不让模型白跑）；任务类请求必须交给智能体真的执行。
             if _wants_kb_agent(data):
-                _fast = _fast_deterministic_answer(question, user_id, doc_filter)
-                if _fast:
-                    _fans, _fctx = _fast
-                    yield sse({"type": "token", "token": _fans})
-                    yield sse({"type": "done", "contexts": _fctx or [], "citations": [],
-                               "insufficient": False,
-                               "suggestions": build_suggestions(question, _fctx or [])})
-                    save_chat_history(user_id, question, _fans)
-                    return
                 try:
-                    from services import kb_agent
+                    from services import unified_agent as _ua
                 except Exception as _e:
-                    kb_agent = None
-                    logger.debug('kb_agent 导入失败: %s', _e)
-                if kb_agent is not None:
-                    _agent_answer, _agent_ctx, _agent_failed = '', [], False
+                    _ua = None
+                    logger.debug('unified_agent 导入失败: %s', _e)
+                if _ua is not None:
+                    _is_action = _ua.has_action_intent(question)
+                    if not _is_action:
+                        _fast = _fast_deterministic_answer(question, user_id, doc_filter)
+                        if _fast:
+                            _fans, _fctx = _fast
+                            yield sse({"type": "token", "token": _fans})
+                            yield sse({"type": "done", "contexts": _fctx or [], "citations": [],
+                                       "insufficient": False,
+                                       "suggestions": build_suggestions(question, _fctx or [])})
+                            save_chat_history(user_id, question, _fans)
+                            return
+                    _agent_answer, _agent_ctx, _agent_steps, _agent_failed = '', [], [], False
                     try:
-                        for ev in kb_agent.run_stream(question, user_id=user_id, doc_filter=doc_filter):
+                        for ev in _ua.run_stream(question, user_id=user_id, doc_filter=doc_filter):
                             et = ev.get('type')
                             if et == 'status':
                                 yield sse({"type": "status", "stage": ev.get('stage') or 'read',
                                            "text": ev.get('text') or ''})
+                            elif et == 'tool':
+                                yield sse({"type": "tool", "name": ev.get('name') or '',
+                                           "label": ev.get('label') or '',
+                                           "status": ev.get('status') or 'done'})
+                            elif et == 'confirm':
+                                yield sse({"type": "confirm", "confirm_id": ev.get('confirm_id') or '',
+                                           "tool": ev.get('tool') or '',
+                                           "label": ev.get('label') or '',
+                                           "details": ev.get('details') or ''})
+                            elif et == 'ping':
+                                yield ': ping\n\n'
                             elif et == 'final':
                                 _agent_answer = ev.get('answer') or ''
                                 _agent_ctx = ev.get('contexts') or []
+                                _agent_steps = ev.get('steps') or []
                             elif et == 'error':
-                                logger.info('智能体问答失败，退回普通链路: %s', ev.get('error'))
+                                logger.info('统一智能体失败，退回普通链路: %s', ev.get('error'))
                                 _agent_failed = True
                     except Exception as _e:
-                        logger.warning('智能体问答异常，退回普通链路: %s', _e)
+                        logger.warning('统一智能体异常，退回普通链路: %s', _e)
                         _agent_failed = True
                     if _agent_answer and not _agent_failed:
                         yield sse({"type": "token", "token": _agent_answer})
                         yield sse({"type": "done", "contexts": _agent_ctx, "citations": [],
-                                   "insufficient": False,
+                                   "insufficient": False, "steps": _agent_steps,
                                    "suggestions": build_suggestions(question, _agent_ctx)})
                         save_chat_history(user_id, question, _agent_answer)
                         return
@@ -1356,6 +1370,25 @@ def ask_stream_route():
 
     return Response(generate(), mimetype='text/event-stream',
                     headers={'Cache-Control': 'no-cache', 'X-Accel-Buffering': 'no', 'Connection': 'keep-alive'})
+
+
+@kb_bp.route('/api/agent/confirm', methods=['POST'])
+def agent_confirm_route():
+    """统一智能体写操作确认：{'confirm_id': ..., 'approved': true/false} → 放行/取消等待中的动作。"""
+    data = request.get_json(silent=True) or {}
+    confirm_id = str(data.get('confirm_id') or '').strip()
+    if not confirm_id:
+        return jsonify({"status": "error", "error": "缺少 confirm_id"}), 400
+    approved = bool(data.get('approved'))
+    user_id = getattr(g, 'user_id', 1) or 1
+    try:
+        from services import unified_agent
+    except Exception as e:
+        logger.error('unified_agent 导入失败: %s', e)
+        return jsonify({"status": "error", "error": "智能体模块不可用"}), 500
+    if not unified_agent.resolve_confirmation(confirm_id, approved, user_id=user_id):
+        return jsonify({"status": "error", "error": "确认已失效（超时或已处理），请重新提问"}), 404
+    return jsonify({"status": "success", "approved": approved})
 
 
 @kb_bp.route('/api/upload-file', methods=['POST'])
