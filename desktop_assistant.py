@@ -108,6 +108,21 @@ def write_desktop_token():
     return token
 
 
+def _single_instance_lock(name='PotentialTools.DesktopAssistant'):
+    """Windows 命名互斥量：重复双击快捷方式时只保留一个悬浮窗，返回句柄（需保持引用）。"""
+    try:
+        import ctypes
+        handle = ctypes.windll.kernel32.CreateMutexW(None, False, name)
+        ERROR_ALREADY_EXISTS = 183
+        if ctypes.windll.kernel32.GetLastError() == ERROR_ALREADY_EXISTS:
+            _log('已有悬浮窗在运行，本次启动退出')
+            return None
+        return handle
+    except Exception as e:
+        _log('单实例锁创建失败（继续启动）: %s' % e)
+        return True
+
+
 def _pick_free_port():
     s = socket.socket()
     try:
@@ -243,6 +258,11 @@ def main():
     selftest = '--selftest' in sys.argv
     os.environ.setdefault('WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS', '--autoplay-policy=no-user-gesture-required')
     _log('悬浮窗启动')
+    _lock = None
+    if not selftest:
+        _lock = _single_instance_lock()
+        if _lock is None:
+            return 0
     try:
         import webview
     except Exception as e:

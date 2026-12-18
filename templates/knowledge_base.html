@@ -690,7 +690,11 @@
 <style>
         /* ===== 桌面悬浮窗模式（?floating=1，由 desktop_assistant.py 加载） ===== */
         html.pt-floating, html.pt-floating body { height: 100%; overflow: hidden; background: #0b0d14; }
-        html.pt-floating .pt-nav-bar { display: none !important; }
+        /* 悬浮窗里不要全站导航与页面淡入占位，否则会把聊天区整体往下推、输入框被挤出窗口 */
+        html.pt-floating #ptNavBar,
+        html.pt-floating .pt-nav-bar,
+        html.pt-floating .page-fade,
+        html.pt-floating .skip-link { display: none !important; }
         html.pt-floating .pt-float-bar {
             position: fixed; top: 0; left: 0; right: 0; height: 38px; z-index: 10000;
             display: flex; align-items: center; gap: 2px; padding: 0 6px 0 12px;
@@ -707,8 +711,13 @@
         html.pt-floating .pt-float-btn:hover { background: #1a1e28; color: #eef0f5; }
         html.pt-floating .pt-float-btn.on { color: #eef0f5; background: #1a1e28; }
         html.pt-floating .pt-float-close:hover { background: #2a1416; color: #e5484d; }
-        html.pt-floating .kb-shell { height: calc(100vh - 38px); margin-top: 38px; }
-        html.pt-floating .kb-main { padding: 0 12px; }
+        /* 外壳固定在自绘标题栏下方，永远占满剩余可视区（不依赖 body 流式高度，窗口再小输入框也在） */
+        html.pt-floating .kb-shell {
+            position: fixed; top: 38px; left: 0; right: 0; bottom: 0;
+            height: auto; margin: 0;
+        }
+        html.pt-floating .kb-main { padding: 0 12px; height: 100%; min-height: 0; }
+        html.pt-floating .kb-chat { min-height: 0; }
         html.pt-floating .kb-more, html.pt-floating .kb-more-menu { display: none !important; }
         html.pt-floating .kb-chat { padding: 12px 0 6px; }
         html.pt-floating .kb-chat > .kb-msg { margin-bottom: 12px; }
@@ -721,13 +730,17 @@
         html.pt-floating .kb-input { padding: 0 10px; font-size: 13px; }
         html.pt-floating .kb-mic { width: 38px; }
         html.pt-floating .kb-send { padding: 0 14px; font-size: 13px; }
-        html.pt-floating .kb-empty { padding: 0 2px 12px; }
-        html.pt-floating .kb-empty .title { font-size: 14px; }
+        html.pt-floating .kb-empty { padding: 6px 2px 10px; }
+        html.pt-floating .kb-empty .title { font-size: 14px; margin-bottom: 4px; }
         html.pt-floating .kb-empty .desc { font-size: 11px; line-height: 1.6; }
+        html.pt-floating .kb-inventory { display: none !important; }
+        html.pt-floating .kb-samples-label { margin: 12px 0 6px; }
         html.pt-floating .kb-samples { gap: 6px; }
-        html.pt-floating .kb-sample { font-size: 12px; padding: 6px 10px; }
-        html.pt-floating .kb-inventory { margin-top: 8px; }
-        html.pt-floating .kb-inputbar { padding: 4px 0 8px; }
+        /* 小窗里只保留 3 个示例，保证首屏就能看到输入框 */
+        html.pt-floating .kb-sample:nth-child(n+4) { display: none; }
+        html.pt-floating .kb-sample { font-size: 12px; padding: 6px 10px; min-height: 40px; }
+        html.pt-floating .kb-agent-row { margin-bottom: 4px; }
+        html.pt-floating .kb-inputbar { padding: 4px 0 8px; flex: 0 0 auto; }
         html.pt-floating .kb-agent-toggle, html.pt-floating .kb-send { font-size: 12px; }
     </style>
 </head>
@@ -3178,6 +3191,13 @@ async function loadChatHistory() {
     document.getElementById('ptFloatSize').onclick = function() { call('cycle_size'); };
     document.getElementById('ptFloatMin').onclick = function() { call('minimize'); };
     document.getElementById('ptFloatClose').onclick = function() { call('close'); };
+
+    // 小窗里输入框较窄：换成短提示，并自动聚焦，打开就能打字/说话
+    var _inp = document.getElementById('questionInput');
+    if (_inp) {
+        _inp.placeholder = '问点什么，或直接下指令…';
+        setTimeout(function() { try { _inp.focus(); } catch (e) {} }, 350);
+    }
 
     // 悬浮窗默认开启语音播报（可点输入框上方“语音播报”随时关闭）
     try { _ttsAuto = true; if (typeof syncTtsToggle === 'function') syncTtsToggle(); } catch (e) {}

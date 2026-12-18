@@ -68,8 +68,26 @@ def test_floating_window_template_hooks():
     assert "params.get('floating') !== '1'" in html
     assert 'pt-float-bar' in html and 'pywebview-drag-region' in html
     assert 'toggle_pin' in html and 'cycle_size' in html and 'minimize' in html
-    assert 'html.pt-floating .pt-nav-bar { display: none !important; }' in html
+    assert 'html.pt-floating #ptNavBar' in html and 'display: none !important' in html
     assert '_ttsAuto = true' in html
+
+
+def test_floating_layout_keeps_input_bar_on_screen():
+    """v13.3.29 回归：全站导航曾把聊天区顶下去 52px，输入框被挤出窗口。
+
+    外壳必须固定在自绘标题栏下方、占满剩余可视区，且聊天区可收缩滚动——
+    这样无论窗口大小（含最小 300×400），输入框 / 麦克风 / 发送始终可见。
+    """
+    with open('templates/knowledge_base.html', encoding='utf-8') as f:
+        html = f.read()
+    assert 'html.pt-floating .kb-shell {' in html
+    assert 'position: fixed; top: 38px; left: 0; right: 0; bottom: 0;' in html
+    # 不能再用会被导航栏高度影响的流式高度
+    assert 'html.pt-floating .kb-shell { height: calc(100vh - 38px); margin-top: 38px; }' not in html
+    assert 'html.pt-floating .kb-chat { min-height: 0; }' in html
+    assert 'html.pt-floating .kb-inputbar { padding: 4px 0 8px; flex: 0 0 auto; }' in html
+    # 小窗里只留 3 个示例，首屏就能看到输入框
+    assert 'html.pt-floating .kb-sample:nth-child(n+4) { display: none; }' in html
 
 
 def test_desktop_launcher_contract():
