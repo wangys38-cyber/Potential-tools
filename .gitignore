@@ -153,3 +153,5 @@ tests/fixtures_backup/
 tmp/
 data/spm_checklist.json
 data/edart_field_map.json
+
+data/desktop_token.json

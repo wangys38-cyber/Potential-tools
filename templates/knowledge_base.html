@@ -687,6 +687,43 @@
     <meta name="msapplication-navbutton-color" content="#0b0d14">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+        /* ===== 桌面悬浮窗模式（?floating=1，由 desktop_assistant.py 加载） ===== */
+        html.pt-floating, html.pt-floating body { height: 100%; overflow: hidden; background: #0b0d14; }
+        html.pt-floating .pt-nav-bar { display: none !important; }
+        html.pt-floating .pt-float-bar {
+            position: fixed; top: 0; left: 0; right: 0; height: 38px; z-index: 10000;
+            display: flex; align-items: center; gap: 2px; padding: 0 6px 0 12px;
+            background: #0e1118; border-bottom: 1px solid rgba(238,240,245,.08); user-select: none;
+        }
+        html.pt-floating .pt-float-dot { width: 6px; height: 6px; border-radius: 50%; background: #eef0f5; margin-right: 8px; flex: none; }
+        html.pt-floating .pt-float-title { font-size: 12px; color: #a3a9b8; letter-spacing: .04em; cursor: grab; padding: 8px 0; }
+        html.pt-floating .pt-float-spacer { flex: 1; align-self: stretch; cursor: grab; }
+        html.pt-floating .pt-float-btn {
+            width: 28px; height: 28px; display: grid; place-items: center; padding: 0;
+            border: none; border-radius: 6px; background: transparent; color: #7a8296; cursor: pointer;
+        }
+        html.pt-floating .pt-float-btn:hover { background: #1a1e28; color: #eef0f5; }
+        html.pt-floating .pt-float-btn.on { color: #eef0f5; background: #1a1e28; }
+        html.pt-floating .pt-float-close:hover { background: #2a1416; color: #e5484d; }
+        html.pt-floating .kb-shell { height: calc(100vh - 38px); margin-top: 38px; }
+        html.pt-floating .kb-main { padding: 0 12px; }
+        html.pt-floating .kb-more, html.pt-floating .kb-more-menu { display: none !important; }
+        html.pt-floating .kb-chat { padding: 12px 0 6px; }
+        html.pt-floating .kb-chat > .kb-msg { margin-bottom: 12px; }
+        html.pt-floating .kb-bubble { font-size: 13px; line-height: 1.65; padding: 10px 12px; max-width: 90%; }
+        html.pt-floating .kb-msg.ai .kb-bubble { max-width: 100%; }
+        html.pt-floating .kb-inputbar { padding: 6px 0 10px; }
+        html.pt-floating .kb-input, html.pt-floating .kb-mic, html.pt-floating .kb-send { height: 38px; }
+        html.pt-floating .kb-input { padding: 0 10px; font-size: 13px; }
+        html.pt-floating .kb-mic { width: 38px; }
+        html.pt-floating .kb-send { padding: 0 14px; font-size: 13px; }
+        html.pt-floating .kb-empty { padding: 0 2px 12px; }
+        html.pt-floating .kb-empty .title { font-size: 15px; }
+        html.pt-floating .kb-empty .desc { font-size: 12px; }
+        html.pt-floating .kb-samples { gap: 6px; }
+        html.pt-floating .kb-sample { font-size: 12px; padding: 6px 10px; }
+    </style>
 </head>
 <body>
 {% include '_navbar.html' %}
@@ -3098,6 +3135,47 @@ async function loadChatHistory() {
         document.body.classList.add('kb-centered');
     }
 }
+</script>
+<script>
+/* ===== 桌面悬浮窗：自绘标题栏（拖动/置顶/缩放/最小化/关闭），仅 floating=1 生效 ===== */
+(function initFloatingWindow() {
+    var params = new URLSearchParams(location.search);
+    if (params.get('floating') !== '1') return;
+    document.documentElement.classList.add('pt-floating');
+    var bar = document.createElement('div');
+    bar.className = 'pt-float-bar';
+    bar.innerHTML =
+        '<span class="pt-float-dot"></span>' +
+        '<span class="pt-float-title pywebview-drag-region">智能体</span>' +
+        '<span class="pt-float-spacer pywebview-drag-region"></span>' +
+        '<button class="pt-float-btn" id="ptFloatPin" title="置顶"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5"/><path d="M9 10.8V4h6v6.8l2 3.2H7z"/></svg></button>' +
+        '<button class="pt-float-btn" id="ptFloatSize" title="切换窗口大小"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg></button>' +
+        '<button class="pt-float-btn" id="ptFloatMin" title="最小化"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M5 12h14"/></svg></button>' +
+        '<button class="pt-float-btn pt-float-close" id="ptFloatClose" title="关闭"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg></button>';
+    document.body.appendChild(bar);
+
+    function api() { return (window.pywebview && window.pywebview.api) ? window.pywebview.api : null; }
+    function call(name) {
+        try {
+            var a = api();
+            if (!a || typeof a[name] !== 'function') return null;
+            var r = a[name]();
+            if (r && r.catch) r.catch(function() {});
+            return r;
+        } catch (e) { return null; }
+    }
+    document.getElementById('ptFloatPin').onclick = function() {
+        var b = this;
+        var r = call('toggle_pin');
+        if (r && r.then) r.then(function(on) { b.classList.toggle('on', !!on); }).catch(function() {});
+    };
+    document.getElementById('ptFloatSize').onclick = function() { call('cycle_size'); };
+    document.getElementById('ptFloatMin').onclick = function() { call('minimize'); };
+    document.getElementById('ptFloatClose').onclick = function() { call('close'); };
+
+    // 悬浮窗默认开启语音播报（可点输入框上方“语音播报”随时关闭）
+    try { _ttsAuto = true; if (typeof syncTtsToggle === 'function') syncTtsToggle(); } catch (e) {}
+})();
 </script>
 </body>
 </html>

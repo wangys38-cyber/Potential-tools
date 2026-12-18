@@ -8,6 +8,9 @@ import logging.handlers
 import traceback
 import time
 import hashlib
+import secrets
+import hmac
+import json
 from datetime import timedelta
 from functools import wraps
 from jinja2 import BytecodeCache
@@ -334,7 +337,7 @@ _PUBLIC_PREFIX_PATHS = (
     '/api/excel-analyze-ai-stream', '/api/generate-minutes-stream',
     '/api/weekly-report-stream', '/api/translate', '/api/translate/stream',
     '/api/notes/sync', '/api/docs', '/api/upload-init', '/api/upload-chunk',
-    '/api/upload-complete', '/ws/', '/share/',
+    '/api/upload-complete', '/ws/', '/share/', '/desktop/',
 )
 
 @app.before_request
@@ -573,6 +576,59 @@ def login_page():
                            error=error,
                            allow_guest=auth.ALLOW_GUEST,
                            wechat_configured=auth.is_configured('wechat'))
+
+
+# ==================== 桌面悬浮窗（本地免密登录） ====================
+# 悬浮窗启动器（desktop_assistant.py）每次启动生成随机 token 写入运行时 data 目录，
+# 仅本机进程可读；/desktop/entry?token=... 校验后为本机用户建立免空闲超时的会话。
+_DESKTOP_TOKEN_FILE = 'desktop_token.json'
+
+
+def _desktop_runtime_dir():
+    env = os.environ.get('DB_DIR', '').strip()
+    if env:
+        return env
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), 'data')
+
+
+@app.route('/desktop/entry')
+def desktop_entry():
+    """桌面悬浮窗入口：校验本机一次性 token 后直接登录并跳转知识库精简界面"""
+    token = request.args.get('token', '') or ''
+    path = os.path.join(_desktop_runtime_dir(), _DESKTOP_TOKEN_FILE)
+    try:
+        with open(path, 'r', encoding='utf-8') as fh:
+            info = json.load(fh)
+    except Exception:
+        info = None
+    expected = (info or {}).get('token', '') or ''
+    if not token or not expected or not hmac.compare_digest(str(token), str(expected)):
+        return redirect(url_for('login_page'))
+    try:
+        uid = int((info or {}).get('user_id') or 1)
+    except (TypeError, ValueError):
+        uid = 1
+    user = db.get_user_by_id(uid)
+    if not user or db.is_user_deleted(uid):
+        return redirect(url_for('login_page'))
+    session.clear()
+    session.permanent = True
+    session['user_id'] = user['id']
+    session['user_name'] = user.get('name') or user.get('username') or ''
+    session['user_email'] = user.get('email') or ''
+    session['user_avatar'] = user.get('avatar') or ''
+    session['user_provider'] = user.get('provider') or 'local'
+    session['user_is_admin'] = bool(user.get('is_admin', 0))
+    session['user_nickname'] = user.get('nickname') or ''
+    session['user_department'] = user.get('department') or ''
+    session['user_role'] = user.get('role') or 'member'
+    session['user_skills'] = user.get('skills') if isinstance(user.get('skills'), list) else []
+    session['session_token'] = 'desktop-' + secrets.token_urlsafe(16)
+    session['last_activity'] = time.time()
+    # 记住登录：不受空闲超时约束，也不写入活跃会话表，避免把浏览器端会话挤下线
+    session['remember_me'] = True
+    security.generate_csrf_token()
+    return redirect('/knowledge-base?floating=1')
 
 
 @app.route('/api/auth/register', methods=['POST'])
