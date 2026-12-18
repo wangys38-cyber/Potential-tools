@@ -1679,6 +1679,12 @@ if __name__ == '__main__':
                     _KB_STATE['state'] = 'ready'
                     _KB_STATE['ready_at'] = int(_t.time())
                     logger.info("知识库模型预热完成(embedding+reranker)")
+                    # 语音提问用的本地识别模型（faster-whisper small）也顺手预热，首次点麦克风不用等加载
+                    try:
+                        from services import speech as _speech
+                        _speech.warmup()
+                    except Exception as _se:
+                        logger.warning(f"语音识别模型预热失败(可忽略): {_se}")
                 except Exception as e:
                     _KB_STATE['state'] = 'error'
                     _KB_STATE['error'] = str(e)

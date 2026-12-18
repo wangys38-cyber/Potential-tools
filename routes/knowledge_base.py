@@ -1748,47 +1748,55 @@ def mic_stop():
         sf.write(tmp.name, audio, 16000)
         tmp.close()
         
-        # whisper识别
-        os.environ['HF_ENDPOINT'] = 'https://hf-mirror.com'
-        os.environ['HF_HUB_DISABLE_XET'] = '1'
-        from faster_whisper import WhisperModel
-        if not hasattr(mic_stop, '_model'):
-            mic_stop._model = WhisperModel('medium', device='cpu', compute_type='int8')
-        segments, info = mic_stop._model.transcribe(tmp.name, language='zh')
-        text = ''.join([s.text for s in segments]).strip()
-        _os.unlink(tmp.name)
-        
+        # 本地语音识别（faster-whisper small，模型常驻单例；不再每次请求重新加载）
+        from services import speech as speech_svc
+        text = speech_svc.transcribe(tmp.name)
+        try:
+            _os.unlink(tmp.name)
+        except OSError:
+            pass
+
         return jsonify({"status": "success", "text": text})
     except Exception as e:
-        import traceback
-        traceback.print_exc()
-        return jsonify({"status": "error", "error": str(e)}), 500
+        logger.warning('语音识别失败: %s', e)
+        return jsonify({"status": "error", "error": f"语音识别失败: {e}"}), 500
 
 
 @kb_bp.route('/api/speech-to-text', methods=['POST'])
 def speech_to_text():
-    """语音识别：接收webm音频，返回文字"""
+    """语音识别：接收浏览器录音（webm / ogg / wav / mp4），返回文字。"""
+    tmp_name = ''
     try:
         if 'audio' not in request.files:
             return jsonify({"status": "error", "error": "没有音频文件"}), 400
         audio_file = request.files['audio']
-        # 保存临时文件
-        import tempfile, os
-        tmp = tempfile.NamedTemporaryFile(suffix='.webm', delete=False)
+        ext = os.path.splitext(audio_file.filename or '')[1].lower()
+        if ext not in ('.webm', '.ogg', '.wav', '.mp3', '.m4a', '.mp4'):
+            ext = '.webm'
+        import tempfile
+        tmp = tempfile.NamedTemporaryFile(suffix=ext, delete=False)
+        tmp_name = tmp.name
         audio_file.save(tmp.name)
         tmp.close()
-        
-        from faster_whisper import WhisperModel
-        model = WhisperModel('medium', device='cpu', compute_type='int8')
-        segments, info = model.transcribe(tmp.name, language='zh')
-        text = ''.join([s.text for s in segments]).strip()
-        os.unlink(tmp.name)
-        
+        try:
+            size = os.path.getsize(tmp_name)
+        except OSError:
+            size = 0
+        if size < 800:
+            return jsonify({"status": "success", "text": "", "empty": True})
+
+        from services import speech as speech_svc
+        text = speech_svc.transcribe(tmp_name)
         return jsonify({"status": "success", "text": text})
     except Exception as e:
-        import traceback
-        traceback.print_exc()
-        return jsonify({"status": "error", "error": str(e)}), 500
+        logger.warning('语音识别失败: %s', e)
+        return jsonify({"status": "error", "error": f"语音识别失败: {e}"}), 500
+    finally:
+        if tmp_name:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
 
 
 @kb_bp.route('/api/export-report', methods=['GET'])

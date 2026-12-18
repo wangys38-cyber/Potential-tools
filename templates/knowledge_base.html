@@ -299,7 +299,9 @@
             transition: color 160ms, border-color 160ms, background-color 160ms;
         }
         .kb-mic:hover { color: #eef0f5; border-color: rgba(238,240,245,.20); }
-        .kb-mic.recording { color: #e5484d; border-color: rgba(229,72,77,.45); background: rgba(229,72,77,.08); }
+        .kb-mic.recording { color: #e5484d; border-color: rgba(229,72,77,.45); background: rgba(229,72,77,.08); animation: kbMicPulse 1.3s ease-in-out infinite; }
+        .kb-mic.busy { color: #9cc4f8; border-color: rgba(110,168,254,.35); cursor: progress; }
+        @keyframes kbMicPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(229,72,77,.30); } 50% { box-shadow: 0 0 0 6px rgba(229,72,77,0); } }
         .kb-shell .kb-send {
             height: 44px; padding: 0 20px; flex-shrink: 0; border: 1px solid #eef0f5; border-radius: 8px;
             background: #eef0f5; color: #0b0d14; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer;
@@ -308,8 +310,9 @@
         .kb-send:hover { background: #d6dbe4; border-color: #d6dbe4; }
         .kb-send:disabled { opacity: .45; cursor: not-allowed; }
 
-        /* 智能体模式开关：极简药丸，开启时反白 */
-        .kb-agent-row { display: flex; margin-bottom: 8px; }
+        /* 智能体 / 语音播报开关：极简药丸，开启时反白 */
+        .kb-agent-row { display: flex; gap: 8px; margin-bottom: 8px; }
+        .kb-fb-btn.speaking { color: #9cc4f8; border-color: rgba(110,168,254,.40); }
         .kb-agent-toggle {
             display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px;
             border: 1px solid rgba(238,240,245,.10); border-radius: 14px; background: transparent;
@@ -732,10 +735,11 @@
                 <div class="kb-refs" id="kbRefs"></div>
                 <div class="kb-agent-row">
                     <button class="kb-agent-toggle" id="agentToggle" type="button" onclick="toggleAgentMode()" aria-pressed="false" title="智能体模式：自动调用项目状态 / 计划进度 / EBL / 知识库检索等工具后再回答"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.9L19 9.7l-4.2 3.1L16 18l-4-2.6L8 18l1.2-5.2L5 9.7l5.2-1.8z"/></svg><span>智能体</span></button>
+                    <button class="kb-agent-toggle" id="ttsToggle" type="button" onclick="toggleTts()" aria-pressed="false" title="语音播报：回答生成后自动朗读"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.2a9 9 0 0 1 0 13.6"/></svg><span>语音播报</span></button>
                 </div>
                 <div class="kb-input-wrap">
                     <input type="text" class="kb-input" id="questionInput" name="kb_query_field" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="提问，输入 @ 可指定文档" onkeydown="composerKey(event)" oninput="composerInput(event)" onpaste="handlePaste(event)">
-                    <button class="kb-mic" id="micBtn" onclick="toggleMic()" title="语音输入"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg></button>
+                    <button class="kb-mic" id="micBtn" onclick="toggleMic()" title="语音提问（点一下说话，说完自动发送）"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg></button>
                     <button class="kb-send" id="sendBtn" onclick="sendQuestion()">发送</button>
                 </div>
                 <div class="kb-at-pop" id="kbAtPop"></div>
@@ -1101,53 +1105,277 @@ async function uploadManual() {
     btn.textContent = '添加文档';
 }
 
-let _micBusy = false;
-function toggleMic() {
+/* ---------- 语音提问：浏览器录音 → 后端 whisper 识别 → 自动发送 ----------
+   点一下麦克风开始说话，说完静音约 1.4 秒自动结束并识别；识别出的文字自动发送提问。
+   说话期间再点一下可提前结束。 */
+const KB_INPUT_PLACEHOLDER = '提问，输入 @ 可指定文档';
+const _MIC_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>';
+const _MIC_STOP_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>';
+let _rec = { phase: 'idle', mr: null, stream: null, chunks: [], ac: null, an: null, timer: null, maxTimer: null, hintTimer: null, heard: false, lastVoice: 0, startedAt: 0 };
+
+function _micSetUi(state) {
     const btn = document.getElementById('micBtn');
-    if (_micBusy) return;
-    if (btn.classList.contains('recording')) {
-        // 停止录音
-        _micBusy = true;
-        btn.textContent = '识别中...';
-        fetch('/knowledge-base/api/mic-stop', { method: 'POST' })
-            .then(function(r) { return r.json(); })
-            .then(function(data) {
-                _micBusy = false;
-                btn.classList.remove('recording');
-                btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>';
-                if (data.status === 'success' && data.text) {
-                    const input = document.getElementById('questionInput');
-                    input.value = input.value ? input.value + ' ' + data.text : data.text;
-                    input.focus();
-                } else if (data.status !== 'success') {
-                    alert('识别失败: ' + (data.error || ''));
-                }
-            })
-            .catch(function(e) {
-                _micBusy = false;
-                btn.classList.remove('recording');
-                btn.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>';
-                alert('停止失败: ' + e.message);
-            });
+    const input = document.getElementById('questionInput');
+    if (!btn) return;
+    btn.classList.toggle('recording', state === 'recording');
+    btn.classList.toggle('busy', state === 'busy');
+    if (state === 'recording') {
+        btn.innerHTML = _MIC_STOP_ICON;
+        btn.title = '正在录音，点击结束并识别';
+        if (input) input.placeholder = '正在听… 说完自动识别并发送';
+    } else if (state === 'busy') {
+        btn.innerHTML = _MIC_ICON;
+        btn.title = '语音识别中…';
+        if (input) input.placeholder = '语音识别中…';
     } else {
-        // 开始录音
-        _micBusy = true;
-        fetch('/knowledge-base/api/mic-start', { method: 'POST' })
-            .then(function(r) { return r.json(); })
-            .then(function(data) {
-                _micBusy = false;
-                if (data.status === 'recording' || data.status === 'already') {
-                    btn.classList.add('recording');
-                    btn.textContent = '⏹';
-                } else {
-                    alert('启动失败: ' + (data.error || ''));
-                }
-            })
-            .catch(function(e) {
-                _micBusy = false;
-                alert('启动失败: ' + e.message);
-            });
+        btn.innerHTML = _MIC_ICON;
+        btn.title = '语音提问（点一下说话，说完自动发送）';
+        if (input) input.placeholder = KB_INPUT_PLACEHOLDER;
     }
+}
+
+function _micFlashHint(text) {
+    const input = document.getElementById('questionInput');
+    if (!input) return;
+    clearTimeout(_rec.hintTimer);
+    input.placeholder = text;
+    _rec.hintTimer = setTimeout(function() {
+        if (_rec.phase === 'idle') input.placeholder = KB_INPUT_PLACEHOLDER;
+    }, 2600);
+}
+
+function toggleMic() {
+    if (_rec.phase === 'uploading' || _rec.phase === 'stopping') return;
+    if (_rec.phase === 'recording') { _stopRecording(); return; }
+    stopTts();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+        _micFlashHint('当前浏览器不支持录音，请用 Chrome / Edge 打开 http://127.0.0.1:5000');
+        return;
+    }
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).then(function(stream) {
+        const mimes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
+        let mime = '';
+        if (window.MediaRecorder && MediaRecorder.isTypeSupported) {
+            for (let i = 0; i < mimes.length; i++) { if (MediaRecorder.isTypeSupported(mimes[i])) { mime = mimes[i]; break; } }
+        }
+        let mr;
+        try { mr = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream); }
+        catch (e) { mr = new MediaRecorder(stream); }
+        const prev = _rec;
+        _rec = { phase: 'recording', mr: mr, stream: stream, chunks: [], ac: null, an: null, timer: null, maxTimer: null,
+                 hintTimer: prev.hintTimer, heard: false, lastVoice: 0, startedAt: Date.now() };
+        mr.ondataavailable = function(e) { if (e.data && e.data.size) _rec.chunks.push(e.data); };
+        mr.onstop = _onRecordingStop;
+        try { mr.start(250); } catch (e) { mr.start(); }
+        _micSetUi('recording');
+        _startVoiceWatch(stream);
+        _rec.maxTimer = setTimeout(function() { if (_rec.phase === 'recording') _stopRecording(); }, 60000);
+    }).catch(function(e) {
+        _micFlashHint('无法打开麦克风：请在浏览器地址栏允许使用麦克风');
+        alert('无法打开麦克风：' + (e && e.message ? e.message : e));
+    });
+}
+
+// 音量监测：听到过说话 + 静音约 1.4 秒 → 自动结束（"说完即发"）
+function _startVoiceWatch(stream) {
+    try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        const ac = new AC();
+        const src = ac.createMediaStreamSource(stream);
+        const an = ac.createAnalyser();
+        an.fftSize = 1024;
+        src.connect(an);
+        _rec.ac = ac; _rec.an = an;
+        const buf = new Uint8Array(an.fftSize);
+        _rec.timer = setInterval(function() {
+            if (_rec.phase !== 'recording' || !_rec.an) return;
+            _rec.an.getByteTimeDomainData(buf);
+            let peak = 0;
+            for (let i = 0; i < buf.length; i++) { const d = Math.abs(buf[i] - 128); if (d > peak) peak = d; }
+            const now = Date.now();
+            if (peak > 9) { _rec.lastVoice = now; _rec.heard = true; }
+            const elapsed = now - _rec.startedAt;
+            if (_rec.heard && now - _rec.lastVoice > 1400 && elapsed > 900) _stopRecording();
+            else if (!_rec.heard && elapsed > 8000) _stopRecording();   // 8 秒都没说话，别死等
+        }, 100);
+    } catch (e) { /* 静音检测不可用：就靠再点一下麦克风结束 */ }
+}
+
+function _stopRecording() {
+    if (_rec.phase !== 'recording') return;
+    _rec.phase = 'stopping';
+    if (_rec.timer) { clearInterval(_rec.timer); _rec.timer = null; }
+    if (_rec.maxTimer) { clearTimeout(_rec.maxTimer); _rec.maxTimer = null; }
+    try { _rec.mr.stop(); } catch (e) { _onRecordingStop(); }
+}
+
+function _onRecordingStop() {
+    const stream = _rec.stream;
+    if (stream) { try { stream.getTracks().forEach(function(t) { t.stop(); }); } catch (e) {} }
+    if (_rec.ac) { try { _rec.ac.close(); } catch (e) {} }
+    _rec.ac = null; _rec.an = null; _rec.stream = null;
+    if (!_rec.heard && !(_rec.chunks && _rec.chunks.length)) {
+        _rec.phase = 'idle'; _micSetUi('idle'); _micFlashHint('没听到声音，请点麦克风再试一次'); return;
+    }
+    const blob = new Blob(_rec.chunks || [], { type: (_rec.mr && _rec.mr.mimeType) || 'audio/webm' });
+    if (!blob.size) { _rec.phase = 'idle'; _micSetUi('idle'); _micFlashHint('没录到声音，请再试一次'); return; }
+    _rec.phase = 'uploading';
+    _micSetUi('busy');
+    const fd = new FormData();
+    fd.append('audio', blob, 'voice.webm');
+    fetch('/knowledge-base/api/speech-to-text', { method: 'POST', body: fd })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            _rec.phase = 'idle'; _micSetUi('idle');
+            const text = (data && data.text ? String(data.text) : '').trim();
+            if (data && data.status === 'success' && text) _afterVoiceText(text);
+            else if (data && data.status === 'success') _micFlashHint('没听清，请再说一次');
+            else alert('语音识别失败：' + ((data && data.error) || '未知错误'));
+        })
+        .catch(function(e) {
+            _rec.phase = 'idle'; _micSetUi('idle');
+            alert('语音识别失败：' + e.message);
+        });
+}
+
+// 识别出的文字填进输入框并直接提问（正在生成回答时只填不发，避免打断）
+function _afterVoiceText(text) {
+    const input = document.getElementById('questionInput');
+    if (!input) return;
+    input.value = text;
+    input.focus();
+    if (_abort) return;
+    sendQuestion();
+}
+
+/* ---------- 语音播报（浏览器 speechSynthesis，系统自带中文语音） ---------- */
+let _ttsAuto = false;
+try { _ttsAuto = localStorage.getItem('kb_tts_auto') === '1'; } catch (e) {}
+let _ttsGen = 0;
+let _ttsBtn = null;
+let _ttsVoices = [];
+
+function _ttsSupported() { return !!(window.speechSynthesis && window.SpeechSynthesisUtterance); }
+
+function _loadTtsVoices() {
+    if (!_ttsSupported()) return;
+    try { _ttsVoices = window.speechSynthesis.getVoices() || []; } catch (e) { _ttsVoices = []; }
+}
+if (_ttsSupported()) {
+    _loadTtsVoices();
+    try { window.speechSynthesis.addEventListener('voiceschanged', _loadTtsVoices); } catch (e) {}
+}
+
+function _pickZhVoice() {
+    let vs = _ttsVoices;
+    if ((!vs || !vs.length) && _ttsSupported()) { _loadTtsVoices(); vs = _ttsVoices; }
+    vs = vs || [];
+    const prefer = ['Xiaoxiao', 'Yunxi', 'Yunjian', 'Xiaoyi', 'Huihui', 'Yaoyao', 'Kangkang', 'Tingting'];
+    for (let i = 0; i < prefer.length; i++) {
+        const v = vs.find(function(x) { return (x.name || '').indexOf(prefer[i]) >= 0; });
+        if (v) return v;
+    }
+    return vs.find(function(x) { return /^zh/i.test(x.lang || ''); }) || null;
+}
+
+function syncTtsToggle() {
+    const b = document.getElementById('ttsToggle');
+    if (!b) return;
+    b.classList.toggle('on', _ttsAuto);
+    b.setAttribute('aria-pressed', _ttsAuto ? 'true' : 'false');
+}
+function toggleTts() {
+    _ttsAuto = !_ttsAuto;
+    try { localStorage.setItem('kb_tts_auto', _ttsAuto ? '1' : '0'); } catch (e) {}
+    syncTtsToggle();
+    if (!_ttsAuto) stopTts();
+    const inp = document.getElementById('questionInput');
+    if (inp) inp.focus();
+}
+document.addEventListener('DOMContentLoaded', syncTtsToggle);
+
+function stopTts() {
+    _ttsGen++;
+    if (_ttsSupported()) { try { window.speechSynthesis.cancel(); } catch (e) {} }
+    if (_ttsBtn) { _ttsBtn.classList.remove('speaking'); _ttsBtn = null; }
+}
+
+// Markdown → 适合朗读的纯文本：去表格线、去标记符号、引用角标
+function mdToSpeech(md) {
+    let s = String(md || '');
+    if (/<(span|div|table|br|p)[\s>]/i.test(s)) {
+        const d = document.createElement('div');
+        d.innerHTML = s;
+        s = d.innerText || '';
+    }
+    s = s.replace(/```[\s\S]*?```/g, ' ');
+    s = s.replace(/\[来源\d*\]|\[实时数据\]/g, '');
+    s = s.replace(/!\[[^\]]*\]\([^)]*\)/g, '');
+    s = s.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+    s = s.split('\n').map(function(line) {
+        const t = line.trim();
+        if (t.charAt(0) !== '|') return line;
+        if (/^\|[\s:|\-]+\|?$/.test(t)) return '';
+        return t.replace(/^\|/, '').replace(/\|$/, '').split('|')
+            .map(function(c) { return c.trim(); }).filter(Boolean).join('，');
+    }).join('\n');
+    s = s.replace(/^#{1,6}\s*/gm, '');
+    s = s.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1');
+    s = s.replace(/^\s*[-*]\s+/gm, '');
+    s = s.replace(/\|/g, '，');
+    s = s.replace(/[ \t]+/g, ' ');
+    s = s.replace(/\n{2,}/g, '\n').trim();
+    return s;
+}
+
+function _ttsChunks(text, maxLen) {
+    maxLen = maxLen || 150;
+    const parts = text.match(/[^。！？!?；;\n]+[。！？!?；;\n]*/g) || [text];
+    const out = []; let cur = '';
+    parts.forEach(function(p) {
+        p = p.trim();
+        if (!p) return;
+        if (cur && (cur.length + p.length) > maxLen) { out.push(cur); cur = ''; }
+        cur += p;
+        if (cur.length >= maxLen) { out.push(cur); cur = ''; }
+    });
+    if (cur.trim()) out.push(cur);
+    return out;
+}
+
+function speakAnswer(btn) {
+    if (!_ttsSupported()) { alert('当前浏览器不支持语音播报'); return; }
+    const msg = btn.closest('.kb-msg');
+    if (!msg) return;
+    if (_ttsBtn === btn && window.speechSynthesis.speaking) { stopTts(); return; }
+    stopTts();
+    let raw = msg._raw || '';
+    if (!raw) { const b = msg.querySelector('.kb-bubble'); raw = b ? b.innerText : ''; }
+    const text = mdToSpeech(raw);
+    if (!text) return;
+    const chunks = _ttsChunks(text);
+    const gen = ++_ttsGen;
+    _ttsBtn = btn;
+    btn.classList.add('speaking');
+    const voice = _pickZhVoice();
+    let i = 0;
+    const next = function() {
+        if (gen !== _ttsGen) return;
+        if (i >= chunks.length) {
+            if (_ttsBtn) _ttsBtn.classList.remove('speaking');
+            _ttsBtn = null;
+            return;
+        }
+        const u = new SpeechSynthesisUtterance(chunks[i++]);
+        u.lang = 'zh-CN'; u.rate = 1.08; u.pitch = 1;
+        if (voice) u.voice = voice;
+        u.onend = next;
+        u.onerror = next;
+        try { window.speechSynthesis.speak(u); } catch (e) { stopTts(); }
+    };
+    try { window.speechSynthesis.resume(); } catch (e) {}
+    next();
 }
 
 function handlePaste(e) {
@@ -1296,6 +1524,7 @@ function stopStream() {
 
 async function askQuestion(q, refs, opts) {
     opts = opts || {};
+    stopTts();
     document.body.classList.remove('kb-centered');
     const btn = document.getElementById('sendBtn');
     if (!opts.skipUserMsg) addMessage('user', q);
@@ -1347,6 +1576,12 @@ async function askQuestion(q, refs, opts) {
         suggestions: stopped ? [] : finalSug,
         question: q, refs: refs, stopped: stopped
     });
+    // 语音播报开启时：回答落地后自动朗读
+    if (_ttsAuto && !stopped && lastMsgId && _ttsSupported()) {
+        const m = document.getElementById(lastMsgId);
+        const tbtn = m && m.querySelector('.kb-fb-tts');
+        if (tbtn) setTimeout(function() { if (_ttsAuto) speakAnswer(tbtn); }, 80);
+    }
 }
 
 // 重新生成：沿用原问题与 @ 引用，跳过重复的用户消息
@@ -1439,6 +1674,7 @@ function addMessage(role, content, contexts, opts) {
     div._q = opts.question || null;
     div._refs = opts.refs || [];
     div._ctx = contexts || [];
+    div._raw = (role === 'ai' && typeof content === 'string') ? content : '';
     const avatar = role === 'user' ? '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>' : '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 4v4"/><circle cx="12" cy="2" r="1.5"/><line x1="8" y1="12" x2="8" y2="14"/><line x1="16" y1="12" x2="16" y2="14"/></svg>';
     let html = `<div class="kb-avatar">${avatar}</div><div class="kb-bubble">`;
     let answerHtml = (role === 'ai' && content.includes('<span')) ? content : (role === 'ai' ? renderMD(content) : content);
@@ -1473,6 +1709,7 @@ function addMessage(role, content, contexts, opts) {
     if (role === 'ai') {
         html += `<div class="kb-feedback">
             <button class="kb-fb-btn" onclick="copyAnswer(this)" title="复制回答"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg> 复制</button>
+            <button class="kb-fb-btn kb-fb-tts" onclick="speakAnswer(this)" title="语音播报这条回答"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.2a9 9 0 0 1 0 13.6"/></svg> 朗读</button>
             <button class="kb-fb-btn" onclick="regenerate(this)" title="重新生成"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v5h-5"/></svg> 重新生成</button>
             <button class="kb-fb-btn" onclick="feedback(this,'up')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polyline points="18 15 12 9 6 15"/></svg> 有用</button>
             <button class="kb-fb-btn" onclick="feedback(this,'down')"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><polyline points="6 9 12 15 18 9"/></svg> 没用</button>

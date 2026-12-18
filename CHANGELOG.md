@@ -1,5 +1,16 @@
 # Potential-tools 更新日志
 
+# v13.3.13 — 2026-12-18
+
+## 语音提问 + 语音播报：点麦克风说话，自动识别成文字并提问，回答自动朗读
+
+- **本地语音识别（常驻 small 模型）**：新增 `services/speech.py`，基于 faster-whisper（CPU int8，线程 `min(12, cpu-2)`）加载单例 small 模型，本机缓存优先（`local_files_only`），带手表项目词初始提示（Santos / Arceau Lite / CR / Blocker / EBL 等），VAD 过滤 + beam 1。启动预热线程里加载模型；实测 6 秒中文语音热转写 **1.5 秒**，识别「Santos 项目最近20天的 CR 新增和解决数据。」原样可用。
+- **依赖修正**：`av 19` 与 `faster-whisper 1.2` 不兼容（`metadata_errors` 报错），降级为 `av 15.1.0`。
+- **识别接口**：`/knowledge-base/api/speech-to-text` 接收浏览器录音（webm / ogg / wav / mp3 / m4a / mp4），按后缀落临时文件、识别后即删；小于 800 字节直接返回空文本；异常返回可读的 `语音识别失败: …`。`/api/mic-stop` 也改用常驻模型（不再每次请求重建 medium）。识别在后台线程跑，期间回答题、查知识库不卡页面。
+- **前端录音提问**：`templates/knowledge_base.html` 重写 `toggleMic()`，改用浏览器 `MediaRecorder` 录音 → 自动音量监测（听到说话后静音约 1.4 秒自动结束，最长 60 秒，8 秒无声自动停止）→ 上传识别 → 文字填入输入框并**自动发送**；录音中按钮红色呼吸态，识别中蓝色忙碌态，输入框占位文案显示「正在听…/语音识别中…」。不再依赖服务端麦克风 `/api/mic-start`。
+- **语音播报**：输入框上方新增「语音播报」开关（`localStorage.kb_tts_auto`，开启后每条回答生成完自动朗读）；每条 AI 回答的操作行新增「朗读」按钮（再点一次停止），基于浏览器 `speechSynthesis` 选系统中文语音（Xiaoxiao / Huihui / Yaoyao / Kangkang 等），Markdown 表格 / 标记符号转成口播文本后分句排队朗读；重新提问、开始录音时自动停掉上一条朗读。
+- 新增 `tests/test_speech.py`（模板语音钩子、文本清洗、缺文件 / 小文件 / 异常路径）。
+
 # v13.3.12 — 2026-12-17
 
 ## 数据源页秒开 + 导入提速：不再等 Chroma 全量元数据，Embedding 改本地缓存加载
