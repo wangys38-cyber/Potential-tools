@@ -161,6 +161,42 @@ def test_speech_text_reads_like_a_person(monkeypatch):
     assert tts_svc.speech_text('') == '' and tts_svc.speech_text(None) == ''
 
 
+def test_mic_auto_stop_leaves_room_for_pauses():
+    """语音输入：说完别急着停（v13.3.21）——静音判定放宽 + 迟滞阈值。"""
+    with open('templates/knowledge_base.html', encoding='utf-8') as f:
+        html = f.read()
+    assert 'const VOICE_SILENCE_MS = 2800;' in html
+    assert 'const VOICE_MAX_WAIT_MS = 12000;' in html
+    # 不再有 1.4 秒就收口的旧阈值
+    assert 'lastVoice > 1400' not in html and 'silence_ms > 1400' not in html
+
+    import numpy as np
+    from routes import knowledge_base as kb
+
+    def feed(rms, n=4):
+        arr = np.full(1024, rms, dtype='float32')
+        for _ in range(n):
+            kb._audio_callback(arr, 1024, None, None)
+
+    # 1) 安静底噪不误触发
+    kb._mic_state.update({'recording': True, 'frames': [], 'noise': None, 'heard': False, 'last_voice': 0.0})
+    feed(0.001)
+    assert kb._mic_state['heard'] is False
+    # 2) 轻声开口第一帧也认得出来（阈值不会被第一帧说话声抬高）
+    loud = np.full(1024, 0.01, dtype='float32')
+    kb._audio_callback(loud, 1024, None, None)
+    assert kb._mic_state['heard'] is True
+    # 3) 已开口后，句子中间的轻声尾音（0.006，低于起说阈值）仍算在说话，不会开始计静音
+    t0 = kb._mic_state['last_voice']
+    kb._audio_callback(np.full(1024, 0.006, dtype='float32'), 1024, None, None)
+    assert kb._mic_state['last_voice'] >= t0
+    # 4) 真正安静（0.001）不再刷新说话时间
+    before = kb._mic_state['last_voice']
+    kb._audio_callback(np.full(1024, 0.001, dtype='float32'), 1024, None, None)
+    assert kb._mic_state['last_voice'] == before
+    kb._mic_state.update({'recording': False, 'frames': []})
+
+
 def test_template_prefers_neural_tts_with_fallback():
     with open('templates/knowledge_base.html', encoding='utf-8') as f:
         html = f.read()

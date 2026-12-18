@@ -1740,6 +1740,16 @@ _mic_state = {
     "started": 0.0,
 }
 
+def _mic_start_threshold(noise):
+    """起说阈值：环境安静时约 0.008，嘈杂环境随底噪抬高。"""
+    return max(0.005, float(noise or 0.0) * 2.4 + 0.002)
+
+
+def _mic_keep_threshold(noise):
+    """续说阈值（迟滞）：已开口后轻声、尾音也算在说话，避免句子中间被误判成静音。"""
+    return max(0.003, float(noise or 0.0) * 1.5 + 0.0012)
+
+
 def _audio_callback(indata, frames, time_info, status):
     if not _mic_state["recording"]:
         return
@@ -1751,12 +1761,21 @@ def _audio_callback(indata, frames, time_info, status):
         rms = 0.0
     st = _mic_state
     st["level"] = rms
-    # 环境底噪缓慢跟踪（EMA 0.98/0.02），阈值 = max(0.008, 底噪*3.5)，说话声 rms 通常 0.03+
+    # 环境底噪跟踪：初始按安静底噪起步（避免第一帧就是说话声把阈值抬高）；
+    # 没开口时快速贴合底噪，开口后只在非说话帧缓慢更新
     noise = st.get("noise")
-    st["noise"] = rms if noise is None else (noise * 0.98 + rms * 0.02)
-    if rms > max(0.008, (st.get("noise") or 0.0) * 3.5):
+    if noise is None:
+        noise = min(rms, 0.0025)
+        st["noise"] = noise
+    heard = bool(st.get("heard"))
+    th = _mic_keep_threshold(noise) if heard else _mic_start_threshold(noise)
+    voiced = rms > th
+    if voiced:
         st["heard"] = True
         st["last_voice"] = time.time()
+    else:
+        weight = 0.03 if heard else 0.15
+        st["noise"] = noise * (1 - weight) + rms * weight
 
 @kb_bp.route('/api/mic-start', methods=['POST'])
 def mic_start():
@@ -1801,7 +1820,7 @@ def mic_status():
         "heard": bool(st.get("heard")),
         "elapsed_ms": int((now - (st.get("started") or now)) * 1000) if recording else 0,
         "silence_ms": int((now - last) * 1000) if (recording and last) else None,
-        "threshold": round(max(0.008, (noise or 0.0) * 3.5), 5),
+        "threshold": round(_mic_keep_threshold(noise) if st.get("heard") else _mic_start_threshold(noise), 5),
     })
 
 @kb_bp.route('/api/mic-stop', methods=['POST'])

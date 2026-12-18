@@ -1123,8 +1123,12 @@ async function uploadManual() {
 }
 
 /* ---------- 语音提问：浏览器录音 → 后端 whisper 识别 → 自动发送 ----------
-   点一下麦克风开始说话，说完静音约 1.4 秒自动结束并识别；识别出的文字自动发送提问。
+   点一下麦克风开始说话，说完停顿约 3 秒才自动结束并识别；识别出的文字自动发送提问。
    说话期间再点一下可提前结束。 */
+// 静音自动断句参数：说话中途思考/换气很容易超过 1 秒，停顿要留够，不能急着收口
+const VOICE_SILENCE_MS = 2800;      // 听到说话后，连续安静这么久才判定「说完了」
+const VOICE_MAX_WAIT_MS = 12000;    // 点开后一直没开口，才自动取消
+const VOICE_MAX_RECORD_MS = 120000; // 单次录音硬上限
 const KB_INPUT_PLACEHOLDER = '提问，输入 @ 可指定文档';
 const _MIC_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>';
 const _MIC_STOP_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>';
@@ -1194,7 +1198,7 @@ function toggleMic() {
         try { mr.start(250); } catch (e) { mr.start(); }
         _micSetUi('recording');
         _startVoiceWatch(stream);
-        _rec.maxTimer = setTimeout(function() { if (_rec.phase === 'recording') _stopRecording(); }, 60000);
+        _rec.maxTimer = setTimeout(function() { if (_rec.phase === 'recording') _stopRecording(); }, VOICE_MAX_RECORD_MS);
     }).catch(function(e) {
         // 浏览器拒绝 / 拿不到麦克风（豆包内嵌浏览器等会直接 Permission denied）：
         // 不弹窗打断，自动改用电脑麦克风录音（服务端 sounddevice），并记住这个选择
@@ -1223,7 +1227,7 @@ function _startServerMic() {
         .catch(function(e) { _micFlashHint('麦克风启动失败：' + e.message); });
 }
 
-// 轮询服务端音量：听到说话 + 静音约 1.4 秒 → 自动结束（和浏览器录音同一套"说完即发"）
+// 轮询服务端音量：听到说话 + 停顿约 2.8 秒 → 自动结束（和浏览器录音同一套"说完即发"）
 function _pollServerMic() {
     if (_rec.phase !== 'recording' || !_rec.srv) return;
     fetch('/knowledge-base/api/mic-status')
@@ -1235,9 +1239,9 @@ function _pollServerMic() {
                 _rec.phase = 'idle'; _micSetUi('idle'); _micFlashHint('录音已中断，请再试一次');
                 return;
             }
-            if (s.heard && s.silence_ms !== null && s.silence_ms !== undefined && s.silence_ms > 1400 && s.elapsed_ms > 900) { _stopServerMic(); return; }
-            if (!s.heard && s.elapsed_ms > 8000) { _stopServerMic(); return; }
-            if (s.elapsed_ms > 60000) { _stopServerMic(); return; }
+            if (s.heard && s.silence_ms !== null && s.silence_ms !== undefined && s.silence_ms > VOICE_SILENCE_MS && s.elapsed_ms > 1500) { _stopServerMic(); return; }
+            if (!s.heard && s.elapsed_ms > VOICE_MAX_WAIT_MS) { _stopServerMic(); return; }
+            if (s.elapsed_ms > VOICE_MAX_RECORD_MS) { _stopServerMic(); return; }
         })
         .catch(function() {});
 }
@@ -1262,7 +1266,8 @@ function _stopServerMic() {
         });
 }
 
-// 音量监测：听到过说话 + 静音约 1.4 秒 → 自动结束（"说完即发"）
+// 音量监测：自适应底噪 + 迟滞阈值（起说阈值高、续说阈值低），
+// 容忍句子中间的停顿、换气和轻声尾音；只有连续安静超过 VOICE_SILENCE_MS 才算说完
 function _startVoiceWatch(stream) {
     try {
         const AC = window.AudioContext || window.webkitAudioContext;
@@ -1274,16 +1279,29 @@ function _startVoiceWatch(stream) {
         src.connect(an);
         _rec.ac = ac; _rec.an = an;
         const buf = new Uint8Array(an.fftSize);
+        let floor = null;      // 环境底噪（RMS，0~128 刻度）
+        let quietSince = 0;    // 当前这段安静从什么时候开始
         _rec.timer = setInterval(function() {
             if (_rec.phase !== 'recording' || !_rec.an) return;
             _rec.an.getByteTimeDomainData(buf);
-            let peak = 0;
-            for (let i = 0; i < buf.length; i++) { const d = Math.abs(buf[i] - 128); if (d > peak) peak = d; }
+            let sum = 0;
+            for (let i = 0; i < buf.length; i++) { const d = buf[i] - 128; sum += d * d; }
+            const rms = Math.sqrt(sum / buf.length);
+            if (floor === null) floor = Math.min(rms, 5);
+            const startTh = Math.max(5.5, floor * 2.6 + 2.5);   // 还没开口：要求更响才算开始说
+            const keepTh = Math.max(3.2, floor * 1.6 + 1.5);    // 已经开口：轻声、尾音也算在说
             const now = Date.now();
-            if (peak > 9) { _rec.lastVoice = now; _rec.heard = true; }
+            const voiced = _rec.heard ? (rms > keepTh) : (rms > startTh);
+            if (voiced) {
+                _rec.lastVoice = now; _rec.heard = true; quietSince = 0;
+            } else {
+                if (!_rec.heard) floor = floor * 0.88 + rms * 0.12;   // 开口前缓慢贴合环境底噪
+                if (!quietSince) quietSince = now;
+            }
             const elapsed = now - _rec.startedAt;
-            if (_rec.heard && now - _rec.lastVoice > 1400 && elapsed > 900) _stopRecording();
-            else if (!_rec.heard && elapsed > 8000) _stopRecording();   // 8 秒都没说话，别死等
+            const quiet = quietSince ? (now - quietSince) : 0;
+            if (_rec.heard && quiet > VOICE_SILENCE_MS && elapsed > 1500) _stopRecording();
+            else if (!_rec.heard && elapsed > VOICE_MAX_WAIT_MS) _stopRecording();   // 一直没说话，别死等
         }, 100);
     } catch (e) { /* 静音检测不可用：就靠再点一下麦克风结束 */ }
 }
