@@ -81,11 +81,17 @@ def test_floating_layout_keeps_input_bar_on_screen():
     with open('templates/knowledge_base.html', encoding='utf-8') as f:
         html = f.read()
     assert 'html.pt-floating .kb-shell {' in html
-    assert 'position: fixed; top: 38px; left: 0; right: 0; bottom: 0;' in html
+    # v13.3.30：标题栏收到 34px，外壳贴在它下面
+    assert 'position: fixed; top: 34px; left: 0; right: 0; bottom: 0;' in html
+    assert 'position: fixed; top: 0; left: 0; right: 0; height: 34px;' in html
     # 不能再用会被导航栏高度影响的流式高度
-    assert 'html.pt-floating .kb-shell { height: calc(100vh - 38px); margin-top: 38px; }' not in html
-    assert 'html.pt-floating .kb-chat { min-height: 0; }' in html
-    assert 'html.pt-floating .kb-inputbar { padding: 4px 0 8px; flex: 0 0 auto; }' in html
+    assert 'html.pt-floating .kb-shell { height: calc(100vh' not in html
+    assert 'html.pt-floating .kb-chat { padding: 6px 0 0; min-height: 0; }' in html
+    assert 'html.pt-floating .kb-inputbar { padding: 6px 0 10px; flex: 0 0 auto; }' in html
+    # v13.3.30 视觉重设计：单条 composer + 无框 AI 气泡
+    assert 'html.pt-floating .kb-composer {' in html
+    assert 'html.pt-floating .kb-msg.ai .kb-bubble {' in html
+    assert 'background: transparent; border: 0; color: #d9dee8;' in html
     # 小窗里只留 3 个示例，首屏就能看到输入框
     assert 'html.pt-floating .kb-sample:nth-child(n+4) { display: none; }' in html
 

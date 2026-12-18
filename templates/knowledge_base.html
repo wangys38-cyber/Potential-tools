@@ -695,53 +695,102 @@
         html.pt-floating .pt-nav-bar,
         html.pt-floating .page-fade,
         html.pt-floating .skip-link { display: none !important; }
+        /* 标题栏：34px、无边框、纯文字，只有图标按钮 */
         html.pt-floating .pt-float-bar {
-            position: fixed; top: 0; left: 0; right: 0; height: 38px; z-index: 10000;
-            display: flex; align-items: center; gap: 2px; padding: 0 6px 0 12px;
-            background: #0e1118; border-bottom: 1px solid rgba(238,240,245,.08); user-select: none;
+            position: fixed; top: 0; left: 0; right: 0; height: 34px; z-index: 10000;
+            display: flex; align-items: center; gap: 0; padding: 0 6px 0 12px;
+            background: #0b0d14; border: 0; user-select: none;
         }
-        html.pt-floating .pt-float-dot { width: 6px; height: 6px; border-radius: 50%; background: #eef0f5; margin-right: 8px; flex: none; }
-        html.pt-floating .pt-float-icon { display: grid; place-items: center; width: 18px; height: 18px; margin-right: 7px; color: #eef0f5; flex: none; }
-        html.pt-floating .pt-float-title { font-size: 12px; color: #a3a9b8; letter-spacing: .04em; cursor: grab; padding: 8px 0; }
+        html.pt-floating .pt-float-dot { display: none; }
+        html.pt-floating .pt-float-icon { display: grid; place-items: center; width: 14px; height: 14px; margin-right: 8px; color: #eef0f5; flex: none; }
+        html.pt-floating .pt-float-icon svg { width: 14px; height: 14px; }
+        html.pt-floating .pt-float-title { font-size: 11.5px; color: #8b93a3; letter-spacing: .06em; cursor: grab; padding: 8px 0; }
         html.pt-floating .pt-float-spacer { flex: 1; align-self: stretch; cursor: grab; }
         html.pt-floating .pt-float-btn {
-            width: 28px; height: 28px; display: grid; place-items: center; padding: 0;
-            border: none; border-radius: 6px; background: transparent; color: #7a8296; cursor: pointer;
+            width: 24px; height: 24px; display: grid; place-items: center; padding: 0; margin-left: 2px;
+            border: none; border-radius: 6px; background: transparent; color: #6b7280; cursor: pointer;
+            transition: color .15s, background-color .15s;
         }
-        html.pt-floating .pt-float-btn:hover { background: #1a1e28; color: #eef0f5; }
-        html.pt-floating .pt-float-btn.on { color: #eef0f5; background: #1a1e28; }
-        html.pt-floating .pt-float-close:hover { background: #2a1416; color: #e5484d; }
+        html.pt-floating .pt-float-btn svg { width: 13px; height: 13px; }
+        html.pt-floating .pt-float-btn:hover { background: rgba(238,240,245,.06); color: #eef0f5; }
+        html.pt-floating .pt-float-btn.on { color: #eef0f5; background: rgba(238,240,245,.08); }
+        html.pt-floating .pt-float-close:hover { background: rgba(229,72,77,.12); color: #e5484d; }
         /* 外壳固定在自绘标题栏下方，永远占满剩余可视区（不依赖 body 流式高度，窗口再小输入框也在） */
         html.pt-floating .kb-shell {
-            position: fixed; top: 38px; left: 0; right: 0; bottom: 0;
+            position: fixed; top: 34px; left: 0; right: 0; bottom: 0;
             height: auto; margin: 0;
         }
-        html.pt-floating .kb-main { padding: 0 12px; height: 100%; min-height: 0; }
-        html.pt-floating .kb-chat { min-height: 0; }
+        html.pt-floating .kb-main { padding: 0 14px; height: 100%; min-height: 0; }
         html.pt-floating .kb-more, html.pt-floating .kb-more-menu { display: none !important; }
-        html.pt-floating .kb-chat { padding: 12px 0 6px; }
-        html.pt-floating .kb-chat > .kb-msg { margin-bottom: 12px; }
-        html.pt-floating .kb-bubble { font-size: 13px; line-height: 1.65; padding: 10px 12px; max-width: 90%; }
-        html.pt-floating .kb-msg.ai .kb-bubble { max-width: 100%; }
+        html.pt-floating .kb-chat { padding: 6px 0 0; min-height: 0; }
+        /* 空态：垂直居中，看着像一块干净的欢迎页，而不是被挤在顶部 */
+        html.pt-floating .kb-chat:has(> .kb-empty) { justify-content: center; padding-bottom: 4px; }
+        html.pt-floating .kb-chat > .kb-msg { margin-bottom: 10px; }
+        html.pt-floating .kb-bubble { font-size: 13px; line-height: 1.7; padding: 8px 13px; border-radius: 15px; max-width: 88%; }
+        /* 小窗里的对话更素：问我的是浅色药丸，答我的是无框正文，不用两层描边盒子 */
+        html.pt-floating .kb-msg.user .kb-bubble {
+            background: #e9ecf1; border: 0; color: #14181f;
+            border-bottom-right-radius: 6px; padding: 8px 13px;
+        }
+        html.pt-floating .kb-msg.ai .kb-bubble {
+            background: transparent; border: 0; color: #d9dee8;
+            padding: 2px 2px 0; max-width: 100%;
+        }
+        html.pt-floating .kb-msg.ai .kb-bubble code { background: rgba(238,240,245,.08); border: 0; }
+        html.pt-floating .kb-msg.ai .kb-bubble table { font-size: 12px; }
         html.pt-floating .kb-avatar { display: none; }
         html.pt-floating .kb-msg { gap: 0; }
-        html.pt-floating .kb-inputbar { padding: 6px 0 10px; }
-        html.pt-floating .kb-input, html.pt-floating .kb-mic, html.pt-floating .kb-send { height: 38px; }
-        html.pt-floating .kb-input { padding: 0 10px; font-size: 13px; }
-        html.pt-floating .kb-mic { width: 38px; }
-        html.pt-floating .kb-send { padding: 0 14px; font-size: 13px; }
-        html.pt-floating .kb-empty { padding: 6px 2px 10px; }
-        html.pt-floating .kb-empty .title { font-size: 14px; margin-bottom: 4px; }
-        html.pt-floating .kb-empty .desc { font-size: 11px; line-height: 1.6; }
+
+        /* 空态排版：小标题 + 一句说明 + 三条细线建议 */
+        html.pt-floating .kb-empty { padding: 0; }
+        html.pt-floating .kb-empty .title { font-size: 15px; line-height: 1.4; letter-spacing: -.1px; margin: 0 0 6px; }
+        html.pt-floating .kb-empty .desc { font-size: 11.5px; line-height: 1.65; color: #6f7686; }
         html.pt-floating .kb-inventory { display: none !important; }
-        html.pt-floating .kb-samples-label { margin: 12px 0 6px; }
-        html.pt-floating .kb-samples { gap: 6px; }
-        /* 小窗里只保留 3 个示例，保证首屏就能看到输入框 */
+        html.pt-floating .kb-samples-label { margin: 16px 0 2px; font-size: 10.5px; letter-spacing: .08em; color: #5d6474; }
+        html.pt-floating .kb-samples { display: block; }
+        html.pt-floating .kb-sample {
+            display: block; width: 100%; height: auto; min-height: 34px; padding: 8px 0;
+            font-size: 12px; line-height: 1.5; text-align: left;
+            background: transparent; border: 0; border-top: 1px solid rgba(238,240,245,.07);
+            border-radius: 0; color: #a3a9b8; transform: none;
+        }
+        html.pt-floating .kb-sample:hover { color: #eef0f5; background: transparent; border-color: rgba(238,240,245,.14); transform: none; }
         html.pt-floating .kb-sample:nth-child(n+4) { display: none; }
-        html.pt-floating .kb-sample { font-size: 12px; padding: 6px 10px; min-height: 40px; }
-        html.pt-floating .kb-agent-row { margin-bottom: 4px; }
-        html.pt-floating .kb-inputbar { padding: 4px 0 8px; flex: 0 0 auto; }
-        html.pt-floating .kb-agent-toggle, html.pt-floating .kb-send { font-size: 12px; }
+
+        /* 输入区：一整条圆角输入栏，麦克风/播报/发送都收在里面 */
+        html.pt-floating .kb-inputbar { padding: 6px 0 10px; flex: 0 0 auto; }
+        html.pt-floating .kb-composer {
+            display: flex; align-items: center; gap: 2px; max-width: none; margin: 0;
+            padding: 4px; border-radius: 16px;
+            background: #11141c; border: 1px solid rgba(238,240,245,.10);
+            transition: border-color .16s;
+        }
+        html.pt-floating .kb-composer:focus-within { border-color: rgba(238,240,245,.24); }
+        html.pt-floating .kb-agent-row { margin: 0; flex: none; }
+        html.pt-floating .kb-agent-toggle {
+            width: 28px; height: 28px; min-height: 0; padding: 0; gap: 0;
+            border: 0; border-radius: 9px; background: transparent; color: #6b7280;
+        }
+        html.pt-floating .kb-agent-toggle span { display: none; }
+        html.pt-floating .kb-agent-toggle:hover { color: #eef0f5; border: 0; }
+        html.pt-floating .kb-agent-toggle.on { color: #eef0f5; background: rgba(238,240,245,.10); border: 0; }
+        html.pt-floating .kb-input-wrap { flex: 1; min-width: 0; gap: 2px; margin: 0; }
+        /* 移动端全局样式会强制 input 变 44px/16px/深灰底（!important），小窗里要收回来，否则出现“框中框” */
+        html.pt-floating .kb-composer .kb-input,
+        html.pt-floating .kb-composer .kb-input:focus {
+            height: 30px !important; min-height: 30px !important; padding: 0 6px !important;
+            font-size: 13px !important; line-height: 30px;
+            background: transparent !important; border: 0 !important; border-radius: 10px; box-shadow: none !important;
+        }
+        html.pt-floating .kb-mic {
+            width: 28px; height: 28px; min-height: 0; border: 0; border-radius: 9px;
+            background: transparent; color: #6b7280;
+        }
+        html.pt-floating .kb-mic:hover { color: #eef0f5; }
+        html.pt-floating .kb-send {
+            height: 30px; min-height: 0; padding: 0 13px; border-radius: 11px;
+            font-size: 12px; letter-spacing: .02em;
+        }
     </style>
 </head>
 <body>
@@ -3192,10 +3241,21 @@ async function loadChatHistory() {
     document.getElementById('ptFloatMin').onclick = function() { call('minimize'); };
     document.getElementById('ptFloatClose').onclick = function() { call('close'); };
 
+    // 小窗文案更短更克制：一句标题、一句说明、三条一行式示例
+    var _title = document.querySelector('#kbEmpty .title');
+    var _desc = document.getElementById('kbEmptyDesc');
+    if (_title) _title.textContent = '有什么要办的？';
+    if (_desc) _desc.textContent = '查项目数据、发邮件、做计划，说一句就行。';
+    var _samples = document.querySelectorAll('#kbEmpty .kb-sample');
+    var _brief = ['Santos 有哪些 Blocker？', '所有项目状态汇总', '把 Santos 的 Blocker 发我邮箱'];
+    for (var _i = 0; _i < _samples.length && _i < _brief.length; _i++) {
+        _samples[_i].textContent = _brief[_i];
+    }
+
     // 小窗里输入框较窄：换成短提示，并自动聚焦，打开就能打字/说话
     var _inp = document.getElementById('questionInput');
     if (_inp) {
-        _inp.placeholder = '问点什么，或直接下指令…';
+        _inp.placeholder = '说点什么…';
         setTimeout(function() { try { _inp.focus(); } catch (e) {} }, 350);
     }
 

@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "contacts": [
+    {
+      "id": "ct_183099a02d",
+      "name": "杨丰华",
+      "email": "yangfh@motorola.com",
+      "aliases": [
+        "fenghua"
+      ],
+      "note": "上级",
+      "is_self": false,
+      "favorite": false,
+      "source": "manual",
+      "usage_count": 0,
+      "last_used_at": 0,
+      "created_at": 1797588585.7319193,
+      "updated_at": 1797588585.7319193
+    },
+    {
+      "id": "ct_ea61ab5187",
+      "name": "王永硕",
+      "email": "wangys38@lenovo.com",
+      "aliases": [
+        "yongshuo"
+      ],
+      "note": "自己",
+      "is_self": true,
+      "favorite": false,
+      "source": "manual",
+      "usage_count": 0,
+      "last_used_at": 0,
+      "created_at": 1797588624.471292,
+      "updated_at": 1797588624.471292
+    }
+  ]
+}
