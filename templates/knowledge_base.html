@@ -1388,7 +1388,46 @@ function stopTts() {
     if (_ttsBtn) { _ttsBtn.classList.remove('speaking'); _ttsBtn = null; }
 }
 
-// Markdown → 适合朗读的纯文本：去表格线、去标记符号、引用角标
+// 朗读稿润色：把符号/标识符整理成正常人口读的逻辑（不念「下划线」、不念箭头/斜杠）
+function _speechPolish(s) {
+    s = String(s || '');
+    // 日期：2026-12-18 → 2026年12月18日
+    s = s.replace(/(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/g, '$1年$2月$3日');
+    // 下划线：AI_Health / 字段_名 → 读成空格，不再读「下划线」
+    s = s.replace(/([0-9A-Za-z\u4e00-\u9fff])_+([0-9A-Za-z\u4e00-\u9fff])/g, '$1 $2');
+    s = s.replace(/_+/g, ' ');
+    // 链接地址 → 「链接」
+    s = s.replace(/https?:\/\/[^\s，。；）)]+/g, '链接');
+    s = s.replace(/www\.[^\s，。；）)]+/g, '链接');
+    // 数字区间 10-20 / 10~20 → 10到20
+    s = s.replace(/(\d)\s*[-~～–—]\s*(\d)/g, '$1到$2');
+    // 比较符号 / 箭头 → 口读中文或停顿
+    s = s.replace(/→|->|⇒|➜/g, '，');
+    s = s.replace(/>=|≥/g, '大于等于').replace(/<=|≤/g, '小于等于').replace(/!=|≠/g, '不等于');
+    s = s.replace(/≈/g, '约等于').replace(/×/g, '乘').replace(/÷/g, '除以').replace(/℃/g, '摄氏度');
+    s = s.replace(/&/g, '和');
+    // 斜杠：Blocker/Critical → Blocker、Critical
+    s = s.replace(/([\u4e00-\u9fffA-Za-z0-9）)])\s*\/\s*(?=[\u4e00-\u9fffA-Za-z0-9（(])/g, '$1、');
+    // 连写：Edge-TTS → Edge TTS，CR-2026 → CR 2026
+    s = s.replace(/([0-9A-Za-z])[–—]([0-9A-Za-z])/g, '$1 $2');
+    s = s.replace(/([A-Za-z])-(?=[A-Za-z0-9])/g, '$1 ');
+    s = s.replace(/(\d)-(?=[A-Za-z])/g, '$1 ');
+    // 残留 Markdown / 装饰符号
+    s = s.replace(/[`*#|]+/g, ' ');
+    s = s.replace(/[•·●○■□◆◇▶►✓✔✗✘]/g, '，');
+    s = s.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '');
+    // 剩余 > < 与波浪线
+    s = s.replace(/\s*>\s*/g, '大于').replace(/\s*<\s*/g, '小于');
+    s = s.replace(/~/g, '约');
+    // 标点与空白整理
+    s = s.replace(/\s*([，。；：！？、])\s*/g, '$1');
+    s = s.replace(/[，、]{2,}/g, '，');
+    s = s.replace(/[，、]+([。！？；])/g, '$1');
+    s = s.replace(/[ \t]+/g, ' ');
+    return s;
+}
+
+// Markdown → 适合朗读的纯文本：去表格线、去标记符号、引用角标；条目/标题行尾补句号形成自然停顿
 function mdToSpeech(md) {
     let s = String(md || '');
     if (/<(span|div|table|br|p)[\s>]/i.test(s)) {
@@ -1396,22 +1435,36 @@ function mdToSpeech(md) {
         d.innerHTML = s;
         s = d.innerText || '';
     }
-    s = s.replace(/```[\s\S]*?```/g, ' ');
-    s = s.replace(/\[来源\d*\]|\[实时数据\]/g, '');
+    s = s.replace(/```[\s\S]*?```/g, '，');
+    s = s.replace(/\[来源\d*\]|\[实时数据\]|\[\d+\]/g, '');
     s = s.replace(/!\[[^\]]*\]\([^)]*\)/g, '');
     s = s.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+    // 表格：整行读成一句「列1，列2，列3。」
     s = s.split('\n').map(function(line) {
         const t = line.trim();
         if (t.charAt(0) !== '|') return line;
         if (/^\|[\s:|\-]+\|?$/.test(t)) return '';
-        return t.replace(/^\|/, '').replace(/\|$/, '').split('|')
-            .map(function(c) { return c.trim(); }).filter(Boolean).join('，');
+        const cells = t.replace(/^\|/, '').replace(/\|$/, '').split('|')
+            .map(function(c) { return c.trim(); }).filter(Boolean);
+        return cells.length ? cells.join('，') + '。' : '';
     }).join('\n');
     s = s.replace(/^#{1,6}\s*/gm, '');
-    s = s.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1');
-    s = s.replace(/^\s*[-*]\s+/gm, '');
-    s = s.replace(/\|/g, '，');
-    s = s.replace(/[ \t]+/g, ' ');
+    s = s.replace(/^\s*>\s?/gm, '');
+    s = s.replace(/^[-*_]{3,}\s*$/gm, '');
+    s = s.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/__([^_]+)__/g, '$1');
+    s = s.replace(/\*([^*\n]+)\*/g, '$1').replace(/`([^`]+)`/g, '$1');
+    s = s.replace(/^\s*[-*+•]\s+/gm, '');
+    // 有序列表：1. xxx → 第一、xxx 读起来更顺
+    s = s.replace(/^\s*(\d+)[.)、]\s+/gm, '第$1、');
+    // 行尾无标点补句号：标题、条目之间自然停顿
+    s = s.split('\n').map(function(line) {
+        const t = line.trim();
+        if (!t) return '';
+        if (/[。！？!?；;，,、：:…]$/.test(t)) return t;
+        return t + '。';
+    }).join('\n');
+    s = _speechPolish(s);
+    s = s.replace(/[，、]+([。！？；])/g, '$1');
     s = s.replace(/\n{2,}/g, '\n').trim();
     return s;
 }

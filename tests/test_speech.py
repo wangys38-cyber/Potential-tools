@@ -118,7 +118,7 @@ def test_tts_endpoint_and_voice_mapping(monkeypatch):
     r = c.post('/knowledge-base/api/tts', headers=h, json={'text': '你好 Santos', 'voice': 'xiaoxiao'})
     assert r.status_code == 200 and r.data == b'ID3fake-mp3-bytes'
     assert r.mimetype == 'audio/mpeg'
-    assert seen['text'] == '你好 Santos' and seen['voice'] == 'xiaoxiao'
+    assert seen['text'] == '你好 Santos。' and seen['voice'] == 'xiaoxiao'
 
     def boom(text, voice=''):
         raise RuntimeError('网络不可用')
@@ -126,6 +126,39 @@ def test_tts_endpoint_and_voice_mapping(monkeypatch):
     monkeypatch.setattr(tts_svc, 'synthesize', boom)
     r = c.post('/knowledge-base/api/tts', headers=h, json={'text': '你好'})
     assert r.status_code == 500 and '语音合成失败' in r.get_json()['error']
+
+
+def test_speech_text_reads_like_a_person(monkeypatch):
+    """朗读稿润色（v13.3.20）：不念下划线、符号转口读、行尾补停顿。"""
+    from services import tts as tts_svc
+
+    # 下划线不再逐个念：标识符读成空格分开的词
+    out = tts_svc.speech_text('AI_Health 模块的 cr_status 字段')
+    assert '_' not in out
+    assert 'AI Health 模块的 cr status 字段' in out
+
+    # 表格行 → 一句话；条目 / 标题行尾补句号形成停顿
+    md = '## 结论\n| 项目 | 数量 |\n| --- | --- |\n| Blocker | 3 |\n- **AI_Health** 有 3 个\n1. 修复 Blocker/Critical'
+    out = tts_svc.speech_text(md)
+    assert '_' not in out and '#' not in out and '*' not in out and '|' not in out
+    assert '项目，数量。' in out
+    assert 'Blocker，3。' in out
+    assert 'Blocker、Critical' in out
+    assert 'AI Health' in out
+    assert '结论文' not in out and '结论。' in out
+    assert 'AI Health 有 3 个。' in out
+    assert '第1、修复' in out
+
+    # 日期 / 区间 / 箭头 / 比较符号 / 链接
+    out = tts_svc.speech_text('2026-12-18 新增 10-20 个，较昨日→下降，覆盖>=90%，详见 https://example.com/a_b')
+    assert '2026年12月18日' in out and '10到20' in out
+    assert '较昨日，下降' in out and '大于等于90%' in out
+    assert 'http' not in out and '链接' in out
+
+    # 幂等：润色后再润色不继续变形
+    once = tts_svc.speech_text('Santos_CR / Blocker 2026-12-18 10-20')
+    assert tts_svc.speech_text(once) == once
+    assert tts_svc.speech_text('') == '' and tts_svc.speech_text(None) == ''
 
 
 def test_template_prefers_neural_tts_with_fallback():

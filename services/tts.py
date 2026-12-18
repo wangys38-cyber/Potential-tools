@@ -9,7 +9,9 @@
 from __future__ import annotations
 
 import asyncio
+import html
 import logging
+import re
 import threading
 from collections import OrderedDict
 
@@ -53,9 +55,102 @@ async def _synth(text: str, voice: str) -> bytes:
     return bytes(buf)
 
 
+def speech_text(text: str) -> str:
+    """把回答文本整理成适合朗读的稿子（与前端 mdToSpeech 规则保持一致）。
+
+    - 去掉 Markdown 标记、代码块、表格线、链接地址、emoji；
+    - 下划线不再念「下划线」：AI_Health → AI Health，字段名 / 文件名同理；
+    - 日期 2026-12-18 → 2026年12月18日；区间 10-20 → 10到20；
+    - → 变停顿；A/B → A、B；>=、<= 等读成中文；
+    - 标题、条目、表格行行尾补句号，读起来有正常停顿。
+    """
+    s = str(text or '')
+    # HTML → 纯文本
+    s = re.sub(r'(?is)<(script|style)[^>]*>.*?</\1>', ' ', s)
+    s = re.sub(r'(?i)<br\s*/?>', '\n', s)
+    s = re.sub(r'(?i)</(p|div|li|tr|h[1-6]|table)>', '\n', s)
+    s = re.sub(r'<[^>]+>', '', s)
+    s = html.unescape(s)
+    # 代码块 / 图片 / 链接 / 来源角标
+    s = re.sub(r'```[\s\S]*?```', '，', s)
+    s = re.sub(r'!\[[^\]]*\]\([^)]*\)', '', s)
+    s = re.sub(r'\[([^\]]+)\]\([^)]*\)', r'\1', s)
+    s = re.sub(r'\[(?:来源\d*|实时数据|\d+)\]', '', s)
+    # 表格行 → 每行一句话
+    out_lines = []
+    for line in s.split('\n'):
+        t = line.strip()
+        if t.startswith('|'):
+            if re.fullmatch(r'\|[\s:|\-]+\|?', t):
+                out_lines.append('')
+                continue
+            cells = [c.strip() for c in t.strip('|').split('|') if c.strip()]
+            out_lines.append('，'.join(cells) + ('。' if cells else ''))
+        else:
+            out_lines.append(line)
+    s = '\n'.join(out_lines)
+    # Markdown 标记
+    s = re.sub(r'^#{1,6}\s*', '', s, flags=re.M)
+    s = re.sub(r'^\s*>\s?', '', s, flags=re.M)
+    s = re.sub(r'^\s*[-*_]{3,}\s*$', '', s, flags=re.M)
+    s = re.sub(r'\*\*([^*]+)\*\*', r'\1', s)
+    s = re.sub(r'__([^_]+)__', r'\1', s)
+    s = re.sub(r'\*([^*\n]+)\*', r'\1', s)
+    s = re.sub(r'`([^`]+)`', r'\1', s)
+    s = re.sub(r'^\s*[-*+•]\s+', '', s, flags=re.M)
+    s = re.sub(r'^\s*(\d+)[.)、]\s+', r'第\1、', s, flags=re.M)
+    # 行尾无标点补句号，条目 / 标题之间形成自然停顿
+    lines = []
+    for line in s.split('\n'):
+        t = line.strip()
+        if not t:
+            continue
+        if not re.search(r'[。！？!?；;，,、：:…]$', t):
+            t += '。'
+        lines.append(t)
+    s = '\n'.join(lines)
+    # 日期：2026-12-18 → 2026年12月18日
+    s = re.sub(r'(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})', r'\1年\2月\3日', s)
+    # 下划线：不再读「下划线」
+    s = re.sub(r'([0-9A-Za-z\u4e00-\u9fff])_+([0-9A-Za-z\u4e00-\u9fff])', r'\1 \2', s)
+    s = re.sub(r'_+', ' ', s)
+    # 链接地址 → 「链接」
+    s = re.sub(r'https?://[^\s，。；）)]+', '链接', s)
+    s = re.sub(r'www\.[^\s，。；）)]+', '链接', s)
+    # 数字区间 10-20 / 10~20 → 10到20
+    s = re.sub(r'(\d)\s*[-~～–—]\s*(\d)', r'\1到\2', s)
+    # 符号 → 口读中文 / 停顿
+    s = re.sub(r'→|->|⇒|➜', '，', s)
+    s = re.sub(r'>=|≥', '大于等于', s)
+    s = re.sub(r'<=|≤', '小于等于', s)
+    s = re.sub(r'!=|≠', '不等于', s)
+    s = (s.replace('≈', '约等于').replace('×', '乘').replace('÷', '除以')
+         .replace('℃', '摄氏度').replace('&', '和'))
+    # 斜杠：Blocker/Critical → Blocker、Critical
+    s = re.sub(r'([\u4e00-\u9fffA-Za-z0-9）)])\s*/\s*(?=[\u4e00-\u9fffA-Za-z0-9（(])', r'\1、', s)
+    # 连写：Edge-TTS → Edge TTS，CR-2026 → CR 2026
+    s = re.sub(r'([0-9A-Za-z])[–—]([0-9A-Za-z])', r'\1 \2', s)
+    s = re.sub(r'([A-Za-z])-(?=[A-Za-z0-9])', r'\1 ', s)
+    s = re.sub(r'(\d)-(?=[A-Za-z])', r'\1 ', s)
+    # 残留 Markdown / 装饰符号 / emoji
+    s = re.sub(r'[`*#|]+', ' ', s)
+    s = re.sub(r'[•·●○■□◆◇▶►✓✔✗✘]', '，', s)
+    s = re.sub(r'[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F]', '', s)
+    s = re.sub(r'\s*>\s*', '大于', s)
+    s = re.sub(r'\s*<\s*', '小于', s)
+    s = s.replace('~', '约')
+    # 标点与空白整理
+    s = re.sub(r'\s*([，。；：！？、])\s*', r'\1', s)
+    s = re.sub(r'[，、]{2,}', '，', s)
+    s = re.sub(r'[，、]+([。！？；])', r'\1', s)
+    s = re.sub(r'[ \t]+', ' ', s)
+    s = re.sub(r'\n{2,}', '\n', s)
+    return s.strip()
+
+
 def synthesize(text: str, voice: str = '') -> bytes:
     """文本 → mp3 字节；空文本返回 b''，合成失败抛异常。"""
-    t = (text or '').strip()[:MAX_CHARS]
+    t = speech_text(text)[:MAX_CHARS]
     if not t:
         return b''
     vname = _voice_name(voice)
