@@ -768,12 +768,15 @@
         html.pt-floating .kb-composer:focus-within { border-color: rgba(238,240,245,.24); }
         html.pt-floating .kb-agent-row { margin: 0; flex: none; }
         html.pt-floating .kb-agent-toggle {
-            width: 28px; height: 28px; min-height: 0; padding: 0; gap: 0;
-            border: 0; border-radius: 9px; background: transparent; color: #6b7280;
+            width: 26px !important; height: 26px !important; min-width: 26px !important; min-height: 0 !important;
+            padding: 0 !important; gap: 0;
+            border: 0; border-radius: 50%; background: transparent; color: #5f6674;
+            display: inline-flex; align-items: center; justify-content: center;
         }
         html.pt-floating .kb-agent-toggle span { display: none; }
-        html.pt-floating .kb-agent-toggle:hover { color: #eef0f5; border: 0; }
-        html.pt-floating .kb-agent-toggle.on { color: #eef0f5; background: rgba(238,240,245,.10); border: 0; }
+        html.pt-floating .kb-agent-toggle svg { width: 13px; height: 13px; }
+        html.pt-floating .kb-agent-toggle:hover { color: #eef0f5; border: 0; background: rgba(238,240,245,.06); }
+        html.pt-floating .kb-agent-toggle.on { color: #eef0f5; background: rgba(238,240,245,.13); border: 0; }
         html.pt-floating .kb-input-wrap { flex: 1; min-width: 0; gap: 2px; margin: 0; }
         /* 移动端全局样式会强制 input 变 44px/16px/深灰底（!important），小窗里要收回来，否则出现“框中框” */
         html.pt-floating .kb-composer .kb-input,
