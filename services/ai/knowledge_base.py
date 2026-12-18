@@ -92,10 +92,19 @@ _PROJECT_KEYWORDS = [
     ('pashaloc', 'EKPASHALOC'),
     ('pasha', 'EKPASHA'),
     ('santos', 'EKSANTOS'),
+    ('桑托斯', 'EKSANTOS'),
+    ('三朝', 'EKSANTOS'),
+    ('三超', 'EKSANTOS'),
+    ('三潮', 'EKSANTOS'),
     ('harmony', 'EKHARMONY'),
     ('arceau', 'EKARCEAULT'),
+    ('阿索莱特', 'EKARCEAULT'),
     ('andes', 'EKANDES'),
     ('atlas', 'EKATLAS'),
+    ('juste', 'EKJUSTE'),
+    ('madison', 'EKMADISON'),
+    ('qira', 'EKQIRA'),
+    ('moto', 'EKMOTO'),
 ]
 
 
@@ -193,16 +202,14 @@ def _filter_contexts_by_project(contexts, question):
     - 上下文标题识别到与所问项目相同的项目 -> 保留
     - 上下文标题未识别到任何项目（通用文档/SOP） -> 保留
     - 上下文标题识别到不同项目 -> 剔除（防止 Santos 回答混入 Harmony 工单）
+    - 一条都不剩时返回空列表：宁可回答「知识库中没有相关资料」，也不能拿别的项目的旧文档硬凑
+      （v13.3.22：之前这里会兜底把原上下文全塞回去，导致问 Santos 时拿 Andes/Juste 文档编答案）
     """
     asked = _match_project(question)
     if not asked:
         return contexts
-    kept = [c for c in contexts
+    return [c for c in contexts
             if _match_project((c.get('metadata') or {}).get('title', '')) in (None, asked)]
-    if kept:
-        return kept
-    logger.warning(f"项目过滤后上下文为空(question={question!r}, asked={asked})，保留原上下文兜底")
-    return contexts
 
 
 def _pick_by_docs(items, need, per_doc=2):

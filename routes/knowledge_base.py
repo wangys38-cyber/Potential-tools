@@ -278,7 +278,9 @@ def _compare_rows(question):
 
 def _clarify_projects(question):
     """状态类问题但没点名项目 → 反问是哪几个项目里的哪一个。"""
-    if not kb_synthesis.is_summary_question(question):
+    # CR / 状态 / 问题类问题本来就是按项目查的：没识别出项目时宁可反问一句，
+    # 也不要落到旧文档检索里拿别的项目（Andes / Juste 等）的旧报告硬凑答案（v13.3.22）
+    if not kb_synthesis.is_summary_question(question) and not _wants_project_cr(question):
         return None
     # 指标类问题（性能/功耗/续航…）本来就不该走项目状态澄清，直接检索文档
     q = (question or '').lower()

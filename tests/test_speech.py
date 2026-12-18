@@ -243,3 +243,66 @@ def test_speech_to_text_error_is_readable(monkeypatch):
     assert r.status_code == 500
     body = r.get_json()
     assert body['status'] == 'error' and '语音识别失败' in body['error']
+
+# ==================== v13.3.22 语音识别纠错 + 防幻觉 ====================
+
+def test_hotword_fixes_santos_homophones():
+    # 截图里的实际转写：「把三朝处理的问题经过有限」→ 项目名必须纠正成 Santos
+    assert speech.apply_hotword_fixes('把三朝处理的问题经过有限') == '把Santos处理的问题经过有限'
+    assert speech.apply_hotword_fixes('三超最近怎么样') == 'Santos最近怎么样'
+    assert speech.apply_hotword_fixes('三潮有哪些未解决的问题') == 'Santos有哪些未解决的问题'
+    assert speech.apply_hotword_fixes('三朝最近没解决的布罗克') == 'Santos最近没解决的Blocker'
+    # 正常词语不误改
+    assert speech.apply_hotword_fixes('今天天气不错') == '今天天气不错'
+    assert speech.apply_hotword_fixes('有限时间') == '有限时间'
+
+
+def test_polish_transcript_calls_llm_only_on_residual_typo(monkeypatch):
+    import services.ai.knowledge_base as kb_mod
+    calls = []
+
+    def fake_llm(prompt, system=None, temperature=0.3, max_tokens=2000):
+        calls.append(prompt)
+        return '把Santos处理的问题经过梳理'
+
+    monkeypatch.setattr(kb_mod, 'get_llm_response', fake_llm)
+    # 有残留听错痕迹 → 调一次 LLM 校对
+    assert speech.polish_transcript('把三朝处理的问题经过有限') == '把Santos处理的问题经过梳理'
+    assert len(calls) == 1
+    # 没有痕迹 → 不调模型，零延迟
+    calls.clear()
+    assert speech.polish_transcript('Santos 最近七天有几个 Blocker') == 'Santos 最近七天有几个 Blocker'
+    assert calls == []
+
+
+def test_polish_transcript_rejects_model_answer_text(monkeypatch):
+    import services.ai.knowledge_base as kb_mod
+    # 模型不听话、直接回答问题 → 一律丢弃，保留规则纠错后的原句
+    monkeypatch.setattr(kb_mod, 'get_llm_response',
+                        lambda *a, **k: '好的，Santos 项目目前有 8 个未解决 Blocker。')
+    assert speech.polish_transcript('把三朝处理的问题经过有限') == '把Santos处理的问题经过有限'
+    monkeypatch.setattr(kb_mod, 'get_llm_response', lambda *a, **k: 'AI 服务未配置。')
+    assert speech.polish_transcript('把三朝处理的问题经过有限') == '把Santos处理的问题经过有限'
+
+
+def test_project_filter_drops_other_project_docs_without_fallback():
+    from services.ai.knowledge_base import _filter_contexts_by_project
+    # 问 Santos，检索却命中了 Andes / Juste 的旧文档 → 全部剔除，不再兜底塞回去
+    other = [{'metadata': {'title': 'andes(DVT)眼镜硬件测试报告1118'}, 'content': 'x'},
+             {'metadata': {'title': 'Juste_25 (archived)'}, 'content': 'y'}]
+    assert _filter_contexts_by_project(other, 'Santos 处理的问题经过梳理') == []
+    # 点名项目时其他项目文档被剔除，同项目 / 通用文档保留
+    mixed = [{'metadata': {'title': 'Santos_26_SW Dev - Living'}, 'content': 'a'},
+             {'metadata': {'title': '通用发布流程 SOP'}, 'content': 'b'},
+             {'metadata': {'title': 'Andes_27_SW Dev - Living'}, 'content': 'c'}]
+    kept = _filter_contexts_by_project(mixed, '三朝处理的问题经过梳理')
+    assert [c['content'] for c in kept] == ['a', 'b']
+
+
+def test_clarify_projects_for_cr_question_without_known_project():
+    from routes.knowledge_base import _clarify_projects
+    # 没识别出项目名的 CR / 问题类提问 → 反问哪个项目，而不是拿旧文档乱答
+    ans = _clarify_projects('把三朝处理的问题经过有限')
+    assert ans and '哪个项目' in ans
+    # 已点名项目 → 不反问
+    assert _clarify_projects('把Santos处理的问题经过梳理') is None

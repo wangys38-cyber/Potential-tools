@@ -402,9 +402,12 @@ def _tool_search_knowledge(args, user_id, doc_filter=None):
     if not q:
         return {'error': '缺少 query'}, [], '检索知识库…'
     try:
-        from services.ai.knowledge_base import get_knowledge_base
+        from services.ai.knowledge_base import get_knowledge_base, _filter_contexts_by_project
         kb = get_knowledge_base(user_id)
         ctxs = kb.query(q, top_k=_SEARCH_TOP_K, doc_filter=doc_filter or None) or []
+        # 点名了项目就只留该项目（或通用）文档，别把 Andes / Juste 的旧报告塞给 Santos 的问题
+        if ctxs and not doc_filter:
+            ctxs = _filter_contexts_by_project(ctxs, q)
     except Exception as e:
         logger.debug('kb_agent 知识库检索失败: %s', e)
         ctxs = []

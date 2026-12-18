@@ -9,9 +9,16 @@ v13.3.15 准确率优化：
 - 识别后按项目热词表纠正常见同音错字（如「3投资 / 桑托斯」→ Santos、「阿索莱特」→ Arceau Lite、
   「E B L / EBD」→ EBL、「布洛克」→ Blocker 等）；
 - 过滤低置信片段与 whisper 常见的静音幻觉字幕。
+
+v13.3.22 纠错增强：
+- 热词表补齐 Santos 的同音变体（三朝 / 三超 / 三潮 等）与 Arceau Lite / Blocker 的更多口语写法；
+- 确定性规则之后若仍留有明显的听错痕迹（如「经过有限」= 经过梳理），调用一次 LLM 做保底校对，
+  LLM 输出经长度/改动幅度/语气校验，不合格就丢弃，绝不把模型的「回答」当日志写进去。
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+from difflib import SequenceMatcher
 import logging
 import os
 import re
@@ -48,7 +55,9 @@ _FIX_RULES = [
     # 项目名
     (re.compile(r'(?:3|三|[桑森圣山])\s*投资'), 'Santos'),
     (re.compile(r'[桑森圣三]托[斯寺士特司]|三特斯|桑特斯|桑托司'), 'Santos'),
-    (re.compile(r'阿\s*索\s*[莱利来]特|阿尔索[莱利]特|阿索\s*lite', re.IGNORECASE), 'Arceau Lite'),
+    # 「三朝 / 三超 / 三潮」：whisper 听快读的 Santos 常落的同音字
+    (re.compile(r'三\s*[朝超潮巢]'), 'Santos'),
+    (re.compile(r'阿\s*[索搜所]\s*[莱利来]\s*特|阿[尔]?索\s*lite', re.IGNORECASE), 'Arceau Lite'),
     (re.compile(r'(?:阿索|阿尔索|阿搜|艾索)(?!\s*[A-Za-z])'), 'Arceau'),
     (re.compile(r'普拉萨|帕莎|普沙|帕萨'), 'Pasha'),
     (re.compile(r'阿特[拉勒]斯|亚特拉斯'), 'Atlas'),
@@ -57,11 +66,72 @@ _FIX_RULES = [
     (re.compile(r'[奇琪启起]拉'), 'Qira'),
     # 术语
     (re.compile(r'E\s*[B比笔]\s*[L1l]|EBO|EBD|e\s*b\s*l', re.IGNORECASE), 'EBL'),
-    (re.compile(r'[布不]洛[克客科]|布劳克|布罗克'), 'Blocker'),
+    (re.compile(r'[布不][洛罗劳][克客科]'), 'Blocker'),
     (re.compile(r'克[里瑞]提[口克]|克里蒂克'), 'Critical'),
     (re.compile(r'[CＣ]\s*二|西二'), 'CR'),
     (re.compile(r'(?<![A-Za-z])D\s*O\s*U(?![A-Za-z])', re.IGNORECASE), 'DOU'),
 ]
+
+# 确定性规则跑完后仍像听错的残留痕迹 → 交给 LLM 做一次保底校对
+_NEEDS_POLISH_RE = re.compile(
+    r'(?:经过|过)\s*[^，。？?！!]{0,3}有限'
+    r'|有限\s*(?:一下|梳理)?\s*$'
+    r'|不[洛罗]克|克[里瑞]提'
+)
+
+_POLISH_SYSTEM = '你是语音识别纠错员：只替换同音/近音错字，不改写句子，不回答问题，只输出纠正后的一句话。'
+_POLISH_PROMPT = (
+    '公司内部系统专有名词：项目 Santos、Arceau Lite、Pasha、Atlas、Harmony、Andes、Qira、Moto；'
+    '术语 CR、Bug、Blocker、Critical、EBL、DOU、固件、续航、功耗、死机、重启、稳定性、梳理、总结、日报、周报、计划、邮件。\n'
+    '下面这句话是同事语音提问的转写，可能有个别同音/近音错字（例如“经过有限”其实是“经过梳理”）。'
+    '只替换听错的字词，保持原句结构，不要回答问题，只输出纠正后的那一句话；没有错字就原样输出。\n原句：%s'
+)
+# 单线程池：同一时刻只跑一次校对，避免并发占用模型额度；超时直接放弃（沿用规则结果）
+_POLISH_POOL = ThreadPoolExecutor(max_workers=1, thread_name_prefix='asr-polish')
+_POLISH_TIMEOUT = 4.0
+_POLISH_BAD_MARKS = ('未配置', '失败', '抱歉', '无法回答', 'AI 服务', '模型错误', '请求超时')
+
+
+def _accept_polish(src: str, out: str) -> Optional[str]:
+    """LLM 校对结果验收：像一句被修好的原话才收，否则丢回规则结果。"""
+    t = (out or '').strip().strip('"\'“”‘’').splitlines()
+    t = t[0].strip() if t else ''
+    if not t or t == src:
+        return None
+    if any(m in t for m in _POLISH_BAD_MARKS):
+        return None
+    if len(t) < len(src) * 0.5 or len(t) > len(src) * 1.6 + 10:
+        return None
+    # 原文没有问号/句号时，输出也不能变成一句「回答」
+    for mark in ('？', '?', '。'):
+        if mark in t and mark not in src:
+            return None
+    if SequenceMatcher(None, src, t).ratio() < 0.45:
+        return None
+    return t
+
+
+def polish_transcript(text: str) -> str:
+    """识别结果终处理：确定性热词纠错 → 仍有明显听错痕迹时 LLM 保底校对。"""
+    t = apply_hotword_fixes(text)
+    if not t or not _NEEDS_POLISH_RE.search(t):
+        return t
+    try:
+        from services.ai.knowledge_base import get_llm_response
+        fut = _POLISH_POOL.submit(
+            get_llm_response, _POLISH_PROMPT % t, system=_POLISH_SYSTEM,
+            temperature=0.0, max_tokens=100)
+        raw = fut.result(timeout=_POLISH_TIMEOUT)
+    except Exception as exc:
+        logger.debug('语音转写 LLM 校对跳过（沿用规则结果）: %s', exc)
+        return t
+    fixed = _accept_polish(t, raw)
+    if fixed:
+        # 校对结果再过一遍规则，保证专有名词写法统一
+        fixed = apply_hotword_fixes(fixed)
+        logger.info('语音转写 LLM 校对: %r -> %r', t, fixed)
+        return fixed
+    return t
 
 
 def _threads() -> int:
@@ -159,7 +229,7 @@ def transcribe(path: str) -> str:
     text = clean_text(''.join(kept))
     if text and len(text) <= 40 and _HALLUCINATION_RE.search(text):
         return ''
-    return apply_hotword_fixes(text)
+    return polish_transcript(text)
 
 
 def apply_hotword_fixes(text: str) -> str:
