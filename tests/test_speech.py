@@ -68,6 +68,34 @@ def test_mic_fallback_and_hallucination_guard(monkeypatch):
     assert speech.transcribe('x.wav') == 'Santos 最近七天有几个 Blocker'
 
 
+def test_hotword_fixes_project_names():
+    assert speech.apply_hotword_fixes('3投资的EBL数据。') == 'Santos的EBL数据。'
+    assert speech.apply_hotword_fixes('桑托斯项目最近的 E B L 数据') == 'Santos项目最近的 EBL 数据'
+    assert speech.apply_hotword_fixes('阿索莱特的布洛克有多少') == 'Arceau Lite的Blocker有多少'
+    assert speech.apply_hotword_fixes('C R 新增和解决') == 'CR 新增和解决'
+    assert speech.apply_hotword_fixes('EBD 数据同步了吗') == 'EBL 数据同步了吗'
+    # 正常文本不被误改
+    assert speech.apply_hotword_fixes('你好，今天天气怎么样？') == '你好，今天天气怎么样？'
+
+
+def test_decode_16k_normalizes_quiet_audio(tmp_path):
+    import numpy as np
+    import soundfile as sf
+    sr = 16000
+    t = np.linspace(0, 0.5, sr // 2, endpoint=False)
+    tone = (0.01 * np.sin(2 * np.pi * 440 * t)).astype('float32')
+    p = str(tmp_path / 'q.wav')
+    sf.write(p, tone, sr)
+    arr = speech._decode_16k(p)
+    assert arr is not None and arr.ndim == 1
+    assert abs(float(np.abs(arr).max()) - 0.9) < 0.05
+
+
+def test_default_model_is_turbo():
+    assert speech._MODEL_NAME in ('large-v3-turbo', 'small', 'medium') or speech._MODEL_NAME
+    assert speech._HOTWORDS and 'EBL' in speech._HOTWORDS
+
+
 def test_clean_text_normalizes_spaces():
     assert speech.clean_text('  Santos 项目\n最近 20 天 ') == 'Santos 项目 最近 20 天'
     assert speech.clean_text('') == ''

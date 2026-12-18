@@ -1,9 +1,14 @@
 # -*- coding: utf-8 -*-
 """本地语音识别（faster-whisper，CPU int8）——知识库页「语音提问」用。
 
-- 模型 small（约 460MB）本机缓存，local_files_only 优先，缓存缺失才联网下载；
-- 模型单例常驻，首次调用约 3 秒加载，之后 6 秒语音约 1.5 秒出文字（12 线程实测）；
-- 给 whisper 一段项目词初始提示，提高 Santos / Arceau Lite / CR / EBL 等专有名词的识别率。
+v13.3.15 准确率优化：
+- 默认模型升级为 large-v3-turbo（809M，解码层比 large-v3 少，中文准确率明显高于 small，速度接近 medium）；
+  可用环境变量 PT_KB_WHISPER_MODEL 覆盖（如 small / medium）；
+- 音频先解码到 16k 单声道 float32 并做峰值归一化（电脑麦克风录到的声音很轻，不放大容易识别丢字）；
+- beam_size=3 + 温度 0 + 手表项目 hotwords / initial_prompt 提示（实测 4 秒语音约 5 秒出字，12 线程最快）；
+- 识别后按项目热词表纠正常见同音错字（如「3投资 / 桑托斯」→ Santos、「阿索莱特」→ Arceau Lite、
+  「E B L / EBD」→ EBL、「布洛克」→ Blocker 等）；
+- 过滤低置信片段与 whisper 常见的静音幻觉字幕。
 """
 from __future__ import annotations
 
@@ -15,15 +20,48 @@ from typing import Optional
 
 logger = logging.getLogger(__name__)
 
-_MODEL_NAME = os.environ.get('PT_KB_WHISPER_MODEL', 'small').strip() or 'small'
+_MODEL_NAME = os.environ.get('PT_KB_WHISPER_MODEL', 'large-v3-turbo').strip() or 'large-v3-turbo'
 _INITIAL_PROMPT = (
-    '以下是关于智能手表项目的中文提问，可能涉及 Santos、Arceau Lite、Pasha、Atlas、Harmony、Andes、'
-    'Moto、CR、Bug、Blocker、Critical、EBL、DOU、bringup、新增、解决、稳定性 等词。'
+    '以下是关于智能手表项目的中文提问，可能出现 Santos、Arceau Lite、Pasha、Atlas、Harmony、Andes、Qira、Moto、'
+    'CR、Bug、Blocker、Critical、EBL、DOU、bring up、CP0、CP1、MR0、ODM、固件、版本、稳定性、新增、解决、'
+    '续航、功耗、日报、周报 等词。'
+)
+_HOTWORDS = (
+    'Santos Arceau Lite Pasha Atlas Harmony Andes Qira Moto CR Bug Blocker Critical '
+    'EBL DOU bring up CP0 CP1 MR0 ODM 桑托斯'
 )
 
 _model = None
 _lock = threading.Lock()
 _load_error = ''
+
+# whisper 在静音 / 纯底噪上常见的"幻觉字幕"（与手表项目提问无关，整句命中就直接丢弃）
+_HALLUCINATION_RE = re.compile(
+    r'(请不吝点赞|订阅.{0,4}转发|打赏|明镜与点点|字幕由.{0,12}提供|字幕志愿者|'
+    r'Amara\.org|感谢观看|谢谢观看|谢谢收看|Thanks for watching|请订阅)',
+    re.IGNORECASE,
+)
+
+# 热词纠正：ASR 同音错字 → 项目里的标准写法（按顺序执行，长词在前）
+_LATIN_LETTERS_RE = re.compile(r'(?<![A-Za-z])((?:[A-Za-z]\s+){1,4}[A-Za-z])(?![A-Za-z])')
+_FIX_RULES = [
+    # 项目名
+    (re.compile(r'(?:3|三|[桑森圣山])\s*投资'), 'Santos'),
+    (re.compile(r'[桑森圣三]托[斯寺士特司]|三特斯|桑特斯|桑托司'), 'Santos'),
+    (re.compile(r'阿\s*索\s*[莱利来]特|阿尔索[莱利]特|阿索\s*lite', re.IGNORECASE), 'Arceau Lite'),
+    (re.compile(r'(?:阿索|阿尔索|阿搜|艾索)(?!\s*[A-Za-z])'), 'Arceau'),
+    (re.compile(r'普拉萨|帕莎|普沙|帕萨'), 'Pasha'),
+    (re.compile(r'阿特[拉勒]斯|亚特拉斯'), 'Atlas'),
+    (re.compile(r'哈[莫摩]尼'), 'Harmony'),
+    (re.compile(r'安[第迪]斯'), 'Andes'),
+    (re.compile(r'[奇琪启起]拉'), 'Qira'),
+    # 术语
+    (re.compile(r'E\s*[B比笔]\s*[L1l]|EBO|EBD|e\s*b\s*l', re.IGNORECASE), 'EBL'),
+    (re.compile(r'[布不]洛[克客科]|布劳克|布罗克'), 'Blocker'),
+    (re.compile(r'克[里瑞]提[口克]|克里蒂克'), 'Critical'),
+    (re.compile(r'[CＣ]\s*二|西二'), 'CR'),
+    (re.compile(r'(?<![A-Za-z])D\s*O\s*U(?![A-Za-z])', re.IGNORECASE), 'DOU'),
+]
 
 
 def _threads() -> int:
@@ -66,21 +104,46 @@ def warmup() -> bool:
         return False
 
 
-# whisper 在静音 / 纯底噪上常见的"幻觉字幕"（与手表项目提问无关，整句命中就直接丢弃）
-_HALLUCINATION_RE = re.compile(
-    r'(请不吝点赞|订阅.{0,4}转发|打赏|明镜与点点|字幕由.{0,12}提供|字幕志愿者|'
-    r'Amara\.org|感谢观看|谢谢观看|谢谢收看|Thanks for watching|请订阅)',
-    re.IGNORECASE,
-)
+def _decode_16k(path: str):
+    """任意音频（webm/ogg/wav/mp4…）→ 16k 单声道 float32 并峰值归一化，返回 numpy 数组或 None。"""
+    try:
+        import av
+        import numpy as np
+        chunks = []
+        with av.open(path) as container:
+            if not container.streams.audio:
+                return None
+            stream = container.streams.audio[0]
+            resampler = av.AudioResampler(format='flt', layout='mono', rate=16000)
+            for frame in container.decode(stream):
+                for rf in resampler.resample(frame):
+                    chunks.append(rf.to_ndarray().reshape(-1))
+            for rf in resampler.resample(None):
+                chunks.append(rf.to_ndarray().reshape(-1))
+        if not chunks:
+            return None
+        arr = np.concatenate(chunks).astype('float32')
+        if arr.size == 0:
+            return None
+        peak = float(np.abs(arr).max())
+        if peak > 1e-4:
+            arr = arr * (0.9 / peak)
+        return arr
+    except Exception as exc:
+        logger.debug('音频解码失败，退回直接传文件路径: %s', exc)
+        return None
 
 
 def transcribe(path: str) -> str:
     """把音频文件转成文字；没识别到 / 只有幻觉字幕返回空串。"""
     model = get_model()
+    arr = _decode_16k(path)
+    src = arr if arr is not None else path
     segments, _info = model.transcribe(
-        path, language='zh', beam_size=1, vad_filter=True,
-        initial_prompt=_INITIAL_PROMPT, condition_on_previous_text=False,
-        vad_parameters={'min_silence_duration_ms': 400},
+        src, language='zh', beam_size=3, temperature=0.0,
+        vad_filter=True, vad_parameters={'min_silence_duration_ms': 400},
+        initial_prompt=_INITIAL_PROMPT, hotwords=_HOTWORDS,
+        condition_on_previous_text=False, without_timestamps=True,
     )
     kept = []
     for seg in segments:
@@ -96,7 +159,19 @@ def transcribe(path: str) -> str:
     text = clean_text(''.join(kept))
     if text and len(text) <= 40 and _HALLUCINATION_RE.search(text):
         return ''
-    return text
+    return apply_hotword_fixes(text)
+
+
+def apply_hotword_fixes(text: str) -> str:
+    """按项目热词表纠正同音错字；空串原样返回。"""
+    t = text or ''
+    if not t.strip():
+        return t
+    # 单字母被拆开读的情况：E B L → EBL、C R → CR
+    t = _LATIN_LETTERS_RE.sub(lambda m: m.group(1).replace(' ', ''), t)
+    for pat, rep in _FIX_RULES:
+        t = pat.sub(rep, t)
+    return clean_text(t)
 
 
 def clean_text(text: str) -> str:

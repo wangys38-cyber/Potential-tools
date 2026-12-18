@@ -1,5 +1,16 @@
 # Potential-tools 更新日志
 
+# v13.3.15 — 2026-12-18
+
+## 语音识别准确率优化：模型升级 large-v3-turbo、音量归一化、项目热词纠错
+
+- **问题**：small 模型 + 偏轻的电脑麦克风声，项目名/术语经常听错，例如「Santos 的 EBL 数据」被识别成「3投资的EBL数据。」。
+- **模型升级**：默认模型 small → **large-v3-turbo**（809M，本机 HF 缓存，`local_files_only` 优先；可用环境变量 `PT_KB_WHISPER_MODEL` 覆盖）。同一段语音实测：small 出「桑托斯项目最近的EBL数据怎么样?」带同音字，turbo 出「Santos项目最近的EBL数据怎么样?」；4 秒语音 12 线程约 5 秒出字（16/20 线程反而更慢，保持 12）。模型加载约 5.5 秒，启动预热线程完成，不占首次使用时间。
+- **音频预处理**：`services/speech.py` 新增 `_decode_16k()`，任意格式（webm/ogg/wav/mp4）先经 PyAV 解成 16k 单声道 float32 并**峰值归一化到 0.9**再送识别（原来电脑麦克风录到的声音极其轻，音量过低容易丢字）；解码失败退回传文件路径。
+- **解码参数**：`beam_size=3`、`temperature=0.0`、手表项目 `hotwords` + 扩展版 `initial_prompt`（Santos / Arceau Lite / Pasha / Atlas / Harmony / Andes / Qira / Moto / CR / Blocker / Critical / EBL / DOU / bring up / CP0 / CP1 / MR0 / ODM / 固件 / 续航 / 功耗 等），`without_timestamps`。
+- **项目热词纠错**：新增 `apply_hotword_fixes()`，识别后按同音错字表纠正：「3投资 / 桑托斯 / 三托斯」→ Santos、「阿索莱特 / 阿尔索莱特」→ Arceau Lite、「阿索 / 阿搜」→ Arceau、「E B L / EBD / EBO」→ EBL、「布洛克 / 布劳克」→ Blocker、「克里提口」→ Critical、「C R / 西二」→ CR、「D O U」→ DOU、普拉萨→Pasha、阿特拉斯→Atlas、哈莫尼→Harmony、安第斯→Andes、奇拉→Qira；单字母被拆开读的（E B L / C R）自动拼合。正常文本不受影响。
+- 新增 `tests/test_speech.py` 3 条（热词纠错正反例、轻音归一化、默认模型与热词表）。
+
 # v13.3.14 — 2026-12-18
 
 ## 语音提问兜底：内嵌浏览器拒绝麦克风时自动改用电脑麦克风；识别护栏防静音幻觉
