@@ -32,10 +32,40 @@ def test_template_uses_browser_recorder_and_tts():
         html = f.read()
     assert 'MediaRecorder' in html and 'getUserMedia' in html
     assert '/knowledge-base/api/speech-to-text' in html
-    assert '/api/mic-start' not in html
+    # 浏览器麦克风被拒（内嵌浏览器）→ 自动兜底到电脑麦克风
+    assert 'function _startServerMic(' in html and '/knowledge-base/api/mic-status' in html
+    assert "localStorage.setItem('kb_mic_server'" in html
     assert 'id="ttsToggle"' in html and 'speechSynthesis' in html
     assert 'function speakAnswer(' in html and 'kb-fb-tts' in html
     assert 'function toggleMic(' in html and 'function stopTts(' in html
+
+
+def test_mic_fallback_and_hallucination_guard(monkeypatch):
+    c, h = _client()
+    r = c.get('/knowledge-base/api/mic-status')
+    assert r.status_code == 200
+    body = r.get_json()
+    assert body['status'] == 'success' and body['recording'] is False
+    assert 'level' in body and 'threshold' in body
+
+    # 静音上的 whisper 幻觉字幕被丢弃
+    class Seg:
+        def __init__(self, text, nsp=0.1, alp=-0.2):
+            self.text = text
+            self.no_speech_prob = nsp
+            self.avg_logprob = alp
+
+    class FakeModel:
+        def __init__(self, segs):
+            self.segs = segs
+
+        def transcribe(self, path, **kw):
+            return iter(self.segs), None
+
+    monkeypatch.setattr(speech, 'get_model', lambda: FakeModel([Seg('请不吝点赞 订阅 转发 打赏支持明镜与点点栏目')]))
+    assert speech.transcribe('x.wav') == ''
+    monkeypatch.setattr(speech, 'get_model', lambda: FakeModel([Seg('低置信噪声', nsp=0.9, alp=-1.5), Seg('Santos 最近七天有几个 Blocker')]))
+    assert speech.transcribe('x.wav') == 'Santos 最近七天有几个 Blocker'
 
 
 def test_clean_text_normalizes_spaces():

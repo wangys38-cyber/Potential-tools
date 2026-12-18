@@ -1698,12 +1698,32 @@ _mic_state = {
     "samplerate": 16000,
     "stream": None,
     "result": None,
-    "error": None
+    "error": None,
+    # 音量 / 静音自动断句（浏览器拿不到麦克风时的兜底录音，前端轮询 /api/mic-status）
+    "level": 0.0,
+    "noise": None,
+    "heard": False,
+    "last_voice": 0.0,
+    "started": 0.0,
 }
 
-def _audio_callback(indata, frames, time, status):
-    if _mic_state["recording"]:
-        _mic_state["frames"].append(indata.copy())
+def _audio_callback(indata, frames, time_info, status):
+    if not _mic_state["recording"]:
+        return
+    _mic_state["frames"].append(indata.copy())
+    try:
+        arr = indata.reshape(-1)
+        rms = float((arr * arr).mean()) ** 0.5
+    except Exception:
+        rms = 0.0
+    st = _mic_state
+    st["level"] = rms
+    # 环境底噪缓慢跟踪（EMA 0.98/0.02），阈值 = max(0.008, 底噪*3.5)，说话声 rms 通常 0.03+
+    noise = st.get("noise")
+    st["noise"] = rms if noise is None else (noise * 0.98 + rms * 0.02)
+    if rms > max(0.008, (st.get("noise") or 0.0) * 3.5):
+        st["heard"] = True
+        st["last_voice"] = time.time()
 
 @kb_bp.route('/api/mic-start', methods=['POST'])
 def mic_start():
@@ -1717,6 +1737,11 @@ def mic_start():
         _mic_state["frames"] = []
         _mic_state["result"] = None
         _mic_state["error"] = None
+        _mic_state["level"] = 0.0
+        _mic_state["noise"] = None
+        _mic_state["heard"] = False
+        _mic_state["last_voice"] = 0.0
+        _mic_state["started"] = time.time()
         _mic_state["stream"] = _sd.InputStream(
             samplerate=16000, channels=1, dtype='float32',
             callback=_audio_callback
@@ -1724,7 +1749,27 @@ def mic_start():
         _mic_state["stream"].start()
         return jsonify({"status": "recording"})
     except Exception as e:
+        _mic_state["recording"] = False
         return jsonify({"status": "error", "error": str(e)}), 500
+
+
+@kb_bp.route('/api/mic-status', methods=['GET'])
+def mic_status():
+    """录音状态：给前端做音量显示 + 静音自动断句（说完了自动停）。"""
+    st = _mic_state
+    now = time.time()
+    recording = bool(st.get("recording"))
+    last = st.get("last_voice") or 0.0
+    noise = st.get("noise")
+    return jsonify({
+        "status": "success",
+        "recording": recording,
+        "level": round(float(st.get("level") or 0.0), 5),
+        "heard": bool(st.get("heard")),
+        "elapsed_ms": int((now - (st.get("started") or now)) * 1000) if recording else 0,
+        "silence_ms": int((now - last) * 1000) if (recording and last) else None,
+        "threshold": round(max(0.008, (noise or 0.0) * 3.5), 5),
+    })
 
 @kb_bp.route('/api/mic-stop', methods=['POST'])
 def mic_stop():
@@ -1740,6 +1785,10 @@ def mic_stop():
         
         if not _mic_state["frames"]:
             return jsonify({"status": "error", "error": "没有录到声音"}), 400
+        # 全程没检测到说话声：直接返回空（别把底噪丢给 whisper，否则会幻觉出一段话）
+        if not _mic_state.get("heard"):
+            _mic_state["frames"] = []
+            return jsonify({"status": "success", "text": "", "empty": True})
         
         audio = _np.concatenate(_mic_state["frames"], axis=0).flatten()
         # 保存wav

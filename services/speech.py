@@ -66,15 +66,37 @@ def warmup() -> bool:
         return False
 
 
+# whisper 在静音 / 纯底噪上常见的"幻觉字幕"（与手表项目提问无关，整句命中就直接丢弃）
+_HALLUCINATION_RE = re.compile(
+    r'(请不吝点赞|订阅.{0,4}转发|打赏|明镜与点点|字幕由.{0,12}提供|字幕志愿者|'
+    r'Amara\.org|感谢观看|谢谢观看|谢谢收看|Thanks for watching|请订阅)',
+    re.IGNORECASE,
+)
+
+
 def transcribe(path: str) -> str:
-    """把音频文件转成文字；没识别到返回空串。"""
+    """把音频文件转成文字；没识别到 / 只有幻觉字幕返回空串。"""
     model = get_model()
     segments, _info = model.transcribe(
         path, language='zh', beam_size=1, vad_filter=True,
         initial_prompt=_INITIAL_PROMPT, condition_on_previous_text=False,
+        vad_parameters={'min_silence_duration_ms': 400},
     )
-    text = ''.join(getattr(s, 'text', '') or '' for s in segments)
-    return clean_text(text)
+    kept = []
+    for seg in segments:
+        t = getattr(seg, 'text', '') or ''
+        if not t.strip():
+            continue
+        # 低置信度 + 高"不是语音"概率的片段直接丢
+        nsp = getattr(seg, 'no_speech_prob', 0.0) or 0.0
+        alp = getattr(seg, 'avg_logprob', 0.0) or 0.0
+        if nsp > 0.6 and alp < -0.6:
+            continue
+        kept.append(t)
+    text = clean_text(''.join(kept))
+    if text and len(text) <= 40 and _HALLUCINATION_RE.search(text):
+        return ''
+    return text
 
 
 def clean_text(text: str) -> str:

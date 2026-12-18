@@ -1111,7 +1111,10 @@ async function uploadManual() {
 const KB_INPUT_PLACEHOLDER = '提问，输入 @ 可指定文档';
 const _MIC_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>';
 const _MIC_STOP_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>';
-let _rec = { phase: 'idle', mr: null, stream: null, chunks: [], ac: null, an: null, timer: null, maxTimer: null, hintTimer: null, heard: false, lastVoice: 0, startedAt: 0 };
+let _rec = { phase: 'idle', mr: null, stream: null, chunks: [], ac: null, an: null, timer: null, maxTimer: null, hintTimer: null, heard: false, lastVoice: 0, startedAt: 0, srv: false };
+// 浏览器拒绝麦克风时（内嵌浏览器常见）记住改用电脑麦克风录音，下次直接走兜底
+let _micPrefServer = false;
+try { _micPrefServer = localStorage.getItem('kb_mic_server') === '1'; } catch (e) {}
 
 function _micSetUi(state) {
     const btn = document.getElementById('micBtn');
@@ -1146,10 +1149,15 @@ function _micFlashHint(text) {
 
 function toggleMic() {
     if (_rec.phase === 'uploading' || _rec.phase === 'stopping') return;
-    if (_rec.phase === 'recording') { _stopRecording(); return; }
+    if (_rec.phase === 'recording') {
+        if (_rec.srv) _stopServerMic(); else _stopRecording();
+        return;
+    }
     stopTts();
+    // 之前浏览器麦克风被拒过：直接用电脑（服务端）麦克风
+    if (_micPrefServer) { _startServerMic(); return; }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
-        _micFlashHint('当前浏览器不支持录音，请用 Chrome / Edge 打开 http://127.0.0.1:5000');
+        _startServerMic();
         return;
     }
     navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).then(function(stream) {
@@ -1171,9 +1179,70 @@ function toggleMic() {
         _startVoiceWatch(stream);
         _rec.maxTimer = setTimeout(function() { if (_rec.phase === 'recording') _stopRecording(); }, 60000);
     }).catch(function(e) {
-        _micFlashHint('无法打开麦克风：请在浏览器地址栏允许使用麦克风');
-        alert('无法打开麦克风：' + (e && e.message ? e.message : e));
+        // 浏览器拒绝 / 拿不到麦克风（豆包内嵌浏览器等会直接 Permission denied）：
+        // 不弹窗打断，自动改用电脑麦克风录音（服务端 sounddevice），并记住这个选择
+        _micPrefServer = true;
+        try { localStorage.setItem('kb_mic_server', '1'); } catch (x) {}
+        _startServerMic();
     });
+}
+
+/* ---------- 兜底：电脑麦克风录音（服务端 sounddevice，不依赖浏览器授权） ---------- */
+function _startServerMic() {
+    fetch('/knowledge-base/api/mic-start', { method: 'POST', headers: { 'Content-Type': 'application/json' } })
+        .then(function(r) { return r.json(); })
+        .then(function(d) {
+            if (!d || (d.status !== 'recording' && d.status !== 'already')) {
+                _micFlashHint('麦克风不可用：' + ((d && d.error) || '请检查系统麦克风'));
+                alert('无法使用麦克风：' + ((d && d.error) || '未找到录音设备'));
+                return;
+            }
+            const prev = _rec;
+            _rec = { phase: 'recording', srv: true, mr: null, stream: null, chunks: [], ac: null, an: null,
+                     timer: null, maxTimer: null, hintTimer: prev.hintTimer, heard: false, lastVoice: 0, startedAt: Date.now() };
+            _micSetUi('recording');
+            _rec.timer = setInterval(_pollServerMic, 120);
+        })
+        .catch(function(e) { _micFlashHint('麦克风启动失败：' + e.message); });
+}
+
+// 轮询服务端音量：听到说话 + 静音约 1.4 秒 → 自动结束（和浏览器录音同一套"说完即发"）
+function _pollServerMic() {
+    if (_rec.phase !== 'recording' || !_rec.srv) return;
+    fetch('/knowledge-base/api/mic-status')
+        .then(function(r) { return r.json(); })
+        .then(function(s) {
+            if (_rec.phase !== 'recording' || !_rec.srv || !s || s.status !== 'success') return;
+            if (!s.recording) {
+                if (_rec.timer) { clearInterval(_rec.timer); _rec.timer = null; }
+                _rec.phase = 'idle'; _micSetUi('idle'); _micFlashHint('录音已中断，请再试一次');
+                return;
+            }
+            if (s.heard && s.silence_ms !== null && s.silence_ms !== undefined && s.silence_ms > 1400 && s.elapsed_ms > 900) { _stopServerMic(); return; }
+            if (!s.heard && s.elapsed_ms > 8000) { _stopServerMic(); return; }
+            if (s.elapsed_ms > 60000) { _stopServerMic(); return; }
+        })
+        .catch(function() {});
+}
+
+function _stopServerMic() {
+    if (_rec.phase !== 'recording' || !_rec.srv) return;
+    _rec.phase = 'stopping';
+    if (_rec.timer) { clearInterval(_rec.timer); _rec.timer = null; }
+    _micSetUi('busy');
+    fetch('/knowledge-base/api/mic-stop', { method: 'POST', headers: { 'Content-Type': 'application/json' } })
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            _rec.phase = 'idle'; _micSetUi('idle');
+            const text = (data && data.text ? String(data.text) : '').trim();
+            if (data && data.status === 'success' && text) _afterVoiceText(text);
+            else if (data && data.status === 'success') _micFlashHint('没听清，请再说一次');
+            else { _micFlashHint('语音识别失败'); alert('语音识别失败：' + ((data && data.error) || '未知错误')); }
+        })
+        .catch(function(e) {
+            _rec.phase = 'idle'; _micSetUi('idle');
+            alert('语音识别失败：' + e.message);
+        });
 }
 
 // 音量监测：听到过说话 + 静音约 1.4 秒 → 自动结束（"说完即发"）

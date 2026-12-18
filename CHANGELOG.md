@@ -1,5 +1,15 @@
 # Potential-tools 更新日志
 
+# v13.3.14 — 2026-12-18
+
+## 语音提问兜底：内嵌浏览器拒绝麦克风时自动改用电脑麦克风；识别护栏防静音幻觉
+
+- **问题**：在豆包内嵌浏览器里点麦克风，`getUserMedia` 直接 `Permission denied`（WebView 不给授权），只弹「无法打开麦克风」没法用。
+- **自动兜底**：前端 `toggleMic()` 拿到浏览器麦克风失败时不再只弹窗，自动切到**电脑麦克风（服务端 sounddevice 录音，不依赖浏览器授权）**，并把选择记在 `localStorage.kb_mic_server`，之后直接走兜底。流程与浏览器录音一致：点一下开始 → 说完静音约 1.4 秒自动结束 → 自动识别 → 自动提问；说话中再点一下可提前结束。
+- **后端**：`/api/mic-start` 重置音量状态并记录底噪（EMA 慢跟踪）；`_audio_callback` 逐块算 RMS、检测到说话记 `heard / last_voice`；新增 `GET /api/mic-status` 返回 `level / heard / elapsed_ms / silence_ms / threshold`，供前端做音量监测与自动断句。全程没检测到说话声时 `mic-stop` 直接返回空文本，不再把底噪送去识别。
+- **防静音幻觉**：`services/speech.py` 的 `transcribe()` 增加片段级过滤（`no_speech_prob > 0.6 且 avg_logprob < -0.6` 丢弃）和 whisper 常见幻觉字幕黑名单（「请不吝点赞 / 订阅转发 / 打赏 / 字幕由…提供 / Amara.org」等整句命中丢弃），VAD 加 `min_silence_duration_ms=400`。此前纯静音会被识别成「请不吝点赞 订阅 转发 打赏支持明镜与点点栏目」。
+- 新增 `tests/test_speech.py` 两条（兜底钩子与 `mic-status` 接口、幻觉 / 低置信片段过滤）。
+
 # v13.3.13 — 2026-12-18
 
 ## 语音提问 + 语音播报：点麦克风说话，自动识别成文字并提问，回答自动朗读
