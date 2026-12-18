@@ -112,23 +112,39 @@ def test_send_reminders_uses_one_message_per_owner(monkeypatch, tmp_path):
         for item in (data.get('unresolved_bc') or [])
     }
     monkeypatch.setattr(cr_reminder, '_load_account_directory', lambda: owners)
-    monkeypatch.setattr(cr_reminder, '_load_smtp', lambda: {
+    import base64
+    from services import mail_transport
+
+    smtp_cfg = {
         'smtp_host': 'smtp.example.com', 'smtp_port': 2525,
         'username': 'sender@example.com', 'from_name': 'Potential Tools',
-    })
+        'password': base64.b64encode(b'secret').decode('utf-8'),
+    }
+    monkeypatch.setattr(cr_reminder.db, 'get_config',
+                        lambda key, *a, **k: smtp_cfg if key == 'smtp_mail_config' else {})
 
     class FakeServer:
         def __init__(self):
+            self.mail_from = None
+            self.rcpts = []
             self.sent = []
 
-        def sendmail(self, sender, recipients, message):
-            self.sent.append((sender, recipients, message))
+        def mail(self, sender):
+            self.mail_from = sender
+            return (250, b'OK')
+
+        def rcpt(self, addr):
+            self.rcpts.append(addr)
+            return (250, b'OK')
+
+        def data(self, payload):
+            self.sent.append((self.mail_from, list(self.rcpts), payload))
 
         def quit(self):
             return None
 
     server = FakeServer()
-    monkeypatch.setattr(cr_reminder, '_connect_smtp', lambda cfg: server)
+    monkeypatch.setattr(mail_transport, 'connect_smtp', lambda cfg, timeout=25: server)
     result = cr_reminder.send_reminders(
         'EKSANTOS', mode='severity', severities=['blocker'], confirm=True, operator='Tester'
     )

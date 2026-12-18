@@ -87,14 +87,20 @@ def notify_config():
     """通知渠道配置状态，供新建任务面板提前提示"""
     try:
         from db.config import get_config
+        from services import mail_transport
         smtp = get_config('smtp_mail_config') or {}
         feishu = get_config('feishu_bot_config') or {}
+        smtp_ok = bool(
+            (smtp.get('smtp_host') or '').strip()
+            and (smtp.get('username') or '').strip()
+            and (smtp.get('password') or '').strip()
+        )
+        outlook_ok = mail_transport.outlook_fallback_enabled(smtp)
         return jsonify({'status': 'success', 'data': {
-            'smtp_configured': bool(
-                (smtp.get('smtp_host') or '').strip()
-                and (smtp.get('username') or '').strip()
-                and (smtp.get('password') or '').strip()
-            ),
+            # 公共邮箱 SMTP 完整，或本机 Outlook 兜底可用，都算邮箱通知能发出去
+            'smtp_configured': bool(smtp_ok or outlook_ok),
+            'smtp_direct': smtp_ok,
+            'outlook_ready': outlook_ok,
             'feishu_configured': bool((feishu.get('webhook_url') or '').strip()),
         }})
     except Exception as e:

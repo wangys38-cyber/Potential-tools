@@ -741,12 +741,15 @@ def send_reminders(project_key: str, mode: str = 'severity', severities: Optiona
     if missing:
         names = '、'.join(g['owner_name'] for g in missing[:8])
         raise ValueError(f'以下 owner 尚未绑定邮箱：{names}。请先在邮箱绑定中补全')
-    cfg = _load_smtp()
+    cfg = db.get_config('smtp_mail_config') or {}
+    from services import mail_transport
+    if not (cfg.get('smtp_host') and cfg.get('username')) and not mail_transport.outlook_fallback_enabled(cfg):
+        raise ValueError('请先在邮箱绑定中配置发件邮箱（SMTP），或开启本机 Outlook 兜底')
     if not _SEND_LOCK.acquire(blocking=False):
         raise RuntimeError('已有催办邮件正在发送，请稍后再试')
     binding = get_bindings(result['project']['key'])
     cc = [x for x in (binding.get('cc') or []) if _valid_email(x)]
-    from_name = str(cfg.get('from_name') or cfg.get('username') or '').strip()
+    from_name = str(cfg.get('from_name') or cfg.get('username') or '').strip() or 'Potential Tools'
     sender = str(cfg.get('username') or '').strip()
     generated_at = load_project(result['project']['key']).get('_generated_at') or ''
     project_ctx = {
@@ -756,14 +759,12 @@ def send_reminders(project_key: str, mode: str = 'severity', severities: Optiona
     }
     started_at = _now_text()
     send_results = []
-    server = None
     try:
-        server = _connect_smtp(cfg)
         for group in groups:
             try:
                 message = _render_email(project_ctx, group, result['selection_label'], binding.get('signature') or '')
                 msg = MIMEMultipart('alternative')
-                msg['From'] = formataddr((str(Header(from_name, 'utf-8')), sender))
+                msg['From'] = formataddr((str(Header(from_name, 'utf-8')), sender)) if sender else from_name
                 msg['To'] = formataddr((str(Header(group['owner_name'], 'utf-8')), group['email']))
                 if cc:
                     msg['Cc'] = ', '.join(cc)
@@ -773,13 +774,16 @@ def send_reminders(project_key: str, mode: str = 'severity', severities: Optiona
                 msg.attach(MIMEText(message['text'], 'plain', 'utf-8'))
                 msg.attach(MIMEText(message['html'], 'html', 'utf-8'))
                 recipients = [group['email']] + [x for x in cc if x.lower() != group['email'].lower()]
-                server.sendmail(sender, recipients, msg.as_string())
+                res = mail_transport.send_mail(msg, recipients=recipients, cfg=cfg)
+                if not res['ok']:
+                    raise RuntimeError(res['message'])
                 send_results.append({
                     'owner_key': group['owner_key'],
                     'owner_name': group['owner_name'],
                     'email': group['email'],
                     'count': group['count'],
                     'status': 'sent',
+                    'channel': res.get('channel') or '',
                 })
             except Exception as exc:
                 send_results.append({
@@ -790,22 +794,7 @@ def send_reminders(project_key: str, mode: str = 'severity', severities: Optiona
                     'status': 'failed',
                     'error': str(exc)[:300],
                 })
-    except Exception as exc:
-        for group in groups:
-            send_results.append({
-                'owner_key': group['owner_key'],
-                'owner_name': group['owner_name'],
-                'email': group.get('email') or '',
-                'count': group['count'],
-                'status': 'failed',
-                'error': f'SMTP 连接失败：{str(exc)[:260]}',
-            })
     finally:
-        if server is not None:
-            try:
-                server.quit()
-            except Exception:
-                logger.warning("[silent] send_reminders 忽略异常", exc_info=True)
         _SEND_LOCK.release()
 
     sent = sum(1 for r in send_results if r['status'] == 'sent')

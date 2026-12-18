@@ -1,0 +1,339 @@
+# -*- coding: utf-8 -*-
+"""本机 Outlook COM 发信通道（仅 Windows）——公共邮箱 SMTP 不可用时的兜底。
+
+来源：IOT 周报邮件发送教学包（outlook_mail.py），适配到 Potential-tools。
+
+为什么需要它
+------------
+公司网络里经常出现 SMTP 出不去的情况（内网中继不在白名单、租户关闭 SMTP 基本认证 535、
+防火墙只放行 443 等），但这台 Windows 上的 Outlook 客户端已经登录了公司邮箱。
+于是「借用已登录的 Outlook 客户端发信」：现代认证（OAuth）由 Outlook 自己完成，
+邮件真实投递到收件人邮箱；本工具只负责把已经组装好的 RFC5322（MIME）邮件交给 Outlook。
+
+启用方式
+--------
+设置页「邮件发送」里的「公共邮箱不可用时改用本机 Outlook 发送」开关（默认开启），
+开关状态存在 smtp_mail_config.outlook_fallback 里；公共邮箱 SMTP 未配置或发送失败时自动走这里。
+非 Windows / 没装 pywin32 的机器不受影响（只有真正调用才会 import win32com）。
+"""
+
+import logging
+import os
+import shutil
+import tempfile
+import time
+from email.header import decode_header, make_header
+from email.utils import getaddresses
+
+logger = logging.getLogger(__name__)
+
+# Outlook 对象模型常量
+OL_MAIL_ITEM = 0
+OL_BY_VALUE = 1
+OL_NO_LINK = 0
+# olFormatHTML：在建正文之前就把正文格式声明成 HTML（否则 Outlook 会先建纯文本正文）
+OL_FORMAT_HTML = 2
+# PR_ATTACH_CONTENT_ID：让附件变成正文里的 cid 内嵌图，而不是附件栏里的图片
+PR_ATTACH_CONTENT_ID = 'http://schemas.microsoft.com/mapi/proptag/0x3712001F'
+# PR_ATTACH_MIME_TAG：必须一并写明 image/png、image/jpeg，否则 Exchange 会把内嵌图
+# 标成 application/octet-stream，收件人 Outlook 直接不渲染（正文里只剩空白/破图）。
+PR_ATTACH_MIME_TAG = 'http://schemas.microsoft.com/mapi/proptag/0x370E001E'
+# PR_INTERNET_CPID：邮件「按什么编码上网」。中文 Windows 上 Outlook 默认会猜成
+# GBK(936) 或 US-ASCII(20127)，跨租户 / 网页邮箱 / 手机邮箱按 UTF-8 解码就会看到乱码。
+# 统一钉成 UTF-8(65001) 后，中文正文一律按 UTF-8 传输。
+PR_INTERNET_CPID = 'http://schemas.microsoft.com/mapi/proptag/0x3FDE0003'
+UTF8_CODE_PAGE = 65001
+
+# 常见附件的 MIME 类型（普通附件也补上，收件人端才不会显示 octet-stream）
+_MIME_BY_EXT = {
+    '.pdf': 'application/pdf',
+    '.html': 'text/html',
+    '.htm': 'text/html',
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.gif': 'image/gif',
+    '.zip': 'application/zip',
+    '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+}
+
+
+def _guess_mime(name):
+    _, ext = os.path.splitext(str(name or '').lower())
+    return _MIME_BY_EXT.get(ext, '')
+
+
+class OutlookMailError(RuntimeError):
+    """Outlook 发信失败（消息面向页面使用方，已翻译成人话）"""
+
+
+def _decode(value):
+    if not value:
+        return ''
+    try:
+        return str(make_header(decode_header(str(value))))
+    except Exception:
+        return str(value)
+
+
+def _iter_leaf_parts(msg):
+    if msg.is_multipart():
+        for part in msg.get_payload():
+            for leaf in _iter_leaf_parts(part):
+                yield leaf
+    else:
+        yield msg
+
+
+def _disposition(part):
+    return (part.get_content_disposition() or '').lower()
+
+
+def _filename(part):
+    raw = part.get_filename()
+    return _decode(raw) if raw else ''
+
+
+def _safe_name(name, fallback):
+    name = os.path.basename(str(name or '').replace('\\', '/')).strip()
+    cleaned = ''.join(ch for ch in name if ch not in '<>:"/\\|?*' and ord(ch) >= 32)
+    return cleaned or fallback
+
+
+def _collect(mime_msg):
+    """把 MIME 邮件拆成 Outlook 需要的四类内容：html / plain / 内嵌图 / 附件"""
+    html_body, text_body = '', ''
+    inline_images, attachments = [], []
+    for part in _iter_leaf_parts(mime_msg):
+        ctype = part.get_content_type()
+        disp = _disposition(part)
+        payload = part.get_payload(decode=True)
+        if payload is None:
+            continue
+        if ctype == 'text/html' and disp != 'attachment' and not html_body:
+            html_body = payload.decode(part.get_content_charset() or 'utf-8', 'replace')
+        elif ctype == 'text/plain' and disp != 'attachment' and not text_body:
+            text_body = payload.decode(part.get_content_charset() or 'utf-8', 'replace')
+        elif ctype.startswith('image/') and part.get('Content-ID'):
+            cid = str(part.get('Content-ID')).strip().strip('<>')
+            filename = _filename(part) or ('inline_%02d.%s' % (len(inline_images), ctype.split('/', 1)[1] or 'png'))
+            inline_images.append((cid, ctype.split('/', 1)[1] or 'png', payload, filename))
+        elif disp in ('attachment', 'inline') or _filename(part):
+            attachments.append((_filename(part), ctype, payload))
+    return html_body, text_body, inline_images, attachments
+
+
+def available():
+    """本机是否具备 Outlook COM 通道（Windows + pywin32）"""
+    if os.name != 'nt':
+        return False
+    try:
+        import win32com.client  # noqa: F401
+    except Exception:
+        return False
+    return True
+
+
+def list_accounts():
+    """列出本机 Outlook 已登录账号的邮箱地址（诊断/设置页展示用，失败返回 []）。"""
+    if not available():
+        return []
+    try:
+        import pythoncom
+        import win32com.client
+        co_initialized = False
+        try:
+            pythoncom.CoInitialize()
+            co_initialized = True
+        except Exception:
+            co_initialized = False
+        try:
+            outlook = win32com.client.Dispatch('Outlook.Application')
+            accounts = outlook.GetNamespace('MAPI').Accounts
+            out = []
+            for idx in range(1, accounts.Count + 1):
+                acc = accounts.Item(idx)
+                addr = getattr(acc, 'SmtpAddress', '') or ''
+                if addr:
+                    out.append(addr)
+            return out
+        finally:
+            try:
+                del outlook
+            except NameError:
+                pass
+            if co_initialized:
+                try:
+                    pythoncom.CoUninitialize()
+                except Exception:
+                    logger.debug('Outlook 线程 COM 反初始化失败（忽略）', exc_info=True)
+    except Exception:
+        logger.debug('列出 Outlook 账号失败', exc_info=True)
+        return []
+
+
+def send_mime_via_outlook(mime_msg):
+    """
+    把已组装好的 MIME 邮件交给本机 Outlook 客户端发送。
+
+    :return: 'outlook'（表示已交给 Outlook，真实 Message-ID 由 Exchange 生成）
+    :raises OutlookMailError: 任何环节失败，消息可直接展示给用户
+    """
+    if os.name != 'nt':
+        raise OutlookMailError('当前系统不是 Windows，无法使用 Outlook 通道发信')
+    try:
+        import win32com.client
+    except Exception:
+        raise OutlookMailError('本机未安装 pywin32（win32com），无法调用 Outlook 发信')
+
+    html_body, text_body, inline_images, attachments = _collect(mime_msg)
+    if not html_body and not text_body:
+        raise OutlookMailError('邮件正文为空，无法发送')
+
+    to_pairs = getaddresses([_decode(mime_msg.get('To'))])
+    cc_pairs = getaddresses([_decode(mime_msg.get('Cc'))])
+    to_addr = ';'.join(a for _, a in to_pairs if a)
+    cc_addr = ';'.join(a for _, a in cc_pairs if a)
+    subject = _decode(mime_msg.get('Subject'))
+
+    tmpdir = tempfile.mkdtemp(prefix='pt_outlook_')
+    co_initialized = False
+    try:
+        # Flask 请求线程默认没有初始化 COM 空间，直接 Dispatch 会报
+        # (-2147221008, '尚未调用 CoInitialize。')，所以必须先 CoInitialize。
+        try:
+            import pythoncom
+        except Exception:
+            raise OutlookMailError('本机未安装 pywin32（pythoncom），无法调用 Outlook 发信')
+        try:
+            pythoncom.CoInitialize()
+            co_initialized = True
+        except Exception:
+            # 该线程已初始化过，沿用即可
+            co_initialized = False
+
+        try:
+            outlook = win32com.client.Dispatch('Outlook.Application')
+            mail = outlook.CreateItem(OL_MAIL_ITEM)
+        except Exception as exc:
+            raise OutlookMailError(
+                '无法连接本机 Outlook 客户端（%s）。请先打开 Outlook 并确认账号已登录' % exc
+            )
+
+        # 发件人：Outlook 只允许用「已配置在客户端里的账号」发信。
+        # 若邮件头里的 From 正好是某个已登录账号，就用 SendUsingAccount 指定它；否则沿用默认账号。
+        from_pairs = getaddresses([_decode(mime_msg.get('From'))])
+        want_from = from_pairs[0][1].lower() if from_pairs and from_pairs[0][1] else ''
+        if want_from:
+            try:
+                accounts = outlook.GetNamespace('MAPI').Accounts
+                for idx in range(1, accounts.Count + 1):
+                    account = accounts.Item(idx)
+                    if (getattr(account, 'SmtpAddress', '') or '').lower() == want_from:
+                        mail.SendUsingAccount = account
+                        break
+            except Exception:
+                # 选不到账号不影响发信，保持 Outlook 默认账号即可
+                logger.debug('按 From 匹配 Outlook 账号失败，沿用默认账号', exc_info=True)
+
+        # 收件人可以为空（只填抄送也能发）：空字符串赋值会让 Outlook 留一个空白收件人
+        if to_addr:
+            mail.To = to_addr
+        if cc_addr:
+            mail.CC = cc_addr
+        mail.Subject = subject
+
+        # ▼ 顺序很重要：**先**把「本封邮件的 Internet 编码」钉成 UTF-8，**再**写 HTMLBody。
+        #   Outlook 在 `mail.HTMLBody = ...` 赋值的那一刻就会按当前 InternetCodepage
+        #   决定内部怎么存这段 HTML，先写正文后设 codepage 中文会变乱码。
+        try:
+            mail.InternetCodepage = UTF8_CODE_PAGE
+        except Exception:
+            try:
+                mail.PropertyAccessor.SetProperty(PR_INTERNET_CPID, UTF8_CODE_PAGE)
+            except Exception:
+                # 属性设不上不影响发信，只是编码由 Outlook 自己决定
+                logger.debug('设置 PR_INTERNET_CPID 失败，沿用 Outlook 默认编码', exc_info=True)
+
+        # 正文没有 charset 声明时补一个，避免有的客户端把中文解成乱码
+        if html_body and 'charset' not in html_body[:3000].lower():
+            html_body = (
+                '<meta http-equiv="Content-Type" content="text/html; charset=utf-8">'
+                + html_body
+            )
+        if html_body:
+            # olFormatHTML = 2：显式声明正文格式，避免 Outlook 先按纯文本建正文再被覆盖
+            try:
+                mail.BodyFormat = OL_FORMAT_HTML
+            except Exception:
+                logger.debug('设置 BodyFormat 失败，按默认格式写入正文', exc_info=True)
+            mail.HTMLBody = html_body
+        else:  # 没有 HTML 时退回纯文本，避免正文空白
+            mail.Body = text_body
+
+        # 内嵌图：按值附加后再设置 Content-ID，Outlook 才会渲染 <img src="cid:xxx">
+        for index, (cid, subtype, payload, filename) in enumerate(inline_images):
+            path = os.path.join(
+                tmpdir, _safe_name(filename, 'inline_%02d.%s' % (index, subtype))
+            )
+            with open(path, 'wb') as fp:
+                fp.write(payload)
+            try:
+                att = mail.Attachments.Add(path, OL_BY_VALUE, OL_NO_LINK)
+                att.PropertyAccessor.SetProperty(PR_ATTACH_CONTENT_ID, cid)
+                # 不写 MIME tag，Exchange 会把图片标成 octet-stream，收件人 Outlook 不渲染
+                mime = 'image/%s' % ('jpeg' if subtype in ('jpg', 'jpeg') else subtype)
+                try:
+                    att.PropertyAccessor.SetProperty(PR_ATTACH_MIME_TAG, mime)
+                except Exception:
+                    logger.debug('设置内嵌图 MIME 类型失败：%s', filename, exc_info=True)
+            except Exception as exc:
+                raise OutlookMailError('添加内嵌图片失败：%s' % exc)
+
+        # 普通附件
+        for name, _ctype, payload in attachments:
+            path = os.path.join(tmpdir, _safe_name(name, 'attachment.bin'))
+            with open(path, 'wb') as fp:
+                fp.write(payload)
+            try:
+                att = mail.Attachments.Add(path, OL_BY_VALUE, OL_NO_LINK)
+                mime = _guess_mime(name) or str(_ctype or '')
+                if mime:
+                    try:
+                        att.PropertyAccessor.SetProperty(PR_ATTACH_MIME_TAG, mime)
+                    except Exception:
+                        logger.debug('设置附件 MIME 类型失败：%s', name, exc_info=True)
+            except Exception as exc:
+                raise OutlookMailError('添加附件「%s」失败：%s' % (name, exc))
+
+        try:
+            mail.Send()
+        except Exception as exc:
+            raise OutlookMailError('Outlook 拒绝发送：%s' % exc)
+    finally:
+        # Outlook 收到的是「按值复制」的附件，发送后即可清理临时文件
+        for _ in range(4):
+            if not os.path.isdir(tmpdir):
+                break
+            try:
+                shutil.rmtree(tmpdir)
+                break
+            except OSError:
+                time.sleep(0.4)
+        # 先释放 COM 引用，再反初始化本线程的 COM（引用计数必须归零，否则 Outlook 可能不退出）
+        try:
+            del mail
+        except NameError:
+            pass
+        try:
+            del outlook
+        except NameError:
+            pass
+        if co_initialized:
+            try:
+                pythoncom.CoUninitialize()
+            except Exception:
+                logger.debug('Outlook 线程 COM 反初始化失败（忽略）', exc_info=True)
+
+    return 'outlook'

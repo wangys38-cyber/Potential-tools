@@ -598,6 +598,8 @@ def create_api_blueprint(base_dir, static_version):
 
         cfg = db.get_config('smtp_mail_config') or {}
 
+        from services import mail_transport
+
         return jsonify({
 
             'status': 'success',
@@ -614,7 +616,11 @@ def create_api_blueprint(base_dir, static_version):
 
             'use_tls': cfg.get('use_tls', True),
 
-            'password_set': bool(cfg.get('password'))
+            'password_set': bool(cfg.get('password')),
+
+            'outlook_fallback': bool(cfg.get('outlook_fallback', True)),
+
+            'outlook_available': mail_transport.outlook_ready()
 
         })
 
@@ -656,6 +662,14 @@ def create_api_blueprint(base_dir, static_version):
 
             cfg['password'] = ''
 
+        if 'outlook_fallback' in data:
+
+            cfg['outlook_fallback'] = bool(data.get('outlook_fallback'))
+
+        elif 'outlook_fallback' not in cfg:
+
+            cfg['outlook_fallback'] = True
+
         if not cfg['smtp_host'] or not cfg['username']:
 
             return jsonify({'status': 'error', 'error': 'SMTP服务器和邮箱地址不能为空'}), 400
@@ -672,24 +686,24 @@ def create_api_blueprint(base_dir, static_version):
 
     def api_test_smtp():
 
-        """向当前收件人发一封测试邮件，验证 SMTP 配置真的可用。"""
+        """向当前收件人发一封测试邮件：公共邮箱 SMTP 可用就发，不可用自动改用本机 Outlook。"""
 
         user = auth.get_current_user()
 
         if not user:
             return jsonify({'status': 'error', 'error': '请先登录'}), 401
 
-        from services import notify_config
-
-        status = notify_config.email_status()
-
-        if not status['configured']:
-            return jsonify({'status': 'error', 'error': 'SMTP 未配置完整',
-                            'missing': status['missing']}), 400
+        from services import mail_transport
 
         data = request.get_json(silent=True) or {}
 
         cfg = db.get_config('smtp_mail_config') or {}
+
+        outlook_ok = mail_transport.outlook_fallback_enabled(cfg)
+
+        if not mail_transport.smtp_ready(cfg) and not outlook_ok:
+            return jsonify({'status': 'error', 'error': 'SMTP 未配置完整，本机 Outlook 兜底也不可用',
+                            'missing': mail_transport.smtp_missing_fields(cfg)}), 400
 
         to = (data.get('to') or cfg.get('username') or '').strip()
 
@@ -697,8 +711,6 @@ def create_api_blueprint(base_dir, static_version):
             return jsonify({'status': 'error', 'error': '收件人不能为空'}), 400
 
         try:
-
-            import base64
 
             from email.mime.text import MIMEText
 
@@ -708,37 +720,36 @@ def create_api_blueprint(base_dir, static_version):
 
             from email.utils import formataddr
 
-            password = base64.b64decode(cfg.get('password', '')).decode('utf-8') if cfg.get('password') else ''
+            sender_addr = (cfg.get('username') or '').strip()
 
-            from_name = cfg.get('from_name') or cfg['username']
+            from_name = cfg.get('from_name') or sender_addr or 'Potential-tools'
 
             msg = MIMEMultipart()
 
-            msg['From'] = formataddr((str(Header(from_name, 'utf-8')), cfg['username']))
+            msg['From'] = formataddr((str(Header(from_name, 'utf-8')), sender_addr)) if sender_addr else from_name
 
             msg['To'] = to
 
-            msg['Subject'] = Header('Potential-tools SMTP 测试', 'utf-8')
+            msg['Subject'] = Header('Potential-tools 邮件发送测试', 'utf-8')
 
-            msg.attach(MIMEText('这是一封 SMTP 配置测试邮件，收到即表示日报可以正常投递。', 'plain', 'utf-8'))
+            msg.attach(MIMEText('这是一封邮件发送测试邮件，收到即表示日报/周报可以正常投递。', 'plain', 'utf-8'))
 
-            server = _connect_smtp(cfg)
+            rcpts = [x.strip() for x in to.split(',') if x.strip()]
 
-            if password:
-                server.login(cfg['username'], password)
+            result = mail_transport.send_mail(msg, recipients=rcpts, cfg=cfg)
 
-            server.sendmail(cfg['username'], [x.strip() for x in to.split(',') if x.strip()],
-                            msg.as_string())
-
-            server.quit()
+            if not result['ok']:
+                return jsonify({'status': 'error', 'error': result['message']}), 502
 
             db.add_audit_log(user.get('id'), 'settings.smtp.test', target_type='config',
                              target_id='smtp_mail_config',
                              ip=request.remote_addr or '',
                              user_agent=request.headers.get('User-Agent', ''),
-                             details='收件人=%s' % to)
+                             details='收件人=%s 通道=%s' % (to, result['channel']))
 
-            return jsonify({'status': 'success', 'message': '测试邮件已发送给 %s' % to})
+            return jsonify({'status': 'success', 'message': '测试邮件已发送给 %s（%s）' % (
+                to, '本机 Outlook' if result['channel'] == 'outlook' else '公共邮箱 SMTP'),
+                'channel': result['channel']})
 
         except Exception as e:
 
@@ -988,15 +999,13 @@ def create_api_blueprint(base_dir, static_version):
 
         cfg = db.get_config('smtp_mail_config') or {}
 
-        if not cfg.get('smtp_host') or not cfg.get('username'):
+        from services import mail_transport
 
-            return jsonify({'status': 'error', 'error': '请先在设置中配置 SMTP 信息'}), 400
+        if not mail_transport.smtp_ready(cfg) and not mail_transport.outlook_fallback_enabled(cfg):
+
+            return jsonify({'status': 'error', 'error': '请先在设置中配置 SMTP 信息（或开启本机 Outlook 兜底）'}), 400
 
         try:
-
-            import smtplib
-
-            import base64
 
             from email.mime.text import MIMEText
 
@@ -1006,13 +1015,13 @@ def create_api_blueprint(base_dir, static_version):
 
             from email.utils import formataddr
 
-            password = base64.b64decode(cfg.get('password', '')).decode('utf-8') if cfg.get('password') else ''
+            sender_addr = (cfg.get('username') or '').strip()
 
-            from_name = cfg.get('from_name') or cfg['username']
+            from_name = cfg.get('from_name') or sender_addr or 'Potential-tools'
 
             msg = MIMEMultipart()
 
-            msg['From'] = formataddr((str(Header(from_name, 'utf-8')), cfg['username']))
+            msg['From'] = formataddr((str(Header(from_name, 'utf-8')), sender_addr)) if sender_addr else from_name
 
             msg['To'] = to
 
@@ -1020,17 +1029,15 @@ def create_api_blueprint(base_dir, static_version):
 
             msg.attach(MIMEText(body, 'html' if is_html else 'plain', 'utf-8'))
 
-            server = _connect_smtp(cfg)
+            rcpts = [x.strip() for x in to.split(',') if x.strip()]
 
-            if password:
+            result = mail_transport.send_mail(msg, recipients=rcpts, cfg=cfg)
 
-                server.login(cfg['username'], password)
+            if not result['ok']:
 
-            server.sendmail(cfg['username'], [x.strip() for x in to.split(',')], msg.as_string())
+                return jsonify({'status': 'error', 'error': result['message']}), 502
 
-            server.quit()
-
-            return jsonify({'status': 'success', 'message': '邮件发送成功'})
+            return jsonify({'status': 'success', 'message': result['message'], 'channel': result['channel']})
 
         except Exception as e:
 

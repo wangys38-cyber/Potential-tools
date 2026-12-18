@@ -1,5 +1,16 @@
 # Potential-tools 更新日志
 
+# v13.3.17 — 2026-12-18
+
+## 公共邮箱发不出去时自动改走本机 Outlook（移植自 IOT 周报邮件教学包）
+
+- **新增 Outlook COM 通道**：`services/outlook_mail.py`（移植自教学包的 `outlook_mail.py`）。借用本机已登录 Outlook 客户端的现代认证（OAuth）真实发信，适配公司网络下 SMTP 出不去 / 535 认证失败 / 554 被拒的情况。保留教学包全部关键细节：`CoInitialize/CoUninitialize` 放 finally、`InternetCodepage=65001` 必须在写 `HTMLBody` 之前设（防中文乱码）、`PR_ATTACH_CONTENT_ID` + `PR_ATTACH_MIME_TAG` 内嵌图 cid 渲染、HTML 无 charset 自动补 meta、普通附件补 MIME 类型、`SendUsingAccount` 匹配 From 账号。
+- **统一发信层**：新增 `services/mail_transport.py`，`send_mail()` 统一为 **公共邮箱 SMTP 优先 → 未配置 / 认证失败 / 超时 / 被拒时回退本机 Outlook**；SMTP 改为逐地址 `RCPT` 探测，只给收下的收件人投递一次，避免部分投递后整封报错、重发导致重复收信；535 / 554 / 超时 / 域名解析失败转成中文提示。
+- **全入口接入**：设置页测试邮件（`/api/settings/smtp/test`）、`/api/email/send`、定时任务通知（`services/scheduler.py`）、报告推送（`report_pusher.py`）、智能体 `send_email` 工具、CR 催办（`cr_reminder.py`）全部改走 `mail_transport.send_mail`，返回结果带 `channel`（smtp / outlook）与可读说明。
+- **通知配置判断**：`notify_config.email_status()` 增加 `outlook_ready`；SMTP 没配全但本机 Outlook 兜底可用时，定时任务 / CR 催办 / 通知前置检查不再误报「邮箱未配置」。`/scheduler/notify-config` 返回 `smtp_configured`（SMTP 或 Outlook 任一可用）+ `smtp_direct` / `outlook_ready`。
+- **设置页**：邮件发送设置新增「公共邮箱不可用时改用本机 Outlook 发送」开关（默认开启，存 `smtp_mail_config.outlook_fallback`），下方提示本机 Outlook 是否可用；`GET/POST /api/settings/smtp` 返回 / 保存 `outlook_fallback`、`outlook_available`。
+- 新增 `tests/test_outlook_mail.py` 9 条（MIME 拆分含 cid 内嵌图与附件、SMTP 优先、SMTP 失败回退 Outlook、SMTP 未配置直走 Outlook、开关关闭不回退且两路错误都上报、通知配置把 Outlook 兜底算作可用）；`tests/test_cr_reminder.py` 发信断言同步到新发信层。全量测试通过。
+
 # v13.3.16 — 2026-12-18
 
 ## 语音播报换神经音色：服务端 edge-tts（晓晓）替代机械的浏览器自带朗读

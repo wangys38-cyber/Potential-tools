@@ -132,11 +132,14 @@ def _send_scheduler_email(to_emails, subject, html_content, inline_images=None):
         # 密码是base64编码的，需要解码
         password = base64.b64decode(cfg.get('password', '')).decode('utf-8') if cfg.get('password') else ''
         use_tls = cfg.get('use_tls', True)
-        from_name = cfg.get('from_name', 'Potential Tools')
+        from_name = cfg.get('from_name', 'Potential Tools') or 'Potential Tools'
 
-        if not smtp_host or not username:
-            return False, "SMTP未配置，请先在设置中配置邮箱"
-        if not password:
+        from services import mail_transport
+        can_outlook = mail_transport.outlook_fallback_enabled(cfg)
+        smtp_ok = bool(smtp_host and username and password)
+        if not smtp_ok and not can_outlook:
+            if not smtp_host or not username:
+                return False, "SMTP未配置，请先在设置中配置邮箱"
             return False, "SMTP密码未配置，请在设置中填写邮箱密码/授权码"
         
         import smtplib
@@ -167,14 +170,21 @@ def _send_scheduler_email(to_emails, subject, html_content, inline_images=None):
             msg = MIMEMultipart('alternative')
             msg.attach(html_part)
         msg['Subject'] = Header(subject, 'utf-8')
-        msg['From'] = formataddr((str(Header(from_name, 'utf-8')), username))
+        msg['From'] = formataddr((str(Header(from_name, 'utf-8')), username)) if username else from_name
         msg['To'] = ', '.join(to_emails) if isinstance(to_emails, list) else to_emails
-        
+        recipients = to_emails if isinstance(to_emails, list) else [to_emails]
+
+        # 公共邮箱（SMTP）没配全 → 直接走本机 Outlook 兜底
+        if not smtp_ok:
+            ok, omsg = mail_transport.send_via_outlook(msg, cfg)
+            if ok:
+                return True, f"{omsg}（公共邮箱 SMTP 未配置）"
+            return False, f"邮件发送失败: 公共邮箱 SMTP 未配置；Outlook 兜底失败: {omsg}"
+
         # 587端口强制使用TLS
         if smtp_port == 587:
             use_tls = True
 
-        recipients = to_emails if isinstance(to_emails, list) else [to_emails]
         context = ssl.create_default_context()
 
         def _attempt():
@@ -211,6 +221,12 @@ def _send_scheduler_email(to_emails, subject, html_content, inline_images=None):
                     break
                 logger.warning('邮件发送第 %d 次失败（瞬时错误，准备重试）: %s', _i + 1, last_err)
         suffix = f"（已重试 {DELIVERY_ATTEMPTS - 1} 次）" if _is_transient(last_err) else ""
+        # 公共邮箱 SMTP 发不出去 → 回退本机 Outlook 客户端
+        if can_outlook:
+            ok, omsg = mail_transport.send_via_outlook(msg, cfg)
+            if ok:
+                return True, f"{omsg}（公共邮箱 SMTP 不可用: {last_err}）"
+            return False, f"邮件发送失败: {last_err}{suffix}；Outlook 兜底失败: {omsg}"
         return False, f"邮件发送失败: {last_err}{suffix}"
     except Exception as e:
         return False, f"邮件发送失败: {str(e)}"

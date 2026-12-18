@@ -625,9 +625,11 @@ def register_builtin_tools():
                 except Exception:
                     password = password_encoded  # 如果解码失败，可能是明文密码
             use_tls = cfg.get('use_tls', True)
-            if not smtp_host or not username:
-                return {'sent': False, 'error': 'SMTP未配置，请先在设置中配置邮箱'}
-            if not password:
+            from services import mail_transport
+            can_outlook = mail_transport.outlook_fallback_enabled(cfg)
+            if (not smtp_host or not username or not password) and not can_outlook:
+                if not smtp_host or not username:
+                    return {'sent': False, 'error': 'SMTP未配置，请先在设置中配置邮箱'}
                 return {'sent': False, 'error': 'SMTP密码未配置，请在设置中填写邮箱密码/授权码'}
             # 构建邮件（优化版：确保转发时格式稳定）
             import markdown as md_lib
@@ -831,43 +833,18 @@ def register_builtin_tools():
                 html_content = _re_mail.sub(_pattern, _replacement, html_content)
             # 使用 alternative 同时包含纯文本和HTML版本
             msg = MIMEMultipart('alternative')
-            msg['From'] = username
+            msg['From'] = username or (cfg.get('from_name') or 'Potential Tools')
             msg['To'] = to
             msg['Subject'] = subject or 'Potential Tools 通知'
             msg.attach(MIMEText(body, 'plain', 'utf-8'))
             msg.attach(MIMEText(html_content, 'html', 'utf-8'))
-            # 智能选择连接方式：根据端口自动判断
-            # 465端口 → SSL直接连接；587端口 → STARTTLS；其他按配置
-            context = ssl.create_default_context()
-            server = None
-            try:
-                if smtp_port == 465:
-                    # 465端口使用SSL直接连接
-                    server = smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=30, context=context)
-                elif smtp_port == 587:
-                    # 587端口使用STARTTLS
-                    server = smtplib.SMTP(smtp_host, smtp_port, timeout=30)
-                    server.ehlo()
-                    server.starttls(context=context)
-                    server.ehlo()
-                else:
-                    # 其他端口按配置
-                    if use_tls:
-                        server = smtplib.SMTP(smtp_host, smtp_port, timeout=30)
-                        server.ehlo()
-                        server.starttls(context=context)
-                        server.ehlo()
-                    else:
-                        server = smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=30, context=context)
-                server.login(username, password)
-                server.sendmail(username, [to], msg.as_string())
-                return {'sent': True, 'to': to, 'subject': subject}
-            finally:
-                if server:
-                    try:
-                        server.quit()
-                    except Exception as e:
-                        logger.debug('忽略异常: %s', e)
+            # 统一通道：公共邮箱 SMTP 优先，不可用时自动回退本机 Outlook
+            _rcpts = [x.strip() for x in str(to).split(',') if x.strip()]
+            _res = mail_transport.send_mail(msg, recipients=_rcpts, cfg=cfg)
+            if _res['ok']:
+                return {'sent': True, 'to': to, 'subject': subject,
+                        'channel': _res['channel'], 'message': _res.get('message', '')}
+            return {'sent': False, 'error': _res['message']}
         except Exception as e:
             err_msg = str(e)
             # 友好的错误提示

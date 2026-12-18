@@ -22,65 +22,52 @@ def send_email_report(smtp_config: Dict, recipients: List[str],
                       subject: str, html_content: str,
                       text_content: str = '') -> Dict[str, Any]:
     """
-    发送邮件报告
+    发送邮件报告：公共邮箱 SMTP 优先，不可用时自动回退本机 Outlook 客户端。
     """
-    result = {'status': 'success', 'sent_count': 0, 'errors': []}
+    result = {'status': 'success', 'sent_count': 0, 'errors': [], 'channel': ''}
 
     if not recipients:
         return {'status': 'error', 'error': '收件人列表为空'}
 
-    if not smtp_config.get('smtp_host') or not smtp_config.get('username'):
-        return {'status': 'error', 'error': 'SMTP 未配置'}
+    from services import mail_transport
+    smtp_config = smtp_config or {}
+    if not mail_transport.smtp_ready(smtp_config) and not mail_transport.outlook_fallback_enabled(smtp_config):
+        return {'status': 'error', 'error': 'SMTP 未配置（本机 Outlook 兜底也不可用）'}
 
-    try:
-        password = ''
-        if smtp_config.get('password'):
-            password = base64.b64decode(smtp_config['password']).decode('utf-8')
-
-        # 建立连接
-        port = int(smtp_config.get('smtp_port', 587))
-        host = smtp_config['smtp_host']
-        use_tls = smtp_config.get('use_tls', True)
-        if port == 587:
-            use_tls = True
-
-        if port == 465:
-            server = smtplib.SMTP_SSL(host, port, timeout=30)
-        else:
-            server = smtplib.SMTP(host, port, timeout=30)
-            if use_tls:
-                server.starttls()
-
-        if password:
-            server.login(smtp_config['username'], password)
-
-        # 发送给每个收件人
-        for recipient in recipients:
-            try:
-                msg = MIMEMultipart('alternative')
-                msg['Subject'] = subject
-                msg['From'] = smtp_config.get('from_name', smtp_config['username'])
-                msg['To'] = recipient
-
-                if text_content:
-                    msg.attach(MIMEText(text_content, 'plain', 'utf-8'))
-                msg.attach(MIMEText(html_content, 'html', 'utf-8'))
-
-                server.sendmail(smtp_config['username'], [recipient], msg.as_string())
+    from email.utils import formataddr
+    sender = (smtp_config.get('username') or '').strip()
+    from_name = smtp_config.get('from_name') or sender or 'Potential-tools'
+    channels = []
+    messages = []
+    for recipient in recipients:
+        try:
+            msg = MIMEMultipart('alternative')
+            msg['Subject'] = subject
+            msg['From'] = formataddr((str(from_name), sender)) if sender else from_name
+            msg['To'] = recipient
+            if text_content:
+                msg.attach(MIMEText(text_content, 'plain', 'utf-8'))
+            msg.attach(MIMEText(html_content, 'html', 'utf-8'))
+            res = mail_transport.send_mail(msg, recipients=[recipient], cfg=smtp_config)
+            if res['ok']:
                 result['sent_count'] += 1
-            except Exception as e:
-                result['errors'].append(f'{recipient}: {str(e)}')
+                if res.get('channel') and res['channel'] not in channels:
+                    channels.append(res['channel'])
+                if res.get('message') and res['message'] not in messages:
+                    messages.append(res['message'])
+            else:
+                result['errors'].append(f"{recipient}: {res['message']}")
+        except Exception as e:
+            result['errors'].append(f'{recipient}: {str(e)}')
 
-        server.quit()
-
-        if result['sent_count'] == 0:
-            result['status'] = 'error'
-            result['error'] = '所有收件人发送失败: ' + '; '.join(result['errors'])
-        elif result['errors']:
-            result['status'] = 'partial'
-
-    except Exception as e:
-        return {'status': 'error', 'error': f'SMTP 连接失败: {str(e)}'}
+    result['channel'] = channels[0] if len(channels) == 1 else (','.join(channels) if channels else '')
+    if result['sent_count'] == 0:
+        result['status'] = 'error'
+        result['error'] = '所有收件人发送失败: ' + '; '.join(result['errors'])
+    elif result['errors']:
+        result['status'] = 'partial'
+    if messages:
+        result['message'] = messages[0] if len(messages) == 1 else '；'.join(messages)
 
     return result
 

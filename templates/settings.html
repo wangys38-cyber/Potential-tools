@@ -208,6 +208,11 @@
                     <input type="checkbox" id="smtpUseTls" checked>
                     <span>使用 TLS 加密</span>
                 </label>
+                <label class="st-check">
+                    <input type="checkbox" id="smtpOutlookFallback" checked>
+                    <span>公共邮箱不可用时改用本机 Outlook 发送</span>
+                </label>
+                <p class="st-hint" id="smtpOutlookHint">本机 Outlook 可用：公共邮箱 SMTP 没配置或发不出去时，自动把同一封邮件交给本机已登录的 Outlook 客户端发送（借用 Outlook 自己的登录态，邮件真实送达）。</p>
 
                 <div class="st-actions">
                     <button class="btn btn-primary" onclick="saveSmtpConfig()">保存配置</button>
