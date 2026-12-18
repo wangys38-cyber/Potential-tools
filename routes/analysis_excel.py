@@ -4,6 +4,7 @@ from routes.analysis_common import *  # noqa: F401,F403
 from routes.analysis_common import (  # noqa: F401
     _CST, _ai_organize_excel, _analyze_issue_sheet, _analyze_issue_sheet_fast, _build_cr_analysis_report_html, _build_excel_report_html, _build_excel_selected_report_html, _build_excel_structured_report_html, _call_ai, _call_ai_stream, _categorize_headers, _detect_issue_columns, _get_cached_cr_result, _local_organize_excel, _log_mem, _normalize_mermaid, _prepare_excel_summary, _set_cached_cr_result,
 )
+from html import escape as _html_escape
 import logging
 
 logger = logging.getLogger(__name__)
@@ -648,6 +649,47 @@ def api_convert():
         return jsonify({'error': str(e)}), 500
 
 
+def _decode_html_bytes(raw):
+    """HTML 字节 → 文本：优先按文件里声明的 charset，其次 utf-8 / gb18030。"""
+    head = raw[:4096].decode('ascii', errors='ignore')
+    m = re.search(r'charset\s*=\s*["\']?\s*([\w-]+)', head, re.IGNORECASE)
+    cands = [m.group(1)] if m else []
+    cands += ['utf-8-sig', 'utf-8', 'gb18030', 'big5']
+    for enc in cands:
+        try:
+            return raw.decode(enc)
+        except (LookupError, UnicodeDecodeError):
+            continue
+    return raw.decode('utf-8', errors='replace')
+
+
+def _prepare_html_for_pdf(raw, watermark=''):
+    """把上传的 HTML 整理成可打印文档：统一 utf-8 声明、补水印、补 <html>/<head> 外壳。"""
+    text = _decode_html_bytes(raw)
+    # 声明成 utf-8 的文件里，旧的 gb2312/gbk 声明会让 Chromium 按错编码渲染 → 统一改写为 utf-8
+    text = re.sub(r'<meta[^>]+charset\s*=\s*["\']?[\w-]+[^>]*>', '<meta charset="utf-8">',
+                  text, flags=re.IGNORECASE)
+    low = text.lower()
+    if '<html' not in low:
+        text = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>' + text + '</body></html>'
+    elif 'charset' not in text[:4096].lower():
+        if re.search(r'<head[^>]*>', text, flags=re.IGNORECASE):
+            text = re.sub(r'(<head[^>]*>)', r'\1<meta charset="utf-8">', text, count=1, flags=re.IGNORECASE)
+        else:
+            text = re.sub(r'(<html[^>]*>)', r'\1<head><meta charset="utf-8"></head>', text,
+                          count=1, flags=re.IGNORECASE)
+    if watermark:
+        wm = ('<div style="position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:9999;'
+              'opacity:0.035;font-size:70px;font-weight:600;color:#0071e3;text-align:center;display:flex;'
+              'align-items:center;justify-content:center;transform:rotate(-15deg);">'
+              + _html_escape(str(watermark)) + '</div>')
+        if re.search(r'</body\s*>', text, flags=re.IGNORECASE):
+            text = re.sub(r'</body\s*>', lambda m: wm + m.group(0), text, count=1, flags=re.IGNORECASE)
+        else:
+            text += wm
+    return text
+
+
 def api_upload():
     if 'file' not in request.files:
         return jsonify({'error': '请选择文件'}), 400
@@ -656,8 +698,36 @@ def api_upload():
         return jsonify({'error': '请选择文件'}), 400
     watermark = request.form.get('watermark', '')
     orig_name = os.path.splitext(file.filename)[0]
-    if not file.filename.lower().endswith('.docx'):
-        return jsonify({'error': '只支持Word文件(.docx)'}), 400
+    fname_lower = file.filename.lower()
+    is_html = fname_lower.endswith('.html') or fname_lower.endswith('.htm')
+    if not (fname_lower.endswith('.docx') or is_html):
+        return jsonify({'error': '只支持Word文件(.docx)或HTML文件(.html/.htm)'}), 400
+    if is_html:
+        try:
+            raw = file.read()
+            if not raw or not raw.strip():
+                return jsonify({'error': 'HTML 文件内容为空'}), 400
+            if len(raw) > 20 * 1024 * 1024:
+                return jsonify({'error': 'HTML 文件过大（最大 20MB）'}), 400
+            html_text = _prepare_html_for_pdf(raw, watermark)
+            import tempfile as tf
+            with tf.NamedTemporaryFile(delete=False, suffix='.html', mode='w', encoding='utf-8') as f:
+                f.write(html_text)
+                html_path = f.name
+            safe_name = re.sub(r'[^\w\u4e00-\u9fff\s-]', '', orig_name).strip() or 'html'
+            pdf_filename = f"{safe_name}_{int(time.time())}.pdf"
+            pdf_path = os.path.join(current_app.config['PDF_FOLDER'], pdf_filename)
+            try:
+                render_pdf(html_path, pdf_path, extra_wait_ms=600)
+            finally:
+                try:
+                    os.remove(html_path)
+                except OSError:
+                    logger.warning("[silent] html转pdf 清理临时文件忽略异常", exc_info=True)
+            return jsonify({'filename': pdf_filename, 'original_name': orig_name})
+        except Exception as e:
+            logger.error(f"HTML转PDF失败: {traceback.format_exc()}")
+            return jsonify({'error': f'HTML转PDF失败: {str(e)}'}), 500
     try:
         file_id = hashlib.md5(f"{time.time()}_{file.filename}".encode()).hexdigest()[:16]
         file_path = os.path.join(current_app.config['UPLOAD_FOLDER'], f"word_{file_id}.docx")

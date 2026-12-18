@@ -1,5 +1,14 @@
 # Potential-tools 更新日志
 
+# v13.3.23 — 2026-12-18
+
+## PDF快转支持 HTML 文件转 PDF
+
+- **上传即转**：点击上传区、拖拽、或点「Word/HTML 转 PDF」按钮选择 `.html` / `.htm` 文件，后端走 `/upload` 用 Chromium 渲染成 A4 PDF（复用现有 Playwright 渲染工作线程），与 Markdown / Word 转 PDF 同一套「下载PDF」按钮。
+- **编码兼容**：自动识别文件声明的 charset（GBK / GB18030 / Big5 / UTF-8），并把旧的 `gb2312` 等声明统一改写为 UTF-8，避免 Chromium 按错编码渲染出乱码；缺 `<html>` / `<head>` 外壳的片段会自动补齐。
+- **水印与打印**：沿用自定义水印（默认品牌 + 日期），水印层注入到 `</body>` 前并做 HTML 转义；打印保留背景色，等页面渲染稳定 600ms 再出 PDF。
+- 新增 `tests/test_pdf_html.py`（片段包裹、水印注入与转义、GBK/旧 charset 兼容、`/upload` 转 PDF、空文件/非法格式拦截、模板与 JS 支持声明）；全量测试通过。
+
 # v13.3.22 — 2026-12-18
 
 ## 语音提问更准、回答不再「牛头不对马嘴」：项目同音字纠正 + 无关旧文档剔除 + 没点名项目先反问

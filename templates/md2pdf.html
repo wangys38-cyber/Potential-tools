@@ -43,10 +43,10 @@
         </div>
 
         <div class="upload-area" id="uploadArea">
-            <input type="file" id="fileInput" accept=".md,.docx,.xlsx,.xls">
+            <input type="file" id="fileInput" accept=".md,.docx,.html,.htm,.xlsx,.xls">
             <div class="upload-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/></svg></div>
-            <div class="upload-text">点击或拖拽上传 Markdown、Word 或 Excel 文件</div>
-            <div class="upload-hint">支持 .md、.docx、.xlsx、.xls 文件，自动添加自定义水印</div>
+            <div class="upload-text">点击或拖拽上传 Markdown、Word、HTML 或 Excel 文件</div>
+            <div class="upload-hint">支持 .md、.docx、.html/.htm、.xlsx、.xls 文件，自动添加自定义水印</div>
         </div>
 
         <div class="excel-actions" id="excelActions" style="display: none;">
@@ -207,7 +207,7 @@
                 <span id="uploadText">markdown转PDF</span>
             </button>
             <button class="btn btn-word" id="wordBtn">
-                <span>Word转PDF</span>
+                <span>Word/HTML转PDF</span>
             </button>
             <button class="btn batch-btn" id="batchBtn">
                 <span>批量转换</span>
@@ -219,7 +219,7 @@
     </div>
 
     <div class="footer">
-        <p>Powered by <a href="#" target="_blank">Yongshuo</a> | Support: Markdown (.md) | Word (.docx)</p>
+        <p>Powered by <a href="#" target="_blank">Yongshuo</a> | Support: Markdown (.md) | Word (.docx) | HTML (.html/.htm)</p>
     </div>
 
     <script src="/static/js/md2pdf.js?v={{ STATIC_VERSION }}"></script>
