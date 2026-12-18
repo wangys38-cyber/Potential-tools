@@ -135,8 +135,8 @@ def _send_scheduler_email(to_emails, subject, html_content, inline_images=None):
         from_name = cfg.get('from_name', 'Potential Tools') or 'Potential Tools'
 
         from services import mail_transport
-        can_outlook = mail_transport.outlook_fallback_enabled(cfg)
-        smtp_ok = bool(smtp_host and username and password)
+        can_outlook = mail_transport.outlook_ready()
+        smtp_ok = mail_transport.smtp_ready(cfg)
         if not smtp_ok and not can_outlook:
             if not smtp_host or not username:
                 return False, "SMTP未配置，请先在设置中配置邮箱"
@@ -174,12 +174,21 @@ def _send_scheduler_email(to_emails, subject, html_content, inline_images=None):
         msg['To'] = ', '.join(to_emails) if isinstance(to_emails, list) else to_emails
         recipients = to_emails if isinstance(to_emails, list) else [to_emails]
 
-        # 公共邮箱（SMTP）没配全 → 直接走本机 Outlook 兜底
-        if not smtp_ok:
+        # 主通道：本机已登录的 Outlook 客户端（Outlook COM）
+        outlook_err = ""
+        if can_outlook:
             ok, omsg = mail_transport.send_via_outlook(msg, cfg)
             if ok:
-                return True, f"{omsg}（公共邮箱 SMTP 未配置）"
-            return False, f"邮件发送失败: 公共邮箱 SMTP 未配置；Outlook 兜底失败: {omsg}"
+                return True, omsg
+            outlook_err = omsg
+            logger.warning('本机 Outlook 发送失败，改用公共邮箱 SMTP 兜底: %s', omsg)
+
+        # 备用通道：公共邮箱 SMTP（仅 Outlook 不可用/失败时启用）
+        if not smtp_ok:
+            smtp_note = '公共邮箱 SMTP 未配置（缺 %s）' % '/'.join(mail_transport.smtp_missing_fields(cfg))
+            if outlook_err:
+                return False, f"邮件发送失败: 本机 Outlook 发送失败（{outlook_err}）；{smtp_note}"
+            return False, f"邮件发送失败: {outlook_err or '本机未检测到 Outlook'}；{smtp_note}"
 
         # 587端口强制使用TLS
         if smtp_port == 587:
@@ -214,6 +223,8 @@ def _send_scheduler_email(to_emails, subject, html_content, inline_images=None):
                 _wait_dns(smtp_host, wait_seconds=20)
             try:
                 _attempt()
+                if outlook_err:
+                    return True, f"邮件发送成功（本机 Outlook 不可用，已改用公共邮箱 SMTP：{outlook_err}）"
                 return True, "邮件发送成功"
             except Exception as send_err:
                 last_err = str(send_err)
@@ -221,13 +232,8 @@ def _send_scheduler_email(to_emails, subject, html_content, inline_images=None):
                     break
                 logger.warning('邮件发送第 %d 次失败（瞬时错误，准备重试）: %s', _i + 1, last_err)
         suffix = f"（已重试 {DELIVERY_ATTEMPTS - 1} 次）" if _is_transient(last_err) else ""
-        # 公共邮箱 SMTP 发不出去 → 回退本机 Outlook 客户端
-        if can_outlook:
-            ok, omsg = mail_transport.send_via_outlook(msg, cfg)
-            if ok:
-                return True, f"{omsg}（公共邮箱 SMTP 不可用: {last_err}）"
-            return False, f"邮件发送失败: {last_err}{suffix}；Outlook 兜底失败: {omsg}"
-        return False, f"邮件发送失败: {last_err}{suffix}"
+        prefix = f"本机 Outlook 发送失败（{outlook_err}）；公共邮箱 SMTP" if outlook_err else ""
+        return False, f"邮件发送失败: {prefix}{last_err}{suffix}"
     except Exception as e:
         return False, f"邮件发送失败: {str(e)}"
 

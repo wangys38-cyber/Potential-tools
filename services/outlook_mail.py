@@ -1,19 +1,15 @@
 # -*- coding: utf-8 -*-
-"""本机 Outlook COM 发信通道（仅 Windows）——公共邮箱 SMTP 不可用时的兜底。
+"""本机 Outlook COM 发信通道（仅 Windows）——邮件默认主通道（v13.3.19 起）。
 
 来源：IOT 周报邮件发送教学包（outlook_mail.py），适配到 Potential-tools。
 
-为什么需要它
-------------
+为什么用它
+----------
 公司网络里经常出现 SMTP 出不去的情况（内网中继不在白名单、租户关闭 SMTP 基本认证 535、
 防火墙只放行 443 等），但这台 Windows 上的 Outlook 客户端已经登录了公司邮箱。
 于是「借用已登录的 Outlook 客户端发信」：现代认证（OAuth）由 Outlook 自己完成，
 邮件真实投递到收件人邮箱；本工具只负责把已经组装好的 RFC5322（MIME）邮件交给 Outlook。
-
-启用方式
---------
-设置页「邮件发送」里的「公共邮箱不可用时改用本机 Outlook 发送」开关（默认开启），
-开关状态存在 smtp_mail_config.outlook_fallback 里；公共邮箱 SMTP 未配置或发送失败时自动走这里。
+所有邮件默认优先走这里；Outlook 不可用或发送失败时才改用设置页里配置的公共邮箱 SMTP 兜底。
 非 Windows / 没装 pywin32 的机器不受影响（只有真正调用才会 import win32com）。
 """
 

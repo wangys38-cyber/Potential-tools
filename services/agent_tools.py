@@ -626,11 +626,9 @@ def register_builtin_tools():
                     password = password_encoded  # 如果解码失败，可能是明文密码
             use_tls = cfg.get('use_tls', True)
             from services import mail_transport
-            can_outlook = mail_transport.outlook_fallback_enabled(cfg)
-            if (not smtp_host or not username or not password) and not can_outlook:
-                if not smtp_host or not username:
-                    return {'sent': False, 'error': 'SMTP未配置，请先在设置中配置邮箱'}
-                return {'sent': False, 'error': 'SMTP密码未配置，请在设置中填写邮箱密码/授权码'}
+            can_outlook = mail_transport.outlook_ready()
+            if not mail_transport.smtp_ready(cfg) and not can_outlook:
+                return {'sent': False, 'error': '没有可用的发信通道：本机未检测到 Outlook，且 SMTP 未配置完整'}
             # 构建邮件（优化版：确保转发时格式稳定）
             import markdown as md_lib
             import re as _re_mail
@@ -838,7 +836,7 @@ def register_builtin_tools():
             msg['Subject'] = subject or 'Potential Tools 通知'
             msg.attach(MIMEText(body, 'plain', 'utf-8'))
             msg.attach(MIMEText(html_content, 'html', 'utf-8'))
-            # 统一通道：公共邮箱 SMTP 优先，不可用时自动回退本机 Outlook
+            # 统一通道：优先本机已登录的 Outlook，不可用时才用公共邮箱 SMTP 兜底
             _rcpts = [x.strip() for x in str(to).split(',') if x.strip()]
             _res = mail_transport.send_mail(msg, recipients=_rcpts, cfg=cfg)
             if _res['ok']:

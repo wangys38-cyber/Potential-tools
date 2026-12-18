@@ -144,6 +144,8 @@ def test_send_reminders_uses_one_message_per_owner(monkeypatch, tmp_path):
             return None
 
     server = FakeServer()
+    # Outlook 为主通道；这里强制标记本机 Outlook 不可用，让发信走 SMTP 备用通道验证逐地址投递
+    monkeypatch.setattr(mail_transport, 'outlook_ready', lambda: False)
     monkeypatch.setattr(mail_transport, 'connect_smtp', lambda cfg, timeout=25: server)
     result = cr_reminder.send_reminders(
         'EKSANTOS', mode='severity', severities=['blocker'], confirm=True, operator='Tester'

@@ -1,0 +1,602 @@
+[
+ {
+  "slug": "index",
+  "path": "/",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 357,
+  "load": 387,
+  "text": 706,
+  "url": "/",
+  "errors": []
+ },
+ {
+  "slug": "project-assistant",
+  "path": "/project-assistant",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 101,
+  "load": 118,
+  "text": 4022,
+  "url": "/project-assistant",
+  "errors": []
+ },
+ {
+  "slug": "project-info",
+  "path": "/project-info",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 83,
+  "load": 90,
+  "text": 101,
+  "url": "/project-info",
+  "errors": []
+ },
+ {
+  "slug": "dashboard",
+  "path": "/dashboard",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 62,
+  "load": 159,
+  "text": 838,
+  "url": "/dashboard",
+  "errors": []
+ },
+ {
+  "slug": "daily-standup",
+  "path": "/daily-standup",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 75,
+  "load": 78,
+  "text": 163,
+  "url": "/daily-standup",
+  "errors": []
+ },
+ {
+  "slug": "weekly-report",
+  "path": "/weekly-report",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 54,
+  "load": 56,
+  "text": 315,
+  "url": "/weekly-report",
+  "errors": []
+ },
+ {
+  "slug": "knowledge-base",
+  "path": "/knowledge-base",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 46,
+  "load": 52,
+  "text": 134,
+  "url": "/knowledge-base",
+  "errors": []
+ },
+ {
+  "slug": "knowledge-graph",
+  "path": "/knowledge-graph",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 59,
+  "load": 61,
+  "text": 465,
+  "url": "/knowledge-graph",
+  "errors": []
+ },
+ {
+  "slug": "notes",
+  "path": "/notes",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 57,
+  "load": 64,
+  "text": 65,
+  "url": "/notes",
+  "errors": []
+ },
+ {
+  "slug": "scheduler",
+  "path": "/scheduler",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 66,
+  "load": 71,
+  "text": 464,
+  "url": "/scheduler",
+  "errors": []
+ },
+ {
+  "slug": "settings",
+  "path": "/settings",
+  "status": 200,
+  "over": 0,
+  "bad": [
+   "401 /api/ai-fallback",
+   "401 /api/ai-usage?days=7",
+   "401 /api/ai-config",
+   "401 /api/settings/feishu",
+   "401 /api/settings/smtp"
+  ],
+  "dcl": 66,
+  "load": 66,
+  "text": 113,
+  "url": "/login",
+  "errors": [
+   "Failed to load resource: the server responded with a status of 401 (UNAUTHORIZED)",
+   "Failed to load resource: the server responded with a status of 401 (UNAUTHORIZED)",
+   "Failed to load resource: the server responded with a status of 401 (UNAUTHORIZED)",
+   "Failed to load resource: the server responded with a status of 401 (UNAUTHORIZED)",
+   "Failed to load resource: the server responded with a status of 401 (UNAUTHORIZED)"
+  ]
+ },
+ {
+  "slug": "alerts",
+  "path": "/alerts",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 29,
+  "load": 32,
+  "text": 171,
+  "url": "/alerts",
+  "errors": []
+ },
+ {
+  "slug": "data-sources",
+  "path": "/data-sources",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 44,
+  "load": 47,
+  "text": 290,
+  "url": "/data-sources",
+  "errors": []
+ },
+ {
+  "slug": "data-viz",
+  "path": "/data-viz",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 105,
+  "load": 109,
+  "text": 103,
+  "url": "/data-viz",
+  "errors": []
+ },
+ {
+  "slug": "label-filter",
+  "path": "/label-filter",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 706,
+  "load": 710,
+  "text": 148,
+  "url": "/label-filter",
+  "errors": []
+ },
+ {
+  "slug": "cr-analysis",
+  "path": "/cr-analysis",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 67,
+  "load": 70,
+  "text": 124,
+  "url": "/cr-analysis",
+  "errors": []
+ },
+ {
+  "slug": "cr-reminder",
+  "path": "/cr-reminder",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 67,
+  "load": 72,
+  "text": 1416,
+  "url": "/cr-reminder",
+  "errors": []
+ },
+ {
+  "slug": "bug-trend",
+  "path": "/bug-trend",
+  "status": 200,
+  "over": 0,
+  "bad": [
+   "401 /api/ai/pipeline/peek?target_tool=bug-trend"
+  ],
+  "dcl": 39,
+  "load": 42,
+  "text": 123,
+  "url": "/bug-trend",
+  "errors": [
+   "Failed to load resource: the server responded with a status of 401 (UNAUTHORIZED)"
+  ]
+ },
+ {
+  "slug": "mttf-dashboard",
+  "path": "/mttf-dashboard",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 43,
+  "load": 45,
+  "text": 121,
+  "url": "/mttf-dashboard",
+  "errors": []
+ },
+ {
+  "slug": "ebl",
+  "path": "/ebl",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 51,
+  "load": 55,
+  "text": 1982,
+  "url": "/ebl",
+  "errors": []
+ },
+ {
+  "slug": "log-analyzer",
+  "path": "/log-analyzer",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 47,
+  "load": 49,
+  "text": 121,
+  "url": "/log-analyzer",
+  "errors": []
+ },
+ {
+  "slug": "excel-analysis",
+  "path": "/excel-analysis",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 35,
+  "load": 39,
+  "text": 124,
+  "url": "/excel-analysis",
+  "errors": []
+ },
+ {
+  "slug": "excel-weekly",
+  "path": "/excel-weekly",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 31,
+  "load": 34,
+  "text": 98,
+  "url": "/excel-weekly",
+  "errors": []
+ },
+ {
+  "slug": "plan-generator",
+  "path": "/plan-generator",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 42,
+  "load": 52,
+  "text": 544,
+  "url": "/plan-generator",
+  "errors": []
+ },
+ {
+  "slug": "merit",
+  "path": "/merit",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 43,
+  "load": 45,
+  "text": 76,
+  "url": "/merit",
+  "errors": []
+ },
+ {
+  "slug": "md2pdf",
+  "path": "/md2pdf",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 56,
+  "load": 58,
+  "text": 271,
+  "url": "/md2pdf",
+  "errors": []
+ },
+ {
+  "slug": "translator",
+  "path": "/translator",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 37,
+  "load": 39,
+  "text": 191,
+  "url": "/translator",
+  "errors": []
+ },
+ {
+  "slug": "meeting-minutes",
+  "path": "/meeting-minutes",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 79,
+  "load": 83,
+  "text": 675,
+  "url": "/meeting-minutes",
+  "errors": []
+ },
+ {
+  "slug": "ai-assistant",
+  "path": "/ai-assistant",
+  "status": 200,
+  "over": 0,
+  "bad": [
+   "401 /api/ai/config",
+   "401 /api/ai/conversations",
+   "401 /api/ai/usage?days=7"
+  ],
+  "dcl": 24,
+  "load": 26,
+  "text": 113,
+  "url": "/login",
+  "errors": [
+   "Failed to load resource: the server responded with a status of 401 (UNAUTHORIZED)",
+   "Failed to load resource: the server responded with a status of 401 (UNAUTHORIZED)",
+   "Failed to load resource: the server responded with a status of 401 (UNAUTHORIZED)"
+  ]
+ },
+ {
+  "slug": "ai-agent",
+  "path": "/ai-agent",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 43,
+  "load": 46,
+  "text": 434,
+  "url": "/ai-agent",
+  "errors": []
+ },
+ {
+  "slug": "agent",
+  "path": "/agent",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 49,
+  "load": 50,
+  "text": 1673,
+  "url": "/agent",
+  "errors": []
+ },
+ {
+  "slug": "ai-reports",
+  "path": "/ai-reports",
+  "status": 200,
+  "over": 0,
+  "bad": [
+   "401 /api/ai/report/schedules",
+   "401 /api/ai/report/logs?limit=15",
+   "401 /api/ai/report/templates"
+  ],
+  "dcl": 42,
+  "load": 44,
+  "text": 99,
+  "url": "/ai-reports",
+  "errors": [
+   "Failed to load resource: the server responded with a status of 401 (UNAUTHORIZED)",
+   "Failed to load resource: the server responded with a status of 401 (UNAUTHORIZED)",
+   "Failed to load resource: the server responded with a status of 401 (UNAUTHORIZED)"
+  ]
+ },
+ {
+  "slug": "email-assistant",
+  "path": "/email-assistant",
+  "status": 200,
+  "over": 0,
+  "bad": [
+   "401 /api/ai/pipeline/peek?target_tool=email-assistant"
+  ],
+  "dcl": 42,
+  "load": 46,
+  "text": 135,
+  "url": "/email-assistant",
+  "errors": [
+   "Failed to load resource: the server responded with a status of 401 (UNAUTHORIZED)"
+  ]
+ },
+ {
+  "slug": "hld-generator",
+  "path": "/hld/",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 40,
+  "load": 42,
+  "text": 123,
+  "url": "/hld/",
+  "errors": []
+ },
+ {
+  "slug": "release-checklist",
+  "path": "/release-checklist",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 38,
+  "load": 40,
+  "text": 318,
+  "url": "/release-checklist",
+  "errors": []
+ },
+ {
+  "slug": "multi-monitor",
+  "path": "/multi-monitor",
+  "status": 200,
+  "over": 0,
+  "bad": [
+   "401 /api/sync/pull"
+  ],
+  "dcl": 49,
+  "load": 51,
+  "text": 2585,
+  "url": "/multi-monitor",
+  "errors": [
+   "Failed to load resource: the server responded with a status of 401 (UNAUTHORIZED)"
+  ]
+ },
+ {
+  "slug": "my-activity",
+  "path": "/my-activity",
+  "status": 200,
+  "over": 0,
+  "bad": [
+   "401 /api/my-activity?days=7"
+  ],
+  "dcl": 48,
+  "load": 50,
+  "text": 84,
+  "url": "/my-activity",
+  "errors": [
+   "Failed to load resource: the server responded with a status of 401 (UNAUTHORIZED)"
+  ]
+ },
+ {
+  "slug": "teams",
+  "path": "/teams",
+  "status": 200,
+  "over": 0,
+  "bad": [
+   "401 /api/teams"
+  ],
+  "dcl": 22,
+  "load": 24,
+  "text": 113,
+  "url": "/login",
+  "errors": [
+   "Failed to load resource: the server responded with a status of 401 (UNAUTHORIZED)"
+  ]
+ },
+ {
+  "slug": "workspaces",
+  "path": "/workspaces",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 25,
+  "load": 27,
+  "text": 100,
+  "url": "/workspaces",
+  "errors": []
+ },
+ {
+  "slug": "plugins",
+  "path": "/plugins",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 44,
+  "load": 46,
+  "text": 441,
+  "url": "/plugins",
+  "errors": []
+ },
+ {
+  "slug": "workflow-editor",
+  "path": "/workflow-editor",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 36,
+  "load": 39,
+  "text": 158,
+  "url": "/workflow-editor",
+  "errors": []
+ },
+ {
+  "slug": "admin-users",
+  "path": "/admin/users",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 27,
+  "load": 29,
+  "text": 113,
+  "url": "/login",
+  "errors": []
+ },
+ {
+  "slug": "admin-performance",
+  "path": "/admin/performance",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 24,
+  "load": 25,
+  "text": 113,
+  "url": "/login",
+  "errors": []
+ },
+ {
+  "slug": "3d-network",
+  "path": "/3d/network",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 178,
+  "load": 180,
+  "text": 89,
+  "url": "/3d/network",
+  "errors": []
+ },
+ {
+  "slug": "3d-scatter",
+  "path": "/3d/scatter",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 79,
+  "load": 82,
+  "text": 75,
+  "url": "/3d/scatter",
+  "errors": []
+ },
+ {
+  "slug": "noteNB",
+  "path": "/noteNB",
+  "status": 200,
+  "over": 0,
+  "bad": [],
+  "dcl": 38,
+  "load": 41,
+  "text": 60,
+  "url": "/noteNB/",
+  "errors": []
+ }
+]

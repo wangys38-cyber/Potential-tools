@@ -618,7 +618,7 @@ def create_api_blueprint(base_dir, static_version):
 
             'password_set': bool(cfg.get('password')),
 
-            'outlook_fallback': bool(cfg.get('outlook_fallback', True)),
+            'outlook_primary': True,
 
             'outlook_available': mail_transport.outlook_ready()
 
@@ -662,17 +662,15 @@ def create_api_blueprint(base_dir, static_version):
 
             cfg['password'] = ''
 
-        if 'outlook_fallback' in data:
+        if 'outlook_fallback' in cfg:
 
-            cfg['outlook_fallback'] = bool(data.get('outlook_fallback'))
+            # 旧开关已废弃：Outlook 恒为首选通道，清掉历史字段避免误导
 
-        elif 'outlook_fallback' not in cfg:
+            cfg.pop('outlook_fallback', None)
 
-            cfg['outlook_fallback'] = True
+        if bool(cfg['smtp_host']) != bool(cfg['username']):
 
-        if not cfg['smtp_host'] or not cfg['username']:
-
-            return jsonify({'status': 'error', 'error': 'SMTP服务器和邮箱地址不能为空'}), 400
+            return jsonify({'status': 'error', 'error': 'SMTP 服务器和邮箱地址需同时填写（或都留空，仅用本机 Outlook）'}), 400
 
         db.set_config('smtp_mail_config', cfg)
 
@@ -686,7 +684,7 @@ def create_api_blueprint(base_dir, static_version):
 
     def api_test_smtp():
 
-        """向当前收件人发一封测试邮件：公共邮箱 SMTP 可用就发，不可用自动改用本机 Outlook。"""
+        """向当前收件人发一封测试邮件：优先走本机已登录的 Outlook，不可用时才用公共邮箱 SMTP。"""
 
         user = auth.get_current_user()
 
@@ -699,10 +697,10 @@ def create_api_blueprint(base_dir, static_version):
 
         cfg = db.get_config('smtp_mail_config') or {}
 
-        outlook_ok = mail_transport.outlook_fallback_enabled(cfg)
+        outlook_ok = mail_transport.outlook_ready()
 
         if not mail_transport.smtp_ready(cfg) and not outlook_ok:
-            return jsonify({'status': 'error', 'error': 'SMTP 未配置完整，本机 Outlook 兜底也不可用',
+            return jsonify({'status': 'error', 'error': '本机未检测到 Outlook，且公共邮箱 SMTP 未配置完整',
                             'missing': mail_transport.smtp_missing_fields(cfg)}), 400
 
         to = (data.get('to') or cfg.get('username') or '').strip()
@@ -1001,9 +999,9 @@ def create_api_blueprint(base_dir, static_version):
 
         from services import mail_transport
 
-        if not mail_transport.smtp_ready(cfg) and not mail_transport.outlook_fallback_enabled(cfg):
+        if not mail_transport.outlook_ready() and not mail_transport.smtp_ready(cfg):
 
-            return jsonify({'status': 'error', 'error': '请先在设置中配置 SMTP 信息（或开启本机 Outlook 兜底）'}), 400
+            return jsonify({'status': 'error', 'error': '没有可用的发信通道：本机未检测到 Outlook，且公共邮箱 SMTP 未配置完整'}), 400
 
         try:
 

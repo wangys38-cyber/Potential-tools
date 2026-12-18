@@ -129,6 +129,9 @@ def test_email_message_is_multipart_related_with_cid(monkeypatch):
         def quit(self): pass
 
     monkeypatch.setattr(smtplib, "SMTP", FakeSMTP)
+    from services import mail_transport
+    # Outlook 为主通道；这里模拟本机无 Outlook，验证 SMTP 备用通道的 MIME 结构
+    monkeypatch.setattr(mail_transport, "outlook_ready", lambda: False)
     ok, msg = scheduler._send_scheduler_email(
         ["to@example.com"], "日报", "<p>chart</p>",
         inline_images=[("bug-trend-chart", b"\x89PNG\r\n\x1a\nfake", "png")],

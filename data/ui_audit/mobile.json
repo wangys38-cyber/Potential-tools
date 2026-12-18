@@ -1,0 +1,182 @@
+[
+ {
+  "slug": "index",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "project-assistant",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "dashboard",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "daily-standup",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "weekly-report",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "knowledge-base",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "notes",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "scheduler",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "alerts",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "data-sources",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "data-viz",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "label-filter",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "cr-analysis",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "cr-reminder",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "bug-trend",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "mttf-dashboard",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "ebl",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "log-analyzer",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "excel-analysis",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "excel-weekly",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "plan-generator",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "merit",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "md2pdf",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "translator",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "meeting-minutes",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "ai-agent",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "agent",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "ai-reports",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "email-assistant",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "hld-generator",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "release-checklist",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "multi-monitor",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "my-activity",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "workspaces",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "plugins",
+  "over": 0,
+  "bad": []
+ },
+ {
+  "slug": "workflow-editor",
+  "over": 0,
+  "bad": []
+ }
+]

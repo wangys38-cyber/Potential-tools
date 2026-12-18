@@ -1,5 +1,15 @@
 # Potential-tools 更新日志
 
+# v13.3.19 — 2026-12-18
+
+## 邮件发送全部改走本机登录的 Outlook：Outlook 为主通道，公共邮箱 SMTP 降为备用
+
+- **主副通道对调**：`services/mail_transport.py::send_mail` 现在优先把同一封 MIME 邮件交给本机已登录的 Outlook 客户端（Outlook COM，借用 Outlook 自己的登录态与 OAuth 投递）；只有本机未检测到 Outlook（非 Windows / 未装 pywin32 / 未装 Outlook）或 Outlook 发送失败时，才改用设置页配置的公共邮箱 SMTP 兜底。两路都失败时，错误信息同时带上 Outlook 与 SMTP 的原因。
+- **旧开关废弃**：历史配置 `smtp_mail_config.outlook_fallback=False` 不再能关闭 Outlook，保存设置时自动清除该字段；避免老配置把 Outlook 主通道关掉。
+- **所有发信入口统一联动**：设置页测试邮件 `/api/settings/smtp/test`、`/api/email/send`、定时任务 `_send_scheduler_email`（Outlook 失败后仍保留 SMTP 的 DNS 等待与瞬时错误重试）、报告推送 `report_pusher`、CR 催办 `cr_reminder`、智能体 `send_email` 工具、通知配置检查 `notify_config` / `/api/scheduler/notify-config` 的可用性判断全部改为「Outlook 可用即可发」，SMTP 只做备用。
+- **设置页改版**：删除「公共邮箱不可用时改用本机 Outlook 发送」复选框，改为说明文字——邮件默认通过本机已登录的 Outlook 发送，下方 SMTP 为备用通道（可只留空全部走 Outlook）；按钮文案相应改为「保存备用 SMTP 配置」「测试 SMTP 连接」「发送测试邮件」，测试邮件返回结果标明实际走的通道。
+- **测试**：`tests/test_outlook_mail.py` 重写为验证 Outlook 优先、Outlook 失败回退 SMTP、Outlook 不可用走 SMTP、旧开关失效、双失败报错；`test_cr_reminder.py`、`test_email_report_format.py` 在模拟 SMTP 场景下显式标记本机 Outlook 不可用；全量测试通过。
+
 # v13.3.18 — 2026-12-18
 
 ## 统一智能体：把 AI Agent 行动能力和智能知识库合成一个入口

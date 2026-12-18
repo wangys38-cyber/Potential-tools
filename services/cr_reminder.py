@@ -743,8 +743,8 @@ def send_reminders(project_key: str, mode: str = 'severity', severities: Optiona
         raise ValueError(f'以下 owner 尚未绑定邮箱：{names}。请先在邮箱绑定中补全')
     cfg = db.get_config('smtp_mail_config') or {}
     from services import mail_transport
-    if not (cfg.get('smtp_host') and cfg.get('username')) and not mail_transport.outlook_fallback_enabled(cfg):
-        raise ValueError('请先在邮箱绑定中配置发件邮箱（SMTP），或开启本机 Outlook 兜底')
+    if not mail_transport.outlook_ready() and not mail_transport.smtp_ready(cfg):
+        raise ValueError('没有可用的发信通道：本机未检测到 Outlook，且未配置发件邮箱 SMTP（备用）')
     if not _SEND_LOCK.acquire(blocking=False):
         raise RuntimeError('已有催办邮件正在发送，请稍后再试')
     binding = get_bindings(result['project']['key'])

@@ -1,0 +1,110 @@
+[
+ {
+  "slug": "index",
+  "path": "/",
+  "dcl": 540,
+  "load": 570,
+  "reqs": 39,
+  "kb": 114,
+  "jskb": 47,
+  "csskb": 65,
+  "errors": [],
+  "bad": []
+ },
+ {
+  "slug": "md2pdf",
+  "path": "/md2pdf",
+  "dcl": 105,
+  "load": 108,
+  "reqs": 36,
+  "kb": 16,
+  "jskb": 10,
+  "csskb": 5,
+  "errors": [],
+  "bad": []
+ },
+ {
+  "slug": "project-assistant",
+  "path": "/project-assistant",
+  "dcl": 135,
+  "load": 140,
+  "reqs": 46,
+  "kb": 180,
+  "jskb": 113,
+  "csskb": 18,
+  "errors": [],
+  "bad": []
+ },
+ {
+  "slug": "dashboard",
+  "path": "/dashboard",
+  "dcl": 91,
+  "load": 195,
+  "reqs": 35,
+  "kb": 80,
+  "jskb": 75,
+  "csskb": 2,
+  "errors": [],
+  "bad": []
+ },
+ {
+  "slug": "data-sources",
+  "path": "/data-sources",
+  "dcl": 48,
+  "load": 51,
+  "reqs": 25,
+  "kb": 1,
+  "jskb": 0,
+  "csskb": 0,
+  "errors": [],
+  "bad": []
+ },
+ {
+  "slug": "settings",
+  "path": "/settings",
+  "dcl": 59,
+  "load": 60,
+  "reqs": 4,
+  "kb": 4,
+  "jskb": 2,
+  "csskb": 2,
+  "errors": [
+   "Failed to load resource: the server responded with a status of 401 (UNAUTHORIZED)",
+   "Failed to load resource: the server responded with a status of 401 (UNAUTHORIZED)",
+   "Failed to load resource: the server responded with a status of 401 (UNAUTHORIZED)",
+   "Failed to load resource: the server responded with a status of 401 (UNAUTHORIZED)",
+   "Failed to load resource: the server responded with a status of 401 (UNAUTHORIZED)"
+  ],
+  "bad": [
+   "401 /api/ai-fallback",
+   "401 /api/ai-usage?days=7",
+   "401 /api/ai-config",
+   "401 /api/settings/feishu",
+   "401 /api/settings/smtp"
+  ]
+ },
+ {
+  "slug": "knowledge-base",
+  "path": "/knowledge-base",
+  "dcl": 382,
+  "load": 389,
+  "reqs": 31,
+  "kb": 5,
+  "jskb": 0,
+  "csskb": 1,
+  "errors": [],
+  "bad": []
+ },
+ {
+  "slug": "scheduler",
+  "path": "/scheduler",
+  "dcl": 48,
+  "load": 53,
+  "reqs": 31,
+  "kb": 6,
+  "jskb": 2,
+  "csskb": 1,
+  "errors": [],
+  "bad": []
+ }
+]

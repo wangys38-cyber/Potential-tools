@@ -174,7 +174,7 @@
                     </h2>
                     <span id="smtpConfigStatus" class="st-inline-state"></span>
                 </div>
-                <p class="st-desc">配置 SMTP 邮箱，在邮件助手中直接发送。</p>
+                <p class="st-desc">邮件默认通过本机已登录的 Outlook 发送；下面的公共邮箱 SMTP 作为备用通道，仅在 Outlook 不可用时启用。</p>
             </div>
 
             <div id="smtpConfigForm">
@@ -208,15 +208,11 @@
                     <input type="checkbox" id="smtpUseTls" checked>
                     <span>使用 TLS 加密</span>
                 </label>
-                <label class="st-check">
-                    <input type="checkbox" id="smtpOutlookFallback" checked>
-                    <span>公共邮箱不可用时改用本机 Outlook 发送</span>
-                </label>
-                <p class="st-hint" id="smtpOutlookHint">本机 Outlook 可用：公共邮箱 SMTP 没配置或发不出去时，自动把同一封邮件交给本机已登录的 Outlook 客户端发送（借用 Outlook 自己的登录态，邮件真实送达）。</p>
+                <p class="st-hint" id="smtpOutlookHint">本机 Outlook 可用：所有邮件优先通过本机已登录的 Outlook 发送（借用 Outlook 自己的登录态，邮件真实送达）；Outlook 不可用或发送失败时，才自动改用下方配置的公共邮箱 SMTP。</p>
 
                 <div class="st-actions">
-                    <button class="btn btn-primary" onclick="saveSmtpConfig()">保存配置</button>
-                    <button class="btn btn-secondary" onclick="testSmtpConfig()">测试连接</button>
+                    <button class="btn btn-primary" onclick="saveSmtpConfig()">保存备用 SMTP 配置</button>
+                    <button class="btn btn-secondary" onclick="testSmtpConfig()">测试 SMTP 连接</button>
                     <button class="btn btn-secondary" onclick="sendTestEmail()">发送测试邮件</button>
                     <span id="smtpTestResult" class="st-inline-result"></span>
                 </div>

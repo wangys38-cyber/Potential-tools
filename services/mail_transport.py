@@ -1,11 +1,13 @@
 # -*- coding: utf-8 -*-
-"""统一发信通道：公共邮箱 SMTP 优先，不可用时自动回退本机 Outlook 客户端。
+"""统一发信通道（v13.3.19）：本机登录的 Outlook 优先，公共邮箱 SMTP 兜底。
 
-- 公共邮箱 = 设置页「邮件发送」里配置的 SMTP（smtp_mail_config：smtp_host / smtp_port /
-  username / password(base64) / use_tls / from_name）；
-- 开关 smtp_mail_config.outlook_fallback（默认开启）：SMTP 没配 / 连不上 / 鉴权失败（535 等）时，
-  把同一封 MIME 邮件交给本机已登录的 Outlook 客户端发出（services/outlook_mail.py，
-  借 Outlook 自己的现代认证 OAuth，邮件真实投递）；
+- 首选通道 = 本机已登录的 Outlook 客户端（services/outlook_mail.py，Outlook COM，
+  借用 Outlook 自己的登录态与 OAuth，邮件真实投递）；
+- 备用通道 = 设置页「邮件发送」里配置的公共邮箱 SMTP（smtp_mail_config：smtp_host /
+  smtp_port / username / password(base64) / use_tls / from_name）；仅在 Outlook 不可用
+  （非 Windows / 未装 pywin32 / 未装 Outlook / 发送失败）时才启用；
+- 历史开关 smtp_mail_config.outlook_fallback 已废弃：为避免旧配置把 Outlook 关掉，
+  任何情况下都忽略它，Outlook 始终作为首选通道；
 - 所有发信入口（设置页测试邮件、/api/email/send、定时任务、报告推送、CR 催办、智能体
   send_email）都走这一层，行为一致。
 """
@@ -63,10 +65,10 @@ def outlook_ready():
 
 
 def outlook_fallback_enabled(cfg=None):
-    """设置里没关掉 Outlook 兜底 + 本机具备 pywin32（Windows）→ 可回退。"""
-    cfg = get_smtp_config() if cfg is None else (cfg or {})
-    if 'outlook_fallback' in cfg and not cfg.get('outlook_fallback'):
-        return False
+    """Outlook 通道是否可用（保留函数名兼容旧调用；语义 = 本机 Outlook 是否可作为发信通道）。
+
+    旧配置里的 outlook_fallback=False 已废弃并忽略：现在 Outlook 恒为首选通道。
+    """
     return outlook_ready()
 
 
@@ -146,52 +148,51 @@ def send_via_smtp(cfg, mime_msg, recipients=None, timeout=25):
 
 
 def send_via_outlook(mime_msg, cfg=None):
-    """只走本机 Outlook 通道（不尝试 SMTP）。返回 (ok, message)。"""
-    cfg = get_smtp_config() if cfg is None else (cfg or {})
-    if not outlook_fallback_enabled(cfg):
-        return False, '本机 Outlook 兜底不可用（非 Windows / 未装 pywin32）或已在设置中关闭'
+    """只走本机 Outlook 通道（主通道，不尝试 SMTP）。返回 (ok, message)。"""
+    if not outlook_ready():
+        return False, '本机未检测到 Outlook（仅 Windows 安装 Outlook 且装有 pywin32 时可用）'
     try:
         outlook_mail.send_mime_via_outlook(mime_msg)
-        return True, '已改用本机 Outlook 发送'
+        return True, '已通过本机 Outlook 发送'
     except Exception as exc:
         return False, str(exc)
 
 
 def send_mail(mime_msg, recipients=None, cfg=None, timeout=25):
-    """统一发信：公共邮箱 SMTP 优先 → 未配置/失败且允许时回退本机 Outlook。
+    """统一发信：本机已登录的 Outlook 优先 → 不可用/失败时才用公共邮箱 SMTP 兜底。
 
-    返回 dict: {'ok': bool, 'channel': 'smtp'|'outlook'|'', 'message': str, 'smtp_error': str}
+    返回 dict: {'ok': bool, 'channel': 'outlook'|'smtp'|'', 'message': str, 'smtp_error': str}
+    smtp_error 仅在备用 SMTP 也失败时填入其错误原因。
     """
     cfg = get_smtp_config() if cfg is None else (cfg or {})
-    smtp_err = ''
+    outlook_err = ''
+    ok, omsg = send_via_outlook(mime_msg, cfg)
+    if ok:
+        return {'ok': True, 'channel': 'outlook', 'message': omsg, 'smtp_error': ''}
+    outlook_err = f'本机 Outlook 发送失败（{omsg}）' if outlook_ready() else omsg
+    logger.warning('本机 Outlook 不可用，改用公共邮箱 SMTP 兜底: %s', outlook_err)
+
     if smtp_ready(cfg):
         try:
             send_via_smtp(cfg, mime_msg, recipients=recipients, timeout=timeout)
-            return {'ok': True, 'channel': 'smtp', 'message': '已通过公共邮箱 SMTP 发送', 'smtp_error': ''}
-        except Exception as exc:
-            smtp_err = _friendly_error(exc)
-            logger.warning('公共邮箱 SMTP 不可用，尝试本机 Outlook 兜底: %s', smtp_err)
-    else:
-        smtp_err = '公共邮箱 SMTP 未配置（缺 %s）' % '/'.join(smtp_missing_fields(cfg))
-
-    if outlook_fallback_enabled(cfg):
-        ok, omsg = send_via_outlook(mime_msg, cfg)
-        if ok:
             return {
                 'ok': True,
-                'channel': 'outlook',
-                'message': f'{smtp_err}，{omsg}',
+                'channel': 'smtp',
+                'message': f'{outlook_err}，已改用公共邮箱 SMTP 发送',
+                'smtp_error': '',
+            }
+        except Exception as exc:
+            smtp_err = _friendly_error(exc)
+            return {
+                'ok': False,
+                'channel': '',
+                'message': f'{outlook_err}；备用公共邮箱 SMTP 也发送失败：{smtp_err}',
                 'smtp_error': smtp_err,
             }
-        return {
-            'ok': False,
-            'channel': '',
-            'message': f'{smtp_err}；本机 Outlook 兜底也失败：{omsg}',
-            'smtp_error': smtp_err,
-        }
+    smtp_note = '公共邮箱 SMTP 未配置（缺 %s）' % '/'.join(smtp_missing_fields(cfg))
     return {
         'ok': False,
         'channel': '',
-        'message': f'{smtp_err}，且未开启（或本机不可用）Outlook 兜底',
-        'smtp_error': smtp_err,
+        'message': f'{outlook_err}；{smtp_note}',
+        'smtp_error': smtp_note,
     }

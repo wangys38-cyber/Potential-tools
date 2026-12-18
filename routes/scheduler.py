@@ -95,10 +95,10 @@ def notify_config():
             and (smtp.get('username') or '').strip()
             and (smtp.get('password') or '').strip()
         )
-        outlook_ok = mail_transport.outlook_fallback_enabled(smtp)
+        outlook_ok = mail_transport.outlook_ready()
         return jsonify({'status': 'success', 'data': {
-            # 公共邮箱 SMTP 完整，或本机 Outlook 兜底可用，都算邮箱通知能发出去
-            'smtp_configured': bool(smtp_ok or outlook_ok),
+            # 本机 Outlook（主通道）可用，或公共邮箱 SMTP（备用）完整，都算邮箱通知能发出去
+            'smtp_configured': bool(outlook_ok or smtp_ok),
             'smtp_direct': smtp_ok,
             'outlook_ready': outlook_ok,
             'feishu_configured': bool((feishu.get('webhook_url') or '').strip()),

@@ -17,10 +17,10 @@ def _smtp_config():
 
 
 def email_status():
-    """返回 SMTP 是否可用、缺了哪些字段；以及本机 Outlook 兜底是否可用。
+    """返回 SMTP 是否可用、缺了哪些字段；以及本机 Outlook（主通道）是否可用。
 
-    configured 仍只代表公共邮箱 SMTP 完整（保持旧语义）；
-    outlook_ready 表示「SMTP 不可用时能改用本机 Outlook 发」。
+    configured 仍只代表公共邮箱 SMTP（备用通道）完整（保持旧语义）；
+    outlook_ready 表示本机已登录的 Outlook 可作为主发信通道。
     """
     cfg = _smtp_config()
     missing = []
@@ -33,7 +33,7 @@ def email_status():
     outlook_ready = False
     try:
         from services import mail_transport
-        outlook_ready = mail_transport.outlook_fallback_enabled(cfg)
+        outlook_ready = mail_transport.outlook_ready()
     except Exception:
         outlook_ready = False
     return {
@@ -67,8 +67,8 @@ def check_task_delivery(task):
 
     email_needed = bool(task.get('email_recipients'))
     missing = []
-    # 公共邮箱 SMTP 完整，或本机 Outlook 兜底可用，都算能发邮件
-    if email_needed and not (email.get('configured') or email.get('outlook_ready')):
+    # 本机 Outlook（主通道）可用，或公共邮箱 SMTP（备用）完整，都算能发邮件
+    if email_needed and not (email.get('outlook_ready') or email.get('configured')):
         missing.append('smtp')
     if task.get('feishu_notify') and not feishu['configured']:
         missing.append('feishu')

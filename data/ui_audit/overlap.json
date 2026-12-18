@@ -1,0 +1,320 @@
+[
+ {
+  "slug": "index",
+  "path": "/",
+  "overlaps": []
+ },
+ {
+  "slug": "project-assistant",
+  "path": "/project-assistant",
+  "overlaps": []
+ },
+ {
+  "slug": "project-info",
+  "path": "/project-info",
+  "overlaps": []
+ },
+ {
+  "slug": "dashboard",
+  "path": "/dashboard",
+  "overlaps": []
+ },
+ {
+  "slug": "daily-standup",
+  "path": "/daily-standup",
+  "overlaps": []
+ },
+ {
+  "slug": "weekly-report",
+  "path": "/weekly-report",
+  "overlaps": []
+ },
+ {
+  "slug": "knowledge-base",
+  "path": "/knowledge-base",
+  "overlaps": []
+ },
+ {
+  "slug": "knowledge-graph",
+  "path": "/knowledge-graph",
+  "overlaps": []
+ },
+ {
+  "slug": "notes",
+  "path": "/notes",
+  "overlaps": []
+ },
+ {
+  "slug": "scheduler",
+  "path": "/scheduler",
+  "overlaps": []
+ },
+ {
+  "slug": "alerts",
+  "path": "/alerts",
+  "overlaps": []
+ },
+ {
+  "slug": "data-sources",
+  "path": "/data-sources",
+  "overlaps": []
+ },
+ {
+  "slug": "data-viz",
+  "path": "/data-viz",
+  "overlaps": []
+ },
+ {
+  "slug": "label-filter",
+  "path": "/label-filter",
+  "overlaps": []
+ },
+ {
+  "slug": "cr-analysis",
+  "path": "/cr-analysis",
+  "overlaps": []
+ },
+ {
+  "slug": "cr-reminder",
+  "path": "/cr-reminder",
+  "overlaps": []
+ },
+ {
+  "slug": "bug-trend",
+  "path": "/bug-trend",
+  "overlaps": []
+ },
+ {
+  "slug": "mttf-dashboard",
+  "path": "/mttf-dashboard",
+  "overlaps": []
+ },
+ {
+  "slug": "ebl",
+  "path": "/ebl",
+  "overlaps": []
+ },
+ {
+  "slug": "log-analyzer",
+  "path": "/log-analyzer",
+  "overlaps": []
+ },
+ {
+  "slug": "excel-analysis",
+  "path": "/excel-analysis",
+  "overlaps": []
+ },
+ {
+  "slug": "excel-weekly",
+  "path": "/excel-weekly",
+  "overlaps": []
+ },
+ {
+  "slug": "plan-generator",
+  "path": "/plan-generator",
+  "overlaps": []
+ },
+ {
+  "slug": "merit",
+  "path": "/merit",
+  "overlaps": []
+ },
+ {
+  "slug": "md2pdf",
+  "path": "/md2pdf",
+  "overlaps": [
+   {
+    "ratio": 1,
+    "a": "h2「实时预览」",
+    "b": "div#watermark.watermark-preview「Motorola 2026年12月15日」",
+    "box": [
+     684,
+     411
+    ]
+   },
+   {
+    "ratio": 1,
+    "a": "p「输入内容后将在这里显示预览效果」",
+    "b": "div#watermark.watermark-preview「Motorola 2026年12月15日」",
+    "box": [
+     684,
+     411
+    ]
+   }
+  ]
+ },
+ {
+  "slug": "translator",
+  "path": "/translator",
+  "overlaps": []
+ },
+ {
+  "slug": "meeting-minutes",
+  "path": "/meeting-minutes",
+  "overlaps": [
+   {
+    "ratio": 1,
+    "a": "div「」",
+    "b": "label「AI模型:」",
+    "box": [
+     33,
+     812
+    ]
+   },
+   {
+    "ratio": 1,
+    "a": "div「」",
+    "b": "select#aiModel「通义千问 4 Max — 新一代旗舰多模态，1M」",
+    "box": [
+     33,
+     812
+    ]
+   },
+   {
+    "ratio": 1,
+    "a": "div「」",
+    "b": "button#generateBtn.btn.btn-primary「生成会议纪要」",
+    "box": [
+     33,
+     812
+    ]
+   },
+   {
+    "ratio": 1,
+    "a": "div「」",
+    "b": "span.panel-title「转写内容」",
+    "box": [
+     33,
+     812
+    ]
+   },
+   {
+    "ratio": 1,
+    "a": "div「」",
+    "b": "button.btn.btn-ghost「复制」",
+    "box": [
+     33,
+     812
+    ]
+   },
+   {
+    "ratio": 1,
+    "a": "div「」",
+    "b": "button.btn.btn-ghost「清空」",
+    "box": [
+     33,
+     812
+    ]
+   },
+   {
+    "ratio": 1,
+    "a": "div「」",
+    "b": "span.panel-title「会议纪要」",
+    "box": [
+     33,
+     812
+    ]
+   },
+   {
+    "ratio": 1,
+    "a": "div「」",
+    "b": "button.btn.btn-ghost「复制」",
+    "box": [
+     33,
+     812
+    ]
+   },
+   {
+    "ratio": 1,
+    "a": "div「」",
+    "b": "button.btn.btn-ghost「推飞书」",
+    "box": [
+     33,
+     812
+    ]
+   },
+   {
+    "ratio": 1,
+    "a": "div「」",
+    "b": "button.btn.btn-ghost「→ 项目计划」",
+    "box": [
+     33,
+     812
+    ]
+   },
+   {
+    "ratio": 1,
+    "a": "div「」",
+    "b": "button.btn.btn-ghost「抽取到知识图谱」",
+    "box": [
+     33,
+     812
+    ]
+   },
+   {
+    "ratio": 1,
+    "a": "div「」",
+    "b": "button.btn.btn-ghost「下载」",
+    "box": [
+     33,
+     812
+    ]
+   }
+  ]
+ },
+ {
+  "slug": "ai-agent",
+  "path": "/ai-agent",
+  "overlaps": []
+ },
+ {
+  "slug": "agent",
+  "path": "/agent",
+  "overlaps": []
+ },
+ {
+  "slug": "ai-reports",
+  "path": "/ai-reports",
+  "overlaps": []
+ },
+ {
+  "slug": "email-assistant",
+  "path": "/email-assistant",
+  "overlaps": []
+ },
+ {
+  "slug": "hld-generator",
+  "path": "/hld/",
+  "overlaps": []
+ },
+ {
+  "slug": "release-checklist",
+  "path": "/release-checklist",
+  "overlaps": []
+ },
+ {
+  "slug": "multi-monitor",
+  "path": "/multi-monitor",
+  "overlaps": []
+ },
+ {
+  "slug": "my-activity",
+  "path": "/my-activity",
+  "overlaps": []
+ },
+ {
+  "slug": "workspaces",
+  "path": "/workspaces",
+  "overlaps": []
+ },
+ {
+  "slug": "plugins",
+  "path": "/plugins",
+  "overlaps": []
+ },
+ {
+  "slug": "workflow-editor",
+  "path": "/workflow-editor",
+  "overlaps": []
+ }
+]

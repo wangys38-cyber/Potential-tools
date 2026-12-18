@@ -22,7 +22,7 @@ def send_email_report(smtp_config: Dict, recipients: List[str],
                       subject: str, html_content: str,
                       text_content: str = '') -> Dict[str, Any]:
     """
-    发送邮件报告：公共邮箱 SMTP 优先，不可用时自动回退本机 Outlook 客户端。
+    发送邮件报告：优先走本机已登录的 Outlook，不可用时才用公共邮箱 SMTP 兜底。
     """
     result = {'status': 'success', 'sent_count': 0, 'errors': [], 'channel': ''}
 
@@ -31,8 +31,8 @@ def send_email_report(smtp_config: Dict, recipients: List[str],
 
     from services import mail_transport
     smtp_config = smtp_config or {}
-    if not mail_transport.smtp_ready(smtp_config) and not mail_transport.outlook_fallback_enabled(smtp_config):
-        return {'status': 'error', 'error': 'SMTP 未配置（本机 Outlook 兜底也不可用）'}
+    if not mail_transport.outlook_ready() and not mail_transport.smtp_ready(smtp_config):
+        return {'status': 'error', 'error': '没有可用的发信通道（本机未检测到 Outlook，且 SMTP 未配置）'}
 
     from email.utils import formataddr
     sender = (smtp_config.get('username') or '').strip()

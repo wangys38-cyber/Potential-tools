@@ -1,0 +1,6 @@
+file 'D:/Potential-tools/data/demo/seg/s00.mp4'
+file 'D:/Potential-tools/data/demo/seg/s01.mp4'
+file 'D:/Potential-tools/data/demo/seg/s02.mp4'
+file 'D:/Potential-tools/data/demo/seg/s03.mp4'
+file 'D:/Potential-tools/data/demo/seg/s04.mp4'
+file 'D:/Potential-tools/data/demo/seg/s99.mp4'
