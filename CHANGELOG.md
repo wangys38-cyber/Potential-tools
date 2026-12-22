@@ -1,5 +1,14 @@
 # Potential-tools 更新日志
 
+## v13.3.33 (2026-12-22)
+
+### 邮件只走本机 Outlook，彻底去掉公共邮箱发信分支
+
+- mail_transport.send_mail：Outlook 发不出去就直接报错（「邮件只走本机 Outlook，公共邮箱未参与发信，邮件没有发出」）；只有显式设置 PT_ALLOW_SMTP_FALLBACK=1（排障）才允许临时兜底
+- scheduler._send_scheduler_email：删掉定时日报自带的整套 SMTP 兜底代码，和其余入口一样直接走 Outlook；实测返回「已通过本机 Outlook 发送」
+- 设置页去掉「允许兜底」勾选框，文案改为「邮件只走本机已登录的 Outlook；公共邮箱仅用于连通性排查」
+- 新增守卫用例 	est_no_module_bypasses_the_outlook_channel：全仓扫描，除 mail_transport 外任何模块不许 .sendmail() / send_via_smtp()
+- 顺手修了两类随时间飘的测试：告警日志用固定日期查 ecent_events(days=7) 会过期；日报测试没隔离实时计划库导致 _phase_risk 翻转
 ## v13.3.32 (2026-12-18)
 
 ### 发信一律走本机 Outlook（不再静默改用公共邮箱）

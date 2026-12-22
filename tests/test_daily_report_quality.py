@@ -59,6 +59,9 @@ def test_test_issue_is_filtered_not_headline(monkeypatch):
     issues = [_issue("EKARCEAULT-1", "[TEST] 自动建单验证 20261102_172926（可删除）")]
     snap = _snap("EKARCEAULT", "Arceau_lite", issues)
     monkeypatch.setattr(pa, "load_snapshot", lambda key: snap)
+    # 计划库 / 阶段进度是实时数据，隔离掉，否则测试会随真实项目计划变动而飘
+    monkeypatch.setattr(pa, "get_plan_detail", lambda *a, **k: None)
+    monkeypatch.setattr(pa, "_phase_progress", lambda *a, **k: {})
     _no_baseline(monkeypatch)
 
     md, err = pa.generate_daily_report("EKARCEAULT")

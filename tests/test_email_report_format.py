@@ -108,7 +108,6 @@ def test_email_keeps_svg_when_chart_png_unavailable():
 
 def test_email_message_is_multipart_related_with_cid(monkeypatch):
     import base64
-    import smtplib
     from db import config as db_config
 
     monkeypatch.setattr(
@@ -119,25 +118,18 @@ def test_email_message_is_multipart_related_with_cid(monkeypatch):
                      "use_tls": False, "from_name": "Potential Tools"},
     )
 
-    class FakeSMTP:
-        sent = None
-        def __init__(self, *args, **kwargs): pass
-        def ehlo(self): pass
-        def starttls(self, context=None): pass
-        def login(self, user, password): pass
-        def sendmail(self, sender, recipients, message): FakeSMTP.sent = message
-        def quit(self): pass
-
-    monkeypatch.setattr(smtplib, "SMTP", FakeSMTP)
-    from services import mail_transport
-    # Outlook 为主通道；这里模拟本机无 Outlook，验证 SMTP 备用通道的 MIME 结构
-    monkeypatch.setattr(mail_transport, "outlook_ready", lambda: False)
+    captured = {}
+    from services import mail_transport, outlook_mail
+    # v13.3.33 起邮件只走本机 Outlook：拦截 Outlook 通道，检查交给它的 MIME 结构
+    monkeypatch.setattr(mail_transport, "outlook_ready", lambda: True)
+    monkeypatch.setattr(outlook_mail, "send_mime_via_outlook",
+                        lambda msg: captured.setdefault("raw", msg.as_string()) or "outlook")
     ok, msg = scheduler._send_scheduler_email(
         ["to@example.com"], "日报", "<p>chart</p>",
         inline_images=[("bug-trend-chart", b"\x89PNG\r\n\x1a\nfake", "png")],
     )
     assert ok, msg
-    sent = FakeSMTP.sent
+    sent = captured["raw"]
     assert 'multipart/related' in sent
     assert 'Content-ID: <bug-trend-chart>' in sent
     assert 'src="cid:bug-trend-chart"' not in sent  # 正文单独测试，MIME 只验证图片段

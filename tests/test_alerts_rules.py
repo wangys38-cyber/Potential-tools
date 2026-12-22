@@ -186,7 +186,7 @@ def test_send_path_and_jsonl(files, monkeypatch):
         rows = [json.loads(x) for x in f if x.strip()]
     assert len(rows) == 1
     assert rows[0]['state'] == 'sent'
-    assert ar.recent_events(days=7)[0]['rule'] == 'report_missed'
+    assert ar.recent_events(days=3650)[0]['rule'] == 'report_missed'
 
 
 def test_failed_send_is_logged_not_swallowed(files, monkeypatch):
@@ -198,7 +198,7 @@ def test_failed_send_is_logged_not_swallowed(files, monkeypatch):
     monkeypatch.setattr(scheduler, '_send_feishu_notification', boom)
     res = ar.scan_and_push(now=NOW)
     assert res['failed'] == 1
-    rows = ar.recent_events(days=7)
+    rows = ar.recent_events(days=3650)
     assert rows and rows[0]['state'] == 'failed'
     assert 'webhook 500' in rows[0]['error']
 

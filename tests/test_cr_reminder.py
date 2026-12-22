@@ -113,48 +113,28 @@ def test_send_reminders_uses_one_message_per_owner(monkeypatch, tmp_path):
     }
     monkeypatch.setattr(cr_reminder, '_load_account_directory', lambda: owners)
     import base64
-    from services import mail_transport
+    from services import mail_transport, outlook_mail
 
     smtp_cfg = {
         'smtp_host': 'smtp.example.com', 'smtp_port': 2525,
         'username': 'sender@example.com', 'from_name': 'Potential Tools',
         'password': base64.b64encode(b'secret').decode('utf-8'),
-        'allow_smtp_fallback': True,
     }
     monkeypatch.setattr(cr_reminder.db, 'get_config',
                         lambda key, *a, **k: smtp_cfg if key == 'smtp_mail_config' else {})
 
-    class FakeServer:
-        def __init__(self):
-            self.mail_from = None
-            self.rcpts = []
-            self.sent = []
-
-        def mail(self, sender):
-            self.mail_from = sender
-            return (250, b'OK')
-
-        def rcpt(self, addr):
-            self.rcpts.append(addr)
-            return (250, b'OK')
-
-        def data(self, payload):
-            self.sent.append((self.mail_from, list(self.rcpts), payload))
-
-        def quit(self):
-            return None
-
-    server = FakeServer()
-    # Outlook 为主通道；这里强制标记本机 Outlook 不可用，让发信走 SMTP 备用通道验证逐地址投递
-    monkeypatch.setattr(mail_transport, 'outlook_ready', lambda: False)
-    monkeypatch.setattr(mail_transport, 'connect_smtp', lambda cfg, timeout=25: server)
+    sent = []
+    # v13.3.33 起邮件只走本机 Outlook：这里拦截 Outlook 通道，按封记录收件人
+    monkeypatch.setattr(mail_transport, 'outlook_ready', lambda: True)
+    monkeypatch.setattr(outlook_mail, 'send_mime_via_outlook',
+                        lambda msg: sent.append(msg['To']) or 'outlook')
     result = cr_reminder.send_reminders(
         'EKSANTOS', mode='severity', severities=['blocker'], confirm=True, operator='Tester'
     )
     assert result['status'] == 'success'
     assert result['sent'] == result['recipient_count']
-    assert len(server.sent) == result['recipient_count']
-    assert all(recipients for _, recipients, _ in server.sent)
+    assert len(sent) == result['recipient_count']
+    assert all(to for to in sent)
     record = cr_reminder.load_store()['history'][0]
     assert record['cr_count'] == result['total']
     assert record['operator'] == 'Tester'

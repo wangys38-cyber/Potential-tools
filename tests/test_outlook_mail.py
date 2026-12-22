@@ -63,21 +63,23 @@ def test_send_mail_prefers_outlook_even_when_smtp_ready(monkeypatch):
     assert 'Outlook' in res['message']
 
 
-def test_send_mail_falls_back_to_smtp_when_outlook_fails(monkeypatch):
+def test_send_mail_falls_back_to_smtp_only_when_env_opt_in(monkeypatch):
+    """兜底只能靠环境变量显式打开（排障用），日常永远不碰公共邮箱。"""
     called = {}
+    monkeypatch.setenv('PT_ALLOW_SMTP_FALLBACK', '1')
     monkeypatch.setattr(mail_transport, 'outlook_ready', lambda: True)
     monkeypatch.setattr(outlook_mail, 'send_mime_via_outlook', lambda msg: (_ for _ in ()).throw(
         outlook_mail.OutlookMailError('无法连接本机 Outlook 客户端')))
     monkeypatch.setattr(mail_transport, 'send_via_smtp', lambda *a, **k: called.setdefault('smtp', 1))
-    cfg = {'smtp_host': 'smtp.example.com', 'username': 'a@b.com', 'password': 'cHc=',
-           'allow_smtp_fallback': True}
+    cfg = {'smtp_host': 'smtp.example.com', 'username': 'a@b.com', 'password': 'cHc='}
     res = mail_transport.send_mail(_sample_mime(), cfg=cfg)
     assert res['ok'] is True and res['channel'] == 'smtp' and called.get('smtp') == 1
     assert 'Outlook' in res['message'] and '公共邮箱 SMTP' in res['message']
 
 
 def test_send_mail_does_not_silently_use_smtp_by_default(monkeypatch):
-    """v13.3.32：兜底默认关闭，Outlook 发不出去就明确报错，绝不偷偷换公共邮箱。"""
+    """v13.3.33：邮件只走本机 Outlook，Outlook 发不出去就明确报错。"""
+    monkeypatch.delenv('PT_ALLOW_SMTP_FALLBACK', raising=False)
     monkeypatch.setattr(mail_transport, 'outlook_ready', lambda: True)
     monkeypatch.setattr(outlook_mail, 'send_mime_via_outlook', lambda msg: (_ for _ in ()).throw(
         outlook_mail.OutlookMailError('无法连接本机 Outlook 客户端（服务器运行失败）')))
@@ -86,7 +88,7 @@ def test_send_mail_does_not_silently_use_smtp_by_default(monkeypatch):
     cfg = {'smtp_host': 'smtp.example.com', 'username': 'a@b.com', 'password': 'cHc='}
     res = mail_transport.send_mail(_sample_mime(), cfg=cfg)
     assert res['ok'] is False and res['channel'] == ''
-    assert '无法连接本机 Outlook' in res['message'] and '兜底已关闭' in res['message']
+    assert '无法连接本机 Outlook' in res['message'] and '邮件只走本机 Outlook' in res['message']
 
 
 def test_outlook_connect_auto_launches_classic_client(monkeypatch):
@@ -113,28 +115,30 @@ def test_outlook_connect_auto_launches_classic_client(monkeypatch):
 
 def test_send_mail_uses_smtp_when_outlook_unavailable(monkeypatch):
     called = {}
+    monkeypatch.setenv('PT_ALLOW_SMTP_FALLBACK', '1')
     monkeypatch.setattr(mail_transport, 'outlook_ready', lambda: False)
     monkeypatch.setattr(mail_transport, 'send_via_smtp', lambda *a, **k: called.setdefault('smtp', 1))
-    cfg = {'smtp_host': 'smtp.example.com', 'username': 'a@b.com', 'password': 'cHc=',
-           'allow_smtp_fallback': True}
+    cfg = {'smtp_host': 'smtp.example.com', 'username': 'a@b.com', 'password': 'cHc='}
     res = mail_transport.send_mail(_sample_mime(), cfg=cfg)
     assert res['ok'] is True and res['channel'] == 'smtp' and called.get('smtp') == 1
     assert '未检测到 Outlook' in res['message'] and '公共邮箱 SMTP' in res['message']
 
 
 def test_send_mail_reports_missing_smtp_when_outlook_unavailable(monkeypatch):
+    monkeypatch.delenv('PT_ALLOW_SMTP_FALLBACK', raising=False)
     monkeypatch.setattr(mail_transport, 'outlook_ready', lambda: False)
     res = mail_transport.send_mail(_sample_mime(), cfg={})
     assert res['ok'] is False and res['channel'] == ''
-    assert '未检测到 Outlook' in res['message'] and '兜底已关闭' in res['message']
+    assert '未检测到 Outlook' in res['message'] and '邮件只走本机 Outlook' in res['message']
 
 
 def test_send_mail_ignores_legacy_switch_and_reports_both_errors(monkeypatch):
     # 旧配置 outlook_fallback=False 不再关闭 Outlook：仍然先尝试 Outlook
+    monkeypatch.setenv('PT_ALLOW_SMTP_FALLBACK', '1')
     monkeypatch.setattr(mail_transport, 'outlook_ready', lambda: True)
     monkeypatch.setattr(outlook_mail, 'send_mime_via_outlook', lambda msg: 'outlook')
     cfg = {'smtp_host': 'smtp.example.com', 'username': 'a@b.com', 'password': 'cHc=',
-           'outlook_fallback': False, 'allow_smtp_fallback': True}
+           'outlook_fallback': False}
     res0 = mail_transport.send_mail(_sample_mime(), cfg=cfg)
     assert res0['ok'] is True and res0['channel'] == 'outlook'
 
@@ -171,3 +175,16 @@ def test_email_status_has_outlook_ready_field(monkeypatch):
                         lambda key: {'smtp_host': 'smtp.example.com', 'username': 'a@b.com', 'password': 'x'} if key == 'smtp_mail_config' else {})
     st = notify_config.email_status()
     assert st['configured'] is True and 'outlook_ready' in st
+
+def test_no_module_bypasses_the_outlook_channel():
+    """v13.3.33 硬约束：除 mail_transport 外，任何模块都不许自己发 SMTP 邮件。"""
+    import pathlib
+    root = pathlib.Path(__file__).resolve().parent.parent
+    offenders = []
+    for path in list(root.glob('services/*.py')) + list(root.glob('routes/*.py')) + list(root.glob('*.py')):
+        if path.name == 'mail_transport.py':
+            continue
+        text = path.read_text(encoding='utf-8')
+        if '.sendmail(' in text or 'send_via_smtp(' in text:
+            offenders.append(path.name)
+    assert offenders == [], '这些文件绕过了 Outlook 通道直接发信: %s' % offenders

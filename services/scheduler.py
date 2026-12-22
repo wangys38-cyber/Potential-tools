@@ -135,13 +135,9 @@ def _send_scheduler_email(to_emails, subject, html_content, inline_images=None):
         from_name = cfg.get('from_name', 'Potential Tools') or 'Potential Tools'
 
         from services import mail_transport
-        can_outlook = mail_transport.outlook_ready()
-        smtp_ok = mail_transport.smtp_ready(cfg)
-        if not smtp_ok and not can_outlook:
-            if not smtp_host or not username:
-                return False, "SMTP未配置，请先在设置中配置邮箱"
-            return False, "SMTP密码未配置，请在设置中填写邮箱密码/授权码"
-        
+        if not mail_transport.outlook_ready():
+            return False, "本机未检测到经典 Outlook（邮件只走本机 Outlook），请先安装并登录 Outlook"
+
         import smtplib
         import ssl
         from email.mime.text import MIMEText
@@ -174,66 +170,14 @@ def _send_scheduler_email(to_emails, subject, html_content, inline_images=None):
         msg['To'] = ', '.join(to_emails) if isinstance(to_emails, list) else to_emails
         recipients = to_emails if isinstance(to_emails, list) else [to_emails]
 
-        # 主通道：本机已登录的 Outlook 客户端（Outlook COM）
+        # 唯一通道：本机已登录的 Outlook（所有邮件入口统一走 mail_transport）
         outlook_err = ""
-        if can_outlook:
-            ok, omsg = mail_transport.send_via_outlook(msg, cfg)
-            if ok:
-                return True, omsg
-            outlook_err = omsg
-            logger.warning('本机 Outlook 发送失败，改用公共邮箱 SMTP 兜底: %s', omsg)
-
-        # 备用通道：公共邮箱 SMTP（仅 Outlook 不可用/失败时启用）
-        if not smtp_ok:
-            smtp_note = '公共邮箱 SMTP 未配置（缺 %s）' % '/'.join(mail_transport.smtp_missing_fields(cfg))
-            if outlook_err:
-                return False, f"邮件发送失败: 本机 Outlook 发送失败（{outlook_err}）；{smtp_note}"
-            return False, f"邮件发送失败: {outlook_err or '本机未检测到 Outlook'}；{smtp_note}"
-
-        # 587端口强制使用TLS
-        if smtp_port == 587:
-            use_tls = True
-
-        context = ssl.create_default_context()
-
-        def _attempt():
-            if smtp_port == 465:
-                server = smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=30, context=context)
-            else:
-                server = smtplib.SMTP(smtp_host, smtp_port, timeout=30)
-                server.ehlo()
-                if use_tls:
-                    server.starttls(context=context)
-                    server.ehlo()
-            try:
-                server.login(username, password)
-                server.sendmail(username, recipients, msg.as_string())
-            finally:
-                try:
-                    server.quit()
-                except Exception:
-                    logger.debug("SMTP 会话关闭失败，邮件可能已发出", exc_info=True)
-
-        # 网络刚起来时 getaddrinfo 会失败：先等 DNS，再对瞬时错误重试
-        _wait_dns(smtp_host)
-        last_err = ""
-        for _i in range(DELIVERY_ATTEMPTS):
-            if _i:
-                time.sleep(DELIVERY_RETRY_DELAYS[min(_i - 1, len(DELIVERY_RETRY_DELAYS) - 1)])
-                _wait_dns(smtp_host, wait_seconds=20)
-            try:
-                _attempt()
-                if outlook_err:
-                    return True, f"邮件发送成功（本机 Outlook 不可用，已改用公共邮箱 SMTP：{outlook_err}）"
-                return True, "邮件发送成功"
-            except Exception as send_err:
-                last_err = str(send_err)
-                if not _is_transient(last_err):
-                    break
-                logger.warning('邮件发送第 %d 次失败（瞬时错误，准备重试）: %s', _i + 1, last_err)
-        suffix = f"（已重试 {DELIVERY_ATTEMPTS - 1} 次）" if _is_transient(last_err) else ""
-        prefix = f"本机 Outlook 发送失败（{outlook_err}）；公共邮箱 SMTP" if outlook_err else ""
-        return False, f"邮件发送失败: {prefix}{last_err}{suffix}"
+        ok, omsg = mail_transport.send_via_outlook(msg, cfg)
+        if ok:
+            return True, omsg
+        outlook_err = omsg
+        logger.warning('本机 Outlook 发送失败: %s', omsg)
+        return False, f"邮件发送失败: 本机 Outlook 未发出（{outlook_err}）"
     except Exception as e:
         return False, f"邮件发送失败: {str(e)}"
 

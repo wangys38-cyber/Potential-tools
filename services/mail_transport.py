@@ -1,13 +1,10 @@
 # -*- coding: utf-8 -*-
-"""统一发信通道（v13.3.19）：本机登录的 Outlook 优先，公共邮箱 SMTP 兜底。
+"""统一发信通道：**所有邮件一律走本机已登录的 Outlook**（v13.3.33 起）。
 
-- 首选通道 = 本机已登录的 Outlook 客户端（services/outlook_mail.py，Outlook COM，
-  借用 Outlook 自己的登录态与 OAuth，邮件真实投递）；
-- 备用通道 = 设置页「邮件发送」里配置的公共邮箱 SMTP（smtp_mail_config：smtp_host /
-  smtp_port / username / password(base64) / use_tls / from_name）；仅在 Outlook 不可用
-  （非 Windows / 未装 pywin32 / 未装 Outlook / 发送失败）时才启用；
-- 历史开关 smtp_mail_config.outlook_fallback 已废弃：为避免旧配置把 Outlook 关掉，
-  任何情况下都忽略它，Outlook 始终作为首选通道；
+- 唯一通道 = 本机已登录的 Outlook 客户端（services/outlook_mail.py，Outlook COM，
+  借用 Outlook 自己的登录态与 OAuth，邮件真实投递）；Outlook 没运行会自动拉起经典客户端；
+- 公共邮箱 SMTP 默认完全不参与发信：Outlook 发不出去就明确报错，绝不偷偷换通道；
+  仅排障时可用环境变量 PT_ALLOW_SMTP_FALLBACK=1 临时打开兜底；
 - 所有发信入口（设置页测试邮件、/api/email/send、定时任务、报告推送、CR 催办、智能体
   send_email）都走这一层，行为一致。
 """
@@ -15,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import logging
+import os
 import smtplib
 import ssl
 from email.utils import getaddresses
@@ -161,15 +159,19 @@ def send_via_outlook(mime_msg, cfg=None):
 def allow_smtp_fallback(cfg=None):
     """公共邮箱 SMTP 兜底是否启用。
 
-    默认关闭（v13.3.32 起）：邮件一律走本机已登录的 Outlook，
-    不允许悄悄改用公共邮箱发出去。需要兜底时在设置页显式勾选。
+    v13.3.32 起：**所有邮件一律走本机已登录的 Outlook**，代码里不再提供
+    「Outlook 失败就悄悄改用公共邮箱」的分支。只有在排障时显式设置环境变量
+    `PT_ALLOW_SMTP_FALLBACK=1` 才会启用兜底，日常运行永远是 False。
+
+    参数 cfg 保留是为了兼容旧调用方（配置里的 allow_smtp_fallback 已不再生效）。
     """
-    cfg = cfg or {}
-    return bool(cfg.get('allow_smtp_fallback', False))
+    return str(os.environ.get('PT_ALLOW_SMTP_FALLBACK', '')).strip().lower() in ('1', 'true', 'yes', 'on')
 
 
 def send_mail(mime_msg, recipients=None, cfg=None, timeout=25):
-    """统一发信：本机已登录的 Outlook 优先；默认不再自动改用公共邮箱。
+    """统一发信：所有邮件一律走本机已登录的 Outlook。
+
+    只有排障时显式设置 PT_ALLOW_SMTP_FALLBACK=1，才会在 Outlook 失败后临时改用公共邮箱。
 
     返回 dict: {'ok': bool, 'channel': 'outlook'|'smtp'|'', 'message': str, 'smtp_error': str}
     """
@@ -184,7 +186,7 @@ def send_mail(mime_msg, recipients=None, cfg=None, timeout=25):
         return {
             'ok': False,
             'channel': '',
-            'message': f'{outlook_err}；公共邮箱兜底已关闭，邮件未发出（设置页可开启兜底）',
+            'message': f'{outlook_err}；邮件只走本机 Outlook，公共邮箱未参与发信，邮件没有发出',
             'smtp_error': '',
         }
 
