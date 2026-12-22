@@ -166,6 +166,40 @@ def detect_report_request(question: str) -> Optional[str]:
     return 'weekly_report' if ('周报' in ql or 'weekly' in ql) else 'daily_report'
 
 
+# ==================== 默认发邮件（v13.3.46）====================
+# 用户说「发给丰华 / 给丰华发一下 / 把计划发一份给丰华 / 转给王永硕 / 抄送丰华」时，
+# 口语里常省略「邮件」二字——这类「发给某人」的指令一律默认按发邮件（本机 Outlook）处理，
+# 除非明确说飞书 / 微信等其他渠道（且没提邮件 / 邮箱 / @）。
+# 注意：`(?<![开研触引爆散激批分派突头启焕越签])发` 防止把「开发到 / 研发到 / 分发到」误判成「发到」。
+_EMAIL_CHANNEL_ONLY_RE = re.compile(
+    r'飞书|feishu|lark|微信|weixin|钉钉|dingtalk|企业微信|teams\b|slack|短信|sms\b|公众号')
+_MAIL_WORD_RE = re.compile(r'邮件|\bmail\b|\bemail\b|邮箱|@')
+_RECIPIENT = r'[\u4e00-\u9fa5A-Za-z·@._-]+(?:\s+[A-Za-z@][\u4e00-\u9fa5A-Za-z·@._-]*)?'
+_SEND_TO_PATTERNS = (
+    re.compile(r'(?:发给|发送给|转发给|转给|抄送给|抄送|寄给|推送给|传给)\s*(' + _RECIPIENT + r')'),
+    re.compile(r'(?<![开研触引爆散激批分派突头启焕越签])(?:发|发送|转发|转|抄送|寄|推送)'
+               r'\s*(?:封|一份|一个|个|下|一下|份|点|条)?\s*(?:邮件|mail|email|信息|消息)?'
+               r'\s*(?:给|到|至)\s*(' + _RECIPIENT + r')'),
+    re.compile(r'给\s*(' + _RECIPIENT + r')\s*(?:发|发送|转发|转|抄送|寄|推送)'),
+)
+_NOT_RECIPIENT_PREFIX = ('谁', '哪', '什么', '啥', '怎么', '怎', '几', '多少', '为何', '为什么', '如何', '是否', '吗')
+
+
+def looks_like_send_to_someone(question: str) -> bool:
+    """口语化的「发给某人 / 给某人发 / 发一份给某人」→ 默认按发邮件处理。"""
+    ql = re.sub(r'\s+', ' ', str(question or '').strip()).lower()
+    if not ql:
+        return False
+    if _EMAIL_CHANNEL_ONLY_RE.search(ql) and not _MAIL_WORD_RE.search(ql):
+        return False
+    for pat in _SEND_TO_PATTERNS:
+        for m in pat.finditer(ql):
+            tok = (m.group(1) or '').strip()
+            if tok and not tok.startswith(_NOT_RECIPIENT_PREFIX):
+                return True
+    return False
+
+
 def detect_action_intent(question: str) -> List[str]:
     """判断用户这句话是不是要「办事」，返回命中的任务类型列表（空列表=普通问答）。"""
     q = re.sub(r'\s+', ' ', str(question or '').strip())
@@ -176,11 +210,12 @@ def detect_action_intent(question: str) -> List[str]:
 
     # 1) 发邮件：说「发 / 发送 / 寄 / 抄送 … 邮件」或「邮件发给 / 发到 …」或「发我邮箱」
     #    或「发送日报 / 把周报发我邮箱」（报告邮件走定时任务同口径）
-    #    或「把 XXX 发给 / 转给 <某人>」（口语常省略「邮件」二字，如「把新项目计划发给丰华」）
+    #    或「发给 XX / 给 XX 发 / 发一份给 XX / 转给 XX / 抄送给 XX」——口语常省略「邮件」二字，
+    #    没明确说飞书 / 微信等渠道时一律默认走发邮件（looks_like_send_to_someone）
     if (re.search(r'(发|发送|寄|抄送|转).{0,8}(邮件|mail|email)', ql)
             or re.search(r'(邮件|mail|email).{0,8}(发给|发到|发送|寄给|抄送)', ql)
             or ('邮箱' in ql and re.search(r'(发|寄|送|抄|转).{0,4}(给|到|我|咱)', ql))
-            or re.search(r'(发给|发送给|转发给|转给|抄送给)\s*[\u4e00-\u9fa5A-Za-z·]{2,10}', ql)
+            or looks_like_send_to_someone(q)
             or detect_report_request(q)):
         kinds.append('email')
 
@@ -264,7 +299,7 @@ def _agent_tool_lines() -> List[str]:
     return out
 
 
-_SYSTEM_TMPL = """你是「项目智能体」：项目团队的统一入口，既回答项目数据 / 知识库问题，也能直接办事（发邮件、生成计划、写牛马笔记、发飞书通知、建 CR）。
+_SYSTEM_TMPL = """你是「项目智能体」：项目团队的统一入口，既回答项目数据 / 知识库问题，也能直接办事（发邮件、生成计划、写笔记、发飞书、建 CR）。
 
 【查询工具（只读）】
 %(kb_tools)s
@@ -280,17 +315,17 @@ _SYSTEM_TMPL = """你是「项目智能体」：项目团队的统一入口，�
 - EBL / DOU / 续航 / 可用天数 → query_ebl；带 XX 标签 / XX_blocker → search_by_label（不能用严重度统计代替）
 - 文档 / 规范 / 流程 / 方案 / 会议纪要 → search_knowledge
 
-二、任务请求（发邮件、生成计划、记笔记、发飞书、建 CR）：必须真的调用对应任务工具做完再 final 汇报，不能只说「我可以帮你发」：
-- send_email：先用查询工具取内容再发；body 写成可直接发出的 Markdown 正文（首行结论 + 表格 / 明细），subject 写清项目与内容。收件人是人名 / 昵称 / 「我」时先用 search_email_contacts 查通讯录（或直接把姓名填进 to，系统自动解析同音字）；查不到不要编造邮箱，final 告诉用户没找到。body 省略时用最近一次查询 / 报告结果。
+二、任务请求（发邮件、生成计划、记笔记、发飞书、建 CR）：必须真的调对应工具做完再 final 汇报，不能只说「我可以帮你发」：
+- send_email：「发给 XX / 给 XX 发 / 发一份给 XX / 转给 XX / 抄送 XX」没说飞书等渠道就默认发邮件，直接走 send_email，别反问渠道；内容没说就用最近查询结果或项目状态摘要。先用查询工具取内容再发；body 写成可直接发出的 Markdown 正文（首行结论 + 表格 / 明细），subject 写清项目与内容。收件人是人名 / 昵称 / 「我」时先用 search_email_contacts 查通讯录（或直接把姓名填进 to，系统自动解析同音字）；查不到别编邮箱，final 告知。body 省略用最近查询 / 报告结果。
 - create_plan：节点名、工期、日期、负责人逐条照抄进 nodes（禁止「节点 1」占位），或原文放 text 由服务端解析；一次任务只调一次。
-- 把项目计划 / 排期发出去（如「把 Arceau Lite 的新项目计划发给 XX」）：先用 get_plan（keyword 填项目名或项目 key，缺省取该项目最新计划；plan_id 已知直接传）取计划库里的完整节点，再调 send_email 把里程碑表和全部节点表整理进 body。
-- create_note：title 写清楚，content 写完整正文。send_feishu_notification：title + content（Markdown）。create_cr：summary 必填，project_key 取上下文。
-- 需确认的工具系统会自动弹确认框，不用在回答里问「要不要执行」；结果写着用户已取消就如实告知已取消。
+- 把项目计划 / 排期发出去：先 get_plan（keyword 填项目名或 key，缺省取最新计划）取计划库完整节点，再调 send_email 把里程碑表和全部节点表整理进 body。
+- create_note：title 写清楚，content 写完整。send_feishu_notification：title + content（Markdown）。create_cr：summary 必填，project_key 取上下文。
+- 需确认的工具会自动弹确认框，不用问「要不要执行」；结果写用户已取消就如实告知。
 
 三、输出格式：只输出一个 JSON 对象，不要代码块、不要多余文字。最多 %(max)s 次工具调用。
-调工具：{"thought":"简短思考","action":"工具名","input":{...}}
-回答：{"thought":"简短思考","action":"final","answer":"给用户的回答"}
-回答要求：第一句给结论并带关键数字；能用 Markdown 表格就用表格；多条目逐条列（保留 CR 号 / 模块 / 严重度 / 状态）；任务完成说明做了什么、结果如何（邮件写明「已通过本机 Outlook 发送，已自动抄送你本人」；计划给出节点数）；结尾最多 1–3 条短观察；不说空话、不提工具或 JSON 等内部过程。"""
+调工具：{"thought":"思考","action":"工具名","input":{...}}
+回答：{"thought":"思考","action":"final","answer":"回答"}
+回答要求：第一句给结论并带关键数字；能用表格就用表格；多条目逐条列（保留 CR 号 / 模块 / 严重度 / 状态）；任务完成要说明结果（邮件写明「已通过本机 Outlook 发送，已自动抄送你本人」；计划给节点数）；结尾最多 1–3 条短观察；不说空话、不提工具或 JSON。"""
 
 _SYSTEM_PROMPT_CACHE: Optional[str] = None
 

@@ -88,6 +88,46 @@ def test_detect_action_intent_negative(q):
     assert ua.has_action_intent(q) is False
 
 
+# ---------- v13.3.46：口语化「发给某人 / 给某人发 / 发一份给某人」默认发邮件 ----------
+@pytest.mark.parametrize('q', [
+    '发给丰华',
+    '发给 Fenghua Yang',
+    '把 Santos 的稳定性报告发给丰华',
+    '给丰华发 Arceau Lite 的状态',
+    '给丰华发一下',
+    '把计划发一份给丰华',
+    '把 Santos 的稳定性报告发一份给丰华',
+    '转给王永硕',
+    '抄送给丰华',
+    '抄送丰华',
+    '把 Santos 的 Blocker 发给我',
+    '发给我的邮箱',
+])
+def test_send_to_someone_defaults_to_email(q):
+    assert 'email' in ua.detect_action_intent(q)
+    assert ua.has_action_intent(q) is True
+
+
+@pytest.mark.parametrize('q', [
+    '把 Santos 的日报发到飞书',            # 明确说飞书 → 飞书通知，不是邮件
+    '把 Santos 的项目状态推送到飞书群',
+    '把 Santos 的未解决列表发飞书',
+    'Santos 开发到哪一步了',               # 「开发到」不是「发到」
+    'Santos 开发到 CP1 的进度怎么样',
+    '研发到 MR 阶段需要多久',
+    '抄送谁比较合适？',
+])
+def test_send_to_someone_guard_negatives(q):
+    assert 'email' not in ua.detect_action_intent(q)
+
+
+def test_looks_like_send_to_someone_helper():
+    assert ua.looks_like_send_to_someone('发给丰华') is True
+    assert ua.looks_like_send_to_someone('给丰华发一份') is True
+    assert ua.looks_like_send_to_someone('把周报发到飞书') is False
+    assert ua.looks_like_send_to_someone('开发到 CP1 了') is False
+
+
 # ==================== 发送日报 / 周报：与定时任务同口径 ====================
 @pytest.mark.parametrize('q,kind', [
     ('发送日报', 'daily_report'),
