@@ -1737,7 +1737,7 @@ if __name__ == '__main__':
                     _KB_STATE['state'] = 'ready'
                     _KB_STATE['ready_at'] = int(_t.time())
                     logger.info("知识库模型预热完成(embedding+reranker)")
-                    # 语音提问用的本地识别模型（faster-whisper small）也顺手预热，首次点麦克风不用等加载
+                    # 语音提问用的本地识别模型（SenseVoice int8，v13.3.36 起主引擎）也顺手预热，首次点麦克风不用等加载
                     try:
                         from services import speech as _speech
                         _speech.warmup()

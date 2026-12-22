@@ -1230,11 +1230,12 @@ async function uploadManual() {
     btn.textContent = '添加文档';
 }
 
-/* ---------- 语音提问：浏览器录音 → 后端 whisper 识别 → 自动发送 ----------
-   点一下麦克风开始说话，说完停顿约 3 秒才自动结束并识别；识别出的文字自动发送提问。
+/* ---------- 语音提问：浏览器录音 → 后端本地识别（SenseVoice，0.2 秒级）→ 自动发送 ----------
+   点一下麦克风开始说话，说完停顿约 2 秒才自动结束并识别；识别出的文字自动发送提问。
    说话期间再点一下可提前结束。 */
-// 静音自动断句参数：说话中途思考/换气很容易超过 1 秒，停顿要留够，不能急着收口
-const VOICE_SILENCE_MS = 2800;      // 听到说话后，连续安静这么久才判定「说完了」
+// 静音自动断句参数：识别本身已经很快（v13.3.36 起 0.2 秒级），停顿阈值取 2 秒——
+// 比最早的 1.4 秒留足思考/换气余量（说一半不会被截断），又比之前的 2.8 秒收得更利索
+const VOICE_SILENCE_MS = 2000;      // 听到说话后，连续安静这么久才判定「说完了」
 const VOICE_MAX_WAIT_MS = 12000;    // 点开后一直没开口，才自动取消
 const VOICE_MAX_RECORD_MS = 120000; // 单次录音硬上限
 const KB_INPUT_PLACEHOLDER = '提问，输入 @ 可指定文档';
@@ -1335,7 +1336,7 @@ function _startServerMic() {
         .catch(function(e) { _micFlashHint('麦克风启动失败：' + e.message); });
 }
 
-// 轮询服务端音量：听到说话 + 停顿约 2.8 秒 → 自动结束（和浏览器录音同一套"说完即发"）
+// 轮询服务端音量：听到说话 + 停顿超过 VOICE_SILENCE_MS（2 秒）→ 自动结束（和浏览器录音同一套"说完即发"）
 function _pollServerMic() {
     if (_rec.phase !== 'recording' || !_rec.srv) return;
     fetch('/knowledge-base/api/mic-status')

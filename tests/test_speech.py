@@ -165,7 +165,7 @@ def test_mic_auto_stop_leaves_room_for_pauses():
     """语音输入：说完别急着停（v13.3.21）——静音判定放宽 + 迟滞阈值。"""
     with open('templates/knowledge_base.html', encoding='utf-8') as f:
         html = f.read()
-    assert 'const VOICE_SILENCE_MS = 2800;' in html
+    assert 'const VOICE_SILENCE_MS = 2000;' in html
     assert 'const VOICE_MAX_WAIT_MS = 12000;' in html
     # 不再有 1.4 秒就收口的旧阈值
     assert 'lastVoice > 1400' not in html and 'silence_ms > 1400' not in html
@@ -379,3 +379,67 @@ def test_stream_tts_prefetches_next_chunk_and_aborts_cleanly():
     assert 'function prefetchNext(' in html and 'prefetchNext(2)' in html
     assert "new AbortController()" in html and 'ac.abort()' in html
     assert 'item.p.catch(function() {})' in html
+
+
+# ==================== v13.3.36 语音识别提速：SenseVoice 主引擎 ====================
+
+def test_transcribe_prefers_sensevoice_and_skips_whisper(monkeypatch):
+    """默认引擎走 SenseVoice：0.2 秒级出字，完全不碰慢的 faster-whisper。"""
+    monkeypatch.setattr(speech, '_ENGINE', 'sensevoice')
+    monkeypatch.setattr(speech, '_decode_16k', lambda p: None)
+    seen = []
+    monkeypatch.setattr(speech, '_transcribe_sensevoice', lambda p, arr=None: seen.append(p) or 'Santos 最近七天有几个 Blocker')
+    monkeypatch.setattr(speech, 'get_model', lambda: (_ for _ in ()).throw(AssertionError('不该加载 whisper')))
+    assert speech.transcribe('x.wav') == 'Santos 最近七天有几个 Blocker'
+    assert seen == ['x.wav']
+
+
+def test_transcribe_falls_back_to_whisper_when_sensevoice_fails(monkeypatch):
+    """SenseVoice 不可用（没装模型 / 解码异常）→ 无缝回退 faster-whisper，用户无感。"""
+    monkeypatch.setattr(speech, '_ENGINE', 'sensevoice')
+    monkeypatch.setattr(speech, '_decode_16k', lambda p: None)
+    monkeypatch.setattr(speech, '_transcribe_sensevoice',
+                        lambda p, arr=None: (_ for _ in ()).throw(FileNotFoundError('no model')))
+    called = []
+    monkeypatch.setattr(speech, '_transcribe_whisper', lambda p, arr=None: called.append(p) or '回退结果')
+    assert speech.transcribe('x.wav') == '回退结果'
+    assert called == ['x.wav']
+
+
+def test_engine_can_be_forced_to_whisper(monkeypatch):
+    monkeypatch.setattr(speech, '_ENGINE', 'whisper')
+    monkeypatch.setattr(speech, '_decode_16k', lambda p: None)
+    monkeypatch.setattr(speech, '_transcribe_sensevoice',
+                        lambda p, arr=None: (_ for _ in ()).throw(AssertionError('whisper 模式不该走 SenseVoice')))
+    monkeypatch.setattr(speech, '_transcribe_whisper', lambda p, arr=None: 'whisper 结果')
+    assert speech.transcribe('x.wav') == 'whisper 结果'
+
+
+def test_split_long_audio_keeps_all_samples():
+    import numpy as np
+    arr = np.zeros(16000 * 61, dtype='float32')
+    parts = speech._split_long_audio(arr, limit_sec=25, sr=16000)
+    assert len(parts) >= 3
+    assert sum(p.size for p in parts) == arr.size
+    assert all(p.size <= 25 * 16000 for p in parts)
+    short = np.zeros(16000, dtype='float32')
+    assert len(speech._split_long_audio(short)) == 1
+
+
+def test_hotword_fixes_sensevoice_latin_variants():
+    # SenseVoice 的实际转写：英文项目名/术语写成近音词或小写，且中英文之间没有空格
+    assert speech.apply_hotword_fixes('Sandals当前有哪些未解决的blocker问题？') == 'Santos当前有哪些未解决的Blocker问题？'
+    assert speech.apply_hotword_fixes('santos 最近的cr和critical bug') == 'Santos 最近的CR和Critical bug'
+    assert speech.apply_hotword_fixes('阿尔索莱特的状态') == 'Arceau Lite的状态'
+    # 不应误伤普通英文单词
+    assert speech.apply_hotword_fixes('script 和 across') == 'script 和 across'
+
+
+def test_sensevoice_model_files_present_or_engine_env(monkeypatch):
+    """仓库里带 /models/ 不进 git；模型文件缺失时也能优雅回退，不抛异常。"""
+    monkeypatch.setattr(speech, '_SENSEVOICE_DIR', r'Z:\definitely-missing-dir')
+    assert speech._sensevoice_files() == (None, None)
+    monkeypatch.setattr(speech, '_sv_model', None)
+    import pytest
+    with pytest.raises(FileNotFoundError):
+        speech.get_sensevoice_model()

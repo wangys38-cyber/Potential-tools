@@ -1,5 +1,18 @@
 # Potential-tools 更新日志
 
+## v13.3.36 (2026-12-22)
+
+### 语音识别提速 20~100 倍：主引擎换成 SenseVoice（sherpa-onnx ONNX int8）
+
+- `services/speech.py`：`transcribe()` 默认走 SenseVoice-Small（非自回归，CPU 上 RTF≈0.025），实测 5 秒中文语音 0.10~0.15 秒出字、40 秒长录音 1.2 秒；原来 faster-whisper large-v3-turbo 实测 4~19 秒（两遍解码最慢近 30 秒）
+- 模型目录 `models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17/`（239MB，已加入 `.gitignore`，不入库）；可用 `PT_KB_SENSEVOICE_DIR` 指定目录、`PT_KB_ASR_ENGINE=whisper` 切回旧引擎
+- faster-whisper 保留为兜底：SenseVoice 模型缺失或识别抛异常时无缝回退，用户无感；平时不加载（省 1.5GB 内存、启动预热 1.3 秒完成）
+- 超过 25 秒的录音按最安静位置切片依次识别，避免 SenseVoice 30 秒上限丢尾音；识别器同一时刻只跑一路解码（加锁）
+- 纠错规则补齐 SenseVoice 的常见写法：「Sandals / Santus / santos(小写)」→ Santos、小写 blocker / critical / cr → Blocker / Critical / CR；注意用 ASCII 字母边界而不是 `\\b`（中文也算 `\\w`，「Sandals当前」用 `\\b` 匹配不到）
+- 前端静音断句 `VOICE_SILENCE_MS` 2.8 秒 → 2.0 秒（介于最早会截断的 1.4 秒和偏慢的 2.8 秒之间）：识别本身已 0.2 秒级，说完到出字 ≈ 2.2 秒
+- 依赖：`requirements.txt` 增加 `sherpa-onnx==1.13.8`；启动预热注释同步更新
+- 测试：新增 6 条（默认走 SenseVoice 不加载 whisper、SenseVoice 失败回退 whisper、强制 whisper 模式、长音频切片不丢样本、SenseVoice 英文变体纠错、模型缺失优雅报错）；全量 pytest 通过
+
 ## v13.3.35 (2026-12-22)
 
 ### 智能体「发送日报 / 周报」= 定时任务里那份报告

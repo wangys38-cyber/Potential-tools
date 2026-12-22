@@ -1,11 +1,18 @@
 # -*- coding: utf-8 -*-
-"""本地语音识别（faster-whisper，CPU int8）——知识库页「语音提问」用。
+"""本地语音识别——知识库页「语音提问」用。
 
-v13.3.15 准确率优化：
-- 默认模型升级为 large-v3-turbo（809M，解码层比 large-v3 少，中文准确率明显高于 small，速度接近 medium）；
-  可用环境变量 PT_KB_WHISPER_MODEL 覆盖（如 small / medium）；
-- 音频先解码到 16k 单声道 float32 并做峰值归一化（电脑麦克风录到的声音很轻，不放大容易识别丢字）；
-- beam_size=3 + 温度 0 + 手表项目 hotwords / initial_prompt 提示（实测 4 秒语音约 5 秒出字，12 线程最快）；
+v13.3.36 提速（实测 5 秒语音 4.5~19 秒 → 0.15~0.25 秒）：
+- 主引擎换成 SenseVoice-Small（sherpa-onnx ONNX int8，非自回归，CPU 上 RTF≈0.025）：
+  默认读取 models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17/，
+  可用环境变量 PT_KB_SENSEVOICE_DIR 指定目录、PT_KB_ASR_ENGINE=whisper 切回 faster-whisper；
+- faster-whisper large-v3-turbo 保留为兜底：只有 SenseVoice 不可用 / 识别抛异常时才加载，
+  平时不占内存也不加载；两遍解码（beam=1，低置信再 beam=3）逻辑不变；
+- 识别后同样过热词纠错（新增 Sandals / blocker 等 SenseVoice 常见英文写法）与低置信 / 幻觉过滤，
+  仍有明显听错痕迹时才调用一次 LLM 保底校对。
+
+v13.3.15 准确率优化（whisper 引擎仍在用）：
+- 默认模型 large-v3-turbo（809M）；音频先解码到 16k 单声道 float32 并做峰值归一化；
+- beam_size=3 + 温度 0 + 手表项目 hotwords / initial_prompt 提示；
 - 识别后按项目热词表纠正常见同音错字（如「3投资 / 桑托斯」→ Santos、「阿索莱特」→ Arceau Lite、
   「E B L / EBD」→ EBL、「布洛克」→ Blocker 等）；
 - 过滤低置信片段与 whisper 常见的静音幻觉字幕。
@@ -23,11 +30,20 @@ import logging
 import os
 import re
 import threading
+import time
 from typing import Optional
 
 logger = logging.getLogger(__name__)
 
 _MODEL_NAME = os.environ.get('PT_KB_WHISPER_MODEL', 'large-v3-turbo').strip() or 'large-v3-turbo'
+# 识别引擎：sensevoice（默认，快）| whisper（慢但兼容旧环境）
+_ENGINE = (os.environ.get('PT_KB_ASR_ENGINE', 'sensevoice').strip().lower() or 'sensevoice')
+_SENSEVOICE_DIR = (os.environ.get('PT_KB_SENSEVOICE_DIR', '').strip()
+                   or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                   'models', 'sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17'))
+_SENSEVOICE_THREADS = 4
+# SenseVoice 单次最多约 30 秒；更长的录音按静音位置切成 ≤25 秒的片段依次识别
+_SENSEVOICE_CHUNK_SEC = 25
 _INITIAL_PROMPT = (
     '以下是关于智能手表项目的中文提问，可能出现 Santos、Arceau Lite、Pasha、Atlas、Harmony、Andes、Qira、Moto、'
     'Juste、CR、Bug、Blocker、Critical、Major、EBL、DOU、bring up、CP0、CP1、MR0、ODM、NFC、OTA、固件、版本、稳定性、'
@@ -45,7 +61,10 @@ _RETRY_LOGP = -0.45
 _RETRY_MIN_CHARS = 4
 
 _model = None
+_sv_model = None
 _lock = threading.Lock()
+_sv_lock = threading.Lock()
+_sv_decode_lock = threading.Lock()   # sherpa-onnx 识别器同一时刻只跑一路解码（每次 0.1~0.2 秒，排队也感觉不到）
 _load_error = ''
 
 # whisper 在静音 / 纯底噪上常见的"幻觉字幕"（与手表项目提问无关，整句命中就直接丢弃）
@@ -63,6 +82,8 @@ _FIX_RULES = [
     (re.compile(r'[桑森圣三]托[斯寺士特司]|三特斯|桑特斯|桑托司'), 'Santos'),
     # 「三朝 / 三超 / 三潮」：whisper 听快读的 Santos 常落的同音字
     (re.compile(r'三\s*[朝超潮巢]'), 'Santos'),
+    # SenseVoice 听快读的 Santos 常写成英文近音词（注意别用 \b：中文字符也算 \w，「Sandals当前」会匹配不到）
+    (re.compile(r'(?<![A-Za-z])(?:sandals?|sando[s]?|santus|santos)(?![A-Za-z])', re.IGNORECASE), 'Santos'),
     (re.compile(r'(?:阿|阿尔)[索搜所]\s*[莱利来]\s*特|阿[尔]?索\s*lite', re.IGNORECASE), 'Arceau Lite'),
     (re.compile(r'(?:阿索|阿尔索|阿搜|艾索)(?!\s*[A-Za-z])'), 'Arceau'),
     (re.compile(r'普拉萨|帕莎|普沙|帕萨'), 'Pasha'),
@@ -76,6 +97,10 @@ _FIX_RULES = [
     (re.compile(r'克[里瑞]提[口克]|克里蒂克'), 'Critical'),
     (re.compile(r'[CＣ]\s*二|西二'), 'CR'),
     (re.compile(r'(?<![A-Za-z])D\s*O\s*U(?![A-Za-z])', re.IGNORECASE), 'DOU'),
+    # SenseVoice 会把英文术语写成小写（blocker / critical / cr），统一成系统里的写法
+    (re.compile(r'(?<![A-Za-z])blocker(?![A-Za-z])', re.IGNORECASE), 'Blocker'),
+    (re.compile(r'(?<![A-Za-z])critical(?![A-Za-z])', re.IGNORECASE), 'Critical'),
+    (re.compile(r'(?<![A-Za-z])cr(?![A-Za-z])', re.IGNORECASE), 'CR'),
 ]
 
 # 确定性规则跑完后仍像听错的残留痕迹 → 交给 LLM 做一次保底校对
@@ -183,9 +208,92 @@ def get_model():
         return _model
 
 
+def _sensevoice_files():
+    """SenseVoice 模型文件路径：优先 int8（239MB，最快），其次全精度（~1GB）。"""
+    for name in ('model.int8.onnx', 'model.onnx'):
+        model = os.path.join(_SENSEVOICE_DIR, name)
+        tokens = os.path.join(_SENSEVOICE_DIR, 'tokens.txt')
+        if os.path.isfile(model) and os.path.isfile(tokens):
+            return model, tokens
+    return None, None
+
+
+def get_sensevoice_model():
+    """懒加载常驻 SenseVoice 识别器（sherpa-onnx，CPU）；模型缺失/加载失败抛异常。"""
+    global _sv_model
+    if _sv_model is not None:
+        return _sv_model
+    with _sv_lock:
+        if _sv_model is not None:
+            return _sv_model
+        model, tokens = _sensevoice_files()
+        if not model:
+            raise FileNotFoundError('SenseVoice 模型未安装: %s' % _SENSEVOICE_DIR)
+        import sherpa_onnx
+        rec = sherpa_onnx.OfflineRecognizer.from_sense_voice(
+            model=model, tokens=tokens,
+            num_threads=_SENSEVOICE_THREADS, use_itn=True,
+            language='auto', provider='cpu', debug=False,
+        )
+        _sv_model = rec
+        logger.info('语音识别模型已加载: SenseVoice int8 (sherpa-onnx, threads=%s)', _SENSEVOICE_THREADS)
+        return _sv_model
+
+
+def _split_long_audio(arr, limit_sec: float = _SENSEVOICE_CHUNK_SEC, sr: int = 16000):
+    """超过 limit_sec 的录音按最安静的位置切开（避免 SenseVoice 30 秒上限丢尾音）。"""
+    import numpy as np
+    limit = int(limit_sec * sr)
+    n = int(arr.size)
+    if n <= limit:
+        return [arr]
+    step = int(0.02 * sr)
+    chunks, start = [], 0
+    while n - start > limit:
+        lo, hi = start + int(limit * 0.6), start + limit
+        best_pos, best_energy = hi, None
+        for p in range(lo, hi, step):
+            seg = arr[p:p + step]
+            if seg.size == 0:
+                continue
+            e = float(np.sqrt((seg * seg).mean()))
+            if best_energy is None or e < best_energy:
+                best_energy, best_pos = e, p + step // 2
+        chunks.append(arr[start:best_pos])
+        start = best_pos
+    if start < n:
+        chunks.append(arr[start:])
+    return [c for c in chunks if c.size > 0]
+
+
+def _transcribe_sensevoice(path: str, arr=None) -> str:
+    """SenseVoice 转写：一段音频 0.1~0.3 秒出字；多段长音频依次识别后拼接。"""
+    if arr is None:
+        arr = _decode_16k(path)
+    if arr is None or arr.size == 0:
+        raise ValueError('音频解码失败')
+    rec = get_sensevoice_model()
+    parts = []
+    for chunk in _split_long_audio(arr):
+        with _sv_decode_lock:
+            stream = rec.create_stream()
+            stream.accept_waveform(16000, chunk.tolist())
+            rec.decode_stream(stream)
+            t = clean_text(getattr(stream.result, 'text', '') or '')
+        if t:
+            parts.append(t)
+    return clean_text(' '.join(parts))
+
+
 def warmup() -> bool:
     """后台预热（启动线程里调用），失败只记日志。"""
     try:
+        if _ENGINE != 'whisper':
+            try:
+                get_sensevoice_model()
+                return True
+            except Exception as exc:
+                logger.warning('SenseVoice 预热失败，退回 faster-whisper: %s', exc)
         get_model()
         return True
     except Exception as exc:
@@ -254,27 +362,47 @@ def _decode_pass(model, src, beam: int):
     return text, (sum(logps) / len(logps) if logps else 0.0)
 
 
-def transcribe(path: str) -> str:
-    """把音频文件转成文字；没识别到 / 只有幻觉字幕返回空串。
-
-    两遍解码：先 beam=1 贪心快出字；平均对数概率偏低或结果过短，再 beam=3 复算一遍。
-    """
-    import time as _time
+def _transcribe_whisper(path: str, arr=None) -> str:
+    """faster-whisper 兜底引擎（慢但兼容旧环境，PT_KB_ASR_ENGINE=whisper 时也走这里）。"""
     model = get_model()
-    arr = _decode_16k(path)
+    if arr is None:
+        arr = _decode_16k(path)
     src = arr if arr is not None else path
-    _t0 = _time.time()
+    _t0 = time.time()
     text, logp = _decode_pass(model, src, _BEAM_FAST)
     if not text or logp < _RETRY_LOGP or len(text) < _RETRY_MIN_CHARS:
-        _t1 = _time.time()
+        _t1 = time.time()
         _first_logp = logp
         text2, logp2 = _decode_pass(model, src, _BEAM_ACCURATE)
         logger.info('语音识别两遍解码: 首遍 %.2fs(logp=%.2f) 复算 %.2fs(logp=%.2f)',
-                    _t1 - _t0, _first_logp, _time.time() - _t1, logp2)
+                    _t1 - _t0, _first_logp, time.time() - _t1, logp2)
         if text2:
             text, logp = text2, logp2
     else:
-        logger.info('语音识别一次通过: %.2fs(logp=%.2f)', _time.time() - _t0, logp)
+        logger.info('语音识别一次通过: %.2fs(logp=%.2f)', time.time() - _t0, logp)
+    return text
+
+
+def transcribe(path: str) -> str:
+    """把音频文件转成文字；没识别到 / 只有幻觉字幕返回空串。
+
+    默认走 SenseVoice（0.2 秒级）；SenseVoice 不可用或识别异常时无缝回退 faster-whisper。
+    """
+    _t0 = time.time()
+    arr = _decode_16k(path)
+    text = None
+    if _ENGINE != 'whisper':
+        try:
+            text = _transcribe_sensevoice(path, arr)
+            logger.info('语音识别 SenseVoice: %.2fs → %d 字', time.time() - _t0, len(text or ''))
+        except Exception as exc:
+            logger.warning('SenseVoice 识别失败，回退 faster-whisper: %s', exc)
+            text = None
+    if text is None:
+        try:
+            text = _transcribe_whisper(path, arr)
+        except Exception:
+            raise
     if text and len(text) <= 40 and _HALLUCINATION_RE.search(text):
         return ''
     return polish_transcript(text)

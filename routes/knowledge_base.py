@@ -1851,7 +1851,7 @@ def mic_stop():
         sf.write(tmp.name, audio, 16000)
         tmp.close()
         
-        # 本地语音识别（faster-whisper small，模型常驻单例；不再每次请求重新加载）
+        # 本地语音识别（SenseVoice int8，0.2 秒级；模型常驻单例，异常时 speech 内部回退 faster-whisper）
         from services import speech as speech_svc
         text = speech_svc.transcribe(tmp.name)
         try:
