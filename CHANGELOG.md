@@ -1,5 +1,14 @@
 # Potential-tools 更新日志
 
+## v13.3.43 (2026-12-22)
+
+### 发信规则：所有发出的邮件都自动抄送自己
+
+- 需求：发出的所有邮件统一抄送自己（自有邮箱取通讯录里标记 is_self 的联系人）；之前只有手动在收件人里说「抄送我」才会带 Cc
+- 统一发信层 `services/mail_transport.py` 新增 `self_cc_address()`（通讯录 is_self 联系人 → 发件邮箱配置 → 本机 Outlook 默认账号兜底）与 `ensure_self_cc(mime_msg)`（幂等：无 Cc 就补上、已有 Cc 就追加、已在 To / Cc / Bcc 里不重复加）
+- 在 `send_mail()` 与 `send_via_outlook()` 两处统一注入：设置页测试邮件、/api/email/send、定时任务日报 / 周报、智能体 send_email、报告推送、CR 催办等所有发信入口自动带上自己的 Cc；SMTP 排障兜底时 RCPT 列表同样包含自己；`send_mail` 返回新增 `cc` 字段，消息里写明「已抄送 xxx」
+- 确认卡片（`_format_confirm_details`）的 send_email 增加「抄送：xxx（自动抄送你本人）」一行；发邮件成功的回复写明「抄送：xxx（已自动抄送你自己）」；系统提示词同步说明
+- 测试：新增 `tests/test_self_cc.py` 12 条（补 Cc / 追加合并 / 幂等 / 已在 To 或 Cc 不重复 / 无自有邮箱时 no-op / send_mail 与 send_via_outlook 交给 Outlook 的 MIME 带 Cc / SMTP 兜底 RCPT 含自己 / self_cc_address 优先级）；全量 pytest 通过
 ## v13.3.42 (2026-12-22)
 
 ### 发计划邮件：从「生成计划」计划库取项目计划，整理成 Markdown 正文发给通讯录里的人

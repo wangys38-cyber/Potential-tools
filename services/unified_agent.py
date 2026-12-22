@@ -290,7 +290,7 @@ _SYSTEM_TMPL = """你是「项目智能体」：项目团队的统一入口，�
 三、输出格式：只输出一个 JSON 对象，不要代码块、不要多余文字。最多 %(max)s 次工具调用。
 调工具：{"thought":"简短思考","action":"工具名","input":{...}}
 回答：{"thought":"简短思考","action":"final","answer":"给用户的回答"}
-回答要求：第一句给结论并带关键数字；能用 Markdown 表格就用表格；多条目逐条列（保留 CR 号 / 模块 / 严重度 / 状态）；任务完成说明做了什么、结果如何（邮件写明「已通过本机 Outlook 发送」；计划给出节点数）；结尾最多 1–3 条短观察；不说空话、不提工具或 JSON 等内部过程。"""
+回答要求：第一句给结论并带关键数字；能用 Markdown 表格就用表格；多条目逐条列（保留 CR 号 / 模块 / 严重度 / 状态）；任务完成说明做了什么、结果如何（邮件写明「已通过本机 Outlook 发送，已自动抄送你本人」；计划给出节点数）；结尾最多 1–3 条短观察；不说空话、不提工具或 JSON 等内部过程。"""
 
 _SYSTEM_PROMPT_CACHE: Optional[str] = None
 
@@ -363,6 +363,15 @@ def _format_confirm_details(tool_name: str, args: Dict[str, Any]) -> str:
             lines.append('来源：' + str(args.get('source_note')))
         _rcpt_show = '；'.join(str(x) for x in (args.get('to_resolved') or []) if x) or str(args.get('to') or '（未填）')
         lines.append('收件人：' + _rcpt_show)
+        # v13.3.43：所有发出的邮件都自动抄送自己（在 mail_transport 发送时强制补上，这里只展示）
+        try:
+            from services import mail_transport as _mt_cc
+            _self_cc = _mt_cc.self_cc_address()
+        except Exception as exc:
+            logger.debug('确认卡片读取自有邮箱失败: %s', exc)
+            _self_cc = ''
+        if _self_cc:
+            lines.append('抄送：%s（自动抄送你本人）' % _self_cc)
         lines.append('主题：' + str(args.get('subject') or '（自动生成）'))
         body = str(args.get('body') or '')
         lines.append('正文：')
@@ -940,6 +949,8 @@ def _send_report_email_flow(report_type: str, question: str, user_id: Any):
     if ok:
         ans = '已通过本机 Outlook 把 %s %s（与定时任务同口径%s）发送到 %s。' % (
             pname, type_cn, '，含趋势图' if has_chart else '', to_label)
+        if msg:
+            ans += '\n' + str(msg)
         snap_at = rep.get('snapshot_generated_at')
         if snap_at:
             ans += '\n报告数据快照：%s。' % snap_at
@@ -1083,6 +1094,9 @@ def _force_action(action_kinds: List[str], question: str, user_id: Any, ctx: Exe
             if ok:
                 ch = '本机 Outlook'
                 ans = '已把《%s》发送到 %s（渠道：%s）。' % (subject, to_label, ch)
+                _cc_sent = (res.get('cc') if isinstance(res, dict) else '') or ''
+                if _cc_sent:
+                    ans += '\n抄送：%s（已自动抄送你自己）' % _cc_sent
                 if res.get('message'):
                     ans += '\n' + str(res.get('message'))
                 ans += '\n\n正文摘要：\n' + body[:300] + ('…' if len(body) > 300 else '')

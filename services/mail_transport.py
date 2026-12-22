@@ -145,13 +145,75 @@ def send_via_smtp(cfg, mime_msg, recipients=None, timeout=25):
     return {'accepted': accepted, 'refused': refused}
 
 
+def self_cc_address():
+    """「我自己」的邮箱地址（v13.3.43 抄送规则用）。
+
+    优先级：邮件通讯录里标记 is_self 的联系人 → 发件邮箱配置（smtp_mail_config.username）
+    → 本机 Outlook 默认账号。
+    """
+    try:
+        from services import email_contacts
+        em = str(email_contacts.self_email_hint() or '').strip()
+        if em:
+            return em
+    except Exception as exc:
+        logger.debug('读取自有邮箱（通讯录/发件配置）失败: %s', exc)
+    try:
+        accounts = outlook_mail.list_accounts() or []
+        if accounts:
+            return str(accounts[0]).strip()
+    except Exception as exc:
+        logger.debug('读取本机 Outlook 账号失败: %s', exc)
+    return ''
+
+
+def ensure_self_cc(mime_msg, self_addr=None):
+    """规则：**所有发出的邮件都抄送自己**（v13.3.43）。幂等——已在 To/Cc/Bcc 里就不重复加。
+
+    返回实际抄送的自有邮箱；找不到自有邮箱或消息为空时返回 ''（不阻断发信）。
+    """
+    if mime_msg is None:
+        return ''
+    addr = str(self_addr or self_cc_address() or '').strip()
+    if not addr:
+        return ''
+    low = addr.lower()
+    seen = []
+    for hdr in ('To', 'Cc', 'Bcc'):
+        try:
+            raw = mime_msg.get(hdr)
+        except Exception:
+            raw = None
+        if raw:
+            try:
+                seen += [a.strip().lower() for _, a in getaddresses([str(raw)]) if a]
+            except Exception:
+                seen += [s.strip().lower() for s in str(raw).split(',') if s.strip()]
+    if low in seen:
+        return addr
+    cur = mime_msg.get('Cc')
+    if cur is not None and str(cur).strip():
+        merged = '%s, %s' % (str(cur).strip(), addr)
+        try:
+            mime_msg.replace_header('Cc', merged)
+        except Exception:
+            mime_msg['Cc'] = merged
+    else:
+        mime_msg['Cc'] = addr
+    return addr
+
+
 def send_via_outlook(mime_msg, cfg=None):
-    """只走本机 Outlook 通道（主通道，不尝试 SMTP）。返回 (ok, message)。"""
+    """只走本机 Outlook 通道（主通道，不尝试 SMTP）。返回 (ok, message)。
+
+    v13.3.43：发送前统一抄送自己（ensure_self_cc），定时任务等直接调用这里也生效。
+    """
     if not outlook_ready():
         return False, '本机未检测到 Outlook（仅 Windows 安装 Outlook 且装有 pywin32 时可用）'
+    self_cc = ensure_self_cc(mime_msg)
     try:
         outlook_mail.send_mime_via_outlook(mime_msg)
-        return True, '已通过本机 Outlook 发送'
+        return True, '已通过本机 Outlook 发送' + (('（已抄送 %s）' % self_cc) if self_cc else '')
     except Exception as exc:
         return False, str(exc)
 
@@ -173,12 +235,20 @@ def send_mail(mime_msg, recipients=None, cfg=None, timeout=25):
 
     只有排障时显式设置 PT_ALLOW_SMTP_FALLBACK=1，才会在 Outlook 失败后临时改用公共邮箱。
 
-    返回 dict: {'ok': bool, 'channel': 'outlook'|'smtp'|'', 'message': str, 'smtp_error': str}
+    v13.3.43：发送前统一抄送自己（ensure_self_cc），所有发信入口都经过这里。
+
+    返回 dict: {'ok': bool, 'channel': 'outlook'|'smtp'|'', 'message': str, 'smtp_error': str, 'cc': str}
     """
     cfg = get_smtp_config() if cfg is None else (cfg or {})
+    self_cc = ensure_self_cc(mime_msg)
+    rcpt_list = None
+    if recipients:
+        rcpt_list = [str(r).strip() for r in recipients if str(r).strip()]
+        if self_cc and self_cc.lower() not in [r.lower() for r in rcpt_list]:
+            rcpt_list.append(self_cc)
     ok, omsg = send_via_outlook(mime_msg, cfg)
     if ok:
-        return {'ok': True, 'channel': 'outlook', 'message': omsg, 'smtp_error': ''}
+        return {'ok': True, 'channel': 'outlook', 'message': omsg, 'smtp_error': '', 'cc': self_cc}
     outlook_err = f'本机 Outlook 发送失败（{omsg}）' if outlook_ready() else omsg
     logger.warning('本机 Outlook 发送失败: %s', outlook_err)
 
@@ -188,16 +258,18 @@ def send_mail(mime_msg, recipients=None, cfg=None, timeout=25):
             'channel': '',
             'message': f'{outlook_err}；邮件只走本机 Outlook，公共邮箱未参与发信，邮件没有发出',
             'smtp_error': '',
+            'cc': self_cc,
         }
 
     if smtp_ready(cfg):
         try:
-            send_via_smtp(cfg, mime_msg, recipients=recipients, timeout=timeout)
+            send_via_smtp(cfg, mime_msg, recipients=rcpt_list, timeout=timeout)
             return {
                 'ok': True,
                 'channel': 'smtp',
-                'message': f'{outlook_err}，已改用公共邮箱 SMTP 发送',
+                'message': f'{outlook_err}，已改用公共邮箱 SMTP 发送' + (('（已抄送 %s）' % self_cc) if self_cc else ''),
                 'smtp_error': '',
+                'cc': self_cc,
             }
         except Exception as exc:
             smtp_err = _friendly_error(exc)
@@ -206,6 +278,7 @@ def send_mail(mime_msg, recipients=None, cfg=None, timeout=25):
                 'channel': '',
                 'message': f'{outlook_err}；备用公共邮箱 SMTP 也发送失败：{smtp_err}',
                 'smtp_error': smtp_err,
+                'cc': self_cc,
             }
     smtp_note = '公共邮箱 SMTP 未配置（缺 %s）' % '/'.join(smtp_missing_fields(cfg))
     return {
@@ -213,4 +286,5 @@ def send_mail(mime_msg, recipients=None, cfg=None, timeout=25):
         'channel': '',
         'message': f'{outlook_err}；{smtp_note}',
         'smtp_error': smtp_note,
+        'cc': self_cc,
     }

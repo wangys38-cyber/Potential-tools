@@ -862,6 +862,7 @@ def register_builtin_tools():
                     logger.debug('记录邮件通讯录使用次数失败: %s', _exc)
                 return {'sent': True, 'to': to,
                         'recipients': [{'name': r.get('name') or '', 'email': r.get('email') or ''} for r in _recips],
+                        'cc': _res.get('cc') or '',
                         'subject': subject,
                         'channel': _res['channel'], 'message': _res.get('message', '')}
             return {'sent': False, 'error': _res['message']}
