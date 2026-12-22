@@ -650,7 +650,7 @@ def _topic_for(question: str) -> str:
 
 
 # ==================== 计划库 → 邮件正文（v13.3.42） ====================
-# 「把 Arceau Lite 的新项目计划整理一下发给丰华」：计划内容不在 CR 快照里，而在「生成计划」
+# 「把 Arceau Lite 的新项目计划整理一下发给丰华」：计划内容不在 CR 快照里，而在「计划库」
 # 保存的计划库（plans 表，与 /plan-generator 同一份数据）。按项目 key 取最近更新的那份计划，
 # 整理成「概要 + 关键里程碑表 + 全部节点表」的 Markdown 正文再走确认 → 本机 Outlook 发送。
 _PLAN_WORD_RE = re.compile(r'计划|排期|里程碑|roadmap|\bplan\b', re.I)
@@ -674,7 +674,7 @@ def _plan_name_tokens(name: str) -> List[str]:
 
 
 def _pick_plan_for_email(key: str, question: str, user_id: Any) -> Optional[Dict[str, Any]]:
-    """从计划库（生成计划同一份数据）取要发的计划：同项目多份时取最近更新的；
+    """从计划库取要发的计划：同项目多份时取最近更新的；
     问句里点名了计划名关键词（Feature / Device / Bring …）时在该项目的计划里按名字再筛。"""
     try:
         from routes.plans import list_plans
@@ -742,7 +742,7 @@ def _format_plan_markdown(plan: Dict[str, Any]) -> str:
             _md_cell(n.get('date') or n.get('planDate') or n.get('cwvDate') or '—'),
             _md_cell(n.get('owner') or '—'), _PLAN_STATUS_CN.get(st, st or '—'),
             _md_cell(n.get('note'), 60)))
-    lines += ['', '——以上内容取自「生成计划」计划库（%s），可在 /plan-generator 查看与编辑。' % (plan.get('id') or '')]
+    lines += ['', '——以上内容取自「计划库」（%s），可在 /plan-generator 查看与编辑。' % (plan.get('id') or '')]
     return '\n'.join(lines)
 
 
@@ -1044,7 +1044,7 @@ def _force_action(action_kinds: List[str], question: str, user_id: Any, ctx: Exe
                     yield {'type': 'tool', 'name': 'get_plan', 'label': TOOL_LABELS['get_plan'], 'status': 'done'}
                 else:
                     yield {'type': '_forced_final',
-                           'answer': '计划库里没有找到%s的项目计划，邮件没有发送。请先在「生成计划」里生成并保存计划，或告诉我计划名。' % (
+                           'answer': '计划库里没有找到%s的项目计划，邮件没有发送。请先在「计划库」里生成并保存计划，或告诉我计划名。' % (
                                ('「%s」的' % (pname or key)) if key else '')}
                     return
             if not body:

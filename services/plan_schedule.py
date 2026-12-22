@@ -130,7 +130,7 @@ def _milestones(nodes):
 
     报告里的里程碑表要完整呈现计划库中的阶段（如 MR0 的 CF / RRR 可能尚未排期），
     因此这里不再丢弃无日期节点；排期计算只使用有日期的节点。
-    顺序按计划节点 index，保证与「生成计划」中的先后一致。
+    顺序按计划节点 index，保证与「计划库」中的先后一致。
     """
     out = []
     for pos, n in enumerate(nodes or []):

@@ -198,7 +198,7 @@ def create_project_blueprint():
     @bp.route('/api/project/insights', methods=['GET'])
     @login_required_or_guest
     def project_insights():
-        """趋势来自本地快照历史；计划来自当前用户在计划生成器里保存的项目计划。
+        """趋势来自本地快照历史；计划来自当前用户在计划库里保存的项目计划。
 
         overview 是全局缓存，不能混入 per-user 的计划，因此单独返回。
         """

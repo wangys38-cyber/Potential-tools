@@ -4,7 +4,7 @@
 数据契约：
 - 趋势只读 data/project_cache/history/<KEY>/*.json，加上当前 overview 摘要；
   不创建、不推算任何快照里没有的数字。
-- 计划只读计划生成器落库的 plans 表；按期 = 已完成且 Plan 日期不晚于 CWV，
+- 计划只读计划库落库的 plans 表；按期 = 已完成且 Plan 日期不晚于 CWV，
   逾期 = 计划日期已过但状态未完成。
 """
 import glob

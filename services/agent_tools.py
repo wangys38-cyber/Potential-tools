@@ -1527,7 +1527,7 @@ def register_builtin_tools():
     ))
 
     def _get_plan(params, ctx):
-        """读取计划库里某份计划的完整内容（v13.3.42）：把「生成计划」保存的排期整理成邮件/通知正文。"""
+        """读取计划库里某份计划的完整内容（v13.3.42）：把「计划库」保存的排期整理成邮件/通知正文。"""
         import re
         import time
         from routes.plans import list_plans, get_plan
@@ -1541,7 +1541,7 @@ def register_builtin_tools():
         if plan is None:
             plans = list_plans(uid, limit=100)          # 已按 updated_at 倒序：第一个就是最新的
             if not plans:
-                return {'error': '计划库是空的，请先在「生成计划」里创建计划'}
+                return {'error': '计划库是空的，请先在「计划库」里创建计划'}
             kw = str(params.get('keyword') or '').strip().lower()
             key = str(params.get('project_key') or '').strip().upper()
             if kw and not key:
@@ -1625,7 +1625,7 @@ def register_builtin_tools():
 
     tool_registry.register(Tool(
         name='get_plan',
-        description='读取计划库里某份计划的完整节点（节点名/日期/负责人/里程碑/状态），与「生成计划」同一份数据。'
+        description='读取计划库里某份计划的完整节点（节点名/日期/负责人/里程碑/状态），与「计划库」同一份数据。'
                     '不传 plan_id 时按 keyword（项目名或计划名关键词，如 Arceau Lite / ARL / Feature Dev）或 project_key 找，'
                     '同项目有多份计划时返回最近更新的那份。把项目计划整理成邮件 / 通知发出前先调它。',
         parameters={

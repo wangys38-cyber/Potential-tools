@@ -107,7 +107,7 @@ _TOOL_PATH_MAP = {
     '/mttf-dashboard': ('mttf-dashboard', 'MTTF可靠性看板'),
     '/dashboard': ('dashboard', '研发健康度'),
     '/hld': ('hld-generator', 'HLD生成器'),
-    '/plan-generator': ('plan-generator', '计划生成器'),
+    '/plan-generator': ('plan-generator', '计划库'),
     '/project-info': ('project-info', '项目信息收集'),
     '/meeting-minutes': ('meeting-minutes', '会议纪要'),
     '/weekly-report': ('weekly-report', '智能周报'),

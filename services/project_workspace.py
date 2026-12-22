@@ -26,7 +26,7 @@ FRESH_HOURS = {
 }
 SOURCE_LABEL = {
     'snapshot': '项目快照',
-    'plan': '计划生成器',
+    'plan': '计划库',
     'actions': '行动台账',
     'ebl': 'Looker Studio',
 }
@@ -437,7 +437,7 @@ def build_workspace(project_key, user_id=None, today=None):
             'actions_at': actions_as_of,
             'links': [
                 {'label': '项目助手', 'href': '/project-assistant?project=%s' % key},
-                {'label': '计划生成器', 'href': '/plan-generator?project=%s' % key},
+                {'label': '计划库', 'href': '/plan-generator?project=%s' % key},
             ],
         },
         'freshness': freshness,

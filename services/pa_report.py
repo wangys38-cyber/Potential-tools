@@ -2467,11 +2467,11 @@ def _render_daily(ctx):
             # 不再伪造 SQR3a / SQR3b 等旧 Gate：计划库缺失时如实提示，
             # 避免报告里出现与项目当前阶段（如 MR0）不一致的里程碑。
             lines.append(f"| {_cell(dev_stage or '计划未配置')} | — | — | — | "
-                         f"计划库未找到 `{_cell(project_name)}` 计划；请在「生成计划」中创建并保存"
+                         f"计划库未找到 `{_cell(project_name)}` 计划；请在「计划库」中创建并保存"
                          f"（如 {_cell(dev_stage or 'MR0')} 计划）。 |")
             lines.append("")
             lines.append(f"**里程碑判断：** 计划库不可用；当前阶段为 {dev_milestone}，"
-                         f"请先在「生成计划」中保存该阶段计划，再据此评估 gate 准入。")
+                         f"请先在「计划库」中保存该阶段计划，再据此评估 gate 准入。")
         else:
             dev_upper = dev_stage.upper()
             _cur_ms = None
@@ -3642,7 +3642,7 @@ def generate_weekly_report(project_key, reporter="", snap=None):
         lines.append("|---|---|---|---|---|")
         if not _milestones:
             lines.append(f"| {_cell(dev_stage or '计划未配置')} | — | — | — | "
-                         f"计划库未找到 `{_cell(project_name)}` 计划；请在「生成计划」中创建并保存"
+                         f"计划库未找到 `{_cell(project_name)}` 计划；请在「计划库」中创建并保存"
                          f"（如 {_cell(dev_stage or 'MR0')} 计划）。 |")
         for _m in _milestones:
             _planned = _m.get("planned") or "待配置"
@@ -3661,7 +3661,7 @@ def generate_weekly_report(project_key, reporter="", snap=None):
                          f"当前主 gate 为 {dev_milestone}，关闭未关闭 Blocker / Critical 是关键路径。")
         else:
             lines.append(f"**里程碑评估：** 计划库未找到 `{_cell(project_name)}` 计划；"
-                         f"当前阶段为 {dev_milestone}，请先在「生成计划」中保存该阶段计划，再评估 gate 准入。")
+                         f"当前阶段为 {dev_milestone}，请先在「计划库」中保存该阶段计划，再评估 gate 准入。")
     lines.append("")
     lines.append("---")
     lines.append("")

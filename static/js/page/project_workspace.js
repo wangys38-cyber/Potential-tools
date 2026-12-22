@@ -203,7 +203,7 @@
     $('pwPlanBody').innerHTML = '';
     if (!plan || plan.state === 'missing') {
       $('pwPlanMeta').textContent = '这个项目还没有关联计划';
-      $('pwPlanBody').innerHTML = '<p class="pw-empty">在计划生成器里保存一份计划，并把“关联项目”设为 ' +
+      $('pwPlanBody').innerHTML = '<p class="pw-empty">在计划库里保存一份计划，并把“关联项目”设为 ' +
         esc(state.key) + '，这里就会出现节点和达成率。</p>';
       $('pwPlanBasis').textContent = '口径 —';
       $('pwPlanBasis').className = 'pw-basis';

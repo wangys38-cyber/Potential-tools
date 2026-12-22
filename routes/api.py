@@ -2056,13 +2056,13 @@ def create_api_blueprint(base_dir, static_version):
 
                 'name': 'CR 分析 → 修复计划',
 
-                'description': '将 CR 问题分析结果导入计划生成器，自动生成修复排期',
+                'description': '将 CR 问题分析结果导入计划库，自动生成修复排期',
 
                 'steps': [
 
                     {'tool': 'excel-analysis', 'name': 'CR 问题分析', 'action': '上传 Jira Excel 进行分析'},
 
-                    {'tool': 'plan-generator', 'name': '计划生成器', 'action': '导入 CR 数据生成修复计划'},
+                    {'tool': 'plan-generator', 'name': '计划库', 'action': '导入 CR 数据生成修复计划'},
 
                 ],
 
@@ -2102,7 +2102,7 @@ def create_api_blueprint(base_dir, static_version):
 
                     {'tool': 'meeting-minutes', 'name': '会议纪要', 'action': '语音转写 + AI 生成纪要'},
 
-                    {'tool': 'plan-generator', 'name': '计划生成器', 'action': '待办事项自动转入计划节点'},
+                    {'tool': 'plan-generator', 'name': '计划库', 'action': '待办事项自动转入计划节点'},
 
                 ],
 

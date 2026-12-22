@@ -4,7 +4,7 @@
 
 覆盖 CR 缺陷分析、项目状态日报、智能知识库、研发智能体、计划与测试报告、邮件与会议纪要等 20+ 工具页。
 
-[![Version](https://img.shields.io/badge/version-v13.3.44-blue.svg)](https://github.com/wangys38-cyber/Potential-tools)
+[![Version](https://img.shields.io/badge/version-v13.3.45-blue.svg)](https://github.com/wangys38-cyber/Potential-tools)
 [![Python](https://img.shields.io/badge/python-3.13-green.svg)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.x-lightgrey.svg)](https://flask.palletsprojects.com/)
 [![License](https://img.shields.io/badge/license-MIT-orange.svg)](LICENSE)
@@ -17,7 +17,7 @@
 
 - **项目工作台**：`/project/<KEY>` + `/api/project/<KEY>/workspace`；只编排既有健康分、计划与行动台账，不复制算法；未知 Key 明确报错并给候选项目；
 - **四块一页**：Now（健康/趋势/统计/优先 BC）、Plan（模块到期/延期/逾期/下一节点）、Next（3 条动作）、Evidence（来源与时间）；
-- **上下文 SSOT**：项目助手与计划生成器优先读 `?project`，值班台计划行链到项目工作台与带 Key 的计划生成器，运行路径不再默认 EKSANTOS；
+- **上下文 SSOT**：项目助手与计划库优先读 `?project`，值班台计划行链到项目工作台与带 Key 的计划库，运行路径不再默认 EKSANTOS；
 - **区块新鲜度**：快照/计划 24h、行动 7d；`as_of / source / state` 逐块返回，stale 与 missing 分开；
 - **实际完成日**：计划节点支持 `doneDate`，可区分 `actual / plan / mixed` 完成口径；
 - **只读 Copilot**：项目问答注入 workspace 摘要，只引用数字与时间，不执行写操作；
@@ -29,10 +29,10 @@
 
 这一版只修多项目值班台的计划口径与可追性，不重做布局。
 
-- **计划关联有显式入口**：计划 `meta.projectKey` 优先于名称匹配；显式 Key 失效时明确报错，不静默回退；计划生成器新增“关联项目”下拉，旧计划继续兼容名称匹配；
+- **计划关联有显式入口**：计划 `meta.projectKey` 优先于名称匹配；显式 Key 失效时明确报错，不静默回退；计划库新增“关联项目”下拉，旧计划继续兼容名称匹配；
 - **覆盖口径写进首屏**：`/api/project/insights` 返回 `coverage`，KPI 固定显示 `3/7 项目 · 29/35 节点 · 5 逾期`；当前 Pasha Row 为“有计划候选但未分配”，Andes / Harmony / Atlas 为“无计划”，页脚分开说明；
 - **计划摘要可跳转**：第 5 个 KPI 支持点击与键盘跳到计划区；1440×900 首屏完整露出计划标题与覆盖 meta；
-- **计划行可钻取**：每行可进 `项目助手` 或 `计划生成器`，行本身保持静态；
+- **计划行可钻取**：每行可进 `项目助手` 或 `计划库`，行本身保持静态；
 - **移动端密度**：390 计划行 153px、计划区 550px；健康图例 12px；1024 以下 KPI note 自动换行，不撑高五卡；
 - **测试**：新增计划关联 6 条，全量 201 passed；`/health` 200。
 
@@ -232,7 +232,7 @@ Stale/Reopen、动作可执行性与判定一致性、计划库里程碑均有�
 
 ### 其他工具页
 
-- 计划生成器：截图/表格识别项目排期，生成可编辑计划；
+- 计划库：截图/表格识别项目排期，生成可编辑计划；
 - Excel 周报 / 测试报告 / Release Checklist / Bug 趋势；
 - 邮件助手、会议纪要、翻译、Markdown 转 PDF；
 - 数据可视化（ECharts / Three.js 3D 散点、关系网络）；
@@ -363,7 +363,7 @@ Potential-tools/
 - **v10.3.2** — 评分只统计 Bug 单：CSV 加 Issue Type/Priority，快照、老化、明细、AI 全链路过滤；七个项目重建
 - **v10.3.1** — Severity 用 Priority 兜底；Review Invalid / Won't Fix 计为终态；快照 CSV 每项目保留 3 份
 - **v10.3.0** — 健康分三套算法收敛为一套；已解决口径统一；快照生成 106.7s → 31.4s；缓存与 CSV 加上限
-- **v10.2.x** — 全站 45 页 UI 审计（tiny / overflow 基线）、假按钮清零、拖放归属、计划生成器收口
+- **v10.2.x** — 全站 45 页 UI 审计（tiny / overflow 基线）、假按钮清零、拖放归属、计划库收口
 - **v10.1.x** — 交互一致性与性能批次
 - **v10.0.0** — 研发工作台重构：统一导航、暗色系统、页面骨架与站点审计
 - **v9.x** — CR 分析、项目状态助手、智能知识库 v4.0、Agent 平台、暗黑 UI

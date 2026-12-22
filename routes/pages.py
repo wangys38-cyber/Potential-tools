@@ -44,7 +44,7 @@ def create_pages_blueprint(cached_render):
 
     @bp.route('/plan-generator')
     def plan_generator():
-        return cached_render('plan_generator.html', nav_title='软件计划生成器')
+        return cached_render('plan_generator.html', nav_title='计划库')
 
     @bp.route('/bug-trend')
     def bug_trend():

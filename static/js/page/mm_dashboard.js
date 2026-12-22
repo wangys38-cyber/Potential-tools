@@ -307,7 +307,7 @@
       ? '<span class="mmp-plan-actions">' +
           '<a href="' + esc(projectHref) + '" title="打开项目工作台">项目工作台</a>' +
           '<span aria-hidden="true">·</span>' +
-          '<a href="/plan-generator?project=' + esc(encodeURIComponent(key.toUpperCase())) + '" title="打开计划生成器">计划生成器</a>' +
+          '<a href="/plan-generator?project=' + esc(encodeURIComponent(key.toUpperCase())) + '" title="打开计划库">计划库</a>' +
         '</span>'
       : '';
 
@@ -341,7 +341,7 @@
       list.innerHTML = '<div class="mmp-plans-empty">' +
         (state.insightsError
           ? '计划数据读取失败，趋势与健康数据不受影响。'
-          : '还没有关联到项目计划。在计划生成器里选择关联项目后，这里会显示计划。') +
+          : '还没有关联到项目计划。在计划库里选择关联项目后，这里会显示计划。') +
         '</div>';
       unlinked.textContent = state.insightsError ? '' : coverageNote(coverage, projects);
       return;
