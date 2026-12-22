@@ -31,7 +31,11 @@ def _clear_caches():
     ua.clear_cache()
 
 
-def _patch_llm(monkeypatch, replies):
+def _patch_llm(monkeypatch, replies, chunk_size=0):
+    """把统一智能体的 LLM 调用换成脚本回复（同时接管非流式与流式两个入口）。
+
+    chunk_size > 0 时流式入口把回复切成小片吐出，用来测 v13.3.40 的流式 answer 解码。
+    """
     calls = []
 
     def fake_llm(prompt, system=None, temperature=0.3, max_tokens=2000):
@@ -39,7 +43,16 @@ def _patch_llm(monkeypatch, replies):
         idx = min(len(calls) - 1, len(replies) - 1)
         return replies[idx]
 
+    def fake_llm_stream(prompt, system=None, temperature=0.3, max_tokens=2000):
+        text = fake_llm(prompt, system, temperature, max_tokens)
+        if chunk_size and chunk_size > 0:
+            for i in range(0, len(text), chunk_size):
+                yield text[i:i + chunk_size]
+        else:
+            yield text
+
     monkeypatch.setattr('services.ai.knowledge_base.get_llm_response', fake_llm)
+    monkeypatch.setattr('services.ai.knowledge_base.get_llm_stream', fake_llm_stream)
     monkeypatch.setattr(kb_agent, '_all_rows', lambda: list(_ROWS))
     return calls
 

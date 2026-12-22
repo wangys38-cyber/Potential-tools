@@ -1144,40 +1144,59 @@ def ask_stream_route():
                             save_chat_history(user_id, question, _fans)
                             return
                     _agent_answer, _agent_ctx, _agent_steps, _agent_failed = '', [], [], False
-                    try:
-                        for ev in _ua.run_stream(question, user_id=user_id, doc_filter=doc_filter):
-                            et = ev.get('type')
-                            if et == 'status':
-                                yield sse({"type": "status", "stage": ev.get('stage') or 'read',
-                                           "text": ev.get('text') or ''})
-                            elif et == 'tool':
-                                yield sse({"type": "tool", "name": ev.get('name') or '',
-                                           "label": ev.get('label') or '',
-                                           "status": ev.get('status') or 'done'})
-                            elif et == 'confirm':
-                                yield sse({"type": "confirm", "confirm_id": ev.get('confirm_id') or '',
-                                           "tool": ev.get('tool') or '',
-                                           "label": ev.get('label') or '',
-                                           "details": ev.get('details') or ''})
-                            elif et == 'ping':
-                                yield ': ping\n\n'
-                            elif et == 'final':
-                                _agent_answer = ev.get('answer') or ''
-                                _agent_ctx = ev.get('contexts') or []
-                                _agent_steps = ev.get('steps') or []
-                            elif et == 'error':
-                                logger.info('统一智能体失败，退回普通链路: %s', ev.get('error'))
-                                _agent_failed = True
-                    except Exception as _e:
-                        logger.warning('统一智能体异常，退回普通链路: %s', _e)
-                        _agent_failed = True
-                    if _agent_answer and not _agent_failed:
-                        yield sse({"type": "token", "token": _agent_answer})
-                        yield sse({"type": "done", "contexts": _agent_ctx, "citations": [],
-                                   "insufficient": False, "steps": _agent_steps,
-                                   "suggestions": build_suggestions(question, _agent_ctx)})
-                        save_chat_history(user_id, question, _agent_answer)
-                        return
+                    _agent_streamed = False
+                    # v13.3.40：纯文档 / 概念类问答（没有数据类意图）不绕智能体——小模型常常不调工具、
+                    # 白跑两轮 LLM 再回退（实测每题多花 5~6 秒）；直接落到下方知识库 RAG 流式链路。
+                    # 任务请求（发邮件/建计划/记笔记）和要查项目数据的问题才交给智能体循环。
+                    if _is_action or _ua.needs_tool_agent(question):
+                        try:
+                            for ev in _ua.run_stream(question, user_id=user_id, doc_filter=doc_filter):
+                                et = ev.get('type')
+                                if et == 'status':
+                                    yield sse({"type": "status", "stage": ev.get('stage') or 'read',
+                                               "text": ev.get('text') or ''})
+                                elif et == 'token':
+                                    _tok = ev.get('token') or ''
+                                    if _tok:
+                                        _agent_streamed = True
+                                        yield sse({"type": "token", "token": _tok})
+                                elif et == 'tool':
+                                    yield sse({"type": "tool", "name": ev.get('name') or '',
+                                               "label": ev.get('label') or '',
+                                               "status": ev.get('status') or 'done'})
+                                elif et == 'confirm':
+                                    yield sse({"type": "confirm", "confirm_id": ev.get('confirm_id') or '',
+                                               "tool": ev.get('tool') or '',
+                                               "label": ev.get('label') or '',
+                                               "details": ev.get('details') or ''})
+                                elif et == 'ping':
+                                    yield ': ping\n\n'
+                                elif et == 'final':
+                                    _agent_answer = ev.get('answer') or ''
+                                    _agent_ctx = ev.get('contexts') or []
+                                    _agent_steps = ev.get('steps') or []
+                                elif et == 'error':
+                                    logger.info('统一智能体失败，退回普通链路: %s', ev.get('error'))
+                                    _agent_failed = True
+                        except Exception as _e:
+                            logger.warning('统一智能体异常，退回普通链路: %s', _e)
+                            _agent_failed = True
+                        if _agent_answer and not _agent_failed:
+                            if not _agent_streamed:
+                                yield sse({"type": "token", "token": _agent_answer})
+                            yield sse({"type": "done", "contexts": _agent_ctx, "citations": [],
+                                       "insufficient": False, "steps": _agent_steps,
+                                       "suggestions": build_suggestions(question, _agent_ctx)})
+                            save_chat_history(user_id, question, _agent_answer)
+                            return
+                        if _agent_streamed:
+                            # 正文已经边生成边发给前端了：不能再回退到普通链路重答一遍（界面会追加第二段回答）
+                            yield sse({"type": "done", "contexts": _agent_ctx, "citations": [],
+                                       "insufficient": False, "steps": _agent_steps,
+                                       "suggestions": build_suggestions(question, _agent_ctx)})
+                            return
+                    else:
+                        logger.debug('纯文档问答跳过统一智能体，直接走知识库 RAG: %s', question[:40])
 
             # 全项目状态 / PPT：确定性汇总，绕开单项目检索与五维模板
             if _wants_all_projects(question):

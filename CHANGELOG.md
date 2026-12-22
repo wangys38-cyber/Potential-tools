@@ -1,5 +1,15 @@
 # Potential-tools 更新日志
 
+## v13.3.40 (2026-12-22)
+
+### 统一智能体提速：普通文档问答不再空跑智能体（省 5~6 秒）+ final 回答边生成边出字
+
+- 根因 1（白跑两轮）：`Santos 的闹钟功能是怎么设计的` 这类普通文档 / 概念问答，走统一智能体后小模型两轮都直接给 final、不调任何工具（日志「统一智能体未调用任何工具，转默认问答链路」），实测 0→5.89s 全浪费，回退后首字 9.01s；同一问题直接走普通 RAG 首字仅 3.18s
+- 新增 `unified_agent.needs_tool_agent(question)`：非任务类问题只有预判要查项目数据（`kb_agent._intent_hint` 命中工具，或措辞含标签 / 稳定性 / CR / bug / blocker / 进度 / 报告 / 趋势 / 评估 / 风险等；英文关键词按整词匹配，`cr` 不误伤 describe / screen）才进智能体循环；否则路由直接落到下方知识库 RAG 流式链路
+- 根因 2（整段憋着）：统一智能体 `final` 回答原来是一次性生成完才作为一个 token 发给前端，界面要等整段结束才出字（流式语音播报也跟着等）。新增 `_AnswerSniffer`：用 `get_llm_stream` 流式调用模型，从 JSON 里增量抠出 `"answer"` 字段并按 JSON 规则解码（`\n` `\"` `\uXXXX` / emoji 代理对 / 跨 chunk 截断的转义都处理；工具调用轮次没有该字段则无输出）
+- `run_stream` 仅在已拿到工具结果后开启流式 token 事件（首轮被 nudge 重答 / 交回普通链路的 final 不会先闪出来）；历史存在时 `max_tokens` 1400→2200；JSON 被截断但正文已流出的以已输出正文收口，不再重试整段
+- 路由 `ask-stream` 的 agent 分支：转发 `token` 事件（前端流式追加 + 流式 TTS 直接生效）；已流式输出时不再整段补发 `final`，也不再在末尾报错时回退普通链路（避免回答追加第二遍）
+- 测试：新增 `tests/test_agent_stream.py` 9 条（sniffer 转义 / 代理对 / 逐字符喂 / thought 内伪答案不误取、needs_tool_agent 门控、流式 token 拼回正文、首轮流式抑制、截断收口、路由转发不重复 / 流式失败不回退 / 纯文档跳过智能体）；`tests/test_unified_agent.py` 的 `_patch_llm` 同时接管 `get_llm_stream`；全量 pytest 通过
 ## v13.3.39 (2026-12-22)
 
 ### 检索提速：整库 chunk 快照缓存，单次检索 0.8s → ~0.05s

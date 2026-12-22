@@ -5,7 +5,7 @@
     from version import APP_VERSION
 发布时只改这里，并同步 CHANGELOG.md / ROADMAP_12.0.md。
 """
-APP_VERSION = '13.3.39'
+APP_VERSION = '13.3.40'
 
 
 def version_label(prefix='v'):

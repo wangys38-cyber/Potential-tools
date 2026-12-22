@@ -204,6 +204,36 @@ def has_action_intent(question: str) -> bool:
     return bool(detect_action_intent(question))
 
 
+# ==================== 纯问答是否需要进智能体循环 ====================
+# v13.3.40：实测普通文档 / 概念类问题交给智能体后，小模型两轮都直接给 final、不调任何工具
+# （日志「统一智能体未调用任何工具，转默认问答链路」），每题白花 5~6 秒才回退到知识库 RAG。
+# 没有数据类意图的纯问答直接走知识库 RAG 流式链路；要查项目数据 / 标签 / 报告 / 风险评估
+# 这类问题的才交给智能体循环去选工具。
+_AGENT_INTENT_CN = (
+    '标签', '未解决', '已解决', '解决率', '解决情况', '健康分', '评估', '风险', '周报', '日报',
+    '报告', '计划库', '排名', '趋势', '新增', '稳定性', '死机', '重启', '冻屏', '黑屏', '崩溃',
+    '闪退', '卡死', '进度', '完成度', '里程碑', '续航', '可用天数', '有哪些计划',
+)
+# 英文关键词按整词匹配（'cr' 不能误伤 describe / screen 这类普通单词）
+_AGENT_INTENT_EN_RE = re.compile(
+    r'\b(cr|crs|bug|bugs|ebl|dou|label|labels|blocker|blockers|critical|bringup|roster)\b')
+
+
+def needs_tool_agent(question: str) -> bool:
+    """非任务类纯问答是否值得进智能体循环：预判要调数据工具，或措辞属于数据类问题。"""
+    try:
+        hint = kb_agent._intent_hint(question) or {}
+    except Exception as exc:
+        logger.debug('统一智能体意图预判失败: %s', exc)
+        hint = {}
+    if hint.get('tools'):
+        return True
+    ql = (question or '').lower()
+    if _AGENT_INTENT_EN_RE.search(ql):
+        return True
+    return any(k in ql for k in _AGENT_INTENT_CN)
+
+
 # ==================== 工具说明（给模型的提示词） ====================
 def _kb_tool_lines() -> List[str]:
     out = []
@@ -446,6 +476,101 @@ def _clip_action(text: str) -> str:
     if len(s) > _ACTION_OBS_LIMIT:
         s = s[:_ACTION_OBS_LIMIT] + '…（已截断）'
     return s
+
+
+class _AnswerSniffer:
+    """从流式输出的 JSON 文本里增量抠出 "answer" 字符串（v13.3.40）。
+
+    统一智能体每轮都让模型输出一个 JSON（工具调用或 final 回答）。final 的正文在
+    "answer" 字段里：看到 `"answer": "` 之后，把后续每个 chunk 按 JSON 字符串规则
+    逐字符解码成纯文本，交给前端逐段显示（前端语音播报也会跟着句子读，不用等整段生成完）。
+    工具调用那几轮没有 answer 字段，什么都不会产出。转义（\\n、\\"、\\uXXXX）被 chunk
+    切断时留在缓冲里等下一块；遇到未转义的闭合引号就结束，之后的内容一律忽略。
+    """
+
+    _KEY = re.compile(r'"answer"\s*:\s*"')
+    _ESC = {'"': '"', '\\': '\\', '/': '/', 'b': '\b', 'f': '\f', 'n': '\n', 'r': '\r', 't': '\t'}
+
+    def __init__(self) -> None:
+        self._head = ''        # 还没出现 "answer" 字段之前的缓冲
+        self._buf = ''         # answer 字符串里尚未解码的内容
+        self._started = False
+        self._done = False
+        self._parts: List[str] = []
+
+    def feed(self, chunk: str) -> str:
+        if not chunk or self._done:
+            return ''
+        if not self._started:
+            self._head += chunk
+            m = self._KEY.search(self._head)
+            if not m:
+                # 不是 final（或不是 answer 字段）：留一小段尾巴即可，别无限攒
+                if len(self._head) > 4000:
+                    self._head = self._head[-200:]
+                return ''
+            self._buf = self._head[m.end():]
+            self._head = ''
+            self._started = True
+        else:
+            self._buf += chunk
+        out = self._decode()
+        if out:
+            self._parts.append(out)
+        return out
+
+    def _decode(self) -> str:
+        s = self._buf
+        i, n = 0, len(s)
+        out: List[str] = []
+        while i < n:
+            ch = s[i]
+            if ch == '"':                       # answer 字符串结束
+                self._done = True
+                i += 1
+                break
+            if ch != '\\':
+                out.append(ch)
+                i += 1
+                continue
+            if i + 1 >= n:
+                break                           # 转义被 chunk 切断，等下一块
+            nxt = s[i + 1]
+            if nxt == 'u':
+                if i + 6 > n:
+                    break
+                try:
+                    code = int(s[i + 2:i + 6], 16)
+                except ValueError:
+                    out.append(s[i:i + 6])
+                    i += 6
+                    continue
+                if 0xD800 <= code <= 0xDBFF:    # 高代理：等低 16 位一起解成完整字符（emoji 等）
+                    if i + 12 > n:
+                        break
+                    low = 0
+                    if s[i + 6:i + 8] == '\\u':
+                        try:
+                            low = int(s[i + 8:i + 12], 16)
+                        except ValueError:
+                            low = 0
+                    if 0xDC00 <= low <= 0xDFFF:
+                        out.append(chr(0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00)))
+                        i += 12
+                        continue
+                    out.append(chr(code))
+                    i += 6
+                    continue
+                out.append(chr(code))
+                i += 6
+                continue
+            out.append(self._ESC.get(nxt, nxt))
+            i += 2
+        self._buf = s[i:]
+        return ''.join(out)
+
+    def full_text(self) -> str:
+        return ''.join(self._parts)
 
 
 def _await_confirm(action: str, args: Dict[str, Any], user_id: Any, label: str):
@@ -962,7 +1087,7 @@ def _build_hint_line(hint: Dict[str, Any], action_kinds: List[str]) -> str:
 def run_stream(question: str, user_id: int = 1, doc_filter: Optional[List[str]] = None,
                max_steps: int = MAX_STEPS):
     """执行一次统一智能体请求，yield 事件字典（见模块 docstring）。"""
-    from services.ai.knowledge_base import get_llm_response, _is_llm_error_text
+    from services.ai.knowledge_base import get_llm_response, get_llm_stream, _is_llm_error_text
 
     question = (question or '').strip()
     if not question:
@@ -1024,18 +1149,44 @@ def run_stream(question: str, user_id: int = 1, doc_filter: Optional[List[str]] 
         prompt = kb_agent._build_prompt(question, history, extra=nudge,
                                         hint='' if history else hint_line)
         nudge = ''
-        raw = _call(prompt)
+        # v13.3.40：final 回答边生成边出字（前端 + 流式语音播报都能跟着读）。
+        # 只有已经拿到工具结果（history 非空）之后才允许流式：第一轮（还没调工具）的 final 会被
+        # nudge 重答，或者直接交回路由走普通 RAG 链路，先流出去就成了「被否决的回答」。
+        allow_stream = bool(history)
+        sniffer = _AnswerSniffer()
+        chunks: List[str] = []
+        llm_calls += 1
+        try:
+            for _chunk in get_llm_stream(prompt, system=system, temperature=0.1,
+                                         max_tokens=(2200 if history else 1400)):
+                if not _chunk:
+                    continue
+                chunks.append(_chunk)
+                if allow_stream:
+                    _piece = sniffer.feed(_chunk)
+                    if _piece:
+                        yield {'type': 'token', 'token': _piece}
+        except Exception as exc:
+            logger.debug('统一智能体流式调用异常，退回整段调用: %s', exc)
+            chunks = [_call(prompt)]
+        raw = ''.join(chunks)
+        streamed_text = sniffer.full_text().strip() if allow_stream else ''
         if _is_llm_error_text(raw):
             yield {'type': 'error', 'error': raw.strip()}
             return
         obj = kb_agent._parse_action(raw)
         if obj is None:
-            raw2 = _call(prompt + '\n\n注意：你上次的输出不是合法 JSON 对象，'
-                                  '这次只输出一个 JSON，例如 {"thought":"...","action":"final","answer":"..."}')
-            if _is_llm_error_text(raw2):
-                yield {'type': 'error', 'error': raw2.strip()}
-                return
-            obj = kb_agent._parse_action(raw2)
+            if streamed_text:
+                # JSON 被截断 / 转义没收尾，但 answer 正文已经边生成边发给前端了：以已输出正文收口
+                logger.info('统一智能体流式输出 JSON 不完整，按已输出正文收口（%d 字）', len(streamed_text))
+                obj = {'action': 'final', 'answer': streamed_text}
+            else:
+                raw2 = _call(prompt + '\n\n注意：你上次的输出不是合法 JSON 对象，'
+                                      '这次只输出一个 JSON，例如 {"thought":"...","action":"final","answer":"..."}')
+                if _is_llm_error_text(raw2):
+                    yield {'type': 'error', 'error': raw2.strip()}
+                    return
+                obj = kb_agent._parse_action(raw2)
         if obj is None:
             if history:
                 answer = '我查到了以下数据，但整理回答时出错了，原始结果如下：\n\n' + '\n\n'.join(history)
@@ -1065,8 +1216,13 @@ def run_stream(question: str, user_id: int = 1, doc_filter: Optional[List[str]] 
                 continue
             answer = ans
             if history and kb_agent._looks_bad_answer(answer):
-                logger.info('统一智能体 final 文本异常，改为重新汇总: %r', answer[:40])
-                answer = ''
+                if streamed_text:
+                    # 正文已经在界面上流式输出了（收不回），改成另一段重答只会重复，保留已输出内容
+                    logger.info('统一智能体 final 文本疑似异常但已流式输出，保留: %r', answer[:40])
+                    answer = streamed_text
+                else:
+                    logger.info('统一智能体 final 文本异常，改为重新汇总: %r', answer[:40])
+                    answer = ''
             break
 
         known = action in _KB_TOOL_NAMES or action in _EXPOSED_AGENT_TOOLS
