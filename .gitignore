@@ -165,3 +165,4 @@ data/mobile_token.json
 data/mobile_tunnel.json
 data/known_hosts_lhr
 bin/
+data/desktop_window_state.json
