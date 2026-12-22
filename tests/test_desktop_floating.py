@@ -102,11 +102,13 @@ def test_floating_glass_theme_v1343():
         html = f.read()
     # 磨砂玻璃面板 + 圆角 + 细亮边 + 内高光 + 投影
     assert 'html.pt-floating:not(.pt-mobile) .kb-shell {' in html
-    assert 'backdrop-filter: blur(36px) saturate(180%)' in html
-    assert 'background: rgba(255,255,255,.52)' in html
+    assert 'background: rgba(255,255,255,.60)' in html
     assert 'border-radius: 24px' in html
     assert 'inset 0 1px 0 rgba(255,255,255,.95)' in html
     assert '0 24px 56px rgba(31,41,82,.20)' in html
+    # v13.4.4：WebView2 是软件渲染（--disable-gpu），大面积 backdrop-filter 实时模糊会卡死窗口，禁止再引入
+    assert 'backdrop-filter: blur' not in html
+    assert 'background-attachment: fixed' not in html
     # macOS 三点标题栏 + 居中标题
     for cls in ('pt-float-lights', 'pt-float-close', 'pt-float-min', 'pt-float-max'):
         assert cls in html

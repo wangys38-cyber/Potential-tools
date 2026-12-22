@@ -805,7 +805,6 @@
                 radial-gradient(110% 95% at 88% 96%, #d6c4ff 0%, rgba(214,196,255,0) 60%),
                 radial-gradient(95% 85% at 6% 94%, #bdf0df 0%, rgba(189,240,223,0) 56%),
                 linear-gradient(160deg, #f7f9fe 0%, #e7ecf8 100%);
-            background-attachment: fixed;
             color: #1d1d1f;
         }
         /* 标题栏：透明浮在壁纸上，左侧 macOS 红黄绿三点，中间居中标题，右侧置顶 */
@@ -851,9 +850,7 @@
             position: fixed; top: 46px; left: 12px; right: 12px; bottom: 12px;
             height: auto; margin: 0; overflow: hidden; box-sizing: border-box;
             border-radius: 24px;
-            background: rgba(255,255,255,.52);
-            -webkit-backdrop-filter: blur(36px) saturate(180%);
-            backdrop-filter: blur(36px) saturate(180%);
+            background: rgba(255,255,255,.60);
             border: 1px solid rgba(255,255,255,.74);
             box-shadow:
                 0 24px 56px rgba(31,41,82,.20),
@@ -905,7 +902,7 @@
         html.pt-floating:not(.pt-mobile) .kb-feedback { flex-wrap: wrap; gap: 6px; margin-top: 10px; }
         html.pt-floating:not(.pt-mobile) .kb-fb-btn {
             height: 26px; padding: 0 10px; border-radius: 13px;
-            border: 1px solid rgba(255,255,255,.86); background: rgba(255,255,255,.52); color: #4a5160;
+            border: 1px solid rgba(255,255,255,.86); background: rgba(255,255,255,.60); color: #4a5160;
             font-size: 12px; box-shadow: 0 1px 2px rgba(31,41,82,.06);
             transition: color .15s, background-color .15s, border-color .15s;
         }
@@ -934,13 +931,12 @@
         html.pt-floating:not(.pt-mobile) .kb-srctag { color: #5c6370; background: rgba(0,0,0,.05); }
         html.pt-floating:not(.pt-mobile) .kb-context { background: rgba(255,255,255,.45); border-left-color: rgba(60,60,67,.18); color: #6e6e73; }
         html.pt-floating:not(.pt-mobile) .kb-context-title { color: #4a5160; }
-        html.pt-floating:not(.pt-mobile) #kbCiteTip { background: rgba(255,255,255,.88); border: 1px solid rgba(255,255,255,.92); color: #2c313a; box-shadow: 0 12px 32px rgba(31,41,82,.18); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); }
+        html.pt-floating:not(.pt-mobile) #kbCiteTip { background: rgba(255,255,255,.88); border: 1px solid rgba(255,255,255,.92); color: #2c313a; box-shadow: 0 12px 32px rgba(31,41,82,.18); }
         html.pt-floating:not(.pt-mobile) #kbCiteTip .t { color: #6e6e73; }
         /* 来源侧栏：浅色磨砂抽屉 */
         html.pt-floating:not(.pt-mobile) .kb-src {
             top: 46px; border-left: 1px solid rgba(255,255,255,.8); border-radius: 24px 0 0 24px;
-            background: rgba(255,255,255,.82);
-            -webkit-backdrop-filter: blur(30px) saturate(170%); backdrop-filter: blur(30px) saturate(170%);
+            background: rgba(255,255,255,.88);
             box-shadow: -12px 0 32px rgba(31,41,82,.12);
         }
         html.pt-floating:not(.pt-mobile) .kb-src-head { border-bottom-color: rgba(60,60,67,.08); }
@@ -984,8 +980,7 @@
         html.pt-floating:not(.pt-mobile) .kb-inputbar { padding: 8px 0 4px; flex: 0 0 auto; }
         html.pt-floating:not(.pt-mobile) .kb-composer {
             padding: 5px 6px 5px 8px; border-radius: 22px; gap: 2px;
-            background: rgba(255,255,255,.72);
-            -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%);
+            background: rgba(255,255,255,.78);
             border: 1px solid rgba(255,255,255,.92);
             box-shadow: 0 8px 22px rgba(31,41,82,.13), 0 1px 3px rgba(31,41,82,.06), inset 0 1px 0 rgba(255,255,255,.98);
             transition: border-color .16s, box-shadow .16s;
@@ -1033,20 +1028,7 @@
                 radial-gradient(110% 95% at 88% 96%, #d6c4ff 0%, rgba(214,196,255,0) 60%),
                 radial-gradient(95% 85% at 6% 94%, #bdf0df 0%, rgba(189,240,223,0) 56%),
                 linear-gradient(160deg, #f7f9fe 0%, #e7ecf8 100%) !important;
-            background-attachment: fixed !important;
             color: #1d1d1f !important;
-        }
-        html.pt-floating:not(.pt-mobile) .kb-shell {
-            -webkit-backdrop-filter: blur(36px) saturate(180%) !important;
-            backdrop-filter: blur(36px) saturate(180%) !important;
-        }
-        html.pt-floating:not(.pt-mobile) .kb-composer {
-            -webkit-backdrop-filter: blur(20px) saturate(160%) !important;
-            backdrop-filter: blur(20px) saturate(160%) !important;
-        }
-        html.pt-floating:not(.pt-mobile) .kb-src {
-            -webkit-backdrop-filter: blur(30px) saturate(170%) !important;
-            backdrop-filter: blur(30px) saturate(170%) !important;
         }
         /* 全站暗黑收口里 `[class*="title"]:not()...` 权重很高且带 text-fill-color，这里用更高权重把标题改回深色 */
         html.pt-floating:not(.pt-mobile) body span.pt-float-title[class*="title"],

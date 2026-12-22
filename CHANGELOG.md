@@ -1,5 +1,13 @@
 # Potential-tools 更新日志
 
+## v13.4.4 (2026-12-22)
+
+### 修复：悬浮窗点击后卡死无响应
+
+- 根因：悬浮窗 WebView2 为省内存用软件渲染（`--disable-gpu --in-process-gpu`），v13.4.3 玻璃主题里大面积 `backdrop-filter: blur(36px)` 与整页 `background-attachment: fixed` 渐变在软件合成下每帧重算模糊，点击/聚焦触发重绘就把渲染进程卡死
+- 修复：去掉全部 `backdrop-filter` 与 `background-attachment: fixed`，改用提高不透明度的半透明白面板（.60 / .78 / .88）+ 细亮边 + 内高光 + 柔和投影保持玻璃质感（壁纸是平滑渐变，无模糊观感几乎一致）
+- 测试：`tests/test_desktop_floating.py` 增加禁止 `backdrop-filter: blur` 与 `background-attachment: fixed` 回归断言
+
 ## v13.4.3 (2026-12-22)
 
 ### 悬浮窗 UI 重设计：macOS 浅色玻璃风（glassmorphism）
