@@ -1516,6 +1516,120 @@ def register_builtin_tools():
         category='project'
     ))
 
+    def _get_plan(params, ctx):
+        """读取计划库里某份计划的完整内容（v13.3.42）：把「生成计划」保存的排期整理成邮件/通知正文。"""
+        import re
+        import time
+        from routes.plans import list_plans, get_plan
+        uid = (ctx.data or {}).get('user_id')
+        if not uid:
+            return {'error': '未登录，无法读取计划库'}
+        pid = str(params.get('plan_id') or '').strip()
+        plan = get_plan(uid, pid) if pid else None
+        if pid and not plan:
+            return {'error': '计划库里没有 id=%s 的计划' % pid}
+        if plan is None:
+            plans = list_plans(uid, limit=100)          # 已按 updated_at 倒序：第一个就是最新的
+            if not plans:
+                return {'error': '计划库是空的，请先在「生成计划」里创建计划'}
+            kw = str(params.get('keyword') or '').strip().lower()
+            key = str(params.get('project_key') or '').strip().upper()
+            if kw and not key:
+                # 关键词是项目名（如 Arceau Lite）时先归一成项目 key（EKARCEAULT）
+                try:
+                    from services import kb_agent
+                    key = (kb_agent._intent_hint(kw).get('key') or '').upper()
+                except Exception:
+                    key = ''
+                if not key and kw.upper().startswith('EK'):
+                    key = kw.upper()
+            if kw or key:
+                kw_flat = kw.replace(' ', '')
+
+                def _blob(p):
+                    meta = p.get('meta') or {}
+                    return ' '.join([str(p.get('projectName') or ''), str(p.get('projectType') or ''),
+                                     str(meta.get('projectKey') or ''), str(meta.get('note') or '')]).lower()
+
+                def _name_blob(p):
+                    # 不含项目 key：按名称词筛计划时，别让 EKARCEAULT 里的 'arceau' 把所有 ARL 计划都算命中
+                    meta = p.get('meta') or {}
+                    return ' '.join([str(p.get('projectName') or ''), str(p.get('projectType') or ''),
+                                     str(meta.get('note') or '')]).lower()
+
+                # ① 关键词直接命中（计划名 / 项目 key / 备注）优先——「bring up」要能挑到 Bring up 计划
+                matched = [p for p in plans
+                           if kw and (kw in _blob(p) or (kw_flat and kw_flat in _blob(p).replace(' ', '')))]
+                # ② 否则按项目 key 匹配（「Arceau Lite」先归一成 EKARCEAULT）
+                if not matched and key:
+                    base = [p for p in plans
+                            if str((p.get('meta') or {}).get('projectKey') or '').upper() == key]
+                    toks = [t for t in re.split(r'[\s/（()），,]+', kw) if len(t) >= 3] if kw else []
+                    if toks and base:
+                        sub = [p for p in base if any(t in _name_blob(p) for t in toks)]
+                        if sub:
+                            base = sub
+                    matched = base
+                if not matched:
+                    return {'error': '计划库里没找到匹配「%s」的计划' % (kw or key),
+                            'available': ['%s（%s）' % (p.get('projectName') or '',
+                                                        (p.get('meta') or {}).get('projectKey') or '-')
+                                          for p in plans[:10]]}
+                plan = matched[0]          # list_plans 已按 updated_at 倒序 → 第一个就是最新的
+            else:
+                plan = plans[0]
+        nodes = plan.get('nodes') or []
+        meta = plan.get('meta') or {}
+        dates = [str(n.get('date') or n.get('planDate') or '') for n in nodes
+                 if (n.get('date') or n.get('planDate'))]
+        upd = plan.get('updatedAt') or 0
+        return {
+            'plan_id': plan.get('id') or '',
+            'name': plan.get('projectName') or '',
+            'project_key': meta.get('projectKey') or '',
+            'project_type': plan.get('projectType') or '',
+            'start_date': plan.get('startDate') or (min(dates) if dates else ''),
+            'end_date': max(dates) if dates else '',
+            'updated_at': time.strftime('%Y-%m-%d %H:%M', time.localtime(upd)) if upd else '',
+            'note': meta.get('note') or '',
+            'node_count': len(nodes),
+            'milestones': [{'name': n.get('name') or '',
+                            'date': n.get('date') or n.get('planDate') or '',
+                            'status': n.get('status') or ''}
+                           for n in nodes if n.get('isMilestone')],
+            'nodes': [{
+                'index': n.get('index'),
+                'name': n.get('name') or '',
+                'category': n.get('category') or '',
+                'date': n.get('date') or '',
+                'plan_date': n.get('planDate') or '',
+                'cwv_date': n.get('cwvDate') or '',
+                'owner': n.get('owner') or '',
+                'duration': n.get('duration') or 0,
+                'is_milestone': bool(n.get('isMilestone')),
+                'status': n.get('status') or '',
+                'note': str(n.get('note') or '')[:120],
+            } for n in nodes[:150]],
+            'url': '/plan-generator',
+        }
+
+    tool_registry.register(Tool(
+        name='get_plan',
+        description='读取计划库里某份计划的完整节点（节点名/日期/负责人/里程碑/状态），与「生成计划」同一份数据。'
+                    '不传 plan_id 时按 keyword（项目名或计划名关键词，如 Arceau Lite / ARL / Feature Dev）或 project_key 找，'
+                    '同项目有多份计划时返回最近更新的那份。把项目计划整理成邮件 / 通知发出前先调它。',
+        parameters={
+            'type': 'object',
+            'properties': {
+                'plan_id': {'type': 'string', 'description': '计划 id（已知时直接传）'},
+                'keyword': {'type': 'string', 'description': '项目名或计划名关键词，如 Arceau Lite / ARL / Bring up'},
+                'project_key': {'type': 'string', 'description': '项目 key，如 EKARCEAULT'},
+            }
+        },
+        handler=_get_plan,
+        category='project'
+    ))
+
     logger.info(f"Agent内置工具注册完成，共 {len(tool_registry.list_tools())} 个工具")
 
 

@@ -1,5 +1,16 @@
 # Potential-tools 更新日志
 
+## v13.3.42 (2026-12-22)
+
+### 发计划邮件：从「生成计划」计划库取项目计划，整理成 Markdown 正文发给通讯录里的人
+
+- 场景：「发个邮件告诉丰华，Arceau Lite 的新的项目计划，整理发给丰华」——原来发邮件补跑只认 CR / 稳定性 / 进度 / 文档数据，正文取不到「生成计划」保存的计划（计划在 plans 表，不在 CR 快照里）
+- 新增 agent 工具 `get_plan`（`services/agent_tools.py`，接入统一智能体工具清单）：读取计划库某份计划的完整节点（节点名 / 类别 / 日期 / 负责人 / 里程碑 / 状态 / 备注）；不传 plan_id 时按 keyword（项目名先归一成项目 key，如 Arceau Lite → EKARCEAULT；也可点计划名关键词如 Bring up）或 project_key 找，同项目多份取最近更新的那份；模型主动调用时把结果直接转成 Markdown 表再喂回（省 token、好抄进正文）
+- `_force_action` 发邮件分支新增「计划邮件」判定（`_wants_plan_email`：问句含 计划 / 排期 / 里程碑 / plan 且不含 CR / 稳定性 / 进度 / EBL / 周报 等数据词）：按项目 key 从计划库取最近更新的计划 → `_format_plan_markdown` 整理成「概要 + 关键计划周期 + 关键里程碑表 + 全部节点表」Markdown → 照常弹确认卡 → 本机 Outlook 发送；计划库里没有该项目计划时明确提示「没有发送，请先在生成计划里保存」，不会误发 CR 快照
+- 收件人仍走通讯录解析：「丰华」按拼音命中 杨丰华 yangfh@motorola.com；行动意图识别补充「把 XXX 发给 / 转给 某人」口语说法（省略「邮件」二字也能识别为发邮件任务）
+- 系统提示词新增规则：把项目计划 / 排期发出去先 get_plan 再 send_email
+- 测试：新增 `tests/test_plan_email.py` 8 条（计划邮件判定 7 组、get_plan 取最新 / 点名 / plan_id / 找不到、真实流程「发个邮件告诉丰华…」确认卡含计划名与节点、同意后发出正文含里程碑表 + 全部节点表 + 状态中文、计划缺失时明确提示且不调用发送）；全量 pytest 通过
+- 实数据预演：pl_eab3e34b81「Feature Dev Plan（ARL CP0-CP2）」（EKARCEAULT，26 节点 / 3 里程碑，更新 2026-12-22 12:15）→ 正文 3945 字，主题「Arceau_lite 项目计划：Feature Dev Plan（ARL CP0-CP2） - 2026-12-22」，收件人 杨丰华 yangfh@motorola.com
 ## v13.3.41 (2026-12-22)
 
 ### 智能体再提速：纯问答不再进智能体循环（风险评估等题省 7~8 秒）+ 系统提示词瘦身 22% + 反问误伤修复

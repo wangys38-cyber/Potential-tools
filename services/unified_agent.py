@@ -50,6 +50,7 @@ _EXPOSED_AGENT_TOOLS = (
     'generate_weekly_report',
     'create_plan',
     'list_plans',
+    'get_plan',
     'create_note',
     'send_email',
     'search_email_contacts',
@@ -74,6 +75,7 @@ TOOL_LABELS = {
     'generate_weekly_report': '生成项目周报',
     'create_plan': '生成并保存计划',
     'list_plans': '查看计划库',
+    'get_plan': '读取项目计划',
     'create_note': '写入牛马笔记',
     'send_email': '发送邮件',
     'search_email_contacts': '查邮件通讯录',
@@ -174,9 +176,11 @@ def detect_action_intent(question: str) -> List[str]:
 
     # 1) 发邮件：说「发 / 发送 / 寄 / 抄送 … 邮件」或「邮件发给 / 发到 …」或「发我邮箱」
     #    或「发送日报 / 把周报发我邮箱」（报告邮件走定时任务同口径）
+    #    或「把 XXX 发给 / 转给 <某人>」（口语常省略「邮件」二字，如「把新项目计划发给丰华」）
     if (re.search(r'(发|发送|寄|抄送|转).{0,8}(邮件|mail|email)', ql)
             or re.search(r'(邮件|mail|email).{0,8}(发给|发到|发送|寄给|抄送)', ql)
             or ('邮箱' in ql and re.search(r'(发|寄|送|抄|转).{0,4}(给|到|我|咱)', ql))
+            or re.search(r'(发给|发送给|转发给|转给|抄送给)\s*[\u4e00-\u9fa5A-Za-z·]{2,10}', ql)
             or detect_report_request(q)):
         kinds.append('email')
 
@@ -279,6 +283,7 @@ _SYSTEM_TMPL = """你是「项目智能体」：项目团队的统一入口，�
 二、任务请求（发邮件、生成计划、记笔记、发飞书、建 CR）：必须真的调用对应任务工具做完再 final 汇报，不能只说「我可以帮你发」：
 - send_email：先用查询工具取内容再发；body 写成可直接发出的 Markdown 正文（首行结论 + 表格 / 明细），subject 写清项目与内容。收件人是人名 / 昵称 / 「我」时先用 search_email_contacts 查通讯录（或直接把姓名填进 to，系统自动解析同音字）；查不到不要编造邮箱，final 告诉用户没找到。body 省略时用最近一次查询 / 报告结果。
 - create_plan：节点名、工期、日期、负责人逐条照抄进 nodes（禁止「节点 1」占位），或原文放 text 由服务端解析；一次任务只调一次。
+- 把项目计划 / 排期发出去（如「把 Arceau Lite 的新项目计划发给 XX」）：先用 get_plan（keyword 填项目名或项目 key，缺省取该项目最新计划；plan_id 已知直接传）取计划库里的完整节点，再调 send_email 把里程碑表和全部节点表整理进 body。
 - create_note：title 写清楚，content 写完整正文。send_feishu_notification：title + content（Markdown）。create_cr：summary 必填，project_key 取上下文。
 - 需确认的工具系统会自动弹确认框，不用在回答里问「要不要执行」；结果写着用户已取消就如实告知已取消。
 
@@ -635,6 +640,103 @@ def _topic_for(question: str) -> str:
     return '项目状态摘要'
 
 
+# ==================== 计划库 → 邮件正文（v13.3.42） ====================
+# 「把 Arceau Lite 的新项目计划整理一下发给丰华」：计划内容不在 CR 快照里，而在「生成计划」
+# 保存的计划库（plans 表，与 /plan-generator 同一份数据）。按项目 key 取最近更新的那份计划，
+# 整理成「概要 + 关键里程碑表 + 全部节点表」的 Markdown 正文再走确认 → 本机 Outlook 发送。
+_PLAN_WORD_RE = re.compile(r'计划|排期|里程碑|roadmap|\bplan\b', re.I)
+_PLAN_NEG_WORDS = ('cr', 'bug', '缺陷', '稳定性', '死机', '重启', '冻屏', '崩溃', '闪退', '趋势', '新增',
+                   '解决率', '健康分', '进度', '完成度', 'ebl', 'dou', '续航', '可用天数', '风险', '周报', '日报')
+_PLAN_STATUS_CN = {'done': '已完成', 'in-progress': '进行中', 'pending': '未开始', 'blocked': '阻塞'}
+
+
+def _wants_plan_email(question: str) -> bool:
+    """问的是「把计划库里的项目计划 / 排期整理发出去」，而不是发 CR / 稳定性 / 进度这类数据。"""
+    q = (question or '').lower()
+    if not _PLAN_WORD_RE.search(q):
+        return False
+    return not any(w in q for w in _PLAN_NEG_WORDS)
+
+
+def _plan_name_tokens(name: str) -> List[str]:
+    """计划名里可用于「点名」匹配的英文词（>=3 字符；plan / 里程碑节点代号这类太泛的排除）。"""
+    skip = {'plan', 'and', 'the', 'for', 'cp0', 'cp1', 'cp2'}
+    return [t for t in re.findall(r'[a-z]{3,}', (name or '').lower()) if t not in skip]
+
+
+def _pick_plan_for_email(key: str, question: str, user_id: Any) -> Optional[Dict[str, Any]]:
+    """从计划库（生成计划同一份数据）取要发的计划：同项目多份时取最近更新的；
+    问句里点名了计划名关键词（Feature / Device / Bring …）时在该项目的计划里按名字再筛。"""
+    try:
+        from routes.plans import list_plans
+        plans = list_plans(user_id, limit=100)          # 已按 updated_at 倒序
+    except Exception as exc:
+        logger.warning('读取计划库失败: %s', exc)
+        return None
+    if not plans:
+        return None
+    if key:
+        matched = [p for p in plans
+                   if str((p.get('meta') or {}).get('projectKey') or '').upper() == str(key).upper()]
+        if not matched:
+            return None
+    else:
+        matched = plans
+    ql = (question or '').lower()
+    named = [p for p in matched
+             if any(tok in ql for tok in _plan_name_tokens(p.get('projectName') or ''))]
+    return (named or matched)[0]
+
+
+def _md_cell(value: Any, limit: int = 80) -> str:
+    s = ' '.join(str(value or '').split()).replace('|', '\\|')
+    return s if len(s) <= limit else s[:limit] + '…'
+
+
+def _format_plan_markdown(plan: Dict[str, Any]) -> str:
+    """把计划库记录整理成可直接发出的 Markdown 邮件正文（概要 + 关键里程碑 + 全部节点表）。"""
+    nodes = plan.get('nodes') or []
+    meta = plan.get('meta') or {}
+    key = str(meta.get('projectKey') or '').strip()
+    pname = _project_name_for(key) if key else ''
+    dates = [str(n.get('date') or n.get('planDate') or '') for n in nodes
+             if (n.get('date') or n.get('planDate'))]
+    start = plan.get('startDate') or (min(dates) if dates else '')
+    end = max(dates) if dates else ''
+    upd = plan.get('updatedAt') or 0
+    upd_s = time.strftime('%Y-%m-%d %H:%M', time.localtime(upd)) if upd else ''
+    lines = ['# %s' % (plan.get('projectName') or '项目计划'), '']
+    if meta.get('note'):
+        lines += ['> %s' % meta['note'], '']
+    if pname or key:
+        lines.append('- 项目：%s%s' % (pname or key, ('（%s）' % key) if (pname and key) else ''))
+    if start or end:
+        lines.append('- 计划周期：%s ~ %s' % (start or '—', end or '—'))
+    ms_count = len([n for n in nodes if n.get('isMilestone')])
+    lines.append('- 共 %d 个节点（里程碑 %d 个）%s' % (
+        len(nodes), ms_count, ('，计划库更新于 %s' % upd_s) if upd_s else ''))
+    ms = [n for n in nodes if n.get('isMilestone')]
+    if ms:
+        lines += ['', '## 关键里程碑', '', '| 里程碑 | 计划日期 | 状态 |', '| --- | --- | --- |']
+        for n in ms:
+            st = str(n.get('status') or '')
+            lines.append('| %s | %s | %s |' % (
+                _md_cell(n.get('name')), _md_cell(n.get('date') or n.get('planDate') or '—'),
+                _PLAN_STATUS_CN.get(st, st or '—')))
+    lines += ['', '## 全部节点', '',
+              '| # | 节点 | 类别 | 计划日期 | 负责人 | 状态 | 说明 |',
+              '| --- | --- | --- | --- | --- | --- | --- |']
+    for i, n in enumerate(nodes):
+        st = str(n.get('status') or '')
+        lines.append('| %s | %s | %s | %s | %s | %s | %s |' % (
+            n.get('index') or (i + 1), _md_cell(n.get('name')), _md_cell(n.get('category')),
+            _md_cell(n.get('date') or n.get('planDate') or n.get('cwvDate') or '—'),
+            _md_cell(n.get('owner') or '—'), _PLAN_STATUS_CN.get(st, st or '—'),
+            _md_cell(n.get('note'), 60)))
+    lines += ['', '——以上内容取自「生成计划」计划库（%s），可在 /plan-generator 查看与编辑。' % (plan.get('id') or '')]
+    return '\n'.join(lines)
+
+
 # ==================== 发送日报 / 周报（与定时任务同口径） ====================
 # 用户说「发送日报 / 把 Santos 的周报发我邮箱」时，不再让模型自己拼一份 CR 状态摘要，
 # 而是找对应的定时任务，按定时任务的同一套管线现场生成报告（Markdown → HTML → 趋势图 PNG
@@ -920,6 +1022,20 @@ def _force_action(action_kinds: List[str], question: str, user_id: Any, ctx: Exe
             to = ', '.join(_hit_emails)
             to_label = '、'.join(_to_resolved)
             body = (fallback_obs or '').strip()
+            plan_used = None
+            # 要发的是「计划库里的项目计划」→ 先按项目 key 取最新计划，整理成 Markdown 正文
+            if not body and _wants_plan_email(question):
+                plan_used = _pick_plan_for_email(key, question, user_id)
+                if plan_used:
+                    body = _format_plan_markdown(plan_used)
+                    yield {'type': 'status', 'stage': 'read',
+                           'text': '已从计划库取出「%s」，正在整理邮件正文…' % (plan_used.get('projectName') or '')}
+                    yield {'type': 'tool', 'name': 'get_plan', 'label': TOOL_LABELS['get_plan'], 'status': 'done'}
+                else:
+                    yield {'type': '_forced_final',
+                           'answer': '计划库里没有找到%s的项目计划，邮件没有发送。请先在「生成计划」里生成并保存计划，或告诉我计划名。' % (
+                               ('「%s」的' % (pname or key)) if key else '')}
+                    return
             if not body:
                 data_action = _pick_data_tool(question, hint)
                 if data_action in _DATA_TOOL_NEEDS_KEY and not key:
@@ -945,7 +1061,12 @@ def _force_action(action_kinds: List[str], question: str, user_id: Any, ctx: Exe
             if len(body) > 6000:
                 body = body[:6000] + '…（正文过长已截断）'
             where = (pname + ' ') if pname else ''
-            subject = '%s%s - %s' % (where, _topic_for(question), today)
+            if plan_used:
+                _pk = str((plan_used.get('meta') or {}).get('projectKey') or '').strip()
+                _where = where or ((_project_name_for(_pk) + ' ') if _pk else '')
+                subject = '%s项目计划：%s - %s' % (_where, plan_used.get('projectName') or '', today)
+            else:
+                subject = '%s%s - %s' % (where, _topic_for(question), today)
             args = {'to': to, 'subject': subject, 'body': body, 'to_resolved': _to_resolved}
             label = TOOL_LABELS['send_email']
             ctx.data['project_key'] = key
@@ -1300,6 +1421,20 @@ def run_stream(question: str, user_id: int = 1, doc_filter: Optional[List[str]] 
         if isinstance(result, dict) and result.get('report'):
             ctx.data['last_report'] = str(result['report'])
             obs_text = _clip_action(str(result['report']))
+        elif (action == 'get_plan' and isinstance(result, dict) and result.get('nodes') is not None
+              and not result.get('error')):
+            # 计划记录直接转成 Markdown 表交给模型（比整段 JSON 省 token、更好抄进邮件正文）
+            obs_text = _clip_action(_format_plan_markdown({
+                'id': result.get('plan_id'), 'projectName': result.get('name'),
+                'projectType': result.get('project_type'), 'startDate': result.get('start_date'),
+                'meta': {'projectKey': result.get('project_key') or '', 'note': result.get('note') or ''},
+                'nodes': [{
+                    'index': n.get('index'), 'name': n.get('name'), 'category': n.get('category'),
+                    'date': n.get('date'), 'planDate': n.get('plan_date'), 'cwvDate': n.get('cwv_date'),
+                    'owner': n.get('owner'), 'isMilestone': n.get('is_milestone'),
+                    'status': n.get('status'), 'note': n.get('note'),
+                } for n in (result.get('nodes') or [])],
+            }))
         else:
             obs_text = _clip_action(_serialize_result(result))
         called[sig] = obs_text
