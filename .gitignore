@@ -160,3 +160,8 @@ data/email_contacts.json
 
 # 本地语音识别模型（SenseVoice ~239MB，不入库，README 有下载命令）
 /models/
+
+data/mobile_token.json
+data/mobile_tunnel.json
+data/known_hosts_lhr
+bin/

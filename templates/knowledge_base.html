@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>智能体 - 工具集</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233b82f6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M4 19.5A2.5 2.5 0 0 1 6.5 17H20'/><path d='M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z'/></svg>">
     <link rel="stylesheet" href="/static/css/theme.css?v={{ STATIC_VERSION }}">
@@ -794,6 +794,40 @@
             height: 30px; min-height: 0; padding: 0 13px; border-radius: 11px;
             font-size: 12px; letter-spacing: .02em;
         }
+
+        /* ===== 手机端（/m，v13.4.1）：复用悬浮窗极简布局，按触屏 / 安全区 / 单手操作微调 ===== */
+        html.pt-mobile, html.pt-mobile body { height: 100dvh; height: 100vh; overflow: hidden; background: #0b0d14; }
+        html.pt-mobile .pt-float-bar { display: none !important; }
+        html.pt-mobile .kb-shell { top: 0; padding-top: env(safe-area-inset-top, 0px); box-sizing: border-box; }
+        html.pt-mobile .kb-main { padding: 0 12px; }
+        html.pt-mobile .kb-chat { padding: 8px 0 0; -webkit-overflow-scrolling: touch; }
+        html.pt-mobile .kb-bubble { font-size: 15px !important; line-height: 1.72; }
+        html.pt-mobile .kb-msg.user .kb-bubble { max-width: 86%; }
+        html.pt-mobile .kb-msg.ai .kb-bubble { font-size: 15px !important; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+        html.pt-mobile .kb-empty .title { font-size: 20px; line-height: 1.35; margin-bottom: 8px; }
+        html.pt-mobile .kb-empty .desc { font-size: 13px; }
+        html.pt-mobile .kb-samples-label { font-size: 11px; margin-top: 18px; }
+        html.pt-mobile .kb-sample { font-size: 14px !important; min-height: 44px; padding: 11px 0; }
+        html.pt-mobile .kb-inputbar { padding: 6px 0 calc(10px + env(safe-area-inset-bottom, 0px)); }
+        html.pt-mobile .kb-composer { width: 100%; max-width: 100%; box-sizing: border-box; padding: 5px; border-radius: 22px; gap: 2px; }
+        html.pt-mobile .kb-input-wrap { flex: 1 1 auto; min-width: 0; }
+        html.pt-mobile .kb-composer .kb-input,
+        html.pt-mobile .kb-composer .kb-input:focus {
+            flex: 1 1 auto; width: auto !important; min-width: 0 !important;
+            height: 38px !important; min-height: 38px !important; line-height: 38px;
+            font-size: 16px !important; padding: 0 8px !important;
+        }
+        html.pt-mobile .kb-agent-toggle { width: 34px !important; height: 34px !important; min-width: 34px !important; min-height: 34px !important; }
+        html.pt-mobile .kb-agent-toggle svg { width: 17px; height: 17px; }
+        html.pt-mobile .kb-mic { width: 36px !important; height: 36px !important; min-height: 36px !important; flex: none; }
+        html.pt-mobile .kb-mic svg { width: 18px; height: 18px; }
+        html.pt-mobile .kb-send { height: 36px !important; min-height: 36px !important; padding: 0 15px !important; font-size: 13px !important; border-radius: 18px; flex: none; }
+        html.pt-mobile .kb-confirm-card { border-radius: 12px; padding: 12px; }
+        html.pt-mobile .kb-confirm-details { white-space: pre-wrap; word-break: break-word; font-size: 12.5px; }
+        html.pt-mobile .kb-confirm-btn { height: 38px; padding: 0 16px; font-size: 14px; border-radius: 10px; }
+        html.pt-mobile .kb-feedback { flex-wrap: wrap; gap: 6px; }
+        html.pt-mobile .kb-step { white-space: normal; }
+        html.pt-mobile .kb-src { width: 100% !important; max-width: 100%; }
     </style>
 </head>
 <body>
@@ -3214,8 +3248,11 @@ async function loadChatHistory() {
 /* ===== 桌面悬浮窗：自绘标题栏（拖动/置顶/缩放/最小化/关闭），仅 floating=1 生效 ===== */
 (function initFloatingWindow() {
     var params = new URLSearchParams(location.search);
+    var _isMobile = (location.pathname === '/m' || location.pathname === '/m/') || params.get('mobile') === '1';
+    if (_isMobile) params.set('floating', '1');
     if (params.get('floating') !== '1') return;
     document.documentElement.classList.add('pt-floating');
+    if (_isMobile) document.documentElement.classList.add('pt-mobile');
     var bar = document.createElement('div');
     bar.className = 'pt-float-bar';
     bar.innerHTML =
@@ -3262,7 +3299,7 @@ async function loadChatHistory() {
     var _inp = document.getElementById('questionInput');
     if (_inp) {
         _inp.placeholder = '说点什么…';
-        setTimeout(function() { try { _inp.focus(); } catch (e) {} }, 350);
+        if (!_isMobile) setTimeout(function() { try { _inp.focus(); } catch (e) {} }, 350);
     }
 
     // 悬浮窗默认开启语音播报（可点输入框上方“语音播报”随时关闭）

@@ -1,5 +1,17 @@
 # Potential-tools 更新日志
 
+## v13.4.1 (2026-12-22)
+
+### 手机控制：/m 手机极简智能体页 + /mobile 控制台（二维码 + 公网 HTTPS 隧道，手机零安装）
+
+- 新页面 `/m`：复用统一智能体的流式回答 / 确认卡片 / 语音输入 / 边出字边播报，套用悬浮窗的极简黑白布局，并针对触屏、刘海安全区、16px 输入防缩放微调；默认开启语音播报
+- 新页面 `/mobile`（首页「手机控制」入口）：同一 Wi-Fi 直连与公网 HTTPS 两种入口的二维码、复制链接、一键开启/关闭隧道、重置手机免密令牌
+- 手机免密：`data/mobile_token.json` 持久化随机 token，`/m/entry?t=` 校验后记住登录 7 天（`mobile-` 会话，不挤掉桌面端）；重置令牌后旧链接立即失效；未登录 / 失效链接显示极简扫码提示页 `/m/gate`
+- 公网 HTTPS 隧道（`services/mobile_tunnel.py`）：用系统自带 OpenSSH 连 localhost.run 反向转发 `127.0.0.1:5000`，拿到 `https://*.lhr.life`（HTTPS 安全上下文下网页录音可用）；企业网络会拦截 api.trycloudflare.com，故不走 cloudflared；`desired` 落盘，服务重启后自动拉起
+- 隧道访问闸门：经隧道（Host 为 `*.lhr.life` 或带 CF 转发头）只放行 `/m*`、静态资源与对话/语音/确认接口，访问设置、数据源、管理、控制台 API 等一律 404，整站不暴露公网
+- 依赖：requirements.txt 增加 `qrcode==8.3.1`（本机生成二维码 PNG）；`.gitignore` 忽略 `data/mobile_token.json`、`data/mobile_tunnel.json`、`data/known_hosts_lhr`、`bin/`
+- 测试：新增 `tests/test_mobile_access.py` 11 条；全量 pytest 通过
+
 ## v13.4.0 (2026-12-22)
 
 ### 智能体升级：任务流不再先吐「发不了」的泄气话；口述正文直接发出去

@@ -1,4 +1,4 @@
-﻿from flask import Flask, request, render_template, redirect, url_for, session, jsonify, make_response, g
+﻿from flask import Flask, request, render_template, redirect, url_for, session, jsonify, make_response, g, Response
 import os
 from dotenv import load_dotenv
 load_dotenv()  # 加载 .env 配置
@@ -330,7 +330,8 @@ def inject_user():
 
 # ==================== 登录拦截 ====================
 # 允许无需登录即可访问的路径前缀（按频率排序，命中即返回）
-_PUBLIC_EXACT_PATHS = frozenset({'/login', '/health', '/favicon.ico', '/privacy'})
+_PUBLIC_EXACT_PATHS = frozenset({'/login', '/health', '/favicon.ico', '/privacy',
+                                 '/m', '/m/entry', '/m/gate'})
 _PUBLIC_PREFIX_PATHS = (
     '/static/', '/assets/', '/auth/', '/api/merit', '/api/user/preferences',
     '/api/upload-audio', '/api/transcription-status', '/api/ai-models',
@@ -345,6 +346,16 @@ _PUBLIC_PREFIX_PATHS = (
 def require_login():
     """P1优化：统一前置中间件（登录+游客+安全+限流+日志，5合1）"""
     path = request.path
+    # v13.4.1 公网隧道（手机远程控制）访问闸门：经隧道进来的请求只放行手机极简页及其接口，
+    # 其余页面/接口（设置、数据源、管理、邮件、计划库等）一律 404，避免整站暴露在公网。
+    try:
+        from services import mobile_access as _ma
+        if _ma.is_tunnel_request(request.headers) and not _ma.tunnel_path_allowed(path):
+            if path.startswith('/api/'):
+                return jsonify({'error': 'Not Found'}), 404
+            return Response('Not Found', status=404, mimetype='text/plain')
+    except Exception:
+        logger.debug('[silent] mobile tunnel gate check failed', exc_info=True)
     _maybe_cleanup()
     request_logger.before_request_log()
     is_public = path in _PUBLIC_EXACT_PATHS or any(path.startswith(p) for p in _PUBLIC_PREFIX_PATHS)
@@ -1486,6 +1497,10 @@ app.register_blueprint(create_sync_blueprint())
 from routes.plans import create_plans_blueprint  # noqa: E402
 app.register_blueprint(create_plans_blueprint())
 
+# 手机控制入口（v13.4.1）：/m 手机极简页、/mobile 控制台（二维码 + HTTPS 隧道）
+from routes.mobile import create_mobile_blueprint  # noqa: E402
+app.register_blueprint(create_mobile_blueprint(cached_render))
+
 # 协作功能（v5.3）
 app.register_blueprint(create_collab_blueprint())
 
@@ -1788,6 +1803,13 @@ if __name__ == '__main__':
         alerts_rules.start_loop(base_url=os.environ.get('PT_BASE_URL', 'http://127.0.0.1:5000'))
     except Exception as e:
         logger.warning(f'系统预警巡检启动失败(可忽略): {e}')
+
+    # 手机控制（v13.4.1）：上次开着公网隧道的话，服务重启后自动在后台重新拉起
+    try:
+        from services import mobile_tunnel as _mt
+        _mt.start_if_desired()
+    except Exception as e:
+        logger.warning(f'手机公网隧道恢复失败(可忽略): {e}')
 
     # Windows 虚拟环境下 Werkzeug reloader 子进程会丢失 venv 的 site-packages（导致 playwright 等依赖找不到），
     # 因此本地开发保留 debug 错误页但关闭自动重载；生产环境用 WSGI 服务器

@@ -55,3 +55,4 @@ edge-tts==7.4.2
 
 # --- 仅 Windows（Word 转 PDF 依赖本机 Office COM） ---
 docx2pdf==0.1.8; sys_platform == "win32"
+qrcode==8.3.1

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0b0d14">
+    <title>智能体 · 手机入口</title>
+    <style>
+        html, body { height: 100%; margin: 0; background: #0b0d14; color: #eef0f5;
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Segoe UI", sans-serif; }
+        .wrap { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            padding: 24px; box-sizing: border-box; text-align: center; }
+        .icon { width: 44px; height: 44px; border-radius: 12px; border: 1px solid rgba(238,240,245,.16);
+            display: grid; place-items: center; margin-bottom: 22px; color: #eef0f5; }
+        h1 { font-size: 20px; font-weight: 600; letter-spacing: -.2px; margin: 0 0 10px; }
+        p { font-size: 14px; line-height: 1.7; color: #8b93a3; margin: 0; max-width: 300px; }
+        .hint { margin-top: 22px; font-size: 12px; color: #5d6474; letter-spacing: .02em; }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <div class="icon" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>
+    </div>
+    {% if invalid %}
+    <h1>链接已失效</h1>
+    <p>手机入口的验证码已更新。请在电脑上打开「手机控制」页面，用手机重新扫码进入。</p>
+    <div class="hint">{{ request.host }}</div>
+    {% else %}
+    <h1>需要用手机扫码进入</h1>
+    <p>在电脑上打开 Potential-tools →「手机控制」，用手机扫描页面上的二维码即可免密进入智能体。</p>
+    <div class="hint">{{ request.host }}</div>
+    {% endif %}
+</div>
+</body>
+</html>

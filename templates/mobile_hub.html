@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>手机控制 - 工具集</title>
+    <style>
+        body { background: #0b0d14; color: #eef0f5; }
+        .mo-wrap { max-width: 980px; margin: 0 auto; padding: 28px 20px 60px; }
+        .mo-head { margin-bottom: 22px; }
+        .mo-head h1 { font-size: 24px; font-weight: 600; letter-spacing: -.4px; margin: 0 0 6px; }
+        .mo-head p { font-size: 13px; color: #8b93a3; margin: 0; line-height: 1.6; }
+        .mo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+        .mo-card { background: #11141c; border: 1px solid rgba(238,240,245,.08); border-radius: 18px; padding: 20px; }
+        .mo-card-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
+        .mo-card h2 { font-size: 15px; font-weight: 600; margin: 0; letter-spacing: -.1px; }
+        .mo-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #8b93a3; }
+        .mo-dot { width: 7px; height: 7px; border-radius: 50%; background: #4b5262; }
+        .mo-dot.on { background: #57c98a; }
+        .mo-dot.wait { background: #e5b450; }
+        .mo-desc { font-size: 12.5px; line-height: 1.65; color: #8b93a3; margin: 6px 0 14px; }
+        .mo-body { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
+        .mo-qr { width: 168px; height: 168px; border-radius: 12px; background: #fff; padding: 8px; box-sizing: border-box; flex: none; display: grid; place-items: center; }
+        .mo-qr img { width: 100%; height: 100%; display: block; border-radius: 6px; }
+        .mo-qr.off { background: #0d1017; border: 1px dashed rgba(238,240,245,.14); color: #5d6474; font-size: 12px; }
+        .mo-info { flex: 1 1 190px; min-width: 0; }
+        .mo-label { font-size: 11px; letter-spacing: .08em; color: #5d6474; margin-bottom: 5px; }
+        .mo-link { font-size: 13px; color: #eef0f5; word-break: break-all; line-height: 1.55; background: #0d1017; border: 1px solid rgba(238,240,245,.08); border-radius: 10px; padding: 9px 11px; user-select: all; }
+        .mo-link.muted { color: #6f7686; }
+        .mo-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+        .mo-btn { height: 34px; padding: 0 16px; border-radius: 17px; border: 1px solid rgba(238,240,245,.18); background: transparent; color: #eef0f5; font-size: 13px; cursor: pointer; transition: opacity .15s, background .15s; }
+        .mo-btn:hover { background: rgba(238,240,245,.06); }
+        .mo-btn.primary { background: #eef0f5; color: #0b0d14; border-color: #eef0f5; font-weight: 600; }
+        .mo-btn:disabled { opacity: .45; cursor: default; }
+        .mo-note { font-size: 12px; color: #6f7686; line-height: 1.65; margin-top: 10px; }
+        .mo-err { font-size: 12px; color: #e5a1a4; margin-top: 8px; line-height: 1.55; word-break: break-all; }
+        .mo-foot { margin-top: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 12px; color: #6f7686; }
+        .mo-toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%) translateY(20px); background: #eef0f5; color: #0b0d14; font-size: 13px; padding: 9px 16px; border-radius: 20px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 99999; }
+        .mo-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    </style>
+</head>
+<body>
+{% include '_navbar.html' %}
+<div class="mo-wrap">
+    <div class="mo-head">
+        <h1>手机控制</h1>
+        <p>用手机浏览器打开下面的二维码即可远程使用同一个智能体：语音输入、手动输入、语音播报、查数据、发邮件、计划库全部通用，手机上不需要装任何 App。</p>
+    </div>
+
+    <div class="mo-grid">
+        <div class="mo-card">
+            <div class="mo-card-top">
+                <h2>同一 Wi-Fi / 手机热点（推荐）</h2>
+                <span class="mo-badge"><span class="mo-dot on"></span><span>本地可用</span></span>
+            </div>
+            <div class="mo-desc">手机和电脑连同一个 Wi-Fi 时直接扫码；出门在外时，手机开个人热点让电脑连上，再刷新本页扫这个码。公司 Wi-Fi 若开了设备隔离可能打不开。http 地址下网页录音按钮不可用，可用手机输入法键盘上的麦克风听写，语音播报正常。</div>
+            <div class="mo-body">
+                <div class="mo-qr" id="lanQrBox"><img id="lanQr" alt="局域网入口二维码" src="/api/mobile/qr.png?target=lan"></div>
+                <div class="mo-info">
+                    <div class="mo-label">局域网免密链接</div>
+                    <div class="mo-link" id="lanLink">加载中…</div>
+                    <div class="mo-actions">
+                        <button class="mo-btn" onclick="copyText(document.getElementById('lanLink').textContent)">复制链接</button>
+                    </div>
+                    <div class="mo-note">也可以直接访问 <span id="lanPlain" style="color:#c9cfdc"></span> ，在登录页用本机账号登录后也能进。</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="mo-card">
+            <div class="mo-card-top">
+                <h2>公网 HTTPS（备用）</h2>
+                <span class="mo-badge"><span class="mo-dot" id="pubDot"></span><span id="pubState">未开启</span></span>
+            </div>
+            <div class="mo-desc">电脑开一条随机 HTTPS 隧道，理想情况下手机在 4G / 外网也能用，且 HTTPS 下网页录音按钮可正常使用。注意：公司电脑的网络策略会拦截这类隧道域名（已实测打不开），请优先用左侧的 Wi-Fi / 热点方式；换到不拦截的网络时再开启。地址每次开启都会变，以本页二维码为准。</div>
+            <div class="mo-body">
+                <div class="mo-qr off" id="pubQrBox"><span id="pubQrTip">未开启隧道</span></div>
+                <div class="mo-info">
+                    <div class="mo-label">手机扫码入口（含免密）</div>
+                    <div class="mo-link muted" id="pubLink">开启隧道后显示链接</div>
+                    <div class="mo-actions">
+                        <button class="mo-btn primary" id="btnTunnelStart" onclick="startTunnel()">开启隧道</button>
+                        <button class="mo-btn" id="btnTunnelStop" onclick="stopTunnel()" style="display:none">关闭隧道</button>
+                        <button class="mo-btn" onclick="copyText(document.getElementById('pubLink').textContent)">复制链接</button>
+                    </div>
+                    <div class="mo-err" id="pubErr"></div>
+                    <div class="mo-note">隧道只放行手机极简页和对话接口；其它页面（设置、数据源、管理等）即使拿到域名也会被拒绝。关闭后链接立即失效。</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="mo-foot">
+        <span>手机免密令牌尾号：<span id="tokTail" style="color:#c9cfdc">----</span>（链接泄露时可重置，旧二维码立即失效）</span>
+        <button class="mo-btn" onclick="rotateToken()">重置令牌</button>
+    </div>
+</div>
+<div class="mo-toast" id="moToast"></div>
+
+<script>
+var _mo = null;
+
+function toast(msg) {
+    var t = document.getElementById('moToast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._timer);
+    t._timer = setTimeout(function() { t.classList.remove('show'); }, 1800);
+}
+function copyText(text) {
+    if (!text || text === '开启隧道后显示链接' || text === '加载中…') { toast('暂无可复制的链接'); return; }
+    if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(text).then(function() { toast('已复制'); }).catch(function() { toast('复制失败，请长按选择'); });
+    } else {
+        var ta = document.createElement('textarea');
+        ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand('copy'); toast('已复制'); } catch (e) { toast('复制失败'); }
+        document.body.removeChild(ta);
+    }
+}
+
+function renderStatus(data) {
+    if (!data || data.status !== 'success') return;
+    _mo = data;
+    var st = data.tunnel || {};
+    var running = !!st.running, hasUrl = !!st.url;
+    var dot = document.getElementById('pubDot');
+    dot.className = 'mo-dot' + (hasUrl ? ' on' : (running ? ' wait' : ''));
+    document.getElementById('pubState').textContent = hasUrl ? '运行中' : (running ? '正在连接…' : '未开启');
+
+    var pubLink = document.getElementById('pubLink');
+    if (hasUrl && data.public_link) {
+        pubLink.textContent = data.public_link;
+        pubLink.classList.remove('muted');
+    } else {
+        pubLink.textContent = running ? '正在连接，请稍候…' : '开启隧道后显示链接';
+        pubLink.classList.add('muted');
+    }
+    var qrBox = document.getElementById('pubQrBox');
+    if (hasUrl) {
+        if (!qrBox.querySelector('img')) {
+            qrBox.classList.remove('off');
+            qrBox.innerHTML = '<img id="pubQr" alt="公网入口二维码">';
+        }
+        var img = document.getElementById('pubQr');
+        var want = '/api/mobile/qr.png?target=public&v=' + encodeURIComponent(data.public_url || '1');
+        if (img.getAttribute('src') !== want) img.setAttribute('src', want);
+    } else {
+        qrBox.classList.add('off');
+        qrBox.innerHTML = '<span id="pubQrTip">' + (running ? '正在连接…' : '未开启隧道') + '</span>';
+    }
+    document.getElementById('btnTunnelStart').style.display = running ? 'none' : '';
+    document.getElementById('btnTunnelStart').disabled = running;
+    document.getElementById('btnTunnelStop').style.display = running ? '' : 'none';
+    document.getElementById('pubErr').textContent = (!hasUrl && st.error) ? st.error : '';
+
+    document.getElementById('lanLink').textContent = data.lan_link || '';
+    document.getElementById('lanPlain').textContent = (data.lan_url || '') + '/m';
+    var lanQr = document.getElementById('lanQr');
+    var lanWant = '/api/mobile/qr.png?target=lan&v=' + encodeURIComponent((data.lan_link || '').slice(-10));
+    if (lanQr.getAttribute('src') !== lanWant) lanQr.setAttribute('src', lanWant);
+    document.getElementById('tokTail').textContent = data.token_tail || '----';
+}
+
+function loadStatus() {
+    return fetch('/api/mobile/status').then(function(r) { return r.json(); }).then(renderStatus).catch(function() {});
+}
+
+function postJson(url, btn) {
+    if (btn) btn.disabled = true;
+    return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+        .then(function(r) { return r.json(); })
+        .finally(function() { if (btn) btn.disabled = false; });
+}
+
+function startTunnel() {
+    var btn = document.getElementById('btnTunnelStart');
+    btn.disabled = true;
+    document.getElementById('pubState').textContent = '正在连接…';
+    document.getElementById('pubDot').className = 'mo-dot wait';
+    postJson('/api/mobile/tunnel/start', btn).then(function(data) {
+        renderStatus(data);
+        if (data && data.public_url) toast('隧道已开启');
+        else toast((data && data.tunnel && data.tunnel.error) || '隧道启动失败，请重试');
+    }).catch(function() { toast('启动失败'); btn.disabled = false; });
+}
+
+function stopTunnel() {
+    postJson('/api/mobile/tunnel/stop', document.getElementById('btnTunnelStop')).then(function(data) {
+        renderStatus(data); toast('隧道已关闭');
+    }).catch(function() { toast('关闭失败'); });
+}
+
+function rotateToken() {
+    if (!confirm('重置后，之前发到手机上的链接和二维码立即失效，需要重新扫码。确定重置？')) return;
+    postJson('/api/mobile/token/rotate').then(function(data) {
+        renderStatus(data); toast('令牌已重置，请用新二维码');
+    }).catch(function() { toast('重置失败'); });
+}
+
+loadStatus();
+setInterval(function() {
+    if (_mo && _mo.tunnel && _mo.tunnel.starting) loadStatus();
+}, 2500);
+</script>
+</body>
+</html>
