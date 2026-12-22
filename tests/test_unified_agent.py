@@ -128,6 +128,55 @@ def test_looks_like_send_to_someone_helper():
     assert ua.looks_like_send_to_someone('开发到 CP1 了') is False
 
 
+# ---------- v13.4.0：口述正文（「发给丰华：明天评审改到 15:00」）直接当邮件正文 ----------
+@pytest.mark.parametrize('q,expected', [
+    ('发给丰华：明天评审改到 15:00', '明天评审改到 15:00'),
+    ('给丰华发一下：本周五我不在，有事找王永硕', '本周五我不在，有事找王永硕'),
+    ('发给丰华，内容：请把 ARL CP1 的物料清单发我', '请把 ARL CP1 的物料清单发我'),
+    ('告诉丰华，明天下午开会', '明天下午开会'),
+    ('通知丰华一下，评审改到周四', '评审改到周四'),
+])
+def test_explicit_message_body_extracted(q, expected):
+    assert ua._explicit_message_body(q) == expected
+
+
+@pytest.mark.parametrize('q', [
+    '把 Santos 的稳定性问题发给丰华',                 # 要发的是数据
+    '把 Arceau Lite 的新项目计划发给丰华',            # 要发的是计划库里的计划
+    '发给丰华，主题：Arceau 计划',                    # 主题不是正文
+    '发给丰华 15:00 开会',                            # 时间里的冒号不算正文分隔
+    '发给丰华',
+    '',
+])
+def test_explicit_message_body_not_triggered(q):
+    assert ua._explicit_message_body(q) == ''
+
+
+def test_forced_email_uses_dictated_body_not_data(monkeypatch):
+    """任务请求：模型没调行动工具 → 确定性补跑时，口述正文直接作为邮件正文（不走查数据 / 计划库）。"""
+    from services import email_contacts as ec
+    monkeypatch.setattr(ec, 'recipient_from_text', lambda text, **kw: {
+        'status': 'ok', 'token': '丰华', 'emails': ['fh@example.com'], 'names': ['丰华']})
+    monkeypatch.setattr(ec, 'self_email_hint', lambda: 'me@example.com')
+    sent = {}
+    monkeypatch.setattr(ua, '_run_agent_tool', lambda name, args, ctx: sent.update(args) or {'sent': True, 'cc': 'me@example.com'})
+
+    def fake_wait(action, args, user_id, label):        # 模拟用户点了确认
+        sent['confirmed'] = args
+        return True
+        yield  # pragma: no cover
+
+    monkeypatch.setattr(ua, '_await_confirm', lambda *a, **k: fake_wait(*a, **k))
+    ctx = ua._new_ctx('发给丰华：明天评审改到 15:00', 1, {})
+    events = list(ua._force_action(['email'], '发给丰华：明天评审改到 15:00', 1, ctx, {}, None, 'CR 状态摘要（不应被使用）'))
+    fin = [e for e in events if e.get('type') == '_forced_final'][0]
+    assert sent.get('body') == '明天评审改到 15:00'
+    assert sent.get('to') == 'fh@example.com'
+    assert '明天评审改到 15:00' in (sent.get('subject') or '')
+    assert 'CR 状态摘要' not in fin.get('answer', '')
+    assert any(e.get('type') == 'confirm' for e in events) or sent.get('confirmed')
+
+
 # ==================== 发送日报 / 周报：与定时任务同口径 ====================
 @pytest.mark.parametrize('q,kind', [
     ('发送日报', 'daily_report'),

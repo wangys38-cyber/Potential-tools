@@ -702,6 +702,39 @@ def _wants_plan_email(question: str) -> bool:
     return not any(w in q for w in _PLAN_NEG_WORDS)
 
 
+# 用户口述一段话让「发给某人」时：冒号后面 / 「告诉他说 …」后面的文字就是邮件正文（v13.4.0）。
+# 原来这种情况会被当成查数据请求（默认发项目状态摘要），把用户真正想说的话丢了。
+_MSG_DATA_WORDS = ('稳定性', 'cr', 'bug', '缺陷', '死机', '重启', '冻屏', '崩溃', '闪退', '趋势', '新增',
+                   '解决率', '健康分', '进度', '完成度', 'ebl', 'dou', '续航', '可用天数', '风险',
+                   '周报', '日报', '计划', '排期', '里程碑', '状态')
+_MSG_TELL_RE = re.compile(
+    r'(?:告诉|通知)\s*(?:我|你|他|她|ta|[\u4e00-\u9fa5A-Za-z]{1,4})?\s*(?:一声|一下|下)?\s*[，,]\s*(.{2,})$',
+    re.I | re.S)
+
+
+def _explicit_message_body(question: str) -> str:
+    """提取「发给丰华：明天评审改到 15:00」里用户口述的正文；没有就返回 ''。"""
+    q = str(question or '').strip()
+    if not q:
+        return ''
+    if re.search(r'(?:主题|标题|题目)\s*[：:]', q):      # 「主题：xxx」是主题不是正文
+        return ''
+    m = re.search(r'(?<!\d)[：:]\s*(.+)$', q, flags=re.S)   # 1) 冒号后面是正文；排除 15:00 这类时间里的冒号
+    if m:
+        body = re.sub(r'^(?:内容|正文|消息)\s*[：:]\s*', '', m.group(1).strip()).strip()
+        if len(body) >= 2:
+            return body
+    ql = q.lower()                                          # 2) 「告诉/通知/说一下 + 正文」：整句不含项目数据类词才算
+    if any(w in ql for w in _MSG_DATA_WORDS):
+        return ''
+    m = _MSG_TELL_RE.search(q)
+    if m:
+        body = m.group(1).strip(' 。')
+        if len(body) >= 2:
+            return body
+    return ''
+
+
 def _plan_name_tokens(name: str) -> List[str]:
     """计划名里可用于「点名」匹配的英文词（>=3 字符；plan / 里程碑节点代号这类太泛的排除）。"""
     skip = {'plan', 'and', 'the', 'for', 'cp0', 'cp1', 'cp2'}
@@ -1069,6 +1102,11 @@ def _force_action(action_kinds: List[str], question: str, user_id: Any, ctx: Exe
             to_label = '、'.join(_to_resolved)
             body = (fallback_obs or '').strip()
             plan_used = None
+            # v13.4.0：用户口述正文（「发给丰华：明天评审改到 15:00」/「告诉丰华说明天开会」）优先，
+            # 既不被模型顺带查的数据覆盖，也不落进「查项目数据当正文」的默认逻辑
+            _dictated = _explicit_message_body(question)
+            if _dictated:
+                body = _dictated
             # 要发的是「计划库里的项目计划」→ 先按项目 key 取最新计划，整理成 Markdown 正文
             if not body and _wants_plan_email(question):
                 plan_used = _pick_plan_for_email(key, question, user_id)
@@ -1107,7 +1145,11 @@ def _force_action(action_kinds: List[str], question: str, user_id: Any, ctx: Exe
             if len(body) > 6000:
                 body = body[:6000] + '…（正文过长已截断）'
             where = (pname + ' ') if pname else ''
-            if plan_used:
+            if _dictated:
+                _short = (_dictated.splitlines()[0] or '').strip()
+                _short = (_short[:18] + '…') if len(_short) > 18 else _short
+                subject = '%s%s - %s' % (where, _short or '消息', today)
+            elif plan_used:
                 _pk = str((plan_used.get('meta') or {}).get('projectKey') or '').strip()
                 _where = where or ((_project_name_for(_pk) + ' ') if _pk else '')
                 subject = '%s项目计划：%s - %s' % (_where, plan_used.get('projectName') or '', today)
@@ -1308,7 +1350,11 @@ def run_stream(question: str, user_id: int = 1, doc_filter: Optional[List[str]] 
         # v13.3.40：final 回答边生成边出字（前端 + 流式语音播报都能跟着读）。
         # 只有已经拿到工具结果（history 非空）之后才允许流式：第一轮（还没调工具）的 final 会被
         # nudge 重答，或者直接交回路由走普通 RAG 链路，先流出去就成了「被否决的回答」。
-        allow_stream = bool(history)
+        # v13.4.0：任务请求里模型只查了只读数据、还没碰任何行动工具就 final（常见于小模型泄气话：
+        # 「信息不足，无法直接发送邮件，需要先查询…」）也不流式——这句话马上会被确定性补跑
+        # （查数据 → 弹确认 → 发送）的结果取代，先流出去用户会先看到一句「发不了」再看到确认框。
+        tried_write = any(s.get('action') in _WRITE_TOOLS for s in steps)
+        allow_stream = bool(history) and (not is_action or tried_write or executed_any_action)
         sniffer = _AnswerSniffer()
         chunks: List[str] = []
         llm_calls += 1

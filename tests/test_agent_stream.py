@@ -165,6 +165,33 @@ def test_run_stream_truncated_json_keeps_streamed_text(monkeypatch):
     assert fin['answer'] == expected and toks == expected
 
 
+def test_action_readonly_final_not_streamed_before_forced_action(monkeypatch):
+    """v13.4.0：任务请求里模型只查了只读数据、就 final 一句泄气话（「信息不足，无法直接发送邮件…」）
+    → 不能先流给用户；这句话会被确定性补跑（查数据 → 确认 → 发送）的结果取代。"""
+    monkeypatch.setattr(kb_agent, '_intent_hint',
+                        lambda q: {'tools': ['query_stability', 'search_knowledge'], 'key': 'EKSANTOS'})
+    monkeypatch.setattr(kb_agent, '_execute', lambda action, args, user_id, doc_filter=None: (
+        '未解决 22 条（死机 451、重启 659）', [], '查询稳定性问题'))
+    replies = [
+        json.dumps({'thought': '查稳定性', 'action': 'query_stability', 'input': {'project_key': 'EKSANTOS'}}),
+        json.dumps({'thought': '整理', 'action': 'final',
+                    'answer': '信息不足，无法直接发送邮件。需要查询 Santos 的稳定性问题详情。'}, ensure_ascii=False),
+    ]
+
+    def fake_force(action_kinds, question, user_id, ctx, hint, doc_filter=None, fallback_obs=''):
+        assert 'email' in action_kinds
+        yield {'type': 'status', 'stage': 'read', 'text': '已取到数据，准备发送邮件…'}
+        yield {'type': '_forced_final', 'answer': '已把 Santos 稳定性问题整理好，确认后发邮件。'}
+
+    monkeypatch.setattr(ua, '_force_action', fake_force)
+    _patch_llm(monkeypatch, replies, chunk_size=7)
+    events = list(ua.run_stream('把 Santos 的稳定性问题发给丰华', user_id=1))
+    assert not any(e['type'] == 'token' for e in events)
+    fin = [e for e in events if e['type'] == 'final'][0]
+    assert fin['answer'] == '已把 Santos 稳定性问题整理好，确认后发邮件。'
+    assert fin.get('forced') is True
+
+
 # ==================== 4) 路由：转发 token / 不回退重答 / 纯文档跳过智能体 ====================
 def _client():
     from app import app as flask_app
