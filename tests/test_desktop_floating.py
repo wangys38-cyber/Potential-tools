@@ -157,20 +157,38 @@ def test_floating_api_persists_pin_and_size(monkeypatch):
     import desktop_assistant as da
     saved = []
     monkeypatch.setattr(da, 'save_window_state', lambda s: saved.append(dict(s)))
+    topmost_calls = []
+    monkeypatch.setattr(da, '_top_hwnd_of', lambda w: 4242)
+    monkeypatch.setattr(da, '_set_window_topmost', lambda hwnd, on: topmost_calls.append((hwnd, on)) or True)
 
     class Win:
         def __init__(self):
-            self.on_top = True
             self.width, self.height, self.x, self.y = 360, 520, 100, 100
+
+        @property
+        def on_top(self):
+            return True
+
+        @on_top.setter
+        def on_top(self, v):
+            raise AssertionError('v13.4.6：不能走 pywebview window.on_top（跨线程改 WinForms TopMost 会卡死）')
+
         def resize(self, w, h):
             self.width, self.height = w, h
 
     api = da.FloatingApi({'pinned': True, 'size_idx': 0})
     api._window = Win()
     assert api.toggle_pin() is False
+    assert topmost_calls == [(4242, False)]
     assert saved[-1] == {'pinned': False, 'size_idx': 0}
+    assert api.toggle_pin() is True
+    assert topmost_calls[-1] == (4242, True)
     api.cycle_size()
-    assert saved[-1] == {'pinned': False, 'size_idx': 1}
+    assert saved[-1] == {'pinned': True, 'size_idx': 1}
+    with open('desktop_assistant.py', encoding='utf-8') as f:
+        src = f.read()
+    assert 'self._window.on_top' not in src  # 禁止再走会卡死的调用路径
+    assert 'SetWindowPos' in src
 
 
 def test_idle_trimmer_trims_only_when_idle(monkeypatch):

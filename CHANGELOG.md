@@ -1,5 +1,13 @@
 # Potential-tools 更新日志
 
+## v13.4.6 (2026-12-22)
+
+### 修复：点击右上角置顶按钮卡死无响应
+
+- 根因：置顶按钮经 pywebview 的 window.on_top 切换，其 Windows 实现是在 JS API 回调线程里直接改 WinForms 的 Form.TopMost；跨线程改 WinForms 属性会与 UI 线程互锁，窗口随即无响应
+- 修复：改为用 Win32 SetWindowPos 切换 HWND_TOPMOST/HWND_NOTOPMOST（SWP_NOSIZE|SWP_NOMOVE|SWP_NOACTIVATE），不再触碰 pywebview/WinForms 的 TopMost 属性；置顶状态仍正常落盘
+- 测试：tests/test_desktop_floating.py 更新置顶持久化用例，断言不再调用 window.on_top 且走 SetWindowPos 路径
+
 ## v13.4.5 (2026-12-22)
 
 ### 悬浮窗内存优化：空闲自动回收 WebView2 进程树 + 记住窗口档位/置顶

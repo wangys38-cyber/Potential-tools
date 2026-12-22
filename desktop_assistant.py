@@ -380,9 +380,13 @@ class FloatingApi:
             save_window_state(st)
 
     def toggle_pin(self):
+        new_state = not self._pinned
         try:
-            self._window.on_top = not self._pinned
-            self._pinned = not self._pinned
+            hwnd = _top_hwnd_of(self._window)
+            if not hwnd or not _set_window_topmost(hwnd, new_state):
+                _log('切换置顶失败: 取窗口句柄或设置层级失败')
+                return self._pinned
+            self._pinned = new_state
             self._persist()
         except Exception as e:
             _log('切换置顶失败: %s' % e)
@@ -410,6 +414,43 @@ class FloatingApi:
             self._window.destroy()
         except Exception as e:
             _log('关闭失败: %s' % e)
+
+
+def _set_window_topmost(hwnd, on_top):
+    """v13.4.6：用 Win32 SetWindowPos 切换置顶。
+
+    不能走 pywebview 的 window.on_top：它在 WinForms 里直接改 Form.TopMost，
+    而 JS API 回调不在 UI 线程上，跨线程改 WinForms 属性会把 UI 线程锁死（点置顶就卡死）。
+    SetWindowPos 带 NOACTIVATE/NOMOVE/NOSIZE，不触发激活与重排，可安全从回调线程调用。
+    """
+    try:
+        import ctypes
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+        user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+                                        ctypes.c_int, ctypes.c_int, wintypes.UINT]
+        user32.SetWindowPos.restype = wintypes.BOOL
+        after = ctypes.c_void_p(-1 if on_top else -2)  # HWND_TOPMOST / HWND_NOTOPMOST
+        flags = 0x0001 | 0x0002 | 0x0010  # SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE
+        return bool(user32.SetWindowPos(int(hwnd), after, 0, 0, 0, 0, flags))
+    except Exception as e:
+        _log('设置窗口置顶失败: %s' % e)
+        return False
+
+
+def _top_hwnd_of(window):
+    """取悬浮窗顶层窗口句柄（WebView2 控件的 GA_ROOT 祖先）。"""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        ctrl = window.native.webview
+        hwnd_ctrl = int(ctrl.Handle.ToInt64())
+        user32 = ctypes.windll.user32
+        user32.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
+        user32.GetAncestor.restype = wintypes.HWND
+        return int(user32.GetAncestor(hwnd_ctrl, 2) or 0)
+    except Exception:
+        return 0
 
 
 def _apply_window_chrome(window):
