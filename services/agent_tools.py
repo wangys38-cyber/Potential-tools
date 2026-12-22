@@ -10,6 +10,101 @@ from version import version_label
 logger = logging.getLogger(__name__)
 
 
+# ==================== 邮件 HTML 排版（黑白极简 · Outlook 桌面端可渲染） ====================
+# 旧模板用紫色渐变页头 + 白色表头字：Outlook 桌面端（Word 渲染引擎）不支持 linear-gradient，
+# 结果是页头一片空白、表格表头一行看不见字。这里改成「纯色深色页头 + 浅灰表头深色字」，
+# 全部内联样式（转发不丢样式），去掉渐变与彩色点缀，只保留黑白灰。
+_EMAIL_INLINE_STYLES = [
+    ('h1', 'margin:0 0 16px; padding-bottom:14px; border-bottom:1px solid #e8e8ed; font-size:24px; line-height:1.3; font-weight:600; color:#1d1d1f;'),
+    ('h2', 'margin:30px 0 12px; font-size:19px; line-height:1.35; font-weight:600; color:#1d1d1f;'),
+    ('h3', 'margin:22px 0 8px; font-size:16px; line-height:1.4; font-weight:600; color:#1d1d1f;'),
+    ('h4', 'margin:18px 0 6px; font-size:15px; line-height:1.45; font-weight:600; color:#1d1d1f;'),
+    ('p', 'margin:0 0 12px; line-height:1.75; color:#3a3a3c;'),
+    ('ul', 'margin:0 0 14px; padding-left:22px; line-height:1.7; color:#3a3a3c;'),
+    ('ol', 'margin:0 0 14px; padding-left:22px; line-height:1.7; color:#3a3a3c;'),
+    ('li', 'margin:4px 0; line-height:1.7; color:#3a3a3c;'),
+    ('blockquote', 'margin:14px 0 18px; padding:12px 16px; border-left:3px solid #d2d2d7; background-color:#f5f5f7; color:#525252; font-size:14px; line-height:1.65;'),
+    ('table', 'border-collapse:collapse; width:100%; margin:12px 0 22px; font-size:13px; line-height:1.55;'),
+    ('th', 'background-color:#f5f5f7; color:#1d1d1f; font-weight:600; text-align:left; padding:8px 10px; border:1px solid #e8e8ed; font-size:12.5px; white-space:nowrap;'),
+    ('td', 'padding:8px 10px; border:1px solid #e8e8ed; color:#3a3a3c; text-align:left; vertical-align:top;'),
+    ('strong', 'color:#1d1d1f; font-weight:600;'),
+    ('em', 'color:#3a3a3c; font-style:italic;'),
+    ('code', 'background-color:#f0f0f3; padding:2px 5px; border-radius:4px; font-size:12.5px; color:#1d1d1f;'),
+    ('pre', 'margin:12px 0 18px; padding:12px 14px; background-color:#f5f5f7; border:1px solid #e8e8ed; border-radius:8px; color:#1d1d1f; font-size:12.5px; line-height:1.6;'),
+    ('hr', 'border:0; border-top:1px solid #e8e8ed; margin:22px 0;'),
+    ('a', 'color:#1d1d1f; text-decoration:underline;'),
+]
+
+
+def _email_inline_css(html_body):
+    """给没有 style 的标签补内联样式（已有 style 的不动；<th> 规则不会误伤 <thead>）"""
+    import re as _re
+    out = html_body or ''
+    for tag, css in _EMAIL_INLINE_STYLES:
+        pat = r'<%s(?=[\s>])(?![^>]*style)' % tag
+        out = _re.sub(pat, '<%s style="%s"' % (tag, css), out)
+    return out
+
+
+def _email_kind_label(subject):
+    """页头小标签：按主题判断邮件类型（项目计划 / 项目日报 / 项目周报 / 项目状态…）。"""
+    s = str(subject or '')
+    for kw, label in (('项目计划', '项目计划'), ('计划', '项目计划'), ('周报', '项目周报'),
+                      ('日报', '项目日报'), ('摘要', '项目状态摘要'), ('状态', '项目状态报告')):
+        if kw in s:
+            return label
+    return '项目通知'
+
+
+def _email_project_title(ctx_data, body_md):
+    """页头大标题：项目显示名（快照 → 正文「项目：xxx」→ 上下文项目 key）。"""
+    snap = (ctx_data or {}).get('project_snapshot') or {}
+    name = str(snap.get('project_name') or snap.get('name') or '').strip()
+    if name:
+        return name
+    import re as _re
+    m = _re.search(r'项目[：:]\s*([^\s（(]+)', body_md or '')
+    if m:
+        return m.group(1).strip()
+    return str((ctx_data or {}).get('project_key') or '').strip()
+
+
+def _render_agent_email_html(body_md, subject='', ctx_data=None):
+    """智能体发信的邮件 HTML：Markdown 正文 + 黑白极简外框（内联样式，Outlook 桌面端可正常显示）。"""
+    import html as _html_mod
+    from datetime import datetime as _dt
+    try:
+        import markdown as _md_lib
+        html_body = _md_lib.markdown(
+            body_md or '', extensions=['tables', 'fenced_code', 'nl2br', 'extra', 'sane_lists'],
+            output_format='html5')
+    except Exception as exc:
+        logger.debug('邮件正文 Markdown 转 HTML 失败，退回纯文本: %s', exc)
+        html_body = '<p>%s</p>' % _html_mod.escape(body_md or '').replace('\n', '<br>')
+    html_body = _email_inline_css(html_body)
+    title = _html_mod.escape(_email_project_title(ctx_data, body_md) or 'Potential Tools')
+    kind = _html_mod.escape(_email_kind_label(subject))
+    date_text = _dt.now().strftime('%Y-%m-%d %H:%M')
+    footer = f'此邮件由 Potential Tools {version_label()} · 智能体自动发送'
+    return f'''<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0; padding:0; background-color:#f5f5f7;">
+<div style="background-color:#f5f5f7; padding:24px 12px; font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif;">
+  <div style="max-width:820px; margin:0 auto; background-color:#ffffff; border:1px solid #e8e8ed; border-radius:12px; overflow:hidden;">
+    <div style="background-color:#1d1d1f; padding:22px 32px 20px;">
+      <div style="font-size:11px; letter-spacing:1.6px; color:#a1a1a6; margin:0 0 6px;">POTENTIAL TOOLS · {kind}</div>
+      <div style="font-size:21px; font-weight:600; line-height:1.3; color:#ffffff; margin:0;">{title}</div>
+      <div style="font-size:12px; color:#a1a1a6; margin-top:6px;">{date_text}</div>
+    </div>
+    <div style="padding:28px 32px 30px; color:#3a3a3c; font-size:15px; line-height:1.75;">
+{html_body}
+    </div>
+    <div style="border-top:1px solid #e8e8ed; padding:14px 32px; color:#86868b; font-size:12px; line-height:1.6;">{footer}</div>
+  </div>
+</div>
+</body></html>'''
+
+
 def _module_failed(module):
     """模块是否 FAIL：快照用 fail 布尔判定，兼容旧结构的 status 文本。"""
     if isinstance(module, dict):
@@ -757,94 +852,8 @@ def register_builtin_tools():
             if _risk_assessment_md:
                 body = body + '\n' + _risk_assessment_md
             
-            # 检测内容是否包含HTML表格
-            _has_html_table = '<table' in body.lower()
-            
-            if _has_html_table:
-                # 包含HTML表格时，不使用nl2br扩展（避免在HTML标签内添加<br>）
-                html_body = md_lib.markdown(
-                    body,
-                    extensions=['tables', 'fenced_code', 'sane_lists'],
-                    output_format='html5'
-                )
-            else:
-                # 纯Markdown内容，使用nl2br扩展
-                html_body = md_lib.markdown(
-                    body,
-                    extensions=['tables', 'fenced_code', 'nl2br', 'sane_lists'],
-                    output_format='html5'
-                )
-            
-            # 构建专业的邮件HTML模板（美化版）
-            from datetime import datetime
-            _today = datetime.now().strftime('%Y年%m月%d日')
-            _project_name = ''
-            _snap = ctx.data.get('project_snapshot')
-            if _snap:
-                _project_name = _snap.get('project_name') or _snap.get('name') or ''
-            
-            # 构建邮件头部
-            _email_header = f'''
-<div style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 28px 32px; border-radius: 12px 12px 0 0; color: #ffffff;">
-  <div style="font-size: 12px; opacity: 0.85; letter-spacing: 2px; text-transform: uppercase; margin-bottom: 8px;">Potential Tools · 项目状态报告</div>
-  <div style="font-size: 24px; font-weight: 700; margin-bottom: 6px;">{_project_name or '项目状态日报'}</div>
-  <div style="font-size: 13px; opacity: 0.9;">{_today} · 自动生成</div>
-</div>'''
-            
-            # 构建邮件尾部
-            _email_footer = '''
-<div style="background-color: #f8f9fa; padding: 20px 32px; border-radius: 0 0 12px 12px; border-top: 1px solid #e9ecef;">
-  <div style="font-size: 12px; color: #6c757d; line-height: 1.6;">
-    <div style="margin-bottom: 6px; font-weight: 600; color: #495057;">关于本报告</div>
-    <div>本报告由 Potential Tools AI Agent 自动生成，数据来源于项目管理系统实时同步。</div>
-    <div style="margin-top: 8px;">如有疑问，请联系项目团队或回复本邮件。</div>
-  </div>
-  <div style="margin-top: 16px; padding-top: 12px; border-top: 1px solid #e9ecef; font-size: 11px; color: #adb5bd; text-align: center;">
-    Potential Tools {version_label()} · 让研发更高效 · 本邮件由系统自动发送，请勿直接回复
-  </div>
-</div>'''
-            
-            # 组合完整的邮件内容
-            html_content = f'''<div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; font-size: 14px; line-height: 1.7; color: #1d1d1f; max-width: 800px; margin: 0 auto; padding: 20px; background-color: #f5f5f7;">
-  <div style="background-color: #ffffff; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.08); overflow: hidden;">
-    {_email_header}
-    <div style="padding: 28px 32px;">
-{html_body}
-    </div>
-    {_email_footer}
-  </div>
-</div>'''
-            
-            # 为HTML标签添加内联样式（确保转发时样式不丢失）
-            # 只给没有style属性的标签添加内联样式（避免覆盖报告中已有的内联样式）
-            # 使用负向先行断言，只匹配没有style属性的标签
-            _style_map = [
-                # 表格样式：更现代、更专业
-                ('<table(?![^>]*style)', '<table style="border-collapse: collapse; width: 100%; margin: 16px 0; font-size: 13px; border-radius: 8px; overflow: hidden; box-shadow: 0 1px 3px rgba(0,0,0,0.08);"'),
-                ('<thead(?![^>]*style)', '<thead style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);"'),
-                ('<th(?![^>]*style)', '<th style="border: none; padding: 12px 14px; text-align: left; color: #ffffff; font-weight: 600; font-size: 12px; letter-spacing: 0.5px; text-transform: uppercase;"'),
-                ('<td(?![^>]*style)', '<td style="border: 1px solid #f0f0f0; padding: 10px 14px; text-align: left; vertical-align: top; color: #333333;"'),
-                ('<tr(?![^>]*style)', '<tr style="transition: background-color 0.2s;"'),
-                # 标题样式：更有层次
-                ('<h1(?![^>]*style)', '<h1 style="font-size: 22px; font-weight: 700; color: #1d1d1f; border-left: 4px solid #667eea; padding-left: 12px; margin-top: 28px; margin-bottom: 16px; line-height: 1.3;"'),
-                ('<h2(?![^>]*style)', '<h2 style="font-size: 18px; font-weight: 600; color: #2d3748; margin-top: 24px; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 2px solid #e2e8f0;"'),
-                ('<h3(?![^>]*style)', '<h3 style="font-size: 16px; font-weight: 600; color: #4a5568; margin-top: 20px; margin-bottom: 10px;"'),
-                # 段落和列表样式
-                ('<p(?![^>]*style)', '<p style="margin: 10px 0; color: #4a5568; line-height: 1.7;"'),
-                ('<ul(?![^>]*style)', '<ul style="margin: 10px 0; padding-left: 24px; color: #4a5568;"'),
-                ('<ol(?![^>]*style)', '<ol style="margin: 10px 0; padding-left: 24px; color: #4a5568;"'),
-                ('<li(?![^>]*style)', '<li style="margin: 6px 0; line-height: 1.6;"'),
-                # 强调文本样式
-                ('<strong(?![^>]*style)', '<strong style="color: #2d3748; font-weight: 600;"'),
-                ('<em(?![^>]*style)', '<em style="color: #667eea; font-style: italic;"'),
-                # 引用块样式
-                ('<blockquote(?![^>]*style)', '<blockquote style="margin: 16px 0; padding: 12px 20px; background-color: #f7fafc; border-left: 4px solid #667eea; color: #4a5568; border-radius: 0 8px 8px 0;"'),
-                # 代码块样式
-                ('<code(?![^>]*style)', '<code style="background-color: #f1f5f9; padding: 2px 6px; border-radius: 4px; font-size: 12px; color: #e53e3e; font-family: Monaco, Consolas, monospace;"'),
-                ('<pre(?![^>]*style)', '<pre style="background-color: #1a202c; color: #e2e8f0; padding: 16px; border-radius: 8px; overflow-x: auto; font-size: 12px; line-height: 1.6;"'),
-            ]
-            for _pattern, _replacement in _style_map:
-                html_content = _re_mail.sub(_pattern, _replacement, html_content)
+            # 正文 Markdown → 黑白极简邮件 HTML（内联样式，Outlook 桌面端可渲染；不再用渐变 / 彩色页头）
+            html_content = _render_agent_email_html(body, subject=subject, ctx_data=ctx.data)
             # 使用 alternative 同时包含纯文本和HTML版本
             msg = MIMEMultipart('alternative')
             msg['From'] = username or (cfg.get('from_name') or 'Potential Tools')

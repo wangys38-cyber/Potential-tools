@@ -1,5 +1,17 @@
 # Potential-tools 更新日志
 
+## v13.3.44 (2026-12-22)
+
+### 邮件排版优化：智能体发出的邮件改为黑白极简、Outlook 桌面端可见
+
+- 问题：智能体发出的计划邮件顶部一大片空白、表格表头一行看不见字——旧模板的页头 / 表头用了 CSS 渐变紫底白字，Outlook 桌面端（Word 渲染引擎）不支持渐变，白字落在白底上；再加上蓝色左边框、紫色装饰，整体偏「AI 味」
+- 方案：`services/agent_tools.py` 新增 `_EMAIL_INLINE_STYLES` / `_email_inline_css` / `_email_kind_label` / `_email_project_title` / `_render_agent_email_html`，`_send_email` 改为统一调用 `_render_agent_email_html`
+  - 页头：纯色深色（#1d1d1f）+ 白色标题，左上是 `POTENTIAL TOOLS · 项目计划 / 项目日报 / 项目周报 …` 小标签，下方是项目标题与日期
+  - 正文：Markdown 转 HTML 后全部补内联样式（黑白灰），表格表头浅灰底（#f5f5f7）+ 深色字（#1d1d1f），细边框 #e8e8ed；引用块改为灰色左细线 + 浅灰底
+  - 外框：浅灰页面底（#f5f5f7）+ 居中白色卡片（最大宽度 820px），页脚「此邮件由 Potential Tools v… · 智能体自动发送」
+  - 修复旧版内联样式正则误伤标签的隐患：`<th` 规则不再命中 `<thead>`、`<p` 规则不再命中 `<pre>`
+- 测试：新增 `tests/test_email_html_style.py` 10 条（无渐变 / 无紫色、页头纯色深底、表头浅底深字、`<thead>` 与 `<pre>` 不被误伤、表格单元格无多余 `<br>`、页脚带版本号、无上下文时从正文推断项目名、主题关键词决定小标签、标题 HTML 转义）；邮件相关测试与全量 pytest 通过
+
 ## v13.3.43 (2026-12-22)
 
 ### 发信规则：所有发出的邮件都自动抄送自己
