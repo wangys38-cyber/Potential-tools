@@ -1,5 +1,17 @@
 # Potential-tools 更新日志
 
+## v13.3.38 (2026-12-22)
+
+### 内存再压一档：BM25 紧凑倒排索引 + 缓存签名不走整表（多组件进程 1.31GB → 1.05GB）
+
+- `SimpleBM25` 重写为 numpy 紧凑倒排索引：词表映射为整数 id，倒排表压成 CSR（`post_off` / `post_docs` uint32 / `post_tfs` uint16），`doc_len`/`idf` 用 float32 数组；原来 325 万个 token 字符串 + 175 万个 Counter 词频常驻的 ~285MB 降到 ~25MB，缓存文件 39MB → 12.4MB
+- 检索公式、分词（英文 `[a-z0-9]+` 词 + 中文 2-gram）、k1/b 不变：6 条典型查询与原实现 top20 顺序完全一致、每条分数差 0.00000，速度还快 10~20 倍（0.02s → 0.001s）
+- BM25 缓存升级为 `bm25_cache_v2.pkl`，旧的 `bm25_cache.pkl` 不再读取并在重建时自动清理；缓存命中加载 0.06s（旧 1.7s、重建 5.8s）
+- 缓存签名不再用 `collection.get(include=[])`（chroma 哪怕只要 ids 也要把整表读进对象，实测多占 ~196MB）：新增 `_collection_ids_fast()` 只读打开 chroma 的 sqlite 取 `embedding_id order by rowid`，顺序与 chroma 返回实测一致（签名相同），只占 ~1MB / 0.01s，异常自动回退 chroma get
+- 缓存命中时完全不取 18580 条正文（旧写法每次冷启动都取回 ~270MB）；只有真要重建时才 `get(include=[\"documents\"])` 并在建完后 `del` + `gc.collect()`
+- 实测（独立进程，知识库 18580 chunk）：embedder 435MB → 加载 BM25 462MB（旧 987MB）→ 首次检索含 hnsw 707MB（旧 990MB）→ SenseVoice 预热 1024MB（旧 1288MB）→ 识别 1049MB（旧 1315MB）；线上 app.py 进程 1.32GB → 约 1.05GB
+- 测试：新增 `tests/test_bm25_compact.py` 7 条（与朴素 BM25 逐条等价、空/异常输入与 pickle 往返、sqlite 签名读取与回退、缓存命中不取正文、缓存未命中建 v2 并清旧缓存、签名不匹配自动重建）；全量 pytest 通过
+
 ## v13.3.37 (2026-12-22)
 
 ### 内存优化：服务常驻 2.5GB → ~1GB（Embedding 换 ONNX int8，不再加载 torch）

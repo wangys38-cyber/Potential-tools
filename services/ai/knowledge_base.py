@@ -819,38 +819,69 @@ def _context_epoch(metadata):
 
 # ========== BM25 实现 ==========
 class SimpleBM25:
-    """轻量BM25，不依赖外部库"""
+    """轻量BM25，不依赖外部库。
+
+    v13.3.38 内存优化：词表映射成整数 id，倒排表用 numpy 紧凑数组（CSR）存——
+    旧实现把 325 万个 token 字符串 + 170 万个 Counter 词频都当 Python 对象常驻（实测 ~285MB），
+    现在同样 18580 个 chunk 常驻约 25MB；检索公式不变（结果与旧实现一致）。
+    """
+    k1 = 1.5
+    b = 0.75
+
     def __init__(self, documents: List[str]):
-        self.docs = documents
-        self.corpus = [self._tokenize(d) for d in documents]
-        self.doc_len = [len(c) for c in self.corpus]
-        self.avgdl = sum(self.doc_len) / max(len(self.doc_len), 1)
-        self.df = Counter()
-        for tokens in self.corpus:
-            for t in set(tokens):
-                self.df[t] += 1
-        self.idf = {}
-        N = len(self.corpus)
-        for term, df in self.df.items():
-            self.idf[term] = math.log(1 + (N - df + 0.5) / (df + 0.5))
-        self.k1 = 1.5
-        self.b = 0.75
-        # 预算每个文档的词频：search 里逐文档 Counter 会让 4800+ chunk 的检索变成秒级
-        self.doc_tf = [Counter(tokens) for tokens in self.corpus]
+        import numpy as np
+        docs = [d if isinstance(d, str) else ('' if d is None else str(d)) for d in (documents or [])]
+        self.n_docs = len(docs)
+        vocab: Dict[str, int] = {}
+        doc_len = np.zeros(self.n_docs, dtype='float32')
+        postings: List[list] = []        # term_id -> [(doc_idx, tf), ...]
+        for di, d in enumerate(docs):
+            ids = []
+            for t in self._tokenize(d):
+                tid = vocab.get(t)
+                if tid is None:
+                    tid = len(vocab)
+                    vocab[t] = tid
+                    postings.append([])
+                ids.append(tid)
+            doc_len[di] = len(ids)
+            if not ids:
+                continue
+            for tid, f in Counter(ids).items():
+                postings[tid].append((di, f))
+        self.vocab = vocab
+        self.doc_len = doc_len
+        self.avgdl = float(doc_len.mean()) if self.n_docs else 0.0
+        # 倒排表压平成 CSR：post_off[i]:post_off[i+1] 是第 i 个词命中的 (doc, tf)
+        counts = np.array([len(p) for p in postings], dtype='int64')
+        self.post_off = np.zeros(len(postings) + 1, dtype='int64')
+        if len(postings):
+            np.cumsum(counts, out=self.post_off[1:])
+        total = int(self.post_off[-1])
+        self.post_docs = np.empty(total, dtype='uint32')
+        self.post_tfs = np.empty(total, dtype='uint16')
+        for tid, plist in enumerate(postings):
+            if not plist:
+                continue
+            s, e = int(self.post_off[tid]), int(self.post_off[tid + 1])
+            arr = np.asarray(plist, dtype='uint32')
+            self.post_docs[s:e] = arr[:, 0]
+            self.post_tfs[s:e] = np.clip(arr[:, 1], 1, 65535).astype('uint16')
+        df = counts.astype('float32')
+        N = max(self.n_docs, 1)
+        self.idf = np.log(1 + (N - df + 0.5) / (df + 0.5)).astype('float32')
 
     def __getstate__(self):
-        # doc_tf 可从 corpus 重建，不进 pickle，避免缓存文件膨胀
-        state = self.__dict__.copy()
-        state.pop('doc_tf', None)
-        return state
+        return {'n_docs': self.n_docs, 'vocab': self.vocab, 'doc_len': self.doc_len,
+                'avgdl': self.avgdl, 'post_off': self.post_off,
+                'post_docs': self.post_docs, 'post_tfs': self.post_tfs, 'idf': self.idf}
 
     def __setstate__(self, state):
         self.__dict__.update(state)
-        self.doc_tf = [Counter(tokens) for tokens in self.corpus]
 
     def _tokenize(self, text: str) -> List[str]:
         # 中文按字+英文按词
-        text = text.lower()
+        text = (text or '').lower()
         # 提取英文单词和数字
         en_words = re.findall(r'[a-z0-9]+', text)
         # 中文按2-gram
@@ -859,24 +890,30 @@ class SimpleBM25:
         return en_words + cn_bigrams
 
     def search(self, query: str, top_k: int = 20) -> List[tuple]:
+        import numpy as np
         q_tokens = self._tokenize(query)
-        scores = []
-        for i, doc_tokens in enumerate(self.corpus):
-            if not doc_tokens:
+        if not q_tokens or not self.n_docs:
+            return []
+        scores = np.zeros(self.n_docs, dtype='float32')
+        k1, b = self.k1, self.b
+        avgdl = max(self.avgdl, 1e-6)
+        denom_base = k1 * (1 - b)
+        for t in q_tokens:
+            tid = self.vocab.get(t)
+            if tid is None:
                 continue
-            tf = self.doc_tf[i]
-            score = 0.0
-            dl = self.doc_len[i]
-            for t in q_tokens:
-                if t not in tf:
-                    continue
-                f = tf[t]
-                idf = self.idf.get(t, 0)
-                score += idf * (f * (self.k1 + 1)) / (f + self.k1 * (1 - self.b + self.b * dl / max(self.avgdl, 1)))
-            if score > 0:
-                scores.append((score, i))
-        scores.sort(reverse=True)
-        return scores[:top_k]
+            s, e = int(self.post_off[tid]), int(self.post_off[tid + 1])
+            if e <= s:
+                continue
+            docs = self.post_docs[s:e]
+            tf = self.post_tfs[s:e].astype('float32')
+            dl = self.doc_len[docs]
+            scores[docs] += float(self.idf[tid]) * (tf * (k1 + 1)) / (tf + denom_base + k1 * b * dl / avgdl)
+        cand = np.nonzero(scores > 0)[0]
+        if cand.size == 0:
+            return []
+        ranked = sorted(((float(scores[i]), int(i)) for i in cand), reverse=True)[:top_k]
+        return ranked
 
 
 # ========== 查询改写 ==========
@@ -962,17 +999,44 @@ class KnowledgeBase:
         ids = data.get('ids') or []
         return '%d:%s' % (len(ids), hashlib.md5('|'.join(ids).encode()).hexdigest()[:16])
 
+    def _collection_ids_fast(self):
+        """拿集合的全部 id（只用来算 BM25 缓存签名）。
+
+        直接只读打开 chroma 的 sqlite：`select embedding_id from embeddings order by rowid` 的顺序
+        与 `collection.get(include=[])` 实测完全一致（签名相同），只占 ~1MB 内存 / 0.01s；
+        chroma 自己的 get 哪怕只要 ids 也要把整张表读进对象，实测多占 ~196MB。
+        任何异常都回退到 chroma 的 get，结果不受影响。
+        """
+        db_file = os.path.join(self.db_path, 'chroma.sqlite3')
+        if os.path.isfile(db_file):
+            try:
+                import sqlite3
+                from urllib.parse import quote
+                uri = 'file:%s?mode=ro' % quote(db_file.replace('\\', '/'))
+                con = sqlite3.connect(uri, uri=True, timeout=5)
+                try:
+                    rows = con.execute('select embedding_id from embeddings order by rowid').fetchall()
+                finally:
+                    con.close()
+                return [r[0] for r in rows]
+            except Exception as e:
+                logger.debug('直读 chroma sqlite 取 ids 失败，回退 collection.get: %s', e)
+        return (self.collection.get(include=[]) or {}).get('ids') or []
+
     def _rebuild_bm25(self):
-        """重建 BM25 索引；命中磁盘缓存时直接加载（冷启动可省 10 秒以上）。"""
+        """重建 BM25 索引；命中磁盘缓存时直接加载（冷启动可省 10 秒以上）。
+
+        v13.3.38：先只算签名——旧写法每次都把 18580 条正文从 chroma 取回来
+        （临时 ~270MB，且常驻工作集），缓存命中时完全没必要；只有真的要重建时才取正文。
+        缓存文件换 v2（紧凑倒排表格式），旧的 bm25_cache.pkl 不再读取。
+        """
         try:
-            # 只要 ids + 正文，不取 embeddings：2 万 chunk 的向量转成 Python
-            # float 列表要几百 MB，BM25 根本用不上
-            data = self.collection.get(include=['documents'])
-            if not data or not data['documents']:
+            ids = self._collection_ids_fast()
+            if not ids:
                 self._bm25 = None
                 return
-            cache_path = os.path.join(self.db_path, 'bm25_cache.pkl')
-            sig = self._bm25_sig(data)
+            sig = self._bm25_sig({'ids': ids})
+            cache_path = os.path.join(self.db_path, 'bm25_cache_v2.pkl')
             if os.path.exists(cache_path):
                 try:
                     import pickle
@@ -980,11 +1044,20 @@ class KnowledgeBase:
                         payload = pickle.load(f)
                     if payload.get('sig') == sig and payload.get('index') is not None:
                         self._bm25 = payload['index']
-                        logger.info(f"BM25索引从缓存加载: {len(data['documents'])} 个chunk")
+                        logger.info(f"BM25索引从缓存加载: {len(ids)} 个chunk")
                         return
                 except Exception as e:
                     logger.debug('BM25缓存读取失败: %s', e)
-            self._bm25 = SimpleBM25(data['documents'])
+            # 只要 ids + 正文，不取 embeddings：2 万 chunk 的向量转成 Python
+            # float 列表要几百 MB，BM25 根本用不上
+            data = self.collection.get(include=['documents'])
+            docs = (data or {}).get('documents') or []
+            if not docs:
+                self._bm25 = None
+                return
+            self._bm25 = SimpleBM25(docs)
+            del data, docs
+            gc.collect()
             try:
                 import pickle
                 tmp = cache_path + '.tmp'
@@ -993,7 +1066,14 @@ class KnowledgeBase:
                 os.replace(tmp, cache_path)
             except Exception as e:
                 logger.debug('BM25缓存写入失败: %s', e)
-            logger.info(f"BM25索引重建: {len(data['documents'])} 个chunk")
+            logger.info(f"BM25索引重建: {len(ids)} 个chunk")
+            # 旧格式缓存（39MB，Python 对象）已废弃，顺手清掉
+            old_cache = os.path.join(self.db_path, 'bm25_cache.pkl')
+            try:
+                if os.path.exists(old_cache):
+                    os.remove(old_cache)
+            except OSError as e:
+                logger.debug('旧 BM25 缓存清理失败: %s', e)
         except Exception as e:
             logger.error(f"BM25重建失败: {e}")
 
