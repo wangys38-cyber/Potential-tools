@@ -176,7 +176,20 @@ def _launch_outlook():
         return False, str(exc)
 
 
-def _connect_outlook(wait=45):
+def _outlook_running():
+    """经典 Outlook 进程是否还活着（tasklist 查，不依赖 psutil）。"""
+    try:
+        import subprocess
+        tasklist = os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'System32', 'tasklist.exe')
+        out = subprocess.run([tasklist, '/FI', 'IMAGENAME eq OUTLOOK.EXE', '/NH'],
+                             capture_output=True, text=True, timeout=8,
+                             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)).stdout or ''
+        return 'OUTLOOK.EXE' in out.upper()
+    except Exception:
+        return True  # 查不到就当活着，避免误判触发重复拉起
+
+
+def _connect_outlook(wait=90):
     """拿到 Outlook COM 应用；未运行则自动拉起经典客户端并轮询重连。
 
     :raises OutlookMailError: 连不上时给出可直接展示的中文原因
@@ -189,14 +202,22 @@ def _connect_outlook(wait=45):
         if not launched:
             raise OutlookMailError(
                 '无法连接本机 Outlook 客户端（%s）。%s，请手动打开 Outlook 并确认账号已登录' % (first_exc, info))
-        deadline = time.time() + max(5, int(wait))
+        wait = max(5, int(wait))
+        deadline = time.time() + wait
         last_exc = first_exc
+        relaunched = False
+        t0 = time.time()
         while time.time() < deadline:
             time.sleep(2)
             try:
                 return win32com.client.Dispatch('Outlook.Application')
             except Exception as exc:
                 last_exc = exc
+            # 启动后十几秒进程还没了（被杀/启动即退），再拉起一次
+            if not relaunched and time.time() - t0 > 15 and not _outlook_running():
+                logger.warning('自动启动的经典 Outlook 未存活，重新拉起一次')
+                _launch_outlook()
+                relaunched = True
         raise OutlookMailError(
             '已尝试自动启动经典 Outlook，但 %d 秒内仍未连上（%s）。请手动打开 Outlook 并确认账号已登录'
             % (wait, last_exc))
