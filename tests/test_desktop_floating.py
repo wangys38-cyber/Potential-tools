@@ -131,7 +131,7 @@ def test_desktop_launcher_contract():
         src = f.read()
     assert '/desktop/entry?token=' in src
     assert "TOKEN_FILE = 'desktop_token.json'" in src
-    assert 'frameless=True' in src and 'on_top=True' in src and 'easy_drag=False' in src
+    assert 'frameless=True' in src and 'on_top=pinned' in src and 'easy_drag=False' in src
     assert "webview.create_window(" in src
     assert 'try:\n        import webview' in src or 'import webview' in src
     # 窗口默认更紧凑 + 任务栏/桌面图标
@@ -140,3 +140,77 @@ def test_desktop_launcher_contract():
     assert 'pt-float-icon' in open('templates/knowledge_base.html', encoding='utf-8').read()
     import os
     assert os.path.exists('static/desktop/agent.ico') and os.path.exists('static/desktop/agent.png')
+
+def test_window_state_roundtrip(monkeypatch, tmp_path):
+    """v13.4.5：窗口位置/大小/置顶状态持久化，损坏文件时安全回退。"""
+    import desktop_assistant as da
+    monkeypatch.setattr(da, '_runtime_dir', lambda: str(tmp_path))
+    assert da.load_window_state() == {}
+    st = {'pinned': False, 'size_idx': 1}
+    da.save_window_state(st)
+    assert da.load_window_state() == st
+    (tmp_path / da.STATE_FILE).write_text('{broken', encoding='utf-8')
+    assert da.load_window_state() == {}
+
+
+def test_floating_api_persists_pin_and_size(monkeypatch):
+    import desktop_assistant as da
+    saved = []
+    monkeypatch.setattr(da, 'save_window_state', lambda s: saved.append(dict(s)))
+
+    class Win:
+        def __init__(self):
+            self.on_top = True
+            self.width, self.height, self.x, self.y = 360, 520, 100, 100
+        def resize(self, w, h):
+            self.width, self.height = w, h
+
+    api = da.FloatingApi({'pinned': True, 'size_idx': 0})
+    api._window = Win()
+    assert api.toggle_pin() is False
+    assert saved[-1] == {'pinned': False, 'size_idx': 0}
+    api.cycle_size()
+    assert saved[-1] == {'pinned': False, 'size_idx': 1}
+
+
+def test_idle_trimmer_trims_only_when_idle(monkeypatch):
+    """v13.4.5：空闲时回收 WebView2 进程树工作集；CPU 仍在增长（正在对话/播报）时不打扰。"""
+    import threading, time
+    import desktop_assistant as da
+    monkeypatch.setattr(da, 'IDLE_TRIM_FIRST_SECONDS', 0.05)
+    monkeypatch.setattr(da, 'IDLE_TRIM_INTERVAL', 0.05)
+    monkeypatch.setattr(da, 'IDLE_TRIM_MAX_CPU_SECONDS', 0.5)
+    monkeypatch.setattr(da, '_trim_own_working_set', lambda: None)
+    monkeypatch.setattr(da, '_descendant_webview_pids', lambda pid: [11, 22])
+
+    calls = []
+    monkeypatch.setattr(da, '_trim_process_working_sets', lambda pids: calls.append(list(pids)) or len(pids))
+    seq = iter([10.0, 10.1, 10.2, 10.3, 10.4, 10.5, 10.6, 10.7])
+    monkeypatch.setattr(da, '_webview_cpu_seconds', lambda pids: next(seq, 99.0))
+    stop = threading.Event()
+    da._start_webview_idle_trimmer(1234, stop)
+    for _ in range(50):
+        if calls:
+            break
+        time.sleep(0.05)
+    stop.set()
+    assert calls and calls[0] == [11, 22]
+
+    calls.clear()
+    busy = iter([10.0 + i * 5.0 for i in range(200)])
+    monkeypatch.setattr(da, '_webview_cpu_seconds', lambda pids: next(busy, 9999.0))
+    stop2 = threading.Event()
+    da._start_webview_idle_trimmer(1234, stop2)
+    time.sleep(0.35)
+    stop2.set()
+    assert calls == []
+
+
+def test_webview_helpers_real(monkeypatch):
+    """当前进程树枚举与 CPU 统计在真实 Windows 上可用。"""
+    import os
+    import desktop_assistant as da
+    pids = da._descendant_webview_pids(os.getpid())
+    assert isinstance(pids, list)
+    cpu = da._webview_cpu_seconds([os.getpid()])
+    assert cpu is not None and cpu >= 0

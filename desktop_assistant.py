@@ -16,15 +16,21 @@ import socket
 import sqlite3
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 BASE_URL = os.environ.get('PT_DESKTOP_BASE', 'http://127.0.0.1:5000').rstrip('/')
 TOKEN_FILE = 'desktop_token.json'
+STATE_FILE = 'desktop_window_state.json'
 SIZES = [(360, 520), (440, 640), (560, 780)]
 DEFAULT_SIZE = (360, 520)
 ICON_PATH = os.path.join(ROOT, 'static', 'desktop', 'agent.ico')
+# v13.4.5：WebView2 空闲内存回收节奏（可用环境变量调参，便于测试）
+IDLE_TRIM_FIRST_SECONDS = float(os.environ.get('PT_WV_TRIM_FIRST', '20'))     # 页面加载后首次空闲检查
+IDLE_TRIM_INTERVAL = float(os.environ.get('PT_WV_TRIM_INTERVAL', '30'))      # 之后每 30 秒复查一次
+IDLE_TRIM_MAX_CPU_SECONDS = float(os.environ.get('PT_WV_TRIM_MAX_CPU', '0.5'))  # 周期内窗口树 CPU 增量低于此值视为空闲
 
 
 def _runtime_dir():
@@ -64,6 +70,182 @@ def _trim_own_working_set():
             pass
     except Exception as e:
         _log('整理悬浮窗内存失败: %s' % e)
+
+
+def _descendant_webview_pids(root_pid):
+    """枚举本悬浮窗进程下的 WebView2 进程（浏览器/渲染/工具进程）。纯 ctypes 快照，不拉起子进程。"""
+    try:
+        import ctypes
+        from ctypes import wintypes
+        TH32CS_SNAPPROCESS = 0x2
+
+        class PROCESSENTRY32W(ctypes.Structure):
+            _fields_ = [
+                ('dwSize', wintypes.DWORD),
+                ('cntUsage', wintypes.DWORD),
+                ('th32ProcessID', wintypes.DWORD),
+                ('th32DefaultHeapID', ctypes.c_size_t),
+                ('th32ModuleID', wintypes.DWORD),
+                ('cntThreads', wintypes.DWORD),
+                ('th32ParentProcessID', wintypes.DWORD),
+                ('pcPriClassBase', ctypes.c_long),
+                ('dwFlags', wintypes.DWORD),
+                ('szExeFile', wintypes.WCHAR * 260),
+            ]
+
+        k32 = ctypes.windll.kernel32
+        k32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+        k32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
+        snap = k32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
+        if not snap or int(snap) == -1:
+            return []
+        pairs = []
+        try:
+            pe = PROCESSENTRY32W()
+            pe.dwSize = ctypes.sizeof(pe)
+            k32.Process32FirstW.argtypes = [wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
+            k32.Process32NextW.argtypes = [wintypes.HANDLE, ctypes.POINTER(PROCESSENTRY32W)]
+            if k32.Process32FirstW(snap, ctypes.byref(pe)):
+                while True:
+                    pairs.append((int(pe.th32ProcessID), int(pe.th32ParentProcessID), pe.szExeFile))
+                    if not k32.Process32NextW(snap, ctypes.byref(pe)):
+                        break
+        finally:
+            k32.CloseHandle(snap)
+        children = {}
+        for pid, ppid, name in pairs:
+            children.setdefault(ppid, []).append((pid, name))
+        out, stack = [], [int(root_pid)]
+        while stack:
+            cur = stack.pop()
+            for pid, name in children.get(cur, []):
+                if 'msedgewebview2' in (name or '').lower():
+                    out.append(pid)
+                    stack.append(pid)
+        return out
+    except Exception as e:
+        _log('枚举 WebView2 子进程失败: %s' % e)
+        return []
+
+
+def _webview_cpu_seconds(pids):
+    """返回这些进程累计 CPU 秒数之和（内核+用户态），失败返回 None。"""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class FILETIME(ctypes.Structure):
+            _fields_ = [('lo', wintypes.DWORD), ('hi', wintypes.DWORD)]
+
+        k32 = ctypes.windll.kernel32
+        k32.OpenProcess.restype = wintypes.HANDLE
+        k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        k32.GetProcessTimes.argtypes = [wintypes.HANDLE, ctypes.POINTER(FILETIME), ctypes.POINTER(FILETIME),
+                                        ctypes.POINTER(FILETIME), ctypes.POINTER(FILETIME)]
+        total = 0.0
+        for pid in pids or []:
+            h = k32.OpenProcess(0x1000, False, int(pid))  # PROCESS_QUERY_LIMITED_INFORMATION
+            if not h:
+                continue
+            try:
+                c, e, k, u = FILETIME(), FILETIME(), FILETIME(), FILETIME()
+                if k32.GetProcessTimes(h, ctypes.byref(c), ctypes.byref(e), ctypes.byref(k), ctypes.byref(u)):
+                    total += (((k.hi << 32) | k.lo) + ((u.hi << 32) | u.lo)) / 1e7
+            finally:
+                k32.CloseHandle(h)
+        return total
+    except Exception:
+        return None
+
+
+def _trim_process_working_sets(pids):
+    """把指定进程的物理常驻页交还系统（EmptyWorkingSet），不丢数据，下次访问自动换入。"""
+    trimmed = 0
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k32 = ctypes.windll.kernel32
+        psapi = ctypes.windll.psapi
+        k32.OpenProcess.restype = wintypes.HANDLE
+        k32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        psapi.EmptyWorkingSet.argtypes = [wintypes.HANDLE]
+        psapi.EmptyWorkingSet.restype = wintypes.BOOL
+        for pid in pids or []:
+            h = k32.OpenProcess(0x0400 | 0x0100, False, int(pid))  # QUERY_INFORMATION | SET_QUOTA
+            if not h:
+                continue
+            try:
+                if psapi.EmptyWorkingSet(h):
+                    trimmed += 1
+            finally:
+                k32.CloseHandle(h)
+    except Exception as e:
+        _log('整理 WebView2 内存失败: %s' % e)
+    return trimmed
+
+
+def _start_webview_idle_trimmer(root_pid, stop_event):
+    """后台线程：窗口空闲（CPU 几乎没有增长）时回收整棵 WebView2 进程树的工作集；正在对话/说话/播报时不打扰。"""
+    def _run():
+        debug = os.environ.get('PT_WV_TRIM_DEBUG', '') == '1'
+        last_cpu = None
+        last_log = 0.0
+        wait = IDLE_TRIM_FIRST_SECONDS
+        while not stop_event.wait(wait):
+            wait = IDLE_TRIM_INTERVAL
+            pids = _descendant_webview_pids(root_pid)
+            cpu = _webview_cpu_seconds(pids) if pids else None
+            if not pids or cpu is None:
+                if debug:
+                    _log('空闲检查：未找到 WebView2 进程或读不到 CPU（pids=%s）' % pids)
+                last_cpu = None
+                continue
+            if last_cpu is None:  # 第一次采样只做基线，下一周期再看增量
+                last_cpu = cpu
+                if debug:
+                    _log('空闲检查：建立基线 pids=%d cpu=%.2fs' % (len(pids), cpu))
+                continue
+            delta = max(0.0, cpu - last_cpu)
+            last_cpu = cpu
+            if debug:
+                _log('空闲检查：pids=%d delta=%.2fs' % (len(pids), delta))
+            if delta <= IDLE_TRIM_MAX_CPU_SECONDS:
+                n = _trim_process_working_sets(pids)
+                _trim_own_working_set()
+                now = time.time()
+                if n and now - last_log >= 600:  # 回收每 30 秒做一次，日志最多每 10 分钟记一条
+                    last_log = now
+                    _log('空闲内存整理：回收 %d 个 WebView2 进程（CPU 增量 %.2fs）' % (n, delta))
+
+    t = threading.Thread(target=_run, name='wv-idle-trim', daemon=True)
+    t.start()
+    return t
+
+
+def _window_state_path():
+    return os.path.join(_runtime_dir(), STATE_FILE)
+
+
+def load_window_state():
+    """读取上次窗口位置/大小/置顶状态；无文件或损坏时返回空 dict。"""
+    try:
+        with open(_window_state_path(), encoding='utf-8') as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_window_state(state):
+    try:
+        path = _window_state_path()
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + '.tmp'
+        with open(tmp, 'w', encoding='utf-8') as fh:
+            json.dump(state, fh, ensure_ascii=False)
+        os.replace(tmp, path)
+    except Exception as e:
+        _log('保存窗口状态失败: %s' % e)
 
 
 def _log(msg):
@@ -178,15 +360,30 @@ def _screen_geometry():
 class FloatingApi:
     """暴露给网页的窗口控制接口：window.pywebview.api.*"""
 
-    def __init__(self):
+    def __init__(self, state=None):
         self._window = None
-        self._pinned = True
-        self._size_idx = 0
+        state = state or {}
+        self._pinned = bool(state.get('pinned', True))
+        try:
+            idx = int(state.get('size_idx', 0))
+        except Exception:
+            idx = 0
+        self._size_idx = idx if 0 <= idx < len(SIZES) else 0
+
+    def snapshot(self):
+        """要记住的界面状态：大小档位 + 是否置顶（不取窗口几何，避免 DPI 缩放导致的尺寸漂移）。"""
+        return {'pinned': bool(self._pinned), 'size_idx': int(self._size_idx)}
+
+    def _persist(self):
+        st = self.snapshot()
+        if st:
+            save_window_state(st)
 
     def toggle_pin(self):
         try:
             self._window.on_top = not self._pinned
             self._pinned = not self._pinned
+            self._persist()
         except Exception as e:
             _log('切换置顶失败: %s' % e)
         return self._pinned
@@ -196,6 +393,7 @@ class FloatingApi:
             self._size_idx = (self._size_idx + 1) % len(SIZES)
             w, h = SIZES[self._size_idx]
             self._window.resize(int(w), int(h))
+            self._persist()
             return [w, h]
         except Exception as e:
             _log('调整大小失败: %s' % e)
@@ -324,35 +522,64 @@ def main():
     url = '%s/desktop/entry?token=%s' % (BASE_URL, token)
 
     sw, sh = _screen_geometry()
-    w, h = DEFAULT_SIZE
+    state = load_window_state()
+    try:
+        idx = int(state.get('size_idx', 0))
+    except Exception:
+        idx = 0
+    if not (0 <= idx < len(SIZES)):
+        idx = 0
+    w, h = SIZES[idx]
     x = max(20, sw - w - 36)
     y = max(20, int((sh - h) / 2) - 40)
+    pinned = bool(state.get('pinned', True))
 
-    api = FloatingApi()
+    api = FloatingApi({'pinned': pinned, 'size_idx': idx})
     window = webview.create_window(
         '智能体',
         url,
         width=w, height=h, x=x, y=y,
         frameless=True,
         easy_drag=False,
-        on_top=True,
+        on_top=pinned,
         resizable=True,
         min_size=(300, 400),
         background_color='#eef2fb',  # v13.4.3 浅色玻璃主题的页面底色，避免启动瞬间闪黑
         js_api=api,
     )
     api._window = window
+    trim_stop = threading.Event()
+    loaded_once = {'v': False}
+
+    def _persist_state(*_args):
+        try:
+            save_window_state(api.snapshot())
+        except Exception as e:
+            _log('保存窗口状态失败: %s' % e)
+
+    def _on_closing(*_args):
+        trim_stop.set()
+        _persist_state()
 
     def _on_loaded():
+        if loaded_once['v']:
+            return
+        loaded_once['v'] = True
         _configure_webview(window)
         _log('页面已加载: %s' % window.get_current_url())
-        import threading
-        # 页面加载完后整理一次工作集（pywebview/.NET 启动阶段会留下不少可回收页）
+        # 页面加载完后整理一次自身工作集（pywebview/.NET 启动阶段会留下不少可回收页）
         threading.Timer(6.0, _trim_own_working_set).start()
+        # v13.4.5：后台空闲内存回收（覆盖 WebView2 浏览器/渲染/工具进程）
+        _start_webview_idle_trimmer(os.getpid(), trim_stop)
+        _persist_state()  # 首次运行也落盘一次，确保下次恢复档位/置顶
         if selftest:
             threading.Timer(8.0, lambda: window.destroy()).start()
 
     window.events.loaded += _on_loaded
+    try:
+        window.events.closing += _on_closing
+    except Exception as e:
+        _log('注册窗口事件失败: %s' % e)
 
     storage = os.path.join(os.environ.get('LOCALAPPDATA') or os.path.expanduser('~'), 'PotentialTools', 'webview')
     try:
@@ -365,6 +592,7 @@ def main():
         except Exception as e2:
             _log('启动窗口失败: %s' % e2)
             return 2
+    trim_stop.set()
     _log('悬浮窗已关闭')
     return 0
 
