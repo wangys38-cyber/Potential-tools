@@ -66,11 +66,173 @@ def test_detect_action_intent_positive(q, expected):
     '我有哪些计划？',
     '查询 Santos 近 20 天 CR 趋势',
     'Arceau Lite 的 feature list',
+    '定时任务里有哪些日报？',
+    'Santos 的日报是什么内容',
     '',
 ])
 def test_detect_action_intent_negative(q):
     assert ua.detect_action_intent(q) == []
     assert ua.has_action_intent(q) is False
+
+
+# ==================== 发送日报 / 周报：与定时任务同口径 ====================
+@pytest.mark.parametrize('q,kind', [
+    ('发送日报', 'daily_report'),
+    ('发送 Santos 日报', 'daily_report'),
+    ('发一份 Santos 的每日日报给我', 'daily_report'),
+    ('把 Santos 的日报发我邮箱', 'daily_report'),
+    ('把 Santos 的日报发我邮箱 a@b.com', 'daily_report'),
+    ('把 Santos 的周报发我邮箱', 'weekly_report'),
+    ('发送周报', 'weekly_report'),
+])
+def test_detect_report_request_positive(q, kind):
+    assert ua.detect_report_request(q) == kind
+    assert 'email' in ua.detect_action_intent(q)
+
+
+@pytest.mark.parametrize('q', [
+    'Santos 当前有哪些 Blocker 问题？',
+    '定时任务里有哪些日报？',
+    '发送日报的定时任务怎么配置',
+    '把 Santos 的日报发到飞书',
+    '把 Santos 未解决的 Blocker 发到我邮箱 a@b.com',
+    '',
+])
+def test_detect_report_request_negative(q):
+    assert ua.detect_report_request(q) is None
+
+
+def test_send_report_flow_uses_scheduler_report_pipeline(monkeypatch):
+    """「发送 Santos 日报」：按定时任务同口径生成 → 确认卡片展示报告 → 本机 Outlook 发出。"""
+    monkeypatch.setattr(kb_agent, '_intent_hint', lambda q: {'tools': [], 'key': 'EKSANTOS'})
+    monkeypatch.setattr(kb_agent, '_resolve_key', lambda k: k)
+    monkeypatch.setattr(ua, '_report_tasks', lambda rt, uid: [])
+    monkeypatch.setattr(ua, '_report_display_name', lambda k: 'Santos')
+    monkeypatch.setattr(ua, '_self_resolved_recipient',
+                        lambda uid: (['me@company.com'], ['我（me@company.com）']))
+
+    rep = {
+        'ok': True, 'project_key': 'EKSANTOS', 'project_label': 'Santos',
+        'report_type': 'daily_report', 'report_type_cn': '项目日报',
+        'subject': '【项目日报】Santos - 2026-12-22',
+        'markdown': '# AIW Daily Executive Report — Santos\n\n**判断：Red**',
+        'html': '<html><body>report</body></html>',
+        'inline_images': [('bug-trend-chart', b'png', 'png')],
+        'snapshot_generated_at': '2026-12-22 07:00',
+    }
+    calls = {}
+    from services import scheduler as sched
+
+    def fake_build(project_key, report_type='daily_report', **kw):
+        calls['build'] = (project_key, report_type)
+        return rep
+
+    def fake_send(to_emails, subject, html_content, inline_images=None):
+        calls['send'] = {'to': to_emails, 'subject': subject, 'html': html_content,
+                         'inline_images': inline_images}
+        return True, '已通过本机 Outlook 发送'
+
+    monkeypatch.setattr(sched, 'build_report_email', fake_build)
+    monkeypatch.setattr(sched, '_send_scheduler_email', fake_send)
+    monkeypatch.setattr(sched, 'find_report_task', lambda *a, **k: {
+        'name': 'santos 每日日报', 'project_key': 'EKSANTOS', 'type': 'daily_report',
+        'email_recipients': ['other@company.com']})
+
+    def fake_llm(*a, **k):
+        raise AssertionError('发送日报不应再调用模型拼正文')
+
+    monkeypatch.setattr('services.ai.knowledge_base.get_llm_response', fake_llm)
+
+    gen = ua.run_stream('发送 Santos 日报', user_id=1)
+    events, confirm_ev = [], None
+    for ev in gen:
+        events.append(ev)
+        if ev['type'] == 'confirm':
+            confirm_ev = ev
+            assert 'send' not in calls
+            assert '定时任务「santos 每日日报」同口径' in ev['details']
+            assert '【项目日报】Santos - 2026-12-22' in ev['details']
+            assert 'AIW Daily Executive Report — Santos' in ev['details']
+            assert 'me@company.com' in ev['details']
+            assert ua.resolve_confirmation(ev['confirm_id'], True, user_id=1) is True
+            break
+    events += list(gen)
+
+    assert confirm_ev is not None and confirm_ev['tool'] == 'send_email'
+    assert calls['build'] == ('EKSANTOS', 'daily_report')
+    assert calls['send']['to'] == ['me@company.com']
+    assert calls['send']['subject'] == '【项目日报】Santos - 2026-12-22'
+    assert calls['send']['html'] == rep['html']
+    assert calls['send']['inline_images'] == rep['inline_images']
+    fin = [e for e in events if e['type'] == 'final'][0]
+    assert '本机 Outlook' in fin['answer'] and 'Santos' in fin['answer']
+    assert [s['action'] for s in fin['steps']] == ['daily_report', 'send_email']
+    assert all(s['ok'] for s in fin['steps'])
+
+
+def test_send_report_flow_cancel_does_not_send(monkeypatch):
+    monkeypatch.setattr(kb_agent, '_intent_hint', lambda q: {'tools': [], 'key': 'EKSANTOS'})
+    monkeypatch.setattr(kb_agent, '_resolve_key', lambda k: k)
+    monkeypatch.setattr(ua, '_report_tasks', lambda rt, uid: [])
+    monkeypatch.setattr(ua, '_report_display_name', lambda k: 'Santos')
+    monkeypatch.setattr(ua, '_self_resolved_recipient',
+                        lambda uid: (['me@company.com'], ['我（me@company.com）']))
+    from services import scheduler as sched
+    monkeypatch.setattr(sched, 'build_report_email', lambda *a, **k: {
+        'ok': True, 'subject': '【项目日报】Santos - 2026-12-22', 'markdown': '# 日报',
+        'html': '<html></html>', 'inline_images': None})
+    sent = {'n': 0}
+    monkeypatch.setattr(sched, '_send_scheduler_email',
+                        lambda *a, **k: sent.__setitem__('n', sent['n'] + 1) or (True, 'ok'))
+
+    gen = ua.run_stream('发送 Santos 日报', user_id=1)
+    events = []
+    for ev in gen:
+        events.append(ev)
+        if ev['type'] == 'confirm':
+            assert ua.resolve_confirmation(ev['confirm_id'], False, user_id=1) is True
+            break
+    events += list(gen)
+    assert sent['n'] == 0
+    fin = [e for e in events if e['type'] == 'final'][0]
+    assert '取消' in fin['answer']
+    assert fin['steps'][-1].get('cancelled') is True
+
+
+def test_send_report_flow_asks_which_project_when_multiple(monkeypatch):
+    monkeypatch.setattr(kb_agent, '_intent_hint', lambda q: {'tools': [], 'key': ''})
+    monkeypatch.setattr(ua, '_report_tasks', lambda rt, uid: [
+        {'project_key': 'EKSANTOS', 'type': 'daily_report', 'enabled': True, 'owner_id': 1},
+        {'project_key': 'EKARCEAULT', 'type': 'daily_report', 'enabled': True, 'owner_id': 1},
+    ])
+    monkeypatch.setattr(ua, '_report_display_name',
+                        lambda k: {'EKSANTOS': 'Santos', 'EKARCEAULT': 'Arceau_lite'}.get(k, k))
+    events = list(ua.run_stream('发送日报', user_id=1))
+    fin = [e for e in events if e['type'] == 'final'][0]
+    assert '哪个项目' in fin['answer'] and 'Santos' in fin['answer'] and 'Arceau_lite' in fin['answer']
+    assert not any(e['type'] == 'confirm' for e in events)
+
+
+def test_scheduler_build_report_email_matches_task_pipeline(monkeypatch):
+    """build_report_email 与定时任务同源：generate_daily_report → HTML → 趋势图 PNG → 邮件外框。"""
+    from services import scheduler as sched
+    import services.project_assistant as pa
+    import services.pa_report as parity
+
+    markdown_md = ('# AIW Daily Executive Report — Santos\n\n'
+                   '<svg aria-label="Bug 每日新增 vs 已解决" width="720"></svg>\n\n| A | B |\n|---|---|\n| 1 | 2 |')
+    monkeypatch.setattr(pa, 'load_snapshot', lambda k: {'project_name': 'Santos', 'generated_at': '2026-12-22 07:00'})
+    monkeypatch.setattr(pa, 'snapshot_age_hours', lambda s: 2.0)
+    monkeypatch.setattr(pa, 'generate_daily_report', lambda k, snap=None: (markdown_md, None))
+    monkeypatch.setattr(parity, 'generate_bug_trend_png', lambda k: b'\x89PNGfake')
+
+    rep = sched.build_report_email('EKSANTOS', 'daily_report')
+    assert rep['ok'] is True
+    assert rep['subject'] == '【项目日报】Santos - %s' % __import__('datetime').datetime.now().strftime('%Y-%m-%d')
+    assert 'cid:bug-trend-chart' in rep['html'] and '<table>' in rep['html']
+    assert rep['inline_images'] and rep['inline_images'][0][0] == 'bug-trend-chart'
+    assert rep['snapshot_generated_at'] == '2026-12-22 07:00'
+    assert 'AIW Daily Executive Report' in rep['markdown']
 
 
 # ==================== 确认卡片文案 & 参数补全 ====================

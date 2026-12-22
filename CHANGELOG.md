@@ -1,5 +1,16 @@
 # Potential-tools 更新日志
 
+## v13.3.35 (2026-12-22)
+
+### 智能体「发送日报 / 周报」= 定时任务里那份报告
+
+- 新增 `scheduler.build_report_email()`：与定时任务 daily_report / weekly_report 分支同一套管线现场生成（generate_daily_report → Markdown → HTML → 趋势图内嵌 PNG → 邮件外框），主题 `【项目日报】Santos - 日期`；默认复用现有快照，不触发 eDart 全量刷新
+- 抽出 `scheduler._render_report_email_html()`：定时任务执行与智能体发日报共用同一份排版代码，两条入口内容完全一致
+- 统一智能体新增确定性流程 `_send_report_email_flow()`：说「发送 Santos 日报 / 把周报发我邮箱」时不再让模型拼 CR 状态摘要，而是找项目定时任务 → 解析收件人（点名的联系人/邮箱优先，没点名默认发本人邮箱）→ 生成同口径报告 → 确认卡片展示来源/收件人/主题/正文 → 通过本机 Outlook 发出
+- 支持说法：「发送日报」「发送 Santos 日报」「把 Santos 的周报发我邮箱」「发一份 Arceau Lite 的日报给张三」；只说「发送日报」且存在多个项目定时任务时反问要发哪个项目；「定时任务里有哪些日报」「把日报发到飞书」不会被误判成发日报邮件
+- 顺带：确定性发信成功文案与系统提示统一为「本机 Outlook」（不再出现「公共邮箱 SMTP」字样）
+- 测试：新增 11 条（意图识别正/反例、走定时任务同口径生成并发送、取消不发、多项目反问、build_report_email 管线同源）
+
 ## v13.3.34 (2026-12-22)
 
 ### Outlook 自动拉起更稳
@@ -14,8 +25,8 @@
 - mail_transport.send_mail：Outlook 发不出去就直接报错（「邮件只走本机 Outlook，公共邮箱未参与发信，邮件没有发出」）；只有显式设置 PT_ALLOW_SMTP_FALLBACK=1（排障）才允许临时兜底
 - scheduler._send_scheduler_email：删掉定时日报自带的整套 SMTP 兜底代码，和其余入口一样直接走 Outlook；实测返回「已通过本机 Outlook 发送」
 - 设置页去掉「允许兜底」勾选框，文案改为「邮件只走本机已登录的 Outlook；公共邮箱仅用于连通性排查」
-- 新增守卫用例 	est_no_module_bypasses_the_outlook_channel：全仓扫描，除 mail_transport 外任何模块不许 .sendmail() / send_via_smtp()
-- 顺手修了两类随时间飘的测试：告警日志用固定日期查 ecent_events(days=7) 会过期；日报测试没隔离实时计划库导致 _phase_risk 翻转
+- 新增守卫用例 test_no_module_bypasses_the_outlook_channel：全仓扫描，除 mail_transport 外任何模块不许 .sendmail() / send_via_smtp()
+- 顺手修了两类随时间飘的测试：告警日志用固定日期查 recent_events(days=7) 会过期；日报测试没隔离实时计划库导致 _phase_risk 翻转
 ## v13.3.32 (2026-12-18)
 
 ### 发信一律走本机 Outlook（不再静默改用公共邮箱）

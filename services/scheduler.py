@@ -356,6 +356,134 @@ def _wrap_report_email(html_body, report_type, project_key, generated_at):
 </body></html>"""
 
 
+_REPORT_TYPE_CN = {
+    TASK_TYPE_DAILY_REPORT: "项目日报",
+    TASK_TYPE_WEEKLY_REPORT: "项目周报",
+}
+
+
+def _render_report_email_html(report_content, task_type, project_key, project_label, generated_at=None):
+    """报告 Markdown → 邮件 HTML（含折线图内嵌 PNG）。
+
+    定时任务与智能体「发送日报 / 周报」共用同一口径，保证两条入口发出去的是同一份报告。
+    返回 (html_email, inline_images)，inline_images 形如 [(content_id, bytes, 'png')]。
+    """
+    generated_at = generated_at or datetime.now()
+    report_type = _REPORT_TYPE_CN.get(task_type, task_type)
+    try:
+        import markdown as _md
+        # 保留所有 HTML 标签（包括 img、svg、style 等）
+        html_body = _md.markdown(
+            report_content or "",
+            extensions=['tables', 'fenced_code', 'nl2br', 'extra', 'sane_lists'],
+            extension_configs={
+                'extra': {},
+                'tables': {},
+                'fenced_code': {},
+                'nl2br': {},
+                'sane_lists': {},
+            },
+            output_format='html5',
+        )
+    except Exception as md_err:
+        logger.warning('报告 Markdown 转 HTML 失败，退回纯文本: %s', md_err)
+        import re as _re
+        html_body = _re.sub(r'[#*`>-]', '', report_content or '')
+        html_body = html_body.replace('\n', '<br>')
+    inline_images = None
+    if task_type in (TASK_TYPE_DAILY_REPORT, TASK_TYPE_WEEKLY_REPORT) and '<svg' in html_body:
+        try:
+            from services import pa_report as _par
+            chart_png = _par.generate_bug_trend_png(project_key)
+            html_body, chart_replaced = _replace_svg_chart_with_png(html_body, chart_png)
+            if chart_replaced:
+                inline_images = [('bug-trend-chart', chart_png, 'png')]
+        except Exception as chart_err:
+            logger.warning('报告图表转 PNG 失败，邮件保留原 SVG: %s', chart_err)
+    html_email = _wrap_report_email(html_body, report_type, project_label, generated_at)
+    return html_email, inline_images
+
+
+def find_report_task(project_key, report_type=TASK_TYPE_DAILY_REPORT, owner_id=None):
+    """找与项目 + 报告类型对应的定时任务（用于取任务名 / 默认收件人）。"""
+    try:
+        tasks = _load_tasks()
+    except Exception:
+        return None
+    pkey = str(project_key or "").strip().upper()
+    cands = [t for t in tasks
+             if t.get("type") == report_type
+             and str(t.get("project_key") or "").strip().upper() == pkey]
+    if owner_id is not None:
+        mine = [t for t in cands if _task_owner(t) == int(owner_id)]
+        if mine:
+            cands = mine
+    if not cands:
+        return None
+    enabled = [t for t in cands if t.get("enabled", True)]
+    return (enabled or cands)[0]
+
+
+def build_report_email(project_key, report_type=TASK_TYPE_DAILY_REPORT, generated_at=None, refresh=False):
+    """按定时任务同口径现场生成一份日报 / 周报邮件（只生成，不写笔记、不发信、不占幂等）。
+
+    与 _execute_task_once 的 daily_report / weekly_report 分支同源：
+    generate_daily_report / generate_weekly_report → Markdown → HTML → 图表内嵌 PNG → 邮件外框。
+    默认复用现有快照（不触发 eDart 全量刷新，保证智能体交互响应速度；
+    快照过期时报告生成器自己会标注「数据待核验」），只有快照不存在或 refresh=True 才走刷新门禁。
+    """
+    from services import project_assistant as pa
+    generated_at = generated_at or datetime.now()
+    project_key = str(project_key or "").strip()
+    if report_type not in _REPORT_TYPE_CN:
+        report_type = TASK_TYPE_DAILY_REPORT
+    if not project_key:
+        return {"ok": False, "error": "未指定项目"}
+    try:
+        snap = None
+        snap_err = None
+        try:
+            snap = pa.load_snapshot(project_key)
+        except Exception as exc:
+            logger.debug('读取快照失败 %s: %s', project_key, exc)
+        if refresh or not snap:
+            snap, _fresh_state, _snap_age, snap_err = _ensure_fresh_snapshot(
+                project_key, max_age_hours=(1 if refresh else None))
+        try:
+            snap_age = pa.snapshot_age_hours(snap) if snap else None
+        except Exception:
+            snap_age = None
+        label = ((snap or {}).get("project_name") or "").strip() \
+            or _project_display_name(project_key) or project_key
+        if report_type == TASK_TYPE_DAILY_REPORT:
+            report_md, err = pa.generate_daily_report(project_key, snap=snap)
+        else:
+            report_md, err = pa.generate_weekly_report(project_key, snap=snap)
+        if err:
+            return {"ok": False, "error": str(err)}
+        if not (report_md or "").strip():
+            return {"ok": False, "error": "报告内容为空"}
+        html_email, inline_images = _render_report_email_html(
+            report_md, report_type, project_key, label, generated_at)
+        type_cn = _REPORT_TYPE_CN[report_type]
+        return {
+            "ok": True,
+            "project_key": project_key,
+            "project_label": label,
+            "report_type": report_type,
+            "report_type_cn": type_cn,
+            "subject": f"【{type_cn}】{label} - {generated_at.strftime('%Y-%m-%d')}",
+            "markdown": report_md,
+            "html": html_email,
+            "inline_images": inline_images,
+            "snapshot_generated_at": (snap or {}).get("generated_at"),
+            "snapshot_age_hours": snap_age,
+            "snapshot_error": (str(snap_err)[:200] if snap_err else None),
+        }
+    except Exception as exc:
+        logger.warning('生成报告邮件失败 %s/%s: %s', project_key, report_type, exc, exc_info=True)
+        return {"ok": False, "error": str(exc)}
+
 
 def _bringup_notification_summary(project_name):
     """读取 bring up 计划并生成飞书通知用的精简摘要。"""
@@ -1201,46 +1329,10 @@ def _execute_task_once(task):
                 if not report_content:
                     report_content = f"<h2>{report_type}</h2><p>项目: {project_label}</p><p>生成时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}</p>"
                 
-                # 使用markdown库转换为HTML（不使用Markdown格式显示）
+                # 报告 Markdown → 邮件 HTML（含折线图内嵌 PNG）：与智能体发日报共用同一口径
                 report_md = report_content
-                try:
-                    import markdown as _md
-                    # 配置markdown，保留所有HTML标签（包括img、svg、style等）
-                    html_body = _md.markdown(
-                        report_content, 
-                        extensions=['tables', 'fenced_code', 'nl2br', 'extra', 'sane_lists'],
-                        extension_configs={
-                            'extra': {},
-                            'tables': {},
-                            'fenced_code': {},
-                            'nl2br': {},
-                            'sane_lists': {},
-                        },
-                        output_format='html5'
-                    )
-                    report_content = html_body
-                except Exception as md_err:
-                    # 转换失败时用纯文本
-                    import re as _re
-                    report_content = _re.sub(r'[#*`>-]', '', report_content)
-                    report_content = report_content.replace('\n', '<br>')
-                
-                inline_images = None
-                if task["type"] in (TASK_TYPE_DAILY_REPORT, TASK_TYPE_WEEKLY_REPORT):
-                    try:
-                        if '<svg' in report_content:
-                            from services import pa_report as _par
-                            chart_png = _par.generate_bug_trend_png(task["project_key"])
-                            report_content, chart_replaced = _replace_svg_chart_with_png(
-                                report_content, chart_png
-                            )
-                            if chart_replaced:
-                                inline_images = [('bug-trend-chart', chart_png, 'png')]
-                    except Exception as chart_err:
-                        logger.warning('报告图表转 PNG 失败，邮件保留原 SVG: %s', chart_err)
-
-                html_email = _wrap_report_email(
-                    report_content, report_type, project_label, datetime.now()
+                html_email, inline_images = _render_report_email_html(
+                    report_md, task["type"], task["project_key"], project_label, datetime.now()
                 )
                 # 落盘本期邮件 HTML，配置补齐后可以只补发、不重跑任务
                 artifact_path = _save_artifact(

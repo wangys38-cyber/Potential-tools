@@ -137,6 +137,33 @@ _ACTION_KIND_LABELS = {
 }
 
 
+# 「发日报 / 把 Santos 的周报发我邮箱」→ 一律走定时任务同口径的报告邮件，
+# 不能用一句 CR 状态摘要凑数（这是用户明确纠正过的行为）。
+_REPORT_SEND_RE = re.compile(r'(发|发送|推送|寄|转|抄送).{0,10}(日报|周报|daily\s*report|weekly\s*report)')
+_REPORT_SEND_REV_RE = re.compile(
+    r'(日报|周报|daily\s*report|weekly\s*report).{0,10}(发给|发到|发我|发送|寄给|推送|给我)')
+
+
+def detect_report_request(question: str) -> Optional[str]:
+    """识别「发送日报 / 把 Santos 的周报发我邮箱」这一类请求。
+
+    返回 'daily_report' | 'weekly_report' | None。
+    问「定时任务里有哪些日报 / 日报是什么」、或「把日报发到飞书」不算发日报邮件。
+    """
+    q = re.sub(r'\s+', ' ', str(question or '').strip())
+    ql = q.lower()
+    if not ql:
+        return None
+    if not (_REPORT_SEND_RE.search(ql) or _REPORT_SEND_REV_RE.search(ql)):
+        return None
+    if re.search(r'(有哪些|哪些|列表|查看|是什么|什么内容|怎么配置)', ql):
+        return None
+    # 「发到飞书 / 飞书群」是飞书通知，不是邮件（除非同时明确提到邮箱）
+    if ('飞书' in ql or 'feishu' in ql) and not re.search(r'邮箱|邮件|mail|@', ql):
+        return None
+    return 'weekly_report' if ('周报' in ql or 'weekly' in ql) else 'daily_report'
+
+
 def detect_action_intent(question: str) -> List[str]:
     """判断用户这句话是不是要「办事」，返回命中的任务类型列表（空列表=普通问答）。"""
     q = re.sub(r'\s+', ' ', str(question or '').strip())
@@ -146,9 +173,11 @@ def detect_action_intent(question: str) -> List[str]:
     kinds: List[str] = []
 
     # 1) 发邮件：说「发 / 发送 / 寄 / 抄送 … 邮件」或「邮件发给 / 发到 …」或「发我邮箱」
+    #    或「发送日报 / 把周报发我邮箱」（报告邮件走定时任务同口径）
     if (re.search(r'(发|发送|寄|抄送|转).{0,8}(邮件|mail|email)', ql)
             or re.search(r'(邮件|mail|email).{0,8}(发给|发到|发送|寄给|抄送)', ql)
-            or ('邮箱' in ql and re.search(r'(发|寄|送|抄|转).{0,4}(给|到|我|咱)', ql))):
+            or ('邮箱' in ql and re.search(r'(发|寄|送|抄|转).{0,4}(给|到|我|咱)', ql))
+            or detect_report_request(q)):
         kinds.append('email')
 
     # 2) 飞书通知
@@ -239,7 +268,7 @@ _SYSTEM_TMPL = """你是「项目智能体」——项目团队的统一入口�
   调工具：{"thought":"简短思考","action":"工具名","input":{...}}
   回答：{"thought":"简短思考","action":"final","answer":"给用户的回答"}
 - 最多 %(max)s 次工具调用。
-- 回答格式：第一句给结论并带关键数字；能用 Markdown 表格就用表格；多条目逐条列出（保留 CR 号 / 模块 / 严重度 / 状态）；任务完成时说明做了什么、结果如何（邮件写明走的是公共邮箱还是本机 Outlook / 计划给出节点数）；结尾最多 1–3 条短观察。
+- 回答格式：第一句给结论并带关键数字；能用 Markdown 表格就用表格；多条目逐条列出（保留 CR 号 / 模块 / 严重度 / 状态）；任务完成时说明做了什么、结果如何（邮件只走本机 Outlook，写明「已通过本机 Outlook 发送」；计划给出节点数）；结尾最多 1–3 条短观察。
 - 不要空话套话，不要提工具、JSON 等内部过程。"""
 
 _SYSTEM_PROMPT_CACHE: Optional[str] = None
@@ -309,6 +338,8 @@ def _format_confirm_details(tool_name: str, args: Dict[str, Any]) -> str:
     args = args or {}
     lines: List[str] = []
     if tool_name == 'send_email':
+        if args.get('source_note'):
+            lines.append('来源：' + str(args.get('source_note')))
         _rcpt_show = '；'.join(str(x) for x in (args.get('to_resolved') or []) if x) or str(args.get('to') or '（未填）')
         lines.append('收件人：' + _rcpt_show)
         lines.append('主题：' + str(args.get('subject') or '（自动生成）'))
@@ -493,6 +524,219 @@ def _topic_for(question: str) -> str:
     return '项目状态摘要'
 
 
+# ==================== 发送日报 / 周报（与定时任务同口径） ====================
+# 用户说「发送日报 / 把 Santos 的周报发我邮箱」时，不再让模型自己拼一份 CR 状态摘要，
+# 而是找对应的定时任务，按定时任务的同一套管线现场生成报告（Markdown → HTML → 趋势图 PNG
+# → 邮件外框 → 本机 Outlook），弹确认后发出。
+_SELF_WORD_RE = re.compile(r'我的?邮箱|我邮箱|发我|给我|发给我|送到我|自己')
+
+
+def _final(answer: str, steps: Optional[List[Dict[str, Any]]] = None, forced: bool = True):
+    return {'type': 'final', 'answer': answer, 'contexts': [], 'steps': steps or [],
+            'forced': forced}
+
+
+def _self_resolved_recipient(user_id: Any):
+    """「我 / 我的邮箱」→ 本人邮箱（通讯录 is_self 优先，其次设置里的发件邮箱）。"""
+    from services import email_contacts as _ec
+    self_name = ''
+    try:
+        from db import get_user_by_id
+        u = get_user_by_id(user_id) or {}
+        self_name = u.get('name') or u.get('username') or ''
+    except Exception:
+        self_name = ''
+    res = _ec.resolve_recipient('我', self_name=self_name, self_email=_ec.self_email_hint())
+    if res.get('ok') and res.get('emails'):
+        email = res['emails'][0]
+        name = ((res.get('recipients') or [{}])[0].get('name') or self_name or '').strip()
+        return [email], [('%s（%s）' % (name, email)) if name else email]
+    return [], []
+
+
+def _report_display_name(key: str) -> str:
+    try:
+        from services import project_assistant as pa
+        snap = pa.load_snapshot(key) or {}
+        nm = (snap.get('project_name') or '').strip()
+        if nm:
+            return nm
+    except Exception as exc:
+        logger.debug('读取项目显示名失败: %s', exc)
+    return _project_name_for(key) or key
+
+
+def _report_tasks(report_type: str, user_id: Any) -> List[Dict[str, Any]]:
+    """当前用户启用的日报 / 周报定时任务。"""
+    try:
+        from services import scheduler as _sch
+        tasks = _sch._load_tasks() or []
+    except Exception as exc:
+        logger.debug('读取定时任务失败: %s', exc)
+        return []
+    out = []
+    for t in tasks:
+        if not isinstance(t, dict):
+            continue
+        if t.get('type') != report_type or not t.get('enabled', True):
+            continue
+        if user_id is not None:
+            try:
+                if int(_sch._task_owner(t)) != int(user_id):
+                    continue
+            except Exception as exc:
+                logger.debug('读取定时任务归属失败: %s', exc)
+        out.append(t)
+    return out
+
+
+def _send_report_email_flow(report_type: str, question: str, user_id: Any):
+    """生成器：确定性执行「发送日报 / 周报」——识别项目 → 解析收件人 → 同口径生成报告邮件
+    → 弹确认 → 通过本机 Outlook 发出。最后 yield {'type': 'final', ...}。"""
+    from services import email_contacts as _ec
+    from services import scheduler as _sch
+
+    short_cn = '周报' if report_type == 'weekly_report' else '日报'
+    type_cn = '项目' + short_cn
+
+    # 1) 项目 key：句子里点名的项目优先（kb_agent 的项目名规则），否则看该用户的定时任务
+    key = ''
+    try:
+        key = str((kb_agent._intent_hint(question) or {}).get('key') or '').strip()
+        if key:
+            key = kb_agent._resolve_key(key)
+    except Exception as exc:
+        logger.debug('日报请求识别项目失败: %s', exc)
+    tasks = _report_tasks(report_type, user_id)
+    if not key:
+        keys: List[str] = []
+        for t in tasks:
+            k = str(t.get('project_key') or '').strip()
+            if k and k not in keys:
+                keys.append(k)
+        if len(keys) == 1:
+            key = keys[0]
+        elif len(keys) > 1:
+            names = '、'.join(_report_display_name(k) for k in keys)
+            sample = _report_display_name(keys[0])
+            yield _final('要发哪个项目的%s？定时任务里配了：%s。直接说「发送 %s %s」就行。' % (
+                short_cn, names, sample, short_cn))
+            return
+        else:
+            yield _final('没找到%s的定时任务，也没听出是哪个项目。请带上项目名再说一次，'
+                         '比如「发送 %s %s」。' % (short_cn, 'Santos', short_cn))
+            return
+
+    pname = _report_display_name(key)
+    task = None
+    for t in tasks:
+        if str(t.get('project_key') or '').strip().upper() == key.upper():
+            task = t
+            break
+    if task is None:
+        try:
+            task = _sch.find_report_task(key, report_type, owner_id=user_id)
+        except Exception as exc:
+            logger.debug('查找定时任务失败: %s', exc)
+
+    # 2) 收件人：句子里点名的（邮箱 / 通讯录姓名 / 「我」）→ 没点名默认发给本人
+    self_name = ''
+    try:
+        from db import get_user_by_id
+        _u = get_user_by_id(user_id) or {}
+        self_name = _u.get('name') or _u.get('username') or ''
+    except Exception:
+        self_name = ''
+    hit = _ec.recipient_from_text(question or '', self_name=self_name, self_email=_ec.self_email_hint())
+    emails: List[str] = []
+    to_resolved: List[str] = []
+    if hit.get('status') == 'ambiguous':
+        opts = '、'.join('%s（%s）' % (c.get('name') or c.get('email'), c.get('email'))
+                        for c in (hit.get('candidates') or []))
+        yield _final('收件人「%s」在邮件通讯录里匹配到多个联系人：%s。请说全名或直接给邮箱地址。' % (
+            hit.get('token') or '', opts))
+        return
+    if hit.get('status') == 'ok' and hit.get('emails'):
+        emails = list(hit['emails'])
+        names = list(hit.get('names') or [])
+        to_resolved = [('%s（%s）' % (names[i], e)) if i < len(names) and names[i] else e
+                       for i, e in enumerate(emails)]
+    elif hit.get('status') == 'unresolved' and not _SELF_WORD_RE.search(question or ''):
+        yield _final('邮件通讯录里没找到收件人「%s」。请先说全名或直接给邮箱地址；'
+                     '不指定收件人的话我会发给你的本人邮箱。' % (hit.get('token') or ''))
+        return
+    else:
+        emails, to_resolved = _self_resolved_recipient(user_id)
+        if not emails and task:
+            recips = [str(e).strip() for e in (task.get('email_recipients') or []) if str(e).strip()]
+            emails, to_resolved = recips, list(recips)
+        if not emails:
+            yield _final('把%s发给谁？告诉联系人姓名或邮箱地址就行（通讯录里还没设置你的本人邮箱）。' % type_cn)
+            return
+
+    # 3) 按定时任务同口径生成报告邮件
+    label_gen = '生成' + type_cn
+    yield {'type': 'tool', 'name': report_type, 'label': label_gen, 'status': 'running'}
+    yield {'type': 'status', 'stage': 'read',
+           'text': '正在按定时任务口径生成 %s %s…' % (pname, type_cn)}
+    try:
+        rep = _sch.build_report_email(key, report_type)
+    except Exception as exc:
+        logger.warning('统一智能体生成报告邮件异常: %s', exc, exc_info=True)
+        rep = {'ok': False, 'error': '%s: %s' % (type(exc).__name__, exc)}
+    if not rep.get('ok'):
+        yield {'type': 'tool', 'name': report_type, 'label': label_gen, 'status': 'failed'}
+        yield _final('%s %s 没有生成成功：%s。' % (
+            pname, type_cn, rep.get('error') or '未知错误'),
+            steps=[{'action': report_type, 'label': label_gen, 'ok': False}])
+        return
+    yield {'type': 'tool', 'name': report_type, 'label': label_gen, 'status': 'done'}
+
+    subject = str(rep.get('subject') or ('【%s】%s' % (type_cn, pname)))
+    md = str(rep.get('markdown') or '')
+    to = ', '.join(emails)
+    to_label = '、'.join(to_resolved) if to_resolved else to
+    task_name = str((task or {}).get('name') or '').strip()
+    has_chart = bool(rep.get('inline_images'))
+    html_desc = '完整 HTML 报告，含趋势图' if has_chart else '完整 HTML 排版报告'
+    source_note = ('按定时任务「%s」同口径生成（%s）' % (task_name, html_desc)) if task_name \
+        else ('按定时任务同口径生成（%s）' % html_desc)
+
+    # 4) 弹确认 → 通过本机 Outlook 发出（与 _send_scheduler_email 同一条通道）
+    confirm_args = {'to': to, 'to_resolved': to_resolved or list(emails),
+                    'subject': subject, 'body': md, 'source_note': source_note}
+    label = TOOL_LABELS['send_email']
+    approved = yield from _await_confirm('send_email', confirm_args, user_id, label)
+    steps = [{'action': report_type, 'label': label_gen, 'ok': True}]
+    if not approved:
+        steps.append({'action': 'send_email', 'label': label, 'ok': False, 'cancelled': True})
+        yield {'type': 'tool', 'name': 'send_email', 'label': label, 'status': 'cancelled'}
+        yield _final('已取消，%s没有发送。' % type_cn, steps=steps)
+        return
+    yield {'type': 'tool', 'name': 'send_email', 'label': label, 'status': 'running'}
+    yield {'type': 'status', 'stage': 'read', 'text': '正在通过本机 Outlook 发送%s…' % type_cn}
+    try:
+        ok, msg = _sch._send_scheduler_email(
+            list(emails), subject, str(rep.get('html') or ''),
+            inline_images=rep.get('inline_images'))
+    except Exception as exc:
+        logger.warning('统一智能体发送报告邮件异常: %s', exc, exc_info=True)
+        ok, msg = False, '%s: %s' % (type(exc).__name__, exc)
+    yield {'type': 'tool', 'name': 'send_email', 'label': label, 'status': 'done' if ok else 'failed'}
+    steps.append({'action': 'send_email', 'label': label, 'ok': bool(ok)})
+    if ok:
+        ans = '已通过本机 Outlook 把 %s %s（与定时任务同口径%s）发送到 %s。' % (
+            pname, type_cn, '，含趋势图' if has_chart else '', to_label)
+        snap_at = rep.get('snapshot_generated_at')
+        if snap_at:
+            ans += '\n报告数据快照：%s。' % snap_at
+        if md:
+            ans += '\n\n正文摘要：\n' + md[:300] + ('…' if len(md) > 300 else '')
+    else:
+        ans = '%s没有发出去：%s' % (type_cn, msg)
+    yield _final(ans, steps=steps)
+
+
 def _force_action(action_kinds: List[str], question: str, user_id: Any, ctx: ExecutionContext,
                   hint: Dict[str, Any], doc_filter: Optional[List[str]] = None,
                   fallback_obs: str = ''):
@@ -605,7 +849,7 @@ def _force_action(action_kinds: List[str], question: str, user_id: Any, ctx: Exe
             ok = isinstance(res, dict) and bool(res.get('sent'))
             yield {'type': 'tool', 'name': 'send_email', 'label': label, 'status': 'done' if ok else 'failed'}
             if ok:
-                ch = '本机 Outlook' if res.get('channel') == 'outlook' else '公共邮箱 SMTP'
+                ch = '本机 Outlook'
                 ans = '已把《%s》发送到 %s（渠道：%s）。' % (subject, to_label, ch)
                 if res.get('message'):
                     ans += '\n' + str(res.get('message'))
@@ -723,6 +967,13 @@ def run_stream(question: str, user_id: int = 1, doc_filter: Optional[List[str]] 
     question = (question or '').strip()
     if not question:
         yield {'type': 'error', 'error': '问题不能为空'}
+        return
+
+    # 「发送日报 / 周报」：确定性走定时任务同口径的报告邮件（不经过模型拼正文，保证发的就是那份日报）
+    report_type = detect_report_request(question)
+    if report_type:
+        for ev in _send_report_email_flow(report_type, question, user_id):
+            yield ev
         return
 
     action_kinds = detect_action_intent(question)
