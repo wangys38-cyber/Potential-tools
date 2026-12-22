@@ -205,32 +205,17 @@ def has_action_intent(question: str) -> bool:
 
 
 # ==================== 纯问答是否需要进智能体循环 ====================
-# v13.3.40：实测普通文档 / 概念类问题交给智能体后，小模型两轮都直接给 final、不调任何工具
-# （日志「统一智能体未调用任何工具，转默认问答链路」），每题白花 5~6 秒才回退到知识库 RAG。
-# 没有数据类意图的纯问答直接走知识库 RAG 流式链路；要查项目数据 / 标签 / 报告 / 风险评估
-# 这类问题的才交给智能体循环去选工具。
-_AGENT_INTENT_CN = (
-    '标签', '未解决', '已解决', '解决率', '解决情况', '健康分', '评估', '风险', '周报', '日报',
-    '报告', '计划库', '排名', '趋势', '新增', '稳定性', '死机', '重启', '冻屏', '黑屏', '崩溃',
-    '闪退', '卡死', '进度', '完成度', '里程碑', '续航', '可用天数', '有哪些计划',
-)
-# 英文关键词按整词匹配（'cr' 不能误伤 describe / screen 这类普通单词）
-_AGENT_INTENT_EN_RE = re.compile(
-    r'\b(cr|crs|bug|bugs|ebl|dou|label|labels|blocker|blockers|critical|bringup|roster)\b')
+# v13.3.40/41：线上多轮实测显示，弱模型在纯问答里两轮（含提醒）都不会调任何工具，全部白跑
+# 5~8 秒后被交回路由（日志「统一智能体未调用任何工具，转默认问答链路」）；而路由自己的
+# 「确定性直达（稳定性 / 趋势 / 进度 / EBL / 单项目状态）+ 综述合成 + 知识库 RAG 流式」本来
+# 就能更快更稳地答好这些题。因此纯问答一律不进智能体循环，只有路由完全没有对应能力的
+# 「计划库 / 我的计划」列表类问题才交给 agent 的 list_plans。
+_AGENT_INTENT_CN = ('计划库', '有哪些计划', '我的计划', '计划列表', '哪些计划')
 
 
 def needs_tool_agent(question: str) -> bool:
-    """非任务类纯问答是否值得进智能体循环：预判要调数据工具，或措辞属于数据类问题。"""
-    try:
-        hint = kb_agent._intent_hint(question) or {}
-    except Exception as exc:
-        logger.debug('统一智能体意图预判失败: %s', exc)
-        hint = {}
-    if hint.get('tools'):
-        return True
+    """非任务类纯问答是否值得进智能体循环（默认不进，见上方说明）。"""
     ql = (question or '').lower()
-    if _AGENT_INTENT_EN_RE.search(ql):
-        return True
     return any(k in ql for k in _AGENT_INTENT_CN)
 
 
@@ -243,6 +228,19 @@ def _kb_tool_lines() -> List[str]:
     return out
 
 
+def _brief_desc(s: Any, limit: int) -> str:
+    """压缩描述到 limit 字以内（尽量在标点处截断加 …），用于给模型看的工具清单瘦身。"""
+    s = ' '.join(str(s or '').split())
+    if len(s) <= limit:
+        return s
+    cut = s[:limit]
+    for sep in ('。', '；', '，', ';', ','):
+        i = cut.rfind(sep)
+        if i >= limit // 2:
+            return cut[:i] + '…'
+    return cut + '…'
+
+
 def _agent_tool_lines() -> List[str]:
     out = []
     for name in _EXPOSED_AGENT_TOOLS:
@@ -253,53 +251,41 @@ def _agent_tool_lines() -> List[str]:
         brief: Dict[str, Any] = {}
         for k, v in props.items():
             if isinstance(v, dict):
-                brief[k] = v.get('description') or v.get('type') or 'any'
+                brief[k] = _brief_desc(v.get('description') or v.get('type') or 'any', 28)
             else:
                 brief[k] = 'any'
-        flag = '【需要用户确认】' if tool.requires_confirmation else ''
-        out.append('%s 参数 %s —— %s%s' % (name, json.dumps(brief, ensure_ascii=False), tool.description, flag))
+        flag = '【需确认】' if tool.requires_confirmation else ''
+        out.append('%s 参数 %s —— %s%s' % (
+            name, json.dumps(brief, ensure_ascii=False), _brief_desc(tool.description, 46), flag))
     return out
 
 
-_SYSTEM_TMPL = """你是「项目智能体」——项目团队的统一入口助手：既能回答项目数据 / 知识库问题，也能直接执行任务（发邮件、生成计划、写牛马笔记、发飞书通知、创建 CR 工单）。
+_SYSTEM_TMPL = """你是「项目智能体」：项目团队的统一入口，既回答项目数据 / 知识库问题，也能直接办事（发邮件、生成计划、写牛马笔记、发飞书通知、建 CR）。
 
-【查询类工具（只读）】
+【查询工具（只读）】
 %(kb_tools)s
 
-【任务类工具（会写入 / 对外发送）】
+【任务工具（会写入 / 对外发送）】
 %(agent_tools)s
 
-【必须遵守】
-一、回答数据类问题
-- 问「稳定性 / 死机 / 重启 / 冻屏 / 崩溃 / 闪退」→ 必须调 query_stability，并在回答里列出未解决条目（保留 CR 号、标题要点、模块、严重度），不要只给个数。
-- 问「近 N 天 / 最近 N 周 CR 新增、解决、趋势」→ 必须调 query_cr_trend（days 按问题里的天数填），把返回的汇总表、每日明细表、观察完整给出。
-- 问「进度 / 完成度 / 百分比 / bringup / 里程碑」→ 必须调 query_plan_progress；只调 list_projects 不够。
-- 问「Bug / CR / 未解决 / 解决率 / 健康分 / 风险 / 状态」→ 必须调 query_cr_status。
-- 问「EBL / DOU / 续航 / 可用天数」→ 必须调 query_ebl。
-- 问「带 XX 标签 / XX_blocker」→ 必须调 search_by_label（不能用严重度统计代替标签统计）。
-- 文档 / 规范 / 流程 / 方案 / 会议纪要类 → 必须调 search_knowledge。
-- 所有数字必须来自工具返回，禁止凭记忆猜测；工具说没有数据就如实说没有数据。
-- 不知道项目 key 就先 list_projects 再调对应工具。
+【规则】
+一、数据问题必须先调工具，数字只来自工具返回（没有就如实说没有）；不知道项目 key 先 list_projects：
+- 稳定性 / 死机 / 重启 / 冻屏 / 崩溃 / 闪退 → query_stability（列出未解决条目：CR 号、标题要点、模块、严重度，不要只给个数）
+- 近 N 天 / 近 N 周 CR 新增、解决、趋势 → query_cr_trend（days 按问题填；汇总表、每日明细表、观察完整给出）
+- 进度 / 完成度 / bringup / 里程碑 → query_plan_progress；Bug / CR / 未解决 / 解决率 / 健康分 / 风险 / 状态 → query_cr_status
+- EBL / DOU / 续航 / 可用天数 → query_ebl；带 XX 标签 / XX_blocker → search_by_label（不能用严重度统计代替）
+- 文档 / 规范 / 流程 / 方案 / 会议纪要 → search_knowledge
 
-二、执行任务（用户要你办事：发邮件、生成计划、记到笔记、发飞书、建 CR 等）
-- 必须真的调用对应任务工具把事情做完，再输出 final 汇报结果；不能只回答「我可以帮你发」而不调用工具。
-- send_email：先用查询工具拿到要发的内容（query_cr_status / query_cr_trend / query_stability / generate_report / search_knowledge 等），再调 send_email；body 写成完整、可直接发出的 Markdown 正文（第一行结论 + 表格 / 明细），subject 写清项目与内容。
-  * 收件人是人名 / 昵称 / 同音字 / 「我」「我自己」而不是邮箱地址时：先用 search_email_contacts 查通讯录拿到邮箱再调 send_email；也可以把该姓名直接填进 to，系统会自动查通讯录解析（支持拼音同音字，「我」会匹配本人邮箱）。
-  * 通讯录里找不到收件人时不要编造邮箱，直接 final 告诉用户没找到，请用户给出邮箱地址或先到「设置 → 邮件通讯录」添加。
-  * body 省略时系统会自动用最近一次查询 / 报告结果作正文。
-- create_plan：把用户给的节点名、工期、日期、负责人逐条照抄进 nodes（禁止用「节点 1」占位），或把原文放进 text 由服务端解析；一次任务只调一次。
-- create_note：title 写清楚，content 写完整正文（日报 / 周报 / 数据摘要）。
-- send_feishu_notification：title + content（Markdown）。
-- create_cr：summary 必填，project_key 取上下文。
-- 需要确认的工具系统会自动弹确认框给用户确认，你不用在回答里问「要不要执行」，直接调用即可；若工具结果里写着用户已取消，就如实告知已取消。
+二、任务请求（发邮件、生成计划、记笔记、发飞书、建 CR）：必须真的调用对应任务工具做完再 final 汇报，不能只说「我可以帮你发」：
+- send_email：先用查询工具取内容再发；body 写成可直接发出的 Markdown 正文（首行结论 + 表格 / 明细），subject 写清项目与内容。收件人是人名 / 昵称 / 「我」时先用 search_email_contacts 查通讯录（或直接把姓名填进 to，系统自动解析同音字）；查不到不要编造邮箱，final 告诉用户没找到。body 省略时用最近一次查询 / 报告结果。
+- create_plan：节点名、工期、日期、负责人逐条照抄进 nodes（禁止「节点 1」占位），或原文放 text 由服务端解析；一次任务只调一次。
+- create_note：title 写清楚，content 写完整正文。send_feishu_notification：title + content（Markdown）。create_cr：summary 必填，project_key 取上下文。
+- 需确认的工具系统会自动弹确认框，不用在回答里问「要不要执行」；结果写着用户已取消就如实告知已取消。
 
-三、输出格式
-- 只输出一个 JSON 对象，不要代码块、不要任何解释文字：
-  调工具：{"thought":"简短思考","action":"工具名","input":{...}}
-  回答：{"thought":"简短思考","action":"final","answer":"给用户的回答"}
-- 最多 %(max)s 次工具调用。
-- 回答格式：第一句给结论并带关键数字；能用 Markdown 表格就用表格；多条目逐条列出（保留 CR 号 / 模块 / 严重度 / 状态）；任务完成时说明做了什么、结果如何（邮件只走本机 Outlook，写明「已通过本机 Outlook 发送」；计划给出节点数）；结尾最多 1–3 条短观察。
-- 不要空话套话，不要提工具、JSON 等内部过程。"""
+三、输出格式：只输出一个 JSON 对象，不要代码块、不要多余文字。最多 %(max)s 次工具调用。
+调工具：{"thought":"简短思考","action":"工具名","input":{...}}
+回答：{"thought":"简短思考","action":"final","answer":"给用户的回答"}
+回答要求：第一句给结论并带关键数字；能用 Markdown 表格就用表格；多条目逐条列（保留 CR 号 / 模块 / 严重度 / 状态）；任务完成说明做了什么、结果如何（邮件写明「已通过本机 Outlook 发送」；计划给出节点数）；结尾最多 1–3 条短观察；不说空话、不提工具或 JSON 等内部过程。"""
 
 _SYSTEM_PROMPT_CACHE: Optional[str] = None
 

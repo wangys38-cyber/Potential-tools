@@ -1737,6 +1737,12 @@ if __name__ == '__main__':
                     _KB_STATE['state'] = 'ready'
                     _KB_STATE['ready_at'] = int(_t.time())
                     logger.info("知识库模型预热完成(embedding+reranker)")
+                    # 统一智能体的意图预判（_intent_hint）首次调用要加载趋势/稳定性/进度/EBL 规则模块（冷 3s），顺手预热
+                    try:
+                        from services import kb_agent as _kb_agent
+                        _kb_agent._intent_hint('预热')
+                    except Exception as _ie:
+                        logger.debug(f"智能体意图预判预热失败(可忽略): {_ie}")
                     # 语音提问用的本地识别模型（SenseVoice int8，v13.3.36 起主引擎）也顺手预热，首次点麦克风不用等加载
                     try:
                         from services import speech as _speech

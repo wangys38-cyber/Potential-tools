@@ -286,6 +286,11 @@ def _clarify_projects(question):
     q = (question or '').lower()
     if any(w in q for w in _METRIC_WORDS):
         return None
+    # v13.3.41：跨项目的全局问法（按标签看分布 / 各项目排行 / 对比 …）不是「想问哪个项目」，
+    # 反问一句「你问的是哪个项目？」只会答非所问，交给下面统一检索 / 数据链路
+    if any(w in q for w in ('标签', 'label', '分布', '排行', '排名', '各项目', '所有项目',
+                             '全部项目', '对比', '整体', '汇总')):
+        return None
     from services.kb_sources import cr_projects
     rows = cr_projects() or []
     if len(rows) < 2:

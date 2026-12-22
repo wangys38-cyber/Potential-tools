@@ -87,14 +87,35 @@ def test_sniffer_answer_key_inside_thought_string_is_not_picked():
 
 # ==================== 2) needs_tool_agent ====================
 def test_needs_tool_agent_gating(monkeypatch):
-    monkeypatch.setattr(kb_agent, '_intent_hint', lambda q: {'tools': [], 'key': ''})
+    """v13.3.41：纯问答不进智能体循环（路由的确定性直达 / 综述 / RAG 更快更稳），
+    只有路由完全没有对应能力的「计划库 / 我的计划」类问题才交给 agent。"""
+    monkeypatch.setattr(kb_agent, '_intent_hint', lambda q: {'tools': ['query_stability'], 'key': 'EKSANTOS'})
     assert ua.needs_tool_agent('Arceau Lite 的 feature list') is False
-    assert ua.needs_tool_agent('describe the screen design in the doc') is False   # 'cr' 不能误伤
-    assert ua.needs_tool_agent('Santos 有哪些稳定性问题') is True
-    assert ua.needs_tool_agent('Santos 近 20 天的 CR 新增和解决数据') is True
-    assert ua.needs_tool_agent('Arceau Lite 未解决 blocker 有几个') is True
-    monkeypatch.setattr(kb_agent, '_intent_hint', lambda q: {'tools': ['query_ebl'], 'key': 'EKSANTOS'})
-    assert ua.needs_tool_agent('这个项目还能用几天') is True                        # 意图预判命中工具
+    assert ua.needs_tool_agent('describe the screen design in the doc') is False
+    assert ua.needs_tool_agent('Santos 有哪些稳定性问题') is False          # 路由确定性直达
+    assert ua.needs_tool_agent('给我做个 Santos 项目的风险评估') is False    # 路由综述合成
+    assert ua.needs_tool_agent('帮我按标签看看当前未解决的 CR 分布') is False
+    assert ua.needs_tool_agent('我的计划库里有哪些计划') is True
+    assert ua.needs_tool_agent('列出我的计划') is True
+
+
+def test_system_prompt_is_slim_and_keeps_core_rules():
+    p = ua._system_prompt()
+    assert len(p) < 4600                                   # v13.3.40 时为 5474
+    for t in ('query_stability', 'query_cr_trend', 'query_plan_progress', 'query_ebl',
+              'search_by_label', 'search_knowledge', 'send_email', 'search_email_contacts',
+              'create_plan', 'create_note', 'send_feishu_notification', 'create_cr', '"action"'):
+        assert t in p, t
+    assert '本机 Outlook' in p
+
+
+def test_clarify_projects_skips_cross_project_questions(monkeypatch):
+    import routes.knowledge_base as kb_routes
+    monkeypatch.setattr('services.kb_sources.cr_projects', lambda: [
+        {'key': 'EKSANTOS', 'project': 'Santos'}, {'key': 'EKANDES', 'project': 'Andes'}])
+    assert kb_routes._clarify_projects('当前有哪些未解决的 CR')          # 普通问法仍反问项目
+    assert kb_routes._clarify_projects('帮我按标签看看当前未解决的 CR 分布') is None
+    assert kb_routes._clarify_projects('各项目未解决的 CR 对比') is None
 
 
 # ==================== 3) run_stream 流式 token ====================
@@ -165,6 +186,7 @@ def test_route_streams_unified_tokens_without_duplicate(monkeypatch):
     monkeypatch.setattr(kb_routes, 'build_suggestions', lambda q, c: [])
     monkeypatch.setattr(kb_routes, '_fast_deterministic_answer', lambda q, uid, df: None)
     monkeypatch.setattr(kb_routes, 'get_knowledge_base', lambda uid: SimpleNamespace())
+    monkeypatch.setattr(ua, 'needs_tool_agent', lambda q: True)   # 本用例只测路由的 token 透传
     monkeypatch.setattr(kb_agent, '_intent_hint', lambda q: {'tools': ['query_stability'], 'key': 'EKSANTOS'})
 
     def fake_run(*a, **k):
@@ -190,6 +212,7 @@ def test_route_does_not_fall_back_after_streaming_failed(monkeypatch):
     monkeypatch.setattr(kb_routes, 'build_suggestions', lambda q, c: [])
     monkeypatch.setattr(kb_routes, '_fast_deterministic_answer', lambda q, uid, df: None)
     monkeypatch.setattr(kb_agent, '_intent_hint', lambda q: {'tools': ['query_stability'], 'key': 'EKSANTOS'})
+    monkeypatch.setattr(ua, 'needs_tool_agent', lambda q: True)   # 本用例只测流式失败后不回退重答
 
     def fake_run(*a, **k):
         yield {'type': 'token', 'token': '半段回答'}
