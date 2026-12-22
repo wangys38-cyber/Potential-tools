@@ -1741,29 +1741,31 @@ if __name__ == '__main__':
                 try:
                     import time as _t
                     _t.sleep(1)
-                    from services.ai.knowledge_base import (
-                        get_knowledge_base, get_embedding_func, get_rerank_model)
-                    # 先连上集合并读一遍（首屏要的就是这份数据），再做模型预热
+                    from services.ai.knowledge_base import get_knowledge_base
+                    # 先连上集合并读一遍（首屏要的就是这份数据）；v13.4.2：启动不再预加载 embedding/reranker
+                    # （ONNX embedding 常驻约 420MB），首次提问时按需加载（实测约 1.5s），空闲时几乎不占内存
                     kb = get_knowledge_base(1)
                     kb.list_documents()
-                    get_embedding_func()      # 预热embedding模型
-                    get_rerank_model()        # 预热reranker模型
-                    kb.query('项目计划排期成员名单', top_k=3)  # 触发完整检索链路
                     _KB_STATE['state'] = 'ready'
                     _KB_STATE['ready_at'] = int(_t.time())
-                    logger.info("知识库模型预热完成(embedding+reranker)")
+                    logger.info("知识库就绪（模型按需加载，不常驻占内存）")
+                    # 启动阶段导入的一堆模块留下的空闲堆页还给系统，进一步压低空闲工作集
+                    try:
+                        import gc as _gc
+                        from services.ai.knowledge_base import trim_working_set as _trim_ws
+                        _gc.collect()
+                        _trim_ws()
+                    except Exception as _te:
+                        logger.debug(f"启动后整理内存跳过: {_te}")
                     # 统一智能体的意图预判（_intent_hint）首次调用要加载趋势/稳定性/进度/EBL 规则模块（冷 3s），顺手预热
                     try:
                         from services import kb_agent as _kb_agent
                         _kb_agent._intent_hint('预热')
                     except Exception as _ie:
                         logger.debug(f"智能体意图预判预热失败(可忽略): {_ie}")
-                    # 语音提问用的本地识别模型（SenseVoice int8，v13.3.36 起主引擎）也顺手预热，首次点麦克风不用等加载
-                    try:
-                        from services import speech as _speech
-                        _speech.warmup()
-                    except Exception as _se:
-                        logger.warning(f"语音识别模型预热失败(可忽略): {_se}")
+                    # v13.4.2：启动时不再预加载语音识别模型（SenseVoice 常驻约 300MB）。
+                    # 点击麦克风时由 /knowledge-base/api/speech-warm 后台预热，不用语音就完全不占这份内存。
+                    logger.info("语音识别模型改为按需加载（点麦克风时预热）")
                 except Exception as e:
                     _KB_STATE['state'] = 'error'
                     _KB_STATE['error'] = str(e)

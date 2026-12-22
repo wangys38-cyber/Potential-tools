@@ -32,6 +32,40 @@ def _runtime_dir():
     return env if env else os.path.join(ROOT, 'data')
 
 
+_WV2_ARGS = (
+    '--autoplay-policy=no-user-gesture-required '
+    # v13.4.2 省内存：纯文本界面不需要 GPU 进程（独立 GPU 进程约 150MB），用进程内软件渲染
+    '--disable-gpu --in-process-gpu '
+    '--renderer-process-limit=1 --js-flags=--max-old-space-size=64 '
+    '--disable-background-networking --disable-component-update --disable-domain-reliability '
+    '--disable-sync --disable-breakpad --no-first-run --disable-extensions '
+    '--disable-features=msSmartScreenProtection,msWebOOUI,msPdfOOUI,msEdgeTranslate,msEdgeCollections,msEdgeShoppingAssistant '
+    '--disk-cache-size=20000000 --media-cache-size=10000000'
+)
+
+
+def _trim_own_working_set():
+    """把悬浮窗进程里已释放的堆页还给系统（Windows EmptyWorkingSet + heapmin）。"""
+    try:
+        import ctypes
+        import gc
+        from ctypes import wintypes
+        gc.collect()
+        kernel32 = ctypes.windll.kernel32
+        psapi = ctypes.windll.psapi
+        kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+        psapi.EmptyWorkingSet.argtypes = [wintypes.HANDLE]
+        psapi.EmptyWorkingSet.restype = wintypes.BOOL
+        psapi.EmptyWorkingSet(kernel32.GetCurrentProcess())
+        try:
+            import msvcrt
+            msvcrt.heapmin()
+        except Exception:
+            pass
+    except Exception as e:
+        _log('整理悬浮窗内存失败: %s' % e)
+
+
 def _log(msg):
     try:
         log_dir = os.path.join(ROOT, 'logs')
@@ -243,6 +277,11 @@ def _configure_webview(window):
                 cw.Settings.IsStatusBarEnabled = False
             except Exception:
                 pass
+            try:  # v13.4.2：低内存模式，降低 WebView2 渲染进程的工作集
+                from Microsoft.Web.WebView2.Core import CoreWebView2MemoryUsageTargetLevel
+                cw.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low
+            except Exception as e:
+                _log('设置 WebView2 低内存模式跳过: %s' % e)
         except Exception as e:
             _log('WebView2 配置失败（麦克风按默认策略）: %s' % e)
         _apply_window_chrome(window)
@@ -256,7 +295,7 @@ def _configure_webview(window):
 
 def main():
     selftest = '--selftest' in sys.argv
-    os.environ.setdefault('WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS', '--autoplay-policy=no-user-gesture-required')
+    os.environ.setdefault('WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS', _WV2_ARGS)
     _log('悬浮窗启动')
     _lock = None
     if not selftest:
@@ -302,9 +341,11 @@ def main():
     def _on_loaded():
         _configure_webview(window)
         _log('页面已加载: %s' % window.get_current_url())
+        import threading
+        # 页面加载完后整理一次工作集（pywebview/.NET 启动阶段会留下不少可回收页）
+        threading.Timer(6.0, _trim_own_working_set).start()
         if selftest:
-            import threading
-            threading.Timer(4.0, lambda: window.destroy()).start()
+            threading.Timer(8.0, lambda: window.destroy()).start()
 
     window.events.loaded += _on_loaded
 

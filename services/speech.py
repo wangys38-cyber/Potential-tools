@@ -69,7 +69,7 @@ _sv_decode_lock = threading.Lock()   # sherpa-onnx 识别器同一时刻只跑�
 _load_error = ''
 # SenseVoice 常驻约 300MB：闲时释放（默认 30 分钟），下次点麦克风时前端先调 /api/speech-warm 后台重载
 _SV_LAST_USE = time.time()
-SENSEVOICE_IDLE_UNLOAD_SECONDS = int(os.environ.get('PT_KB_SENSEVOICE_IDLE_SECONDS', 1800))
+SENSEVOICE_IDLE_UNLOAD_SECONDS = int(os.environ.get('PT_KB_SENSEVOICE_IDLE_SECONDS', 900))
 
 # whisper 在静音 / 纯底噪上常见的"幻觉字幕"（与手表项目提问无关，整句命中就直接丢弃）
 _HALLUCINATION_RE = re.compile(
@@ -334,22 +334,29 @@ def warmup_async() -> None:
 
 
 def release_idle(now=None, idle_seconds=None) -> bool:
-    """SenseVoice 空闲超过阈值就释放（~300MB），下次点麦克风自动重载（~1.3s，按钮按下就先预热，无感）。"""
-    global _sv_model
-    if _sv_model is None:
+    """语音模型空闲超过阈值就释放（SenseVoice ~300MB / faster-whisper 常驻 GB 级），下次点麦克风自动重载。"""
+    global _sv_model, _model, _SV_LAST_USE
+    if _sv_model is None and _model is None:
         return False
     idle = SENSEVOICE_IDLE_UNLOAD_SECONDS if idle_seconds is None else idle_seconds
     cur = time.time() if now is None else now
     if cur - _SV_LAST_USE < idle:
         return False
-    _sv_model = None
+    released = []
+    if _sv_model is not None:
+        _sv_model = None
+        released.append('SenseVoice')
+    if _model is not None:
+        _model = None
+        released.append('faster-whisper')
+    _SV_LAST_USE = cur
     gc.collect()
     try:
         from services.ai.knowledge_base import trim_working_set
         trim_working_set()
     except Exception as exc:
         logger.debug('语音模型释放后整理内存跳过: %s', exc)
-    logger.info('语音识别模型空闲释放: SenseVoice（下次点麦克风自动重载）')
+    logger.info('语音识别模型空闲释放: %s（下次点麦克风自动重载）', ' + '.join(released))
     return True
 
 

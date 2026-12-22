@@ -1,5 +1,15 @@
 # Potential-tools 更新日志
 
+## v13.4.2 (2026-12-22)
+
+### 运存优化：语音模型按需加载、闲时释放更积极、悬浮窗 WebView2 瘦身
+
+- 启动不再预加载大模型：语音识别（SenseVoice 约 300MB）改为点麦克风时由 `/knowledge-base/api/speech-warm` 后台预热；知识库 embedding（ONNX 约 420MB）改为首次提问时按需加载（约 1.5s），启动只连库读文档，空闲时进程工作集从数百 MB 降到几十 MB
+- 模型闲时释放阈值 30 分钟 → 15 分钟（`KB_IDLE_UNLOAD_SECONDS` / `PT_KB_SENSEVOICE_IDLE_SECONDS` 默认 900 秒，可用环境变量调回）；`release_idle` 现在连 faster-whisper 兜底模型一起释放
+- `trim_working_set()` 增加 `msvcrt.heapmin()`：工作集回落后再把 MSVC 堆空闲块还给系统，压低进程「提交大小」
+- 桌面悬浮窗 WebView2 瘦身：`--disable-gpu --in-process-gpu` 去掉独立 GPU 进程（约 150MB）、`--renderer-process-limit=1`、V8 堆上限 64MB、关闭后台联网/组件更新等；页面加载后切 `MemoryUsageTargetLevel.Low` 并对自身进程做一次 EmptyWorkingSet + heapmin
+- 测试：`tests/test_memory_optim.py` 新增 5 条（闲时阈值、whisper 释放、启动不预加载语音、heapmin 安全调用、悬浮窗省内存参数）
+
 ## v13.4.1 (2026-12-22)
 
 ### 手机控制：/m 手机极简智能体页 + /mobile 控制台（二维码 + 公网 HTTPS 隧道，手机零安装）

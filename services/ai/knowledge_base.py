@@ -563,7 +563,7 @@ def get_rerank_model():
 _KB_LAST_USE = time.time()
 # 空闲多久后释放模型（秒）。v13.3.37 起默认 30 分钟：ONNX embedding 常驻约 420MB，
 # 重载只要 ~1.5s（比 torch 的十几秒快得多），闲时还内存几乎无感。
-KB_IDLE_UNLOAD_SECONDS = int(os.environ.get("KB_IDLE_UNLOAD_SECONDS", 1800))
+KB_IDLE_UNLOAD_SECONDS = int(os.environ.get("KB_IDLE_UNLOAD_SECONDS", 900))
 
 
 def trim_working_set():
@@ -579,6 +579,12 @@ def trim_working_set():
         psapi.EmptyWorkingSet.argtypes = [wintypes.HANDLE]
         psapi.EmptyWorkingSet.restype = wintypes.BOOL
         psapi.EmptyWorkingSet(kernel32.GetCurrentProcess())
+        # v13.4.2：同时让 MSVC 堆把空闲块还给系统，压低「提交大小」（否则工作集降了，commit 仍虚高 1GB+）
+        try:
+            import msvcrt
+            msvcrt.heapmin()
+        except Exception as he:
+            logger.debug('heapmin 跳过（可忽略）: %s', he)
     except Exception as e:
         logger.debug('EmptyWorkingSet 失败（可忽略）: %s', e)
 
