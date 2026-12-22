@@ -245,6 +245,11 @@ def _apply_window_chrome(window):
             ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 33, ctypes.byref(prefer), 4)
         except Exception:
             pass
+        try:  # v13.4.3：强制浅色窗口（玻璃主题），不跟随系统深色模式
+            light = ctypes.c_int(0)  # DWMWA_USE_IMMERSIVE_DARK_MODE = 0
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, 20, ctypes.byref(light), 4)
+        except Exception:
+            pass
     except Exception as e:
         _log('设置窗口图标/圆角失败: %s' % e)
 
@@ -333,7 +338,7 @@ def main():
         on_top=True,
         resizable=True,
         min_size=(300, 400),
-        background_color='#0b0d14',
+        background_color='#eef2fb',  # v13.4.3 浅色玻璃主题的页面底色，避免启动瞬间闪黑
         js_api=api,
     )
     api._window = window

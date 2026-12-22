@@ -96,6 +96,34 @@ def test_floating_layout_keeps_input_bar_on_screen():
     assert 'html.pt-floating .kb-sample:nth-child(n+4) { display: none; }' in html
 
 
+def test_floating_glass_theme_v1343():
+    """v13.4.3：桌面悬浮窗换成 macOS 浅色玻璃主题（仅桌面小窗，手机端仍深色）。"""
+    with open('templates/knowledge_base.html', encoding='utf-8') as f:
+        html = f.read()
+    # 磨砂玻璃面板 + 圆角 + 细亮边 + 内高光 + 投影
+    assert 'html.pt-floating:not(.pt-mobile) .kb-shell {' in html
+    assert 'backdrop-filter: blur(36px) saturate(180%)' in html
+    assert 'background: rgba(255,255,255,.52)' in html
+    assert 'border-radius: 24px' in html
+    assert 'inset 0 1px 0 rgba(255,255,255,.95)' in html
+    assert '0 24px 56px rgba(31,41,82,.20)' in html
+    # macOS 三点标题栏 + 居中标题
+    for cls in ('pt-float-lights', 'pt-float-close', 'pt-float-min', 'pt-float-max'):
+        assert cls in html
+    assert 'id="ptFloatClose"' in html and 'id="ptFloatMin"' in html and 'id="ptFloatSize"' in html
+    assert 'id="ptFloatPin"' in html
+    # 浅色配色：蓝色用户气泡 + 深色正文
+    assert 'background: #0a84ff' in html
+    assert 'html.pt-floating:not(.pt-mobile) .kb-msg.ai .kb-bubble {' in html
+    assert 'color: #1d1d1f' in html
+    # 手机端深色主题不受影响
+    assert 'html.pt-mobile .pt-float-bar { display: none !important; }' in html
+    with open('desktop_assistant.py', encoding='utf-8') as f:
+        src = f.read()
+    assert "background_color='#eef2fb'" in src
+    assert 'DwmSetWindowAttribute(hwnd, 20' in src
+
+
 def test_desktop_launcher_contract():
     with open('desktop_assistant.py', encoding='utf-8') as f:
         src = f.read()
