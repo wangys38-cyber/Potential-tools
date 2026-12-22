@@ -4,7 +4,7 @@
 
 覆盖 CR 缺陷分析、项目状态日报、智能知识库、研发智能体、计划与测试报告、邮件与会议纪要等 20+ 工具页。
 
-[![Version](https://img.shields.io/badge/version-v13.3.36-blue.svg)](https://github.com/wangys38-cyber/Potential-tools)
+[![Version](https://img.shields.io/badge/version-v13.3.37-blue.svg)](https://github.com/wangys38-cyber/Potential-tools)
 [![Python](https://img.shields.io/badge/python-3.13-green.svg)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.x-lightgrey.svg)](https://flask.palletsprojects.com/)
 [![License](https://img.shields.io/badge/license-MIT-orange.svg)](LICENSE)
@@ -275,6 +275,21 @@ python app.py
 ```
 
 健康检查：`GET /health`；版本唯一来源：`version.py`。
+
+### 本地模型（不入库，首次部署需下载到 `models/`）
+
+```powershell
+# 语音识别 SenseVoice（239MB，语音提问用，0.1~0.2 秒/句）
+# 下载并解压 sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2 到 models/
+#   https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.tar.bz2
+
+# 向量检索 bge-large-zh-v1.5 ONNX int8（311MB，知识库 embedding 用，常驻 ~420MB）
+# 下载到 models/bge-large-zh-v1.5-onnx/：
+#   model_int8.onnx      <- https://hf-mirror.com/Xenova/bge-large-zh-v1.5/resolve/main/onnx/model_int8.onnx
+#   tokenizer.json / tokenizer_config.json / vocab.txt / special_tokens_map.json（同仓库 main 分支）
+```
+
+模型缺失时：语音自动回退 faster-whisper，embedding 自动回退 sentence-transformers（torch），功能不受影响。
 
 ---
 

@@ -1,5 +1,18 @@
 # Potential-tools 更新日志
 
+## v13.3.37 (2026-12-22)
+
+### 内存优化：服务常驻 2.5GB → ~1GB（Embedding 换 ONNX int8，不再加载 torch）
+
+- 根因：知识库 embedding 用 sentence-transformers + torch 跑 bge-large-zh-v1.5(fp32)。实测 `import torch` 就多开 30+ 线程；模型加载后进程 830MB，第一次 encode 后工作集飙到 2.0GB、提交 3.4GB——服务 2.5GB 内存里七成是这个模型
+- 改为 onnxruntime 跑权重 int8 量化的 ONNX 模型（`models/bge-large-zh-v1.5-onnx/model_int8.onnx`，311MB，不入库）：会话加载后 RSS ≈ 410MB、任意输入后 ≈ 420MB；单条查询 0.02s（torch 0.18s）、8 条文档 0.12s
+- 关键细节：`SessionOptions.enable_cpu_mem_arena=False` 关闭 CPU 内存池——开着时一批 4×400token 会把 RSS 顶到 690MB、32 条到 2.5GB 且不归还；批大小固定 4、最大长度 512；推理加锁，同一时刻只跑一路
+- 检索质量核对（知识库 18580 个 chunk，10 条典型提问）：与 torch 版 top10 重合 8.9/10、top1 一致 8/10，相似度分数只差 ~0.005（0.641 vs 0.631）；hybrid 检索 + LLM 生成不受影响
+- 兜底：ONNX 模型缺失 / 加载失败自动回退 sentence-transformers；`PT_KB_EMBED_ENGINE=torch` 可手动切回，`PT_KB_EMBED_ONNX_DIR` 可指定模型目录
+- 闲时释放：embedding 阈值 60 → 30 分钟（ONNX 重载 ~1.5s）；新增 SenseVoice 闲时释放（30 分钟无语音提问释放 ~300MB），前端「点麦克风」那一刻先调 `/knowledge-base/api/speech-warm` 后台预热，说完即用无感；释放后调 `EmptyWorkingSet` 把空闲堆还给系统
+- 依赖：`requirements.txt` 显式声明 `onnxruntime==1.32.0`、`tokenizers==0.23.3`；README 补充本地模型下载说明（models/ 不入库）
+- 测试：新增 7 条（模块顶部不 import torch、默认走 ONNX、缺失回退 sentence-transformers、ONNX 输出维度/归一化/相似度、trim_working_set、SenseVoice 闲时释放、speech-warm 接口+前端触发）；全量 pytest 通过
+
 ## v13.3.36 (2026-12-22)
 
 ### 语音识别提速 20~100 倍：主引擎换成 SenseVoice（sherpa-onnx ONNX int8）

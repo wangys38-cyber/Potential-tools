@@ -26,6 +26,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from difflib import SequenceMatcher
+import gc
 import logging
 import os
 import re
@@ -66,6 +67,9 @@ _lock = threading.Lock()
 _sv_lock = threading.Lock()
 _sv_decode_lock = threading.Lock()   # sherpa-onnx 识别器同一时刻只跑一路解码（每次 0.1~0.2 秒，排队也感觉不到）
 _load_error = ''
+# SenseVoice 常驻约 300MB：闲时释放（默认 30 分钟），下次点麦克风时前端先调 /api/speech-warm 后台重载
+_SV_LAST_USE = time.time()
+SENSEVOICE_IDLE_UNLOAD_SECONDS = int(os.environ.get('PT_KB_SENSEVOICE_IDLE_SECONDS', 1800))
 
 # whisper 在静音 / 纯底噪上常见的"幻觉字幕"（与手表项目提问无关，整句命中就直接丢弃）
 _HALLUCINATION_RE = re.compile(
@@ -268,11 +272,13 @@ def _split_long_audio(arr, limit_sec: float = _SENSEVOICE_CHUNK_SEC, sr: int = 1
 
 def _transcribe_sensevoice(path: str, arr=None) -> str:
     """SenseVoice 转写：一段音频 0.1~0.3 秒出字；多段长音频依次识别后拼接。"""
+    global _SV_LAST_USE
     if arr is None:
         arr = _decode_16k(path)
     if arr is None or arr.size == 0:
         raise ValueError('音频解码失败')
     rec = get_sensevoice_model()
+    _SV_LAST_USE = time.time()
     parts = []
     for chunk in _split_long_audio(arr):
         with _sv_decode_lock:
@@ -287,10 +293,12 @@ def _transcribe_sensevoice(path: str, arr=None) -> str:
 
 def warmup() -> bool:
     """后台预热（启动线程里调用），失败只记日志。"""
+    global _SV_LAST_USE
     try:
         if _ENGINE != 'whisper':
             try:
                 get_sensevoice_model()
+                _SV_LAST_USE = time.time()
                 return True
             except Exception as exc:
                 logger.warning('SenseVoice 预热失败，退回 faster-whisper: %s', exc)
@@ -301,6 +309,48 @@ def warmup() -> bool:
         _load_error = str(exc)
         logger.warning('语音识别模型预热失败（语音提问首次会再试）: %s', exc)
         return False
+
+
+def warmup_async() -> None:
+    """后台线程预热（点麦克风那一刻由 /api/speech-warm 触发）：闲时模型已释放时提前加载，说完就能直接识别。"""
+    if _ENGINE != 'whisper' and _sv_model is not None:
+        return
+    if _ENGINE == 'whisper' and _model is not None:
+        return
+    if getattr(warmup_async, '_running', False):
+        return
+    warmup_async._running = True
+
+    def _run():
+        try:
+            warmup()
+        finally:
+            warmup_async._running = False
+    try:
+        threading.Thread(target=_run, daemon=True, name='asr-warm').start()
+    except Exception:
+        warmup_async._running = False
+        raise
+
+
+def release_idle(now=None, idle_seconds=None) -> bool:
+    """SenseVoice 空闲超过阈值就释放（~300MB），下次点麦克风自动重载（~1.3s，按钮按下就先预热，无感）。"""
+    global _sv_model
+    if _sv_model is None:
+        return False
+    idle = SENSEVOICE_IDLE_UNLOAD_SECONDS if idle_seconds is None else idle_seconds
+    cur = time.time() if now is None else now
+    if cur - _SV_LAST_USE < idle:
+        return False
+    _sv_model = None
+    gc.collect()
+    try:
+        from services.ai.knowledge_base import trim_working_set
+        trim_working_set()
+    except Exception as exc:
+        logger.debug('语音模型释放后整理内存跳过: %s', exc)
+    logger.info('语音识别模型空闲释放: SenseVoice（下次点麦克风自动重载）')
+    return True
 
 
 def _decode_16k(path: str):

@@ -1678,12 +1678,17 @@ def _scheduler_loop():
         except Exception as e:
             print(f"[Scheduler] 自动补发异常: {e}")
 
-        # 知识库模型闲时释放：bge-large + reranker 常驻约 2.3GB，闲着就还内存
+        # 知识库模型闲时释放：ONNX embedding 常驻约 420MB + SenseVoice 约 300MB，闲着就还内存
         try:
             from services.ai import knowledge_base as _kb
             _kb.release_idle_models()
         except Exception as e:
             print(f"[Scheduler] 知识库模型释放异常: {e}")
+        try:
+            from services import speech as _speech
+            _speech.release_idle()
+        except Exception as e:
+            print(f"[Scheduler] 语音识别模型释放异常: {e}")
 
         # 每分钟检查一次
         time.sleep(60)

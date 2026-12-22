@@ -1865,6 +1865,17 @@ def mic_stop():
         return jsonify({"status": "error", "error": f"语音识别失败: {e}"}), 500
 
 
+@kb_bp.route('/api/speech-warm', methods=['POST'])
+def speech_warm():
+    """点麦克风那一刻先后台预热识别模型（闲时已释放时不用等）：立即返回，不阻塞录音。"""
+    try:
+        from services import speech as speech_svc
+        speech_svc.warmup_async()
+    except Exception as e:
+        logger.debug('语音模型预热跳过: %s', e)
+    return jsonify({"status": "success"})
+
+
 @kb_bp.route('/api/speech-to-text', methods=['POST'])
 def speech_to_text():
     """语音识别：接收浏览器录音（webm / ogg / wav / mp4），返回文字。"""

@@ -1284,6 +1284,8 @@ function toggleMic() {
         return;
     }
     stopTts();
+    // 点麦克风的同时在后台预热识别模型（空闲 30 分钟会释放 ~300MB；提前加载，说完就能直接出字）
+    try { fetch('/knowledge-base/api/speech-warm', { method: 'POST', headers: { 'Content-Type': 'application/json' } }).catch(function() {}); } catch (e) {}
     // 之前浏览器麦克风被拒过：直接用电脑（服务端）麦克风
     if (_micPrefServer) { _startServerMic(); return; }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {

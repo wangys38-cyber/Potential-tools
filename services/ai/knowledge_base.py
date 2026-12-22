@@ -21,11 +21,24 @@ os.environ['TOKENIZERS_PARALLELISM'] = 'false'
 # CPU推理线程优化：22 核实测 12 线程最快（bge-large-zh 8 条约 7s；4 线程要 18s，20 线程反而更慢），
 # 留出其余核心给 Web 服务，批量导入时问答请求不会被饿死。
 _EMBED_THREADS = max(4, min(12, (os.cpu_count() or 8) - 2))
-try:
-    import torch as _torch
-    _torch.set_num_threads(_EMBED_THREADS)
-except Exception as e:
-    logger.debug('忽略异常: %s', e)
+
+# ==================== v13.3.37 Embedding 换 ONNX int8（内存从 ~2GB 降到 ~420MB） ====================
+# 原实现用 sentence-transformers + torch 跑 bge-large-zh-v1.5(fp32)：
+#   torch 一导入就多开 30+ 线程；模型加载后进程 830MB，第一次 encode 后涨到 2GB（工作集）/3.4GB（提交），
+#   光这一个模型就占了服务 70% 的内存。
+# 改为 onnxruntime 跑官方权重量化后的 int8 ONNX（Xenova/bge-large-zh-v1.5 onnx/model_int8.onnx，311MB）：
+#   常驻 ~420MB、单条查询 0.02s；服务进程里不再 import torch。
+#   检索一致性实测（知识库 18580 个 chunk）：与 torch 版 top10 重合 8.9/10、top1 一致 8/10，分数只差 ~0.005。
+# 可用环境变量切换/覆盖：
+#   PT_KB_EMBED_ENGINE=torch   回退到旧的 sentence-transformers（需要 torch）
+#   PT_KB_EMBED_ONNX_DIR=...   指定模型目录（默认 <项目>/models/bge-large-zh-v1.5-onnx）
+_ROOT_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_ONNX_EMBED_ENGINE = (os.environ.get('PT_KB_EMBED_ENGINE', 'onnx').strip().lower() or 'onnx')
+_ONNX_EMBED_DIR = (os.environ.get('PT_KB_EMBED_ONNX_DIR', '').strip()
+                   or os.path.join(_ROOT_DIR, 'models', 'bge-large-zh-v1.5-onnx'))
+# ONNX 推理批大小：4×512token 一批时峰值只多 ~10MB（关闭内存池后每批都归还）；批太大反而拉高峰值
+_ONNX_EMBED_BATCH = 4
+_ONNX_EMBED_MAX_LEN = 512
 
 import logging
 import gc
@@ -356,9 +369,91 @@ def _apply_doc_type_prior(question, candidates):
                 break
 
 
+class _OnnxBgEmbedder:
+    """bge-large-zh-v1.5（ONNX int8，onnxruntime CPU）——CLS pooling + L2 归一化，与 torch 版口径一致。
+
+    内存口径（实测）：会话加载后 RSS ≈ 410MB，任意长度输入后仍 ≈ 420MB。
+    关键：SessionOptions.enable_cpu_mem_arena=False —— 开着内存池时一批 4×400token 会把 RSS 顶到 690MB、
+    8 条长文档到 940MB，32 条更是 2.5GB 且一直不归还；关掉后每批执行完即归还，速度不变。
+    """
+
+    def __init__(self, model_dir, threads=None, batch_size=None, max_length=None):
+        import threading as _th
+        import numpy as np
+        import onnxruntime as ort
+        from tokenizers import Tokenizer
+        model_file = None
+        for name in ('model_int8.onnx', 'model_quantized.onnx', 'model.onnx'):
+            p = os.path.join(model_dir, name)
+            if os.path.isfile(p):
+                model_file = p
+                break
+        tok_file = os.path.join(model_dir, 'tokenizer.json')
+        if not model_file or not os.path.isfile(tok_file):
+            raise FileNotFoundError('ONNX embedding 模型缺失: %s' % model_dir)
+        tok = Tokenizer.from_file(tok_file)
+        tok.enable_truncation(max_length=max_length or _ONNX_EMBED_MAX_LEN)
+        tok.enable_padding(pad_id=0, pad_token='[PAD]')
+        so = ort.SessionOptions()
+        so.intra_op_num_threads = threads or _EMBED_THREADS
+        so.inter_op_num_threads = 1
+        so.enable_cpu_mem_arena = False   # 不缓存中间张量内存，跑完即还（见类注释）
+        so.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+        sess = ort.InferenceSession(model_file, so, providers=['CPUExecutionProvider'])
+        self._np = np
+        self._tokenizer = tok
+        self._session = sess
+        self._lock = _th.Lock()
+        self._batch = batch_size or _ONNX_EMBED_BATCH
+        self._in_names = {i.name for i in sess.get_inputs()}
+        self._model_file = model_file
+        self._threads = so.intra_op_num_threads
+
+    def __call__(self, texts):
+        np = self._np
+        items = [texts] if isinstance(texts, str) else list(texts or [])
+        if not items:
+            return []
+        items = ['' if t is None else str(t) for t in items]
+        outs = []
+        with self._lock:     # 同一时刻只跑一路：并发 run 会把峰值内存翻倍
+            for i in range(0, len(items), self._batch):
+                encs = self._tokenizer.encode_batch(items[i:i + self._batch])
+                ids = np.array([e.ids for e in encs], dtype=np.int64)
+                mask = np.array([e.attention_mask for e in encs], dtype=np.int64)
+                feed = {'input_ids': ids, 'attention_mask': mask,
+                        'token_type_ids': np.zeros_like(ids)}
+                feed = {k: v for k, v in feed.items() if k in self._in_names}
+                hidden = self._session.run(None, feed)[0]
+                cls = hidden[:, 0, :].astype(np.float32)
+                norms = np.linalg.norm(cls, axis=1, keepdims=True)
+                norms[norms == 0] = 1.0
+                outs.append(cls / norms)
+        return np.vstack(outs).tolist()
+
+
+def _build_onnx_embedder():
+    """构建 ONNX Embedding；模型缺失 / 依赖异常返回 None（调用方回退 torch 路径）。"""
+    if _ONNX_EMBED_ENGINE == 'torch':
+        return None
+    try:
+        emb = _OnnxBgEmbedder(_ONNX_EMBED_DIR, threads=_EMBED_THREADS)
+        logger.info('加载Embedding模型: bge-large-zh-v1.5 ONNX int8 (%s, threads=%s, batch=%s)',
+                    os.path.basename(emb._model_file), emb._threads, emb._batch)
+        return emb
+    except Exception as e:
+        logger.warning('ONNX Embedding 不可用，回退 sentence-transformers(torch): %s', e)
+        return None
+
+
 def get_embedding_func():
     global _embedding_model
     if _embedding_model is not None:
+        touch_model_use()
+        return _embedding_model
+    _onnx = _build_onnx_embedder()
+    if _onnx is not None:
+        _embedding_model = _onnx
         touch_model_use()
         return _embedding_model
     try:
@@ -452,9 +547,26 @@ def get_rerank_model():
 
 
 _KB_LAST_USE = time.time()
-# 空闲多久后释放模型（秒）。默认 60 分钟：常驻两个模型是固定内存成本，
-# 而知识库问答不是每分钟都有；间隔太久就先还内存，下次问答自动重载。
-KB_IDLE_UNLOAD_SECONDS = int(os.environ.get("KB_IDLE_UNLOAD_SECONDS", 3600))
+# 空闲多久后释放模型（秒）。v13.3.37 起默认 30 分钟：ONNX embedding 常驻约 420MB，
+# 重载只要 ~1.5s（比 torch 的十几秒快得多），闲时还内存几乎无感。
+KB_IDLE_UNLOAD_SECONDS = int(os.environ.get("KB_IDLE_UNLOAD_SECONDS", 1800))
+
+
+def trim_working_set():
+    """Windows：把已经 free 的堆内存尽快还给系统（EmptyWorkingSet），否则工作集可能居高不下。"""
+    if os.name != 'nt':
+        return
+    try:
+        import ctypes
+        from ctypes import wintypes
+        kernel32 = ctypes.windll.kernel32
+        psapi = ctypes.windll.psapi
+        kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+        psapi.EmptyWorkingSet.argtypes = [wintypes.HANDLE]
+        psapi.EmptyWorkingSet.restype = wintypes.BOOL
+        psapi.EmptyWorkingSet(kernel32.GetCurrentProcess())
+    except Exception as e:
+        logger.debug('EmptyWorkingSet 失败（可忽略）: %s', e)
 
 
 def touch_model_use():
@@ -489,6 +601,7 @@ def release_idle_models(now=None, idle_seconds=None):
     _KB_LAST_USE = now
     _RERANK_DISABLED = False   # 允许下次问答重新尝试加载
     gc.collect()
+    trim_working_set()
     logger.info("知识库模型空闲释放: %s（下次问答自动重载）", ", ".join(released))
     return released
 
