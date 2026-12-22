@@ -67,6 +67,12 @@ _embedding_cache = {}  # query->embedding缓存
 CACHE_TTL = 24 * 3600
 MAX_HISTORY_TURNS = 5
 
+# v13.3.39：全局缓存加上限，避免常驻服务越跑越慢/越吃越多。
+# _answer_cache 每条都带 1024 维 q_emb，语义缓存命中要逐条做纯 Python 点积；
+# 无上限时条目只增不减，既占内存又让每次问答的缓存查找越来越慢。
+_ANSWER_CACHE_MAX = 300
+_EMBEDDING_CACHE_MAX = 500
+
 # HyDE（假设性回答）要多一次 LLM 往返，实测每次 2~6s；默认关闭，需要时设 PT_KB_HYDE=1 打开
 _ENABLE_HYDE = os.environ.get('PT_KB_HYDE', '').strip().lower() in ('1', 'true', 'yes')
 _rewrite_cache: Dict[str, str] = {}
@@ -81,6 +87,14 @@ def _live_asof(live_block):
     """实时数据块的数据时间，用作答案缓存键的一部分：快照更新后旧答案不再命中。"""
     m = re.search(r'数据时间 (\d{4}-\d{2}-\d{2} \d{2}:\d{2})', live_block or '')
     return m.group(1) if m else ''
+
+
+def _put_answer_cache(cache_key, entry):
+    """写答案缓存，超过上限时淘汰时间戳最旧的一条。"""
+    _answer_cache[cache_key] = entry
+    while len(_answer_cache) > _ANSWER_CACHE_MAX:
+        oldest = min(_answer_cache, key=lambda k: _answer_cache[k].get('timestamp', 0))
+        _answer_cache.pop(oldest, None)
 
 
 def _live_context(live_block):
@@ -963,6 +977,10 @@ def rewrite_query(question: str) -> str:
 
 _CHROMA_INIT_LOCK = threading.RLock()
 
+# v13.3.39：整库 chunk 快照（ids/documents/metadatas）的进程内缓存秒数。
+# 增删文档会立刻把它置空，TTL 只用来兜底外部（非本进程）改动。
+_CHUNKS_CACHE_TTL = 600
+
 
 class KnowledgeBase:
     """智能知识库 v3.0"""
@@ -974,6 +992,8 @@ class KnowledgeBase:
         self._collection = None
         self._bm25 = None
         self._docs_cache = None      # (ts, [docs])：10 秒短缓存，数据源页两个接口共用
+        self._chunks_cache = None    # (ts, {'ids','documents','metadatas'})：整库 chunk 快照，见 _get_all_chunks
+        self._chunks_lock = threading.Lock()
 
     @property
     def client(self):
@@ -1023,6 +1043,33 @@ class KnowledgeBase:
                 logger.debug('直读 chroma sqlite 取 ids 失败，回退 collection.get: %s', e)
         return (self.collection.get(include=[]) or {}).get('ids') or []
 
+    def _get_all_chunks(self):
+        """整库 chunk 快照（ids / documents / metadatas），进程内缓存。
+
+        v13.3.39：query() 每个问题都要遍历全库（BM25 命中映射 + 排期/指标/CR/名单
+        语义触发扫描），旧写法每次都 collection.get(include=['documents','metadatas'])：
+        实测冷 2.4s、热 0.8s，占一次检索耗时的 80% 以上，还每次都重新分配几万个对象。
+        现在取一次缓存在内存里（常驻约 45MB），增删文档立刻失效，TTL 兜底。
+        """
+        now = time.time()
+        cached = self._chunks_cache
+        if cached and (now - cached[0]) < _CHUNKS_CACHE_TTL:
+            return cached[1]
+        with self._chunks_lock:
+            cached = self._chunks_cache
+            now = time.time()
+            if cached and (now - cached[0]) < _CHUNKS_CACHE_TTL:
+                return cached[1]
+            data = self.collection.get(include=['documents', 'metadatas']) or {}
+            snap = {
+                'ids': data.get('ids') or [],
+                'documents': data.get('documents') or [],
+                'metadatas': data.get('metadatas') or [],
+            }
+            if snap['ids']:
+                self._chunks_cache = (now, snap)
+            return snap
+
     def _rebuild_bm25(self):
         """重建 BM25 索引；命中磁盘缓存时直接加载（冷启动可省 10 秒以上）。
 
@@ -1048,15 +1095,15 @@ class KnowledgeBase:
                         return
                 except Exception as e:
                     logger.debug('BM25缓存读取失败: %s', e)
-            # 只要 ids + 正文，不取 embeddings：2 万 chunk 的向量转成 Python
-            # float 列表要几百 MB，BM25 根本用不上
-            data = self.collection.get(include=['documents'])
-            docs = (data or {}).get('documents') or []
+            # 重建时统一走 chunk 快照（同一个 get 顺带把快照缓存填好，后面的语义触发
+            # 扫描不用再整表取第二遍）；不取 embeddings：2 万 chunk 的向量转成
+            # Python float 列表要几百 MB，BM25 根本用不上
+            docs = self._get_all_chunks().get('documents') or []
             if not docs:
                 self._bm25 = None
                 return
             self._bm25 = SimpleBM25(docs)
-            del data, docs
+            docs = None
             gc.collect()
             try:
                 import pickle
@@ -1128,6 +1175,7 @@ class KnowledgeBase:
             # BM25懒重建：不阻塞响应，下次查询时自动建
             self._bm25 = None
             self._docs_cache = None
+            self._chunks_cache = None
             return True
         except Exception as e:
             logger.exception(f"添加文档失败: {e}")
@@ -1138,10 +1186,11 @@ class KnowledgeBase:
         """混合检索：向量 + BM25 + 语义触发"""
         _qt0 = time.time()
         try:
-            # 只取 ids + 正文 + 元数据。embeddings 用不上：Chroma 返回的是
-            # Python float 列表，2 万 chunk × 1024 维要几百 MB，每次问答都分配
-            # 一遍会把内存水位推高（Python 也不急着还给系统）。
-            all_data = self.collection.get(include=['documents', 'metadatas'])
+            # 只取 ids + 正文 + 元数据（进程内快照缓存，增删文档时失效）：
+            # 旧写法每个问题都重新 collection.get 整表（冷 2.4s / 热 0.8s）。
+            # embeddings 用不上：Chroma 返回的是 Python float 列表，2 万 chunk × 1024 维
+            # 要几百 MB，每次问答都分配一遍会把内存水位推高。
+            all_data = self._get_all_chunks()
             _t_get = time.time() - _qt0
             if not all_data or not all_data['documents']:
                 return []
@@ -1154,6 +1203,8 @@ class KnowledgeBase:
                 variants.append(question.replace(' ', '_'))
                 variants.append(question.replace(' ', ''))
             
+            if len(_embedding_cache) > _EMBEDDING_CACHE_MAX:
+                _embedding_cache.clear()
             if question in _embedding_cache:
                 q_embedding = _embedding_cache[question]
             else:
@@ -1794,7 +1845,7 @@ class KnowledgeBase:
                  "citations": citations, "insufficient": insufficient, "timestamp": time.time()}
         if q_emb:
             entry['q_emb'] = q_emb
-        _answer_cache[cache_key] = entry
+        _put_answer_cache(cache_key, entry)
         logger.info('ask 总耗时 %.2fs | %s', time.time() - _t0, question[:40])
         return {"answer": answer, "contexts": unique_contexts,
                 "citations": citations, "insufficient": insufficient, "cached": False}
@@ -1891,7 +1942,7 @@ class KnowledgeBase:
                  "citations": citations, "insufficient": insufficient, "timestamp": time.time()}
         if q_emb:
             entry['q_emb'] = q_emb
-        _answer_cache[cache_key] = entry
+        _put_answer_cache(cache_key, entry)
         _timing = {"retrieve": round(t_retrieve or 0, 2),
                    "first_token": round(t_first_token or 0, 2),
                    "total": round(time.time() - t0, 2)}
@@ -1996,6 +2047,7 @@ class KnowledgeBase:
                 self.collection.delete(ids=data['ids'])
             self._bm25 = None  # 懒重建
             self._docs_cache = None
+            self._chunks_cache = None
             return True
         except Exception as e:
             logger.error(f"删除文档失败: {e}")
@@ -2004,7 +2056,7 @@ class KnowledgeBase:
     def full_text_search(self, keyword: str, top_k: int = 20) -> List[Dict]:
         """全文精确搜索（不经过AI）"""
         try:
-            data = self.collection.get(include=['documents', 'metadatas'])
+            data = self._get_all_chunks()
             if not data or not data['documents']:
                 return []
             kw = keyword.lower()

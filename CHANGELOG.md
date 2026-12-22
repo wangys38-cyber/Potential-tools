@@ -1,5 +1,15 @@
 # Potential-tools 更新日志
 
+## v13.3.39 (2026-12-22)
+
+### 检索提速：整库 chunk 快照缓存，单次检索 0.8s → ~0.05s
+
+- 根因：`query()` 每个问题都要 `collection.get(include=[\"documents\", \"metadatas\"])` 拉全库 18580 个 chunk（BM25 命中映射 + 排期/指标/CR/名单语义触发扫描要用），实测冷 2.4s、热 0.8s，占一次检索耗时的 80% 以上，还每次都重新分配几万个对象
+- 新增 `KnowledgeBase._get_all_chunks()`：整库 ids/documents/metadatas 取一次缓存在内存（带锁防并发重复取，常驻约 45MB）；`add_document` / `delete_document` 立即失效，`_CHUNKS_CACHE_TTL=600` 秒兜底外部改动；`query()` / `full_text_search()` / BM25 重建统一走它（重建 BM25 时顺带把快照填好，不再取第二遍）
+- 实测（独立进程，18580 chunk）：热检索 0.77~0.88s → 0.00~0.13s（示例：Arceau Lite feature list 0.80s→0.00s、排期成员名单 0.78s→0.05s、功耗续航 0.88s→0.13s、稳定性问题 0.77s→0.03s）；进程启动后台预热已完成首次整表读取，用户第一个问题即为热态
+- 缓存防膨胀：`_answer_cache` 上限 300 条（`_put_answer_cache` 淘汰最旧；每条带 1024 维 q_emb，无上限时语义缓存逐条点积越来越慢、内存只增不减）、`_embedding_cache` 上限 500 条（超限清空）
+- 测试：新增 `tests/test_perf_retrieval.py` 3 条（答案缓存上限淘汰最旧、embedding 缓存上限、连续检索只整表 get 一次）+ `tests/test_bm25_compact.py` 扩充 4 条（快照缓存复用、delete/add 失效、query 复用快照）；全量 pytest 通过
+
 ## v13.3.38 (2026-12-22)
 
 ### 内存再压一档：BM25 紧凑倒排索引 + 缓存签名不走整表（多组件进程 1.31GB → 1.05GB）
