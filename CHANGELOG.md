@@ -1,5 +1,21 @@
 # Potential-tools 更新日志
 
+## v13.4.8 (2026-12-25)
+
+### 修复：上下文联系太差——追问 / 短答 / 指代被当成全新问题
+
+- 根因 1（历史顺序反了）：`/api/ask`、`/api/ask-stream` 把 `_get_chat_history_from_db` 的倒序列表（最新在前）传给知识库：`_build_prompt` 的 `recent[-MAX_HISTORY_TURNS:]` 实际取到的是最旧 5 轮、还按新→旧排；`_retrieve` 的 `for h in reversed(history)` 第一问成了最旧的一问，「短问题联系上文」联系到了最早的对话
+- 根因 2（智能体没拿到对话）：`unified_agent.run_stream` 没有 history 参数，路由也没传，模型看不到上一轮聊了什么
+- 根因 3（反问后短答丢失）：回答是「你问的是哪个项目 / 请提供收件人的邮箱 / 要发给谁」这类反问时，用户下一句短答（「Santos」「发给我」「丰华」）被当成新问题，原问题直接丢了
+- 根因 4（重开看不到历史）：`knowledge_base.html` 的 `loadChatHistory` 把 `/api/chat-history` 返回的 `{status, history}` 当数组遍历，刷新 / 重开悬浮窗后对话区永远是空的
+- 修复（历史顺序）：路由新增 `_get_chat_context_turns`（时间正序，最早→最新）；`/api/ask` 与 `/api/ask-stream` 改传正序历史，RAG 链路复用同一份；`knowledge_base._history_oldest_first` 对历史顺序归一化（有 `created_at` 时按时间判断翻转），`_build_prompt` 取最近 `MAX_HISTORY_TURNS=5` 轮并按旧→新排，`_retrieve` 的「短问题联系上文」取到真正最近的一问；对话历史块补了一句「用于理解追问、指代与省略」
+- 修复（智能体注入上下文）：`unified_agent.run_stream(..., history=...)` 新增最近对话（最近 3 轮、问题≤120 字、回答≤240 字）注入 `kb_agent._build_prompt(dialogue=...)`；回答缓存键加入上一轮对话签名，避免「那 XX 呢」串用旧答案；系统提示词新增「四、多轮对话」规则（同步精简其它条目，长度 4594 < 4600 上限）
+- 修复（待澄清追问合并）：`unified_agent` 新增 `_is_clarify_answer` / `note_clarify` / `merge_pending_clarify` / `clear_clarify`（按用户保存、15 分钟 TTL）：反问式回答记下原问题，下一句 ≤16 字短答自动合并回原问题再执行（如「看一下sos的状态。」→「Santos」→「看一下sos的状态。 Santos」）；用户换成完整新问题时不合并并清掉旧状态；反问记录覆盖 `run_stream` 返回的反问与路由 `_clarify_projects` 的反问
+- 修复（指代补全项目）：路由新增 `_context_project_name`：本轮没点名项目、且是「那未解决的呢 / 它稳定性怎么样」这类指代追问时，从上一轮的问题（优先）或回答里找回唯一提到的项目并补到问题上；上一轮提到多个项目或本轮是全局问法（所有 / 对比 / 排行…）时不补
+- 修复（清空对话）：`/api/clear-history` 现在同时删 `kb_chat_history` 里该用户的记录并清掉待澄清状态（之前只清内存，清了之后旧话题还会影响新问题）；`/api/chat-history` 支持 `?limit=N`（默认 50、最多 200）
+- 修复（前端历史回填）：`loadChatHistory` 兼容 `{status, history}` 与数组两种格式，倒序成时间正序展示最近 20 轮
+- 测试：新增 `tests/test_multiturn_context.py` 22 条（历史顺序翻转 / 无时间戳保持 / `_build_prompt` 取最近 5 轮且旧→新；反问判定 7 种；合并与消费、长问题不合并、正常回答清空、TTL 过期；对话块格式化；`run_stream` 注入最近对话并记录反问；指代补全命中 / 跳过已点名项目 / 全局问法 / 多项目歧义 / 上一轮问题优先；`_get_chat_context_turns` 顺序）
+
 ## v13.4.7 (2026-12-25)
 
 ### 修复：「发个邮件给我，告诉我要完成 iOS 的上架工作」被反问发给谁 / 反问哪个项目

@@ -475,8 +475,11 @@ def _clip(text: Any) -> str:
     return s
 
 
-def _build_prompt(question: str, history: List[str], extra: str = '', hint: str = '') -> str:
+def _build_prompt(question: str, history: List[str], extra: str = '', hint: str = '',
+                  dialogue: str = '') -> str:
     parts = ['用户问题：%s\n' % question]
+    if dialogue:
+        parts.append(dialogue + '\n')
     if hint:
         parts.append(hint + '\n')
     if history:

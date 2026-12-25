@@ -3515,9 +3515,13 @@ async function checkReindexStatus() {
 
 async function loadChatHistory() {
     try {
-        const r = await fetch('/knowledge-base/api/chat-history');
-        const history = await r.json();
-        if (history && history.length) {
+        const r = await fetch('/knowledge-base/api/chat-history?limit=20');
+        const resp = await r.json();
+        // v13.4.8：接口返回 {status, history}（最新在前）；以前按数组直接遍历，重开页面永远看不到上一轮对话，
+        // 用户以为「聊完就忘」。这里兼容两种格式，并按时间正序（旧 → 新）回填。
+        const list = Array.isArray(resp) ? resp : ((resp && resp.history) || []);
+        const history = list.slice().reverse();
+        if (history.length) {
             const area = document.getElementById('chatArea');
             const empty = area.querySelector('.kb-empty');
             if (empty) empty.remove();

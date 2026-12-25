@@ -299,7 +299,7 @@ def _agent_tool_lines() -> List[str]:
     return out
 
 
-_SYSTEM_TMPL = """你是「项目智能体」：项目团队的统一入口，既回答项目数据 / 知识库问题，也能直接办事（发邮件、生成计划、写笔记、发飞书、建 CR）。
+_SYSTEM_TMPL = """你是「项目智能体」：项目团队的统一入口，既答项目数据 / 知识库问题，也能直接办事（发邮件、生成计划、写笔记、发飞书、建 CR）。
 
 【查询工具（只读）】
 %(kb_tools)s
@@ -308,24 +308,25 @@ _SYSTEM_TMPL = """你是「项目智能体」：项目团队的统一入口，�
 %(agent_tools)s
 
 【规则】
-一、数据问题必须先调工具，数字只来自工具返回（没有就如实说没有）；不知道项目 key 先 list_projects：
+一、数据问题必须先调工具，数字只来自工具返回（没有就说没有）；不知道项目 key 先 list_projects：
 - 稳定性 / 死机 / 重启 / 冻屏 / 崩溃 / 闪退 → query_stability（列出未解决条目：CR 号、标题要点、模块、严重度，不要只给个数）
 - 近 N 天 / 近 N 周 CR 新增、解决、趋势 → query_cr_trend（days 按问题填；汇总表、每日明细表、观察完整给出）
 - 进度 / 完成度 / bringup / 里程碑 → query_plan_progress；Bug / CR / 未解决 / 解决率 / 健康分 / 风险 / 状态 → query_cr_status
 - EBL / DOU / 续航 / 可用天数 → query_ebl；带 XX 标签 / XX_blocker → search_by_label（不能用严重度统计代替）
 - 文档 / 规范 / 流程 / 方案 / 会议纪要 → search_knowledge
 
-二、任务请求（发邮件、生成计划、记笔记、发飞书、建 CR）：必须真的调对应工具做完再 final 汇报，不能只说「我可以帮你发」：
-- send_email：「发给 XX / 给 XX 发 / 转给 XX / 抄送 XX」没说渠道就默认发邮件，别反问；内容没说用最近查询或状态摘要；body 写可直接发出的 Markdown（首行结论 + 表格 / 明细），subject 写清项目与内容。收件人是人名 / 昵称 / 「我」时先用 search_email_contacts（或直接填 to，系统会解析同音字，「我」＝本人邮箱）；查不到别编邮箱。让起草内容的邮件（告诉我要完成 X / 提醒我 X）：先 search_knowledge 再 send_email 写整理好的清单，别反问哪个项目、别编数据。
-- create_plan：节点名、工期、日期、负责人逐条照抄进 nodes（禁止「节点 1」占位），或原文放 text 由服务端解析；一次任务只调一次。
-- 把项目计划 / 排期发出去：先 get_plan（keyword 填项目名或 key，缺省取最新计划）取计划库完整节点，再调 send_email 把里程碑表和全部节点表整理进 body。
-- create_note：title 写清楚，content 写完整。send_feishu_notification：title + content（Markdown）。create_cr：summary 必填，project_key 取上下文。
-- 需确认的工具会自动弹确认框，不用问「要不要执行」；结果写用户已取消就如实告知。
+二、任务请求（发邮件、生成计划、记笔记、发飞书、建 CR）：必须真的调工具做完再 final 汇报，不能只说「我可以帮你」：
+- send_email：「发给 XX / 给 XX 发 / 转给 XX / 抄送 XX」没提渠道就默认发邮件，别反问；内容没说用最近查询或状态摘要；body 写可直接发出的 Markdown（结论 + 表格 / 明细），subject 写清项目与内容。收件人是人名 / 昵称 / 「我」时用 search_email_contacts 或直接填 to（系统解析同音字与本人邮箱，查不到别编）；让起草内容的邮件（告诉我要完成 X）：先 search_knowledge 再 send_email 写清单，别反问项目、别编数据。
+- create_plan：节点名、工期、日期、负责人逐条照抄进 nodes（禁止「节点 1」占位），或原文放 text 由服务端解析；只调一次。
+- 把计划 / 排期发出去：先 get_plan（keyword 填项目名或 key，缺省取最新）取全部节点，再 send_email 把里程碑表和全部节点表整理进 body。
+- create_note：title 写清，content 写完整。send_feishu_notification：title + content（Markdown）。create_cr：summary 必填，project_key 取上下文。
+- 需确认的工具会自动弹确认框，不用问「要不要执行」；用户已取消就如实告知。
 
 三、输出格式：只输出一个 JSON 对象，不要代码块、不要多余文字。最多 %(max)s 次工具调用。
 调工具：{"thought":"思考","action":"工具名","input":{...}}
 回答：{"thought":"思考","action":"final","answer":"回答"}
-回答要求：第一句给结论并带关键数字；能用表格就用表格；多条目逐条列（保留 CR 号 / 模块 / 严重度 / 状态）；任务完成要说明结果（邮件写明「已通过本机 Outlook 发送，已自动抄送你本人」；计划给节点数）；结尾最多 1–3 条短观察；不说空话、不提工具或 JSON。"""
+回答要求：第一句给结论并带关键数字；能用表格就用表格；多条目逐条列（保留 CR 号 / 模块 / 严重度 / 状态）；任务完成要说明结果（邮件写明「已通过本机 Outlook 发送，已自动抄送你本人」；计划给节点数）；结尾最多 3 条短观察；不说空话、不提工具或 JSON。
+四、多轮对话：短答/指代（「那 XX 呢」「它」「发给我」）按「最近对话」理解，沿用上文的项目、收件人与任务，别重复反问。"""
 
 _SYSTEM_PROMPT_CACHE: Optional[str] = None
 
@@ -1491,6 +1492,101 @@ def _force_action(action_kinds: List[str], question: str, user_id: Any, ctx: Exe
     yield {'type': '_forced_final', 'answer': ''}
 
 
+# ==================== 多轮上下文（v13.4.8） ====================
+# 统一智能体本身无状态：每次请求都由路由把最近对话（时间正序，最新在最后）传进来并注入提示词。
+# 另外记住「上一轮是反问」时的原问题——用户下一句短答（「Santos」「发给我」「丰华」）自动合并回
+# 原问题再执行，而不是当成一个全新的问题（知识库历史里这类断链最多）。
+_CLARIFY_STATE: Dict[str, Dict[str, Any]] = {}
+_CLARIFY_TTL = 900            # 15 分钟内有效
+_CLARIFY_MAX_ANSWER = 300     # 反问式回答通常很短；长回答里出现「哪个项目」不算反问
+_FOLLOWUP_MAX_LEN = 16        # 超过这个长度视为用户换了新问题，不再合并
+_CLARIFY_PATTERNS = (
+    re.compile(r'(是|问的是|说明是|确认是|指的是)?(哪|那)个项目'),
+    re.compile(r'(要)?发给谁'),
+    re.compile(r'(请|先)?(提供|给出|补充|告诉).{0,8}(收件人|邮箱|姓名)'),
+    re.compile(r'收件人.{0,10}(姓名|邮箱|是谁)'),
+    re.compile(r'信息不足'),
+    re.compile(r'还缺.{0,8}(收件人|项目|内容)'),
+    re.compile(r'把.{0,12}发给谁'),
+)
+
+
+def _is_clarify_answer(answer: str) -> bool:
+    """这句话是不是在向用户反问（缺项目 / 缺收件人 / 信息不足）。"""
+    t = (answer or '').strip()
+    if not t or len(t) > _CLARIFY_MAX_ANSWER:
+        return False
+    return any(p.search(t) for p in _CLARIFY_PATTERNS)
+
+
+def note_clarify(user_id: Any, question: str, answer: str) -> None:
+    """回答是反问 → 记住原问题；不是反问 → 清掉上一轮的待澄清状态。"""
+    key = str(user_id)
+    try:
+        if _is_clarify_answer(answer) and (question or '').strip():
+            _CLARIFY_STATE[key] = {'question': question.strip(), 'answer': (answer or '')[:200],
+                                   'ts': time.time()}
+        else:
+            _CLARIFY_STATE.pop(key, None)
+    except Exception as exc:
+        logger.debug('记录待澄清追问失败: %s', exc)
+
+
+def clear_clarify(user_id: Any) -> None:
+    _CLARIFY_STATE.pop(str(user_id), None)
+
+
+def merge_pending_clarify(user_id: Any, question: str) -> Optional[str]:
+    """上一轮是反问、这一句是短答 → 返回「原问题 + 短答」；否则 None。
+
+    用户换了新问题（句子太长 / 原样重复）时不合并，顺手清掉过期的待澄清状态。
+    """
+    key = str(user_id)
+    st = _CLARIFY_STATE.get(key)
+    if not st:
+        return None
+    if time.time() - float(st.get('ts') or 0) > _CLARIFY_TTL:
+        _CLARIFY_STATE.pop(key, None)
+        return None
+    q = (question or '').strip()
+    short = q.strip('。.!！？?，,、 ')
+    if not short:
+        return None
+    if len(short) > _FOLLOWUP_MAX_LEN:
+        _CLARIFY_STATE.pop(key, None)         # 用户重新说了一个完整问题
+        return None
+    base = (st.get('question') or '').strip()
+    if not base or q in base:
+        _CLARIFY_STATE.pop(key, None)
+        return None
+    _CLARIFY_STATE.pop(key, None)
+    return '%s %s' % (base, short)
+
+
+def _format_dialogue(history: Optional[List[Dict[str, Any]]], max_turns: int = 3) -> str:
+    """把最近对话（时间正序）压成提示词里的上下文块；没有对话返回空串。"""
+    rows = [h for h in (history or []) if isinstance(h, dict) and str(h.get('question') or '').strip()]
+    if not rows:
+        return ''
+    lines = ['最近对话（时间正序，最新一轮在最后；只用于理解追问、指代与省略，数据以本轮工具返回为准）：']
+    for h in rows[-max_turns:]:
+        q = re.sub(r'\s+', ' ', str(h.get('question') or '')).strip()[:120]
+        a = re.sub(r'\s+', ' ', str(h.get('answer') or '')).strip()[:240]
+        lines.append('用户：' + q)
+        if a:
+            lines.append('助手：' + a)
+    return '\n'.join(lines)
+
+
+def _history_sig(history: Optional[List[Dict[str, Any]]]) -> str:
+    """缓存键里的上下文签名：最近一问不同，同一个问题（「那 XX 呢」）的答案也可能不同。"""
+    rows = [h for h in (history or []) if isinstance(h, dict)]
+    if not rows:
+        return ''
+    last = rows[-1]
+    return (str(last.get('question') or '') + '|' + str(last.get('answer') or '')[:120])[:200]
+
+
 # ==================== 主循环 ====================
 def _new_ctx(question: str, user_id: int, hint: Dict[str, Any]) -> ExecutionContext:
     ctx = ExecutionContext(agent_id='unified_%s' % user_id, task=question)
@@ -1518,8 +1614,35 @@ def _build_hint_line(hint: Dict[str, Any], action_kinds: List[str]) -> str:
 
 
 def run_stream(question: str, user_id: int = 1, doc_filter: Optional[List[str]] = None,
-               max_steps: int = MAX_STEPS):
-    """执行一次统一智能体请求，yield 事件字典（见模块 docstring）。"""
+               max_steps: int = MAX_STEPS, history: Optional[List[Dict[str, Any]]] = None):
+    """执行一次统一智能体请求，yield 事件字典（见模块 docstring）。
+
+    v13.4.8：``history`` 是最近对话（时间正序，[{'question','answer'}, ...]）——注入提示词理解追问；
+    并在结束时判断这次回答是不是「反问」，记下来供下一句短答合并（见 note_clarify）。
+    """
+    q = (question or '').strip()
+    answer_parts: List[str] = []
+    final_answer = ''
+    for ev in _run_stream_impl(q, user_id=user_id, doc_filter=doc_filter, max_steps=max_steps,
+                               chat_history=history):
+        et = ev.get('type')
+        if et == 'final':
+            final_answer = ev.get('answer') or ''
+        elif et == 'token':
+            answer_parts.append(ev.get('token') or '')
+        yield ev
+    try:
+        said = final_answer or ''.join(answer_parts)
+        if said:
+            note_clarify(user_id, q, said)
+    except Exception as exc:
+        logger.debug('统一智能体记录待澄清追问失败: %s', exc)
+
+
+def _run_stream_impl(question: str, user_id: int = 1, doc_filter: Optional[List[str]] = None,
+                     max_steps: int = MAX_STEPS,
+                     chat_history: Optional[List[Dict[str, Any]]] = None):
+    """统一智能体主循环；上下文注入与待澄清记录由外层 run_stream 负责。"""
     from services.ai.knowledge_base import get_llm_response, get_llm_stream, _is_llm_error_text
 
     question = (question or '').strip()
@@ -1537,11 +1660,14 @@ def run_stream(question: str, user_id: int = 1, doc_filter: Optional[List[str]] 
     action_kinds = detect_action_intent(question)
     is_action = bool(action_kinds)
 
-    # 纯问答才走答案缓存；带任务的请求必须每次真执行
+    # 纯问答才走答案缓存；带任务的请求必须每次真执行。
+    # v13.4.8：缓存键带上上一轮对话的签名——「那 XX 呢」这类追问的答案取决于上文，不能串用。
+    dialogue = _format_dialogue(chat_history)
     cache_key = None
     if not is_action:
         try:
-            cache_key = (int(user_id or 1), question, tuple(doc_filter or ()), kb_agent._data_stamp(user_id))
+            cache_key = (int(user_id or 1), question, tuple(doc_filter or ()),
+                         kb_agent._data_stamp(user_id), _history_sig(chat_history))
             ent = _cache_get(cache_key)
         except Exception as exc:
             logger.debug('统一智能体缓存查询失败: %s', exc)
@@ -1589,7 +1715,7 @@ def run_stream(question: str, user_id: int = 1, doc_filter: Optional[List[str]] 
     nudged = False
     for step in range(max_steps):
         prompt = kb_agent._build_prompt(question, history, extra=nudge,
-                                        hint='' if history else hint_line)
+                                        hint='' if history else hint_line, dialogue=dialogue)
         nudge = ''
         # v13.3.40：final 回答边生成边出字（前端 + 流式语音播报都能跟着读）。
         # 只有已经拿到工具结果（history 非空）之后才允许流式：第一轮（还没调工具）的 final 会被

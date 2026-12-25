@@ -67,6 +67,22 @@ _embedding_cache = {}  # query->embedding缓存
 CACHE_TTL = 24 * 3600
 MAX_HISTORY_TURNS = 5
 
+
+def _history_oldest_first(history) -> List[Dict]:
+    """把对话历史归一化成「时间正序（最早 → 最新）」再交给检索 / 提示词（v13.4.8）。
+
+    路由以前传的是 DB 的倒序列表（最新在前）：``recent[-MAX_HISTORY_TURNS:]`` 取到的是最旧几轮，
+    ``for h in reversed(history)`` 拿到的是最旧那一问，追问时上下文完全对不上。
+    有 created_at 时按时间判断并翻转；没有时间戳时认为调用方已按时间正序传（路由侧已保证）。
+    """
+    rows = [h for h in (history or []) if isinstance(h, dict)]
+    if len(rows) < 2:
+        return rows
+    stamps = [str(r.get('created_at') or '') for r in rows]
+    if all(stamps) and stamps[0] > stamps[-1]:
+        rows.reverse()
+    return rows
+
 # v13.3.39：全局缓存加上限，避免常驻服务越跑越慢/越吃越多。
 # _answer_cache 每条都带 1024 维 q_emb，语义缓存命中要逐条做纯 Python 点积；
 # 无上限时条目只增不减，既占内存又让每次问答的缓存查找越来越慢。
@@ -1671,10 +1687,11 @@ class KnowledgeBase:
                 logger.warning(f"Multi-hop失败: {e}")
 
         search_query = rewritten
-        if len(question) < 10 and history:
+        hist_ordered = _history_oldest_first(history) if history else []
+        if len(question) < 10 and hist_ordered:
             export_kws = ['excel', 'excle', '导出', 'xlsx', 'csv', '输出']
             last_q = ''
-            for h in reversed(history):
+            for h in reversed(hist_ordered):
                 q = h.get('question', '')
                 if q and q != question and len(q) > 5 and not any(ek in q.lower() for ek in export_kws):
                     last_q = q
@@ -1725,13 +1742,18 @@ class KnowledgeBase:
 
     def _build_prompt(self, question, contexts, extra_facts, history, live_block=None):
         history_context = ""
-        recent = history if history else (_chat_history.get(self.user_id, [])[-MAX_HISTORY_TURNS:])
+        # v13.4.8：历史统一按时间正序，取最后 MAX_HISTORY_TURNS 轮（最近几轮），不再取成最旧几轮
+        recent = _history_oldest_first(history) if history else []
+        if not recent:
+            recent = _chat_history.get(self.user_id, [])[-MAX_HISTORY_TURNS:]
         if recent:
             lines = []
             for h in recent[-MAX_HISTORY_TURNS:]:
                 lines.append(f"用户之前问：{h.get('question','')}")
                 lines.append(f"之前回答：{h.get('answer','')[:150]}...")
-            history_context = "\n## 对话历史：\n" + "\n".join(lines) + "\n"
+            history_context = ("\n## 对话历史（时间正序，最新一轮在最后；用于理解用户的追问、指代与省略，"
+                               "如「那 XX 呢」「它」「发给我」——沿用上文提过的项目 / 收件人 / 话题作答，"
+                               "与当前问题冲突时以当前问题为准）：\n" + "\n".join(lines) + "\n")
         facts_context = ""
         if extra_facts:
             facts_context = "\n## 用户自定义事实（必须优先参考）：\n" + "\n".join([f"- {f}" for f in extra_facts]) + "\n"

@@ -531,12 +531,95 @@ def save_chat_history(user_id, question, answer):
     conn.close()
 
 def _get_chat_history_from_db(user_id, limit=20):
+    """最近问答记录（最新在前）——前端「历史」展示与导出用；做上下文请用 _get_chat_context_turns。"""
     conn = _get_db()
     c = conn.cursor()
     c.execute('SELECT question, answer, created_at FROM kb_chat_history WHERE user_id=? ORDER BY id DESC LIMIT ?', (user_id, limit))
     rows = [dict(r) for r in c.fetchall()]
     conn.close()
     return rows
+
+
+def _get_chat_context_turns(user_id, limit=8):
+    """多轮上下文用的最近对话：时间正序（最早 → 最新），最新一条在最后。
+
+    v13.4.8：以前直接把 _get_chat_history_from_db 的倒序列表传给知识库 / 智能体，
+    `_build_prompt` 取 `[-MAX_HISTORY_TURNS:]` 实际拿到的是最旧几轮，`_retrieve` 的
+    `reversed(history)` 第一问也变成最旧的一问——追问时上下文对不上。
+    """
+    return list(reversed(_get_chat_history_from_db(user_id, limit=limit)))
+
+
+# ==================== 多轮上下文：指代补全（v13.4.8） ====================
+_FOLLOWUP_PREFIXES = ('那', '那么', '它', '这个', '那个', '该', '还有', '以及', '再', '继续', '同样',
+                      '上面', '刚才', '他', '她', '其')
+_FOLLOWUP_GLOBAL_WORDS = ('所有', '全部', '各项目', '整体', '对比', '排行', '排名', '分布', '汇总', '标签')
+
+
+def _rows_mentioned(rows, text):
+    """文本里点名了哪些项目（显示名 / key / 去 EK 的 key，去空格后包含匹配），返回命中行列表。"""
+    compact = re.sub(r'[\s_\-]+', '', (text or '').lower())
+    if not compact:
+        return []
+    hits = []
+    for r in rows:
+        nm = re.sub(r'[\s_\-]+', '', (r.get('project') or '').lower())
+        key = (r.get('key') or '').lower()
+        bare = key[2:] if key.startswith('ek') else key
+        if (nm and nm in compact) or (key and key in compact) or (len(bare) > 2 and bare in compact):
+            hits.append(r)
+    return hits
+
+
+def _context_project_name(question, recent):
+    """指代型追问（「那未解决的呢」「它稳定性怎么样」）没点名项目时，从上一轮对话里找回项目名。"""
+    try:
+        q = (question or '').strip()
+        if not q or not recent:
+            return ''
+        from services.kb_sources import cr_projects
+        rows = cr_projects() or []
+        if not rows or _match_project_row(rows, q):
+            return ''                     # 本轮已经点名项目，不用补
+        if any(w in q for w in _FOLLOWUP_GLOBAL_WORDS) or _wants_all_projects(q):
+            return ''
+        short = q.rstrip('。.!！?？ ')
+        if len(short) > 24:
+            return ''
+        # 只认「明显在接着上文说」的问法：以「那 / 它 / 还有…」开头、以「呢」结尾、带代词、或极短
+        has_pronoun = any(w in short for w in ('它', '这个', '那个', '该', '上面', '刚才', '同样'))
+        if not (short.startswith(_FOLLOWUP_PREFIXES) or short.endswith('呢') or has_pronoun
+                or len(short) <= 4):
+            return ''
+        for h in reversed(list(recent[-2:])):
+            for field in ('question', 'answer'):
+                hits = _rows_mentioned(rows, str(h.get(field) or ''))
+                if len(hits) == 1:
+                    return hits[0].get('project') or hits[0].get('key') or ''
+                if hits:
+                    return ''             # 上一轮提到多个项目，指代不清，不乱补
+        return ''
+    except Exception as e:
+        logger.debug('指代项目补全失败: %s', e)
+        return ''
+
+
+def _resolve_followup(question, user_id, recent):
+    """把用户这一句和上文接起来：先看上一轮是不是反问（短答合并回原问题），再补指代的项目名。"""
+    q = (question or '').strip()
+    try:
+        from services import unified_agent as _ua_mt
+        merged = _ua_mt.merge_pending_clarify(user_id, q)
+        if merged:
+            logger.info('多轮上下文：短答合并 %r + %r → %r', recent[-1].get('question') if recent else '', q, merged)
+            return merged
+    except Exception as e:
+        logger.debug('短答合并失败: %s', e)
+    proj = _context_project_name(q, recent)
+    if proj:
+        logger.info('多轮上下文：指代补全 %r + 项目 %r', q, proj)
+        return '%s %s' % (q, proj)
+    return q
 
 
 def parse_csv_file(file_obj) -> str:
@@ -1087,8 +1170,8 @@ def ask():
                 answer = '目前还没有记住任何事实。你可以说"记住：XXX"来教我。'
             result = {'answer': answer, 'contexts': []}
         else:
-            # 检索用原始问题，facts只加到LLM prompt
-            recent = _get_chat_history_from_db(user_id, limit=10)
+            # 检索用原始问题，facts只加到LLM prompt；历史按时间正序传（v13.4.8）
+            recent = _get_chat_context_turns(user_id, limit=10)
             _lb = [b for b in (kb_synthesis.metric_block(question),
                                kb_synthesis.ebl_block(question)) if b]
             result = kb.ask(question, extra_facts=facts, history=recent,
@@ -1127,7 +1210,13 @@ def ask_stream_route():
         return f"data: {_json.dumps(obj, ensure_ascii=False)}\n\n"
 
     def generate():
+        nonlocal question
         try:
+            # v13.4.8 多轮上下文：最近对话（时间正序，最新在最后）+ 短答合并 + 指代补全项目名。
+            # 合并 / 补全后的 question 照常走下面的直达与智能体链路，历史记录也存合并后的问题，
+            # 下一轮追问时还能接着用。
+            recent = _get_chat_context_turns(user_id, limit=8)
+            question = _resolve_followup(question, user_id, recent)
             # 统一智能体（前端默认 agent: true）：既能查数据/知识库，也能发邮件、生成计划、写笔记等。
             # 纯问答且确定性可秒回的先规则直达（不让模型白跑）；任务类请求必须交给智能体真的执行。
             if _wants_kb_agent(data):
@@ -1155,7 +1244,8 @@ def ask_stream_route():
                     # 任务请求（发邮件/建计划/记笔记）和要查项目数据的问题才交给智能体循环。
                     if _is_action or _ua.needs_tool_agent(question):
                         try:
-                            for ev in _ua.run_stream(question, user_id=user_id, doc_filter=doc_filter):
+                            for ev in _ua.run_stream(question, user_id=user_id, doc_filter=doc_filter,
+                                                     history=recent):
                                 et = ev.get('type')
                                 if et == 'status':
                                     yield sse({"type": "status", "stage": ev.get('stage') or 'read',
@@ -1291,6 +1381,12 @@ def ask_stream_route():
             # 状态类问题没点名项目 → 反问哪个项目
             clarify = None if (row is not None or doc_filter) else _clarify_projects(question)
             if clarify:
+                # v13.4.8：记住「上一轮是反问」，用户下一句短答（「Santos」）自动合并回原问题再查
+                try:
+                    from services import unified_agent as _ua_mt
+                    _ua_mt.note_clarify(user_id, question, clarify)
+                except Exception as _e:
+                    logger.debug('记录待澄清追问失败: %s', _e)
                 yield sse({"type": "token", "token": clarify})
                 yield sse({"type": "done", "contexts": [], "citations": [], "insufficient": False,
                            "suggestions": build_suggestions(question, [])})
@@ -1351,7 +1447,7 @@ def ask_stream_route():
             conn = _get_db(); cur = conn.cursor()
             cur.execute('SELECT fact FROM user_facts WHERE user_id=? ORDER BY id DESC LIMIT 50', (user_id,))
             facts = [r[0] for r in cur.fetchall()]; conn.close()
-            recent = _get_chat_history_from_db(user_id, limit=10)
+            # 上面的 recent（时间正序）已取好，RAG 链路直接复用，不再查成倒序
 
             final_answer_parts = []
             final_contexts = []
@@ -1571,10 +1667,14 @@ def sync_cr_to_kb():
 
 @kb_bp.route('/api/chat-history', methods=['GET'])
 def get_chat_history_api():
-    """获取历史问答记录"""
+    """获取历史问答记录（最新在前）；?limit=N 可限制条数（默认 50，最多 200）。"""
     try:
         user_id = getattr(g, 'user_id', 1) or 1
-        history = _get_chat_history_from_db(user_id, limit=50)
+        try:
+            limit = max(1, min(int(request.args.get('limit') or 50), 200))
+        except (TypeError, ValueError):
+            limit = 50
+        history = _get_chat_history_from_db(user_id, limit=limit)
         return jsonify({"status": "success", "history": history})
     except Exception as e:
         return jsonify({"status": "error", "error": str(e)}), 500
@@ -2247,9 +2347,26 @@ def download_doc(doc_id):
 
 @kb_bp.route('/api/clear-history', methods=['POST'])
 def clear_history():
-    """清空对话历史"""
-    kb = get_knowledge_base(g.user_id if hasattr(g, 'user_id') else 1)
+    """清空对话历史（内存 + 数据库 + 待澄清追问）。
+
+    v13.4.8 起多轮上下文从 kb_chat_history 读取，只清内存的话客户端的「清空对话」后
+    老话题还会接着影响新问题——这里一并清掉，才是真正重新开始。
+    """
+    user_id = getattr(g, 'user_id', 1) or 1
+    kb = get_knowledge_base(user_id)
     kb.clear_history()
+    try:
+        conn = _get_db()
+        conn.execute('DELETE FROM kb_chat_history WHERE user_id=?', (user_id,))
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        logger.debug('清空对话历史失败: %s', e)
+    try:
+        from services import unified_agent as _ua_mt
+        _ua_mt.clear_clarify(user_id)
+    except Exception as e:
+        logger.debug('清空待澄清追问失败: %s', e)
     return jsonify({"status": "success", "message": "对话历史已清空"})
 
 
