@@ -540,6 +540,28 @@ def resolve_to_emails(text, self_name='', self_email=''):
     return res['emails'], res['recipients'], ''
 
 
+# 「发给我 / 发个邮件给我 / 给我发邮件 / 发我邮箱 / 我自己的邮箱」→ 本人邮箱（v13.4.7）
+# 口语里「邮件」「给」常夹在「发」和「我」中间（发个邮件给我），旧正则只认「发…我」紧挨着会漏掉，
+# 结果「发个邮件给我，告诉我要完成 ios 的上架工作」被反问「要发给谁」。这里把常见说法都认上，
+# 同时用 (?<!告) 排除「告诉我」的干扰，用 (?!们) 避免把「我们」当本人。
+_SELF_ADDR_PATTERNS = (
+    re.compile(r'(?:发|发送|寄|抄送|转|传)(?:个|封|一封|一份|一个|一下|条)?\s*'
+               r'(?:邮件|mail|email|信息|消息)?\s*(?:给|到|至)\s*(?:我|自己|本人)(?!们)'),
+    re.compile(r'(?:发|发送|寄)(?:个|封|一封|一份|一个|一下|条)?\s*(?:邮件|mail|email)\s*'
+               r'(?:来)?\s*(?:提醒|通知|告诉)\s*我(?!们)'),
+    re.compile(r'(?<!告)给\s*(?:我|自己|本人)\s*(?:发|发送|寄|抄送|转|传)'),
+    re.compile(r'(?:发|送|寄|抄送|转|传)(?:送|给|到|至)?\s*(?:我|自己|本人)(?!们)\s*(?:的)?\s*'
+               r'(?:邮箱|邮件地址|email|mail)?'),
+    re.compile(r'(?:我|自己|本人)(?:的)?\s*(?:邮箱|邮件地址|email|mail)'),
+)
+
+
+def _has_self_address(question):
+    """句子里出现「给我 / 发个邮件给我 / 发我邮箱 …」这类把收件人指向自己的说法。"""
+    q = str(question or '')
+    return any(p.search(q) for p in _SELF_ADDR_PATTERNS)
+
+
 def recipient_from_text(question, self_name='', self_email=''):
     """从整句语音提问里找收件人（用于小模型没调工具时的确定性兜底）。
 
@@ -557,8 +579,8 @@ def recipient_from_text(question, self_name='', self_email=''):
         return {'status': 'ok', 'emails': res['emails'], 'names': [r.get('name') or '' for r in res['recipients']],
                 'candidates': [], 'token': m.group(0), 'message': ''}
 
-    # 2) 发给我 / 我邮箱
-    if re.search(r'(?:发|送|寄|抄送|转|传)(?:送|给|到)?\s*我(?:的)?(?:邮箱|自己)?|我(?:的)?邮箱(?:里|一下)?', q):
+    # 2) 发给我 / 发个邮件给我 / 给我发 / 我邮箱 → 本人邮箱
+    if _has_self_address(q):
         res = resolve_recipient('我', self_name=self_name, self_email=self_email)
         if res['ok']:
             return {'status': 'ok', 'emails': res['emails'], 'names': [r.get('name') or '我' for r in res['recipients']],

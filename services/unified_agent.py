@@ -316,7 +316,7 @@ _SYSTEM_TMPL = """你是「项目智能体」：项目团队的统一入口，�
 - 文档 / 规范 / 流程 / 方案 / 会议纪要 → search_knowledge
 
 二、任务请求（发邮件、生成计划、记笔记、发飞书、建 CR）：必须真的调对应工具做完再 final 汇报，不能只说「我可以帮你发」：
-- send_email：「发给 XX / 给 XX 发 / 发一份给 XX / 转给 XX / 抄送 XX」没说飞书等渠道就默认发邮件，直接走 send_email，别反问渠道；内容没说就用最近查询结果或项目状态摘要。先用查询工具取内容再发；body 写成可直接发出的 Markdown 正文（首行结论 + 表格 / 明细），subject 写清项目与内容。收件人是人名 / 昵称 / 「我」时先用 search_email_contacts 查通讯录（或直接把姓名填进 to，系统自动解析同音字）；查不到别编邮箱，final 告知。body 省略用最近查询 / 报告结果。
+- send_email：「发给 XX / 给 XX 发 / 转给 XX / 抄送 XX」没说渠道就默认发邮件，别反问；内容没说用最近查询或状态摘要；body 写可直接发出的 Markdown（首行结论 + 表格 / 明细），subject 写清项目与内容。收件人是人名 / 昵称 / 「我」时先用 search_email_contacts（或直接填 to，系统会解析同音字，「我」＝本人邮箱）；查不到别编邮箱。让起草内容的邮件（告诉我要完成 X / 提醒我 X）：先 search_knowledge 再 send_email 写整理好的清单，别反问哪个项目、别编数据。
 - create_plan：节点名、工期、日期、负责人逐条照抄进 nodes（禁止「节点 1」占位），或原文放 text 由服务端解析；一次任务只调一次。
 - 把项目计划 / 排期发出去：先 get_plan（keyword 填项目名或 key，缺省取最新计划）取计划库完整节点，再调 send_email 把里程碑表和全部节点表整理进 body。
 - create_note：title 写清楚，content 写完整。send_feishu_notification：title + content（Markdown）。create_cr：summary 必填，project_key 取上下文。
@@ -468,23 +468,31 @@ def _normalize_action_args(name: str, args: Dict[str, Any], ctx: ExecutionContex
                 out['body'] = fallback
         # 说话/语音给出的人名先解析成邮箱，确认卡片上直接展示真实收件地址
         to_raw = str(out.get('to') or '').strip()
-        if to_raw and to_raw != 'AUTO_DETECT' and not out.get('to_resolved'):
+        if not out.get('to_resolved'):
             try:
                 from services import email_contacts as _ec
-                self_name = ''
-                try:
-                    from db import get_user_by_id
-                    u = get_user_by_id(ctx.data.get('user_id')) or {}
-                    self_name = u.get('name') or u.get('username') or ''
-                except Exception:
-                    self_name = ''
-                res = _ec.resolve_recipient(to_raw, self_name=self_name, self_email=_ec.self_email_hint())
-                if res['ok'] and res['emails']:
-                    out['to'] = ', '.join(res['emails'])
-                    out['to_resolved'] = [
-                        ('%s（%s）' % (r['name'], r['email'])) if r.get('name') else r['email']
-                        for r in res['recipients']
-                    ]
+                self_name = _self_name_for(ctx.data.get('user_id'))
+                _done = False
+                if to_raw and to_raw != 'AUTO_DETECT':
+                    res = _ec.resolve_recipient(to_raw, self_name=self_name, self_email=_ec.self_email_hint())
+                    if res['ok'] and res['emails']:
+                        out['to'] = ', '.join(res['emails'])
+                        out['to_resolved'] = [
+                            ('%s（%s）' % (r['name'], r['email'])) if r.get('name') else r['email']
+                            for r in res['recipients']
+                        ]
+                        _done = True
+                # 模型没给收件人 / 给了「我」以外的泛称解析不出来 → 回到用户原话里找收件人（v13.4.7）
+                if not _done:
+                    _hit = _ec.recipient_from_text(str(getattr(ctx, 'task', '') or ''),
+                                                   self_name=self_name, self_email=_ec.self_email_hint())
+                    if _hit.get('status') == 'ok' and _hit.get('emails'):
+                        _names = list(_hit.get('names') or [])
+                        out['to'] = ', '.join(_hit['emails'])
+                        out['to_resolved'] = [
+                            ('%s（%s）' % (_names[i], e)) if i < len(_names) and _names[i] else e
+                            for i, e in enumerate(_hit['emails'])
+                        ]
             except Exception as exc:
                 logger.debug('统一智能体解析邮件收件人失败: %s', exc)
     return out
@@ -733,6 +741,225 @@ def _explicit_message_body(question: str) -> str:
         if len(body) >= 2:
             return body
     return ''
+
+
+# ==================== 内容生成型邮件（v13.4.7） ====================
+# 「发个邮件给我，告诉我要完成 iOS 的上架工作」：收件人是我，正文要模型按要求整理
+# （既不是项目 CR 数据，也不是计划库 / 定时日报）。以前会当成「查项目数据」去反问「是哪个项目」，
+# 用户答「Santos」后又跑成检索知识库，邮件迟迟发不出去。现在这类请求直接：
+# 解析收件人（「我」→ 本人邮箱）→ 检索知识库（只留有词语重叠的片段）→ 模型起草 Markdown 正文
+# → 弹确认 → 本机 Outlook 发送（自动抄送本人）。
+_CONTENT_EMAIL_CUE_RE = re.compile(
+    r'告诉|通知|提醒|整理|列出|罗列|总结|汇总|起草|写|要完成|需要完成|还要做|要做|待办|事项|清单|checklist|'
+    r'步骤|流程|有哪些|是什么|怎么|如何|说明|包含|注意|准备|安排', re.I)
+_CONTENT_EMAIL_DATA_WORDS = (
+    'cr', 'bug', '缺陷', '稳定性', '死机', '重启', '冻屏', '黑屏', '崩溃', '闪退', '卡死', '趋势', '新增',
+    '解决', '数量', '问题', '解决率', '健康分', '进度', '完成度', 'ebl', 'dou', '续航', '可用天数', '风险', '状态',
+    '情况', '周报', '日报', '报告', '数据', '统计', 'blocker', 'critical', '排期', '里程碑', '计划', 'feature', '标签')
+_CONTENT_EMAIL_SYSTEM = """你是资深项目助理，负责根据用户的一句话要求，起草一封可以直接发送的中文邮件正文（Markdown）。
+
+要求：
+- 只输出邮件正文，不要写主题 / 收件人 / 称呼 / 落款等邮件头，不要输出 JSON、代码块标记、解释或思考过程。
+- 第一行用一句话给结论；下面用有序或无序清单列出要完成的工作，按执行顺序或优先级排列。
+- 每条尽量具体可执行：动作 + 交付物（适用时带负责人 / 时间节点）；不要用「确保 XX 顺利完成」这类空泛的复述当条目。
+- 清单尽量形成闭环：准备（账号 / 权限 / 材料）→ 执行 → 验证 / 提交 → 上线后跟进。
+- 日期、人名、项目信息和项目数据只能来自用户原话或参考资料，严禁编造；用户没有点名项目就不要硬套某个项目。
+- 参考资料（知识库片段）可能和问题无关：只有确实相关时才引用，无关的直接忽略，也不要提「参考资料」。
+- 篇幅 400–900 字，条理清晰，不要空话套话。"""
+
+
+def _self_name_for(user_id: Any) -> str:
+    """当前用户姓名 / 用户名（给「我 → 本人邮箱」解析用，取不到就空串）。"""
+    try:
+        from db import get_user_by_id
+        u = get_user_by_id(user_id) or {}
+        return u.get('name') or u.get('username') or ''
+    except Exception as exc:
+        logger.debug('统一智能体读取用户姓名失败: %s', exc)
+        return ''
+
+
+def _resolve_email_hit(question: str, user_id: Any) -> Dict[str, Any]:
+    """从整句用户原话里解析收件人（「我 / 发给我 / 发个邮件给我」→ 本人邮箱）。"""
+    from services import email_contacts as _ec
+    return _ec.recipient_from_text(question or '', self_name=_self_name_for(user_id),
+                                   self_email=_ec.self_email_hint())
+
+
+def _content_topic(question: str) -> str:
+    """把「发个邮件给我，告诉我要完成ios的上架工作」压成邮件主题用的短标题「iOS 上架工作」。"""
+    s = str(question or '').strip()
+    s = re.sub(r'(?:请|麻烦|帮我|帮忙)?\s*(?:发|发送|寄|转|抄送|推)(?:个|封|一封|一份|一个|一下|条)?\s*'
+               r'(?:邮件|mail|email)?\s*(?:给|到|至)\s*(?:我|自己|本人|[^\s，,。；;：:]{1,10})', ' ', s, flags=re.I)
+    s = re.sub(r'^(?:请|麻烦|帮我|帮忙)?\s*(?:发|发送|寄|抄送|转)(?:个|封|一封|一份|一个|一下|条)?\s*'
+               r'(?:邮件|mail|email)\s*[，,：:]?', ' ', s, flags=re.I)
+    s = re.sub(r'(?:给|帮)\s*(?:我|自己|本人)\s*(?:发|发送|寄|转)(?:个|封|一封|一份|一个|一下|条)?\s*'
+               r'(?:邮件|mail|email)?', ' ', s, flags=re.I)
+    s = re.sub(r'(?:告诉|通知|提醒)\s*(?:我|你|他|她|ta|一下|下|一声)?\s*[，,：:]?', ' ', s, flags=re.I)
+    s = re.sub(r'(?:帮我|帮忙)?\s*(?:整理|总结|列出|罗列|写|起草|准备)\s*(?:一下|下|一份|一个|个)?', ' ', s)
+    s = re.sub(r'(?:我|要|需要|还要|应该|得)\s*(?:完成|做|处理|搞定)\s*', ' ', s)
+    s = re.sub(r'(?:发我邮箱|发给我|发我|邮件发我)[，,。.!！]?', ' ', s)
+    s = re.sub(r'(?:有哪些|是什么|做什么|怎么做|怎么弄|怎么做好|有什么|需要什么|要注意什么)[？?。!！]*$', ' ', s)
+    s = re.sub(r'[\s，,。；;：:、!！?？~]+', ' ', s).strip()
+    s = re.sub(r'\s*的\s*', ' ', s).strip()
+    if 'ios' in s.lower():
+        s = re.sub(r'ios', 'iOS', s, flags=re.I)
+    return s or '待办事项'
+
+
+def _is_content_email(question: str, hint: Optional[Dict[str, Any]] = None) -> bool:
+    """「发邮件给我，告诉我要完成 X」这类「要模型起草内容」的邮件（不是查项目数据 / 计划 / 日报）。"""
+    q = str(question or '').strip()
+    if not q:
+        return False
+    if _wants_plan_email(q) or _explicit_message_body(q):
+        return False
+    ql = q.lower()
+    if any(w in ql for w in _CONTENT_EMAIL_DATA_WORDS):
+        return False
+    if any(t in _DATA_TOOL_NEEDS_KEY for t in ((hint or {}).get('tools') or [])):
+        return False
+    if not _CONTENT_EMAIL_CUE_RE.search(q):
+        return False
+    return len(_content_topic(q)) >= 2
+
+
+# 片段里除问题英文词外，还得出现这些「目标类」词之一，才算和「要完成 X 工作」真相关（避免 iOS SDK 排期这种同词不同义的片段混进来）
+_CONTENT_KW_HINTS = ('app store', 'appstore', 'testflight', 'submission', 'submit',
+                     '上架', '提审', '审核', '发布', '上线', '认证', '注册', 'checklist')
+_CONTENT_STOP_BIGRAMS = {'工作', '事项', '内容', '清单', '步骤', '流程', '待办', '需要', '安排', '准备', '注意'}
+
+
+def _content_kb_lookup(question: str, user_id: Any, doc_filter: Optional[List[str]] = None, limit: int = 3):
+    """为内容邮件检索知识库：只保留与问题有词语重叠（英文词 / 中文二元组）的片段，避免不相关文档带偏模型。"""
+    topic = _content_topic(question)
+    ascii_keys = {t.lower() for t in re.findall(r'[A-Za-z][A-Za-z0-9]{1,}', question or '')}
+    cjk = ''.join(re.findall(r'[\u4e00-\u9fa5]+', topic))
+    if len(cjk) < 2:
+        cjk = ''.join(re.findall(r'[\u4e00-\u9fa5]+', question or ''))
+    bigrams = {cjk[i:i + 2] for i in range(len(cjk) - 1)
+               if cjk[i:i + 2] not in _CONTENT_STOP_BIGRAMS} if len(cjk) >= 2 else set()
+    if not ascii_keys and not bigrams:
+        return [], []
+    strict = bool(ascii_keys and bigrams)
+    try:
+        from services.ai.knowledge_base import get_knowledge_base
+        kb = get_knowledge_base(user_id)
+        ctxs = kb.query(topic or question, top_k=6, doc_filter=doc_filter or None) or []
+    except Exception as exc:
+        logger.debug('内容邮件检索知识库失败: %s', exc)
+        return [], []
+    snips, contexts, seen = [], [], set()
+    cands = []
+    for c in ctxs:
+        meta = c.get('metadata') or {}
+        title = str(meta.get('title') or c.get('title') or '').strip()
+        content = str(c.get('content') or '').strip()
+        if not content or (title and title in seen):
+            continue
+        low = content.lower()
+        big_hit = any(b in content for b in bigrams)
+        asc_hit = any(k in low for k in ascii_keys)
+        if strict:
+            # 中英混合的问题（如「iOS 上架工作」）：必须命中中文二元组，或命中英文词且片段里带目标类词
+            if not (big_hit or (asc_hit and any(w in low for w in _CONTENT_KW_HINTS))):
+                continue
+            score = (3 if big_hit else 0) + (2 if asc_hit else 0)
+        else:
+            score = (3 if big_hit else 0) + (2 if asc_hit else 0)
+            if score <= 0:
+                continue
+        seen.add(title)
+        cands.append((score, title, meta, content))
+    cands.sort(key=lambda x: -x[0])
+    for _score, title, meta, content in cands[:limit]:
+        snips.append({'title': title or '未命名', 'snippet': content[:480]})
+        contexts.append({'title': title or '未命名', 'category': str(meta.get('category') or '其他'),
+                         'content': content[:600], 'doc_id': str(meta.get('doc_id') or '')})
+    return snips, contexts
+
+
+def _content_email_flow(question: str, user_id: Any, hit: Dict[str, Any],
+                        doc_filter: Optional[List[str]] = None, pname: str = ''):
+    """内容生成型邮件全流程（yield 正常事件，最后 yield 一个 final）。"""
+    today = time.strftime('%Y-%m-%d')
+    topic = _content_topic(question)
+    emails = list(hit.get('emails') or [])
+    names = list(hit.get('names') or [])
+    to = ', '.join(emails)
+    to_resolved = [
+        ('%s（%s）' % (names[i], e)) if i < len(names) and names[i] else e
+        for i, e in enumerate(emails)
+    ]
+    to_label = '、'.join(to_resolved)
+    steps: List[Dict[str, Any]] = []
+
+    # 1) 知识库检索（只保留真正相关的片段）
+    sk_label = TOOL_LABELS['search_knowledge']
+    yield {'type': 'tool', 'name': 'search_knowledge', 'label': sk_label, 'status': 'running'}
+    yield {'type': 'status', 'stage': 'read', 'text': '正在检索知识库，整理邮件内容…'}
+    try:
+        snips, contexts = _content_kb_lookup(question, user_id, doc_filter=doc_filter)
+    except Exception as exc:
+        logger.warning('内容邮件检索知识库异常: %s', exc)
+        snips, contexts = [], []
+    steps.append({'action': 'search_knowledge', 'label': sk_label, 'ok': True})
+    yield {'type': 'tool', 'name': 'search_knowledge', 'label': sk_label, 'status': 'done'}
+
+    # 2) 模型起草邮件正文
+    yield {'type': 'status', 'stage': 'generate', 'text': '正在起草邮件正文…'}
+    body = ''
+    try:
+        from services.ai.knowledge_base import get_llm_response, _is_llm_error_text
+        ref = ''
+        if snips:
+            ref = '\n\n参考资料（知识库片段，可能无关，仅相关时参考）：\n' + '\n'.join(
+                '[%d] %s：%s' % (i + 1, s['title'], s['snippet']) for i, s in enumerate(snips))
+        prompt = '今天是 %s。\n用户要求：%s\n%s\n\n请起草邮件正文（只输出正文 Markdown）。' % (today, question, ref)
+        raw = get_llm_response(prompt, system=_CONTENT_EMAIL_SYSTEM, temperature=0.3, max_tokens=1400)
+        if raw and not _is_llm_error_text(raw):
+            body = str(raw).strip()
+    except Exception as exc:
+        logger.warning('内容邮件起草正文失败: %s', exc, exc_info=True)
+    body = re.sub(r'^```[a-zA-Z]*\s*', '', body or '').strip()
+    body = re.sub(r'\s*```$', '', body).strip()
+    if not body:
+        yield {'type': 'final', 'contexts': contexts, 'steps': steps, 'forced': True,
+               'answer': '邮件正文没有生成成功（模型暂时不可用），邮件没有发送。稍后再说一次「%s」，我重新整理。' % (topic or question[:20])}
+        return
+    if len(body) > 6000:
+        body = body[:6000] + '…（正文过长已截断）'
+
+    # 3) 确认 → 本机 Outlook 发送（自动抄送本人）
+    subject = '%s%s - %s' % ((pname + ' ') if pname else '', topic, today)
+    args = {'to': to, 'subject': subject, 'body': body, 'to_resolved': to_resolved}
+    label = TOOL_LABELS['send_email']
+    approved = yield from _await_confirm('send_email', args, user_id, label)
+    if not approved:
+        yield {'type': 'tool', 'name': 'send_email', 'label': label, 'status': 'cancelled'}
+        yield {'type': 'final', 'contexts': contexts, 'steps': steps, 'forced': True,
+               'answer': '已取消，邮件没有发送。'}
+        return
+    yield {'type': 'tool', 'name': 'send_email', 'label': label, 'status': 'running'}
+    yield {'type': 'status', 'stage': 'read', 'text': '正在发送邮件…'}
+    ctx = ExecutionContext(agent_id='content_email_%s' % user_id, task=question)
+    ctx.data['user_id'] = user_id
+    res = _run_agent_tool('send_email', args, ctx)
+    ok = isinstance(res, dict) and bool(res.get('sent'))
+    steps.append({'action': 'send_email', 'label': label, 'ok': ok})
+    yield {'type': 'tool', 'name': 'send_email', 'label': label, 'status': 'done' if ok else 'failed'}
+    if ok:
+        ans = '已把《%s》发送到 %s（渠道：本机 Outlook）。' % (subject, to_label)
+        _cc_sent = (res.get('cc') if isinstance(res, dict) else '') or ''
+        if _cc_sent:
+            ans += '\n抄送：%s（已自动抄送你自己）' % _cc_sent
+        if res.get('message'):
+            ans += '\n' + str(res.get('message'))
+        ans += '\n\n正文摘要：\n' + body[:300] + ('…' if len(body) > 300 else '')
+    else:
+        err = (res.get('error') if isinstance(res, dict) else str(res)) or '未知错误'
+        ans = '邮件没有发出去：%s' % err
+    yield {'type': 'final', 'answer': ans, 'contexts': contexts, 'steps': steps, 'forced': True}
 
 
 def _plan_name_tokens(name: str) -> List[str]:
@@ -1100,6 +1327,14 @@ def _force_action(action_kinds: List[str], question: str, user_id: Any, ctx: Exe
             ]
             to = ', '.join(_hit_emails)
             to_label = '、'.join(_to_resolved)
+            # v13.4.7：内容生成型邮件（「发个邮件给我，告诉我要完成 iOS 的上架工作」）→ 检索知识库 + 起草正文，不反问项目
+            if _is_content_email(question, hint):
+                for ev in _content_email_flow(question, user_id, _hit, doc_filter=doc_filter, pname=pname):
+                    if ev.get('type') == 'final':
+                        yield {'type': '_forced_final', 'answer': ev.get('answer') or ''}
+                    else:
+                        yield ev
+                return
             body = (fallback_obs or '').strip()
             plan_used = None
             # v13.4.0：用户口述正文（「发给丰华：明天评审改到 15:00」/「告诉丰华说明天开会」）优先，
@@ -1323,6 +1558,15 @@ def run_stream(question: str, user_id: int = 1, doc_filter: Optional[List[str]] 
     except Exception as exc:
         logger.debug('统一智能体意图预判失败: %s', exc)
         hint = {'tools': [], 'key': ''}
+    # v13.4.7：内容生成型邮件直接走确定性流程（解析收件人 → 检索知识库 → 起草正文 → 确认发送），
+    # 不进弱模型多轮循环：发「发个邮件给我，告诉我要完成 iOS 的上架工作」不再反问项目 / 误查数据，也更快
+    if 'email' in action_kinds and _is_content_email(question, hint):
+        _hit0 = _resolve_email_hit(question, user_id)
+        if _hit0.get('status') == 'ok' and _hit0.get('emails'):
+            _pname0 = _project_name_for(hint.get('key') or '')
+            for ev in _content_email_flow(question, user_id, _hit0, doc_filter=doc_filter, pname=_pname0):
+                yield ev
+            return
     hint_line = _build_hint_line(hint, action_kinds)
     ctx = _new_ctx(question, user_id, hint)
 

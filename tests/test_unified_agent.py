@@ -741,6 +741,106 @@ def test_question_route_fast_path_not_skipped_for_action(monkeypatch):
     assert ua.has_action_intent(q_plain) is False
 
 
+# ==================== 内容生成型邮件（v13.4.7） ====================
+@pytest.mark.parametrize('q,expected', [
+    ('发个邮件给我，告诉我要完成ios的上架工作', True),
+    ('发邮件提醒我明天要提交审核', True),
+    ('发邮件给丰华，告诉他明天下午3点评审', True),
+    ('发个邮件给丰华', False),                            # 没说内容 → 不硬编正文
+    ('把 Santos 的 Blocker 发我邮箱', False),              # 项目数据
+    ('把 Santos 的稳定性问题发我邮箱', False),              # 项目数据
+    ('把 Arceau Lite 的计划整理一下发给丰华', False),        # 计划库
+    ('把 Arceau Lite 的新项目计划整理发给丰华', False),
+])
+def test_is_content_email(q, expected):
+    assert ua._is_content_email(q, {'tools': [], 'key': ''}) is expected
+
+
+@pytest.mark.parametrize('q,parts', [
+    ('发个邮件给我，告诉我要完成ios的上架工作', ['iOS', '上架工作']),
+    ('发邮件给我，要完成iOS上架的工作有哪些', ['iOS', '上架']),
+    ('发邮件提醒我明天开会', ['明天开会']),
+])
+def test_content_topic(q, parts):
+    topic = ua._content_topic(q)
+    for p in parts:
+        assert p in topic
+    assert '邮件' not in topic and '告诉' not in topic and '有哪些' not in topic
+
+
+def _fake_content_confirm(auto_approve=True, capture=None):
+    def fake_wait(action, args, user_id, label):
+        if capture is not None:
+            capture.update(args)
+        yield {'type': 'confirm', 'confirm_id': 'cid-content', 'tool': action, 'label': label, 'details': ''}
+        return auto_approve
+    return fake_wait
+
+
+def test_content_email_to_self_drafts_body_confirms_and_sends(monkeypatch):
+    """「发个邮件给我，告诉我要完成ios的上架工作」：收件人=本人 → 检索知识库 → 起草正文 → 确认 → 发送。"""
+    calls = _patch_llm(monkeypatch, [
+        '以下是你需要完成的 iOS 上架工作：\n1. 在 App Store Connect 创建 App 记录并确认正式 Bundle ID\n'
+        '2. Archive 上传构建版本，配置 TestFlight 内测\n3. 补齐隐私政策、截图与审核信息后提交审核'])
+    monkeypatch.setattr(kb_agent, '_intent_hint', lambda q: {'tools': [], 'key': ''})
+    from services import email_contacts as ec
+    monkeypatch.setattr(ec, 'recipient_from_text', lambda text, **kw: {
+        'status': 'ok', 'token': '我', 'emails': ['me@example.com'], 'names': ['我']})
+    monkeypatch.setattr(ua, '_self_name_for', lambda uid: '我')
+    monkeypatch.setattr(ua, '_content_kb_lookup', lambda *a, **k: (
+        [{'title': 'Santos_26_SWPD_Executive_Summary_W51',
+          'snippet': 'iOS Watch App not ready yet for launch, pending by APP store submission'}], []))
+    sent, confirm_args = {}, {}
+    monkeypatch.setattr(ua, '_run_agent_tool',
+                        lambda name, args, ctx: sent.update({'name': name, **args}) or
+                        {'sent': True, 'cc': 'me@example.com'})
+    monkeypatch.setattr(ua, '_await_confirm', _fake_content_confirm(True, confirm_args))
+    q = '发个邮件给我，告诉我要完成ios的上架工作'
+    evs = list(ua.run_stream(q, user_id=1))
+    types = [e['type'] for e in evs]
+    assert evs[0]['type'] == 'tool' and evs[0]['name'] == 'search_knowledge'
+    assert 'confirm' in types and types[-1] == 'final'
+    conf = next(e for e in evs if e['type'] == 'confirm')
+    assert conf['tool'] == 'send_email'
+    assert confirm_args['to'] == 'me@example.com' and confirm_args['to_resolved'] == ['我（me@example.com）']
+    assert confirm_args['subject'].startswith('iOS 上架工作') and 'App Store Connect' in confirm_args['body']
+    fin = evs[-1]
+    assert '已把' in fin['answer'] and 'me@example.com' in fin['answer'] and 'App Store Connect' in fin['answer']
+    assert [s['action'] for s in fin['steps']] == ['search_knowledge', 'send_email']
+    assert sent['name'] == 'send_email' and sent['to'] == 'me@example.com'
+    # 提示词把用户原话和相关知识库片段交给了模型；没有反问项目
+    assert calls and all('发个邮件给我' in p for p in calls)
+    assert any('Santos_26_SWPD_Executive_Summary_W51' in p for p in calls)
+
+
+def test_content_email_cancel_does_not_send(monkeypatch):
+    _patch_llm(monkeypatch, ['1. 创建工作清单\n2. 提交审核'])
+    monkeypatch.setattr(kb_agent, '_intent_hint', lambda q: {'tools': [], 'key': ''})
+    from services import email_contacts as ec
+    monkeypatch.setattr(ec, 'recipient_from_text', lambda text, **kw: {
+        'status': 'ok', 'token': '我', 'emails': ['me@example.com'], 'names': ['我']})
+    monkeypatch.setattr(ua, '_content_kb_lookup', lambda *a, **k: ([], []))
+    called = {}
+    monkeypatch.setattr(ua, '_run_agent_tool', lambda *a, **k: called.update({'hit': 1}) or {'sent': True})
+    monkeypatch.setattr(ua, '_await_confirm', _fake_content_confirm(False))
+    evs = list(ua.run_stream('发邮件提醒我明天要提交审核', user_id=1))
+    assert evs[-1]['type'] == 'final' and '已取消' in evs[-1]['answer']
+    assert 'tool' in [e['type'] for e in evs] and any(e.get('status') == 'cancelled' for e in evs if e['type'] == 'tool')
+    assert not called
+
+
+def test_normalize_send_email_falls_back_to_question_recipient(monkeypatch):
+    """模型把 to 填成「收件人 / 空」解析不出来时，回到用户原话里找收件人（「给我」→ 本人邮箱）。"""
+    from services import email_contacts as ec
+    monkeypatch.setattr(ec, 'recipient_from_text', lambda text, **kw: {
+        'status': 'ok', 'token': '我', 'emails': ['me@example.com'], 'names': ['我']})
+    ctx = ua._new_ctx('发个邮件给我，告诉我要完成ios的上架工作', 1, {})
+    args = ua._normalize_action_args('send_email', {'to': '收件人', 'subject': 'S', 'body': 'B'}, ctx)
+    assert args['to'] == 'me@example.com' and args['to_resolved'] == ['我（me@example.com）']
+    args2 = ua._normalize_action_args('send_email', {'subject': 'S', 'body': 'B'}, ctx)
+    assert args2['to'] == 'me@example.com'
+
+
 # ==================== 确认接口（HTTP） ====================
 def test_agent_confirm_endpoint():
     """确认接口：缺参数 400；无效 confirm_id 404；有效时放行等待中的事件。"""

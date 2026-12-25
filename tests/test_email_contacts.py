@@ -82,6 +82,29 @@ def test_self_resolution(store, monkeypatch):
     assert hit['status'] == 'ok' and hit['emails'] == ['wys@corp.com']
 
 
+def test_recipient_from_text_self_phrasings(store):
+    """v13.4.7：「发个邮件给我 / 发邮件提醒我 / 给我发邮件」等口语都要认成本人邮箱，且不被「告诉我」带偏。"""
+    store.add_contact('张伟', 'zhangwei@corp.com')
+    me = 'me@corp.com'
+    for q in (
+        '发个邮件给我，告诉我要完成ios的上架工作',
+        '发邮件给我，告诉我要完成 iOS 上架工作',
+        '发邮件提醒我明天要提交审核',
+        '给我发一封邮件，整理一下 iOS 上架清单',
+        '整理一下发我邮箱',
+        '发到我自己的邮箱',
+        '把 iOS 上架的工作清单抄送我',
+    ):
+        hit = store.recipient_from_text(q, self_name='王永硕', self_email=me)
+        assert hit['status'] == 'ok' and hit['emails'] == [me], (q, hit)
+    # 点名了别人就发给别人，不能被「告诉我」抢成本人
+    hit2 = store.recipient_from_text('发个邮件给张伟，告诉他明天评审', self_name='王永硕', self_email=me)
+    assert hit2['status'] == 'ok' and hit2['emails'] == ['zhangwei@corp.com']
+    # 「告诉我们」不是本人
+    hit3 = store.recipient_from_text('把日报发给我们', self_name='王永硕', self_email=me)
+    assert hit3['emails'] != [me]
+
+
 def test_recipient_from_text_voice_sentence(store):
     store.add_contact('张伟', 'zhangwei@corp.com', aliases=['老张'])
     hit = store.recipient_from_text('把 Santos 的 Blocker 发给张伟', self_name='王永硕', self_email='me@corp.com')
