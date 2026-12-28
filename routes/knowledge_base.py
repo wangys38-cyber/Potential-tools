@@ -715,6 +715,32 @@ def _route_follow_up(ctx):
     return {'answer': ans, 'contexts': []}
 
 
+def _route_contact_profile(ctx):
+    """v13.11.0 沟通画像：按联系人统计发出 / 已回复 / 平均回复时长 / 未回复。"""
+    if ctx['doc_filter']:
+        return None
+    q = ctx['question'] or ''
+    triggers = ('谁经常不回', '谁总是不回', '谁不回邮件', '谁不回我', '不回邮件的人', '谁回复最快', '谁回复最慢',
+                '回复最快', '回复最慢', '回复多快', '平均多久回', '沟通画像', '联系人画像', '联系人回复',
+                '按人看', '按人统计', '回复统计', '回复情况')
+    if not any(k in q for k in triggers):
+        return None
+    who = ''
+    import re as _re
+    if not any(k in q for k in ('谁', '哪些', '哪个', '多少人', '几个', '大家', '所有人', '全员')):
+        m = _re.match(r'^\s*([\u4e00-\u9fffA-Za-z]{1,10}?)\s*(?:最近|平时|一般|平均|回复|多久|的|和|跟)', q)
+        if m:
+            cand = m.group(1).strip()
+            if cand and cand not in ('我', '他', '她', '他们', '客户', '对方', '邮件', '大家'):
+                who = cand
+    from services import follow_up
+    data = follow_up.build_contact_profiles(user_id=ctx['user_id'], who=who)
+    ans = data['markdown']
+    if data.get('total'):
+        ans += '\n（页面 /follow-ups 切到「按人（回复画像）」可看全部联系人）'
+    return {'answer': ans, 'contexts': []}
+
+
 def _route_risk_radar(ctx):
     """v13.10.0 风险雷达：今日 vs 昨日快照 Δ 变化 + 临期/逾期计划节点。"""
     if ctx['doc_filter']:
@@ -724,6 +750,21 @@ def _route_risk_radar(ctx):
         return None
     from services import risk_radar
     data = risk_radar.build_risk_radar(user_id=ctx['user_id'])
+    return {'answer': data['markdown'], 'contexts': []}
+
+
+def _route_weekly_review(ctx):
+    """v13.11.0 风险走势 / 周度复盘：近 7~14 天风险雷达记录的趋势与关键风险回顾。"""
+    if ctx['doc_filter']:
+        return None
+    q = ctx['question'] or ''
+    triggers = ('风险走势', '风险趋势', '本周风险', '这周风险', '本周质量回顾', '质量回顾',
+                '周度复盘', '周复盘', '本周复盘', '本周总结', '周度回顾')
+    if not any(k in q for k in triggers):
+        return None
+    from services import risk_radar
+    days = 14 if any(k in q for k in ('两周', '14 天', '14天', '近两周')) else 7
+    data = risk_radar.weekly_review(user_id=ctx['user_id'], days=days)
     return {'answer': data['markdown'], 'contexts': []}
 
 
@@ -747,7 +788,9 @@ _DETERMINISTIC_ROUTES = (
     ('plan_diff', _route_plan_diff),
     ('milestone_ready', _route_milestone_ready),
     ('follow_up', _route_follow_up),
+    ('contact_profile', _route_contact_profile),
     ('risk_radar', _route_risk_radar),
+    ('weekly_review', _route_weekly_review),
     ('today', _route_today),
     ('inbox_brief', _route_inbox_brief),
     ('brief', _route_brief),

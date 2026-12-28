@@ -45,6 +45,7 @@ TASK_TYPE_WORKFLOW = "workflow_execution"           # 工作流执行
 # EBL 数据同步
 TASK_TYPE_EBL_SYNC = "ebl_sync"                     # 拉取指定项目的 EBL 数据
 TASK_TYPE_MORNING_BRIEF = "morning_brief"           # 每日早报/会前简报（v13.7.0）
+TASK_TYPE_TODAY_COCKPIT = "today_cockpit"           # 今日工作汇报（总控台一屏汇总，v13.11.0）
 TASK_TYPE_MAIL_COMMAND = "mail_command_poll"        # 邮件即指令：扫收件箱 #指令 并回信（v13.7.0）
 
 
@@ -362,6 +363,7 @@ _REPORT_TYPE_CN = {
     TASK_TYPE_DAILY_REPORT: "项目日报",
     TASK_TYPE_WEEKLY_REPORT: "项目周报",
     TASK_TYPE_MORNING_BRIEF: "每日早报",
+    TASK_TYPE_TODAY_COCKPIT: "今日工作汇报",
 }
 
 
@@ -1300,6 +1302,21 @@ def _execute_task_once(task):
                 f"行动项逾期 {c['actions_overdue']} / 3 天内到期 {c['actions_due_soon']}")
             result["brief_counts"] = c
 
+        elif task["type"] == TASK_TYPE_TODAY_COCKPIT:
+            # 今日工作汇报（v13.11.0）：总控台 6 块并行聚合（强制刷新，避免推送缓存里的旧数据）
+            from services import today_cockpit as _tc
+            uid = task.get("owner_id") or task.get("user_id") or 1
+            today = _tc.build_today(user_id=uid, refresh=True)
+            result["report_content"] = today["markdown"]
+            s = today.get("summary") or {}
+            pm = s.get("primary_milestone") or {}
+            result["message"] = (
+                f"今日工作汇报已生成：主里程碑 {pm.get('scope', '')} · {pm.get('name', '未排期')}"
+                f"（剩余 {pm.get('days_left', '—')} 天，{pm.get('risk_label', '—')}），"
+                f"待回复 {s.get('followups_waiting', 0) if s.get('followups_waiting') is not None else '—'} 封，"
+                f"今日风险 红 {s.get('risk_red', 0)} / 黄 {s.get('risk_yellow', 0)}")
+            result["today_counts"] = s
+
         elif task["type"] == TASK_TYPE_MAIL_COMMAND:
             # 邮件即指令：扫收件箱未读 #指令 邮件 → 统一智能体 → 回信
             from services import mail_command as mc
@@ -1329,6 +1346,7 @@ def _execute_task_once(task):
                     "daily_report": "项目日报",
                     "weekly_report": "项目周报",
                     "morning_brief": "每日早报",
+                    "today_cockpit": "今日工作汇报",
                     "aging_report": "老化预警报告",
                     "alert_check": "智能预警检查",
                     "data_refresh": "数据刷新",
@@ -1377,7 +1395,7 @@ def _execute_task_once(task):
                 # 发送邮件（日报/周报按"同一天同一类型"幂等，避免重复发送）
                 idem_key = None
                 skip_send = False
-                if task["type"] in (TASK_TYPE_DAILY_REPORT, TASK_TYPE_WEEKLY_REPORT):
+                if task["type"] in (TASK_TYPE_DAILY_REPORT, TASK_TYPE_WEEKLY_REPORT, TASK_TYPE_TODAY_COCKPIT):
                     idem_key = reliability.daily_key(task["type"], task["project_key"], channel="email")
                     if reliability.is_claimed(idem_key):
                         skip_send = True

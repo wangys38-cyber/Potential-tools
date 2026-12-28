@@ -135,10 +135,23 @@ def _save_radar(today: datetime.date, data: Dict[str, Any]) -> None:
         os.makedirs(root, exist_ok=True)
         path = os.path.join(root, today.strftime('%Y-%m-%d') + '.json')
         tmp = path + '.tmp'
+
+        def _brief(items):
+            out = []
+            for x in items or []:
+                if not isinstance(x, dict):
+                    continue
+                out.append({'level': x.get('level'), 'project': x.get('project') or '',
+                            'category': x.get('category') or '', 'title': x.get('title') or ''})
+            return out[:30]
+
         record = {
             'day': today.strftime('%Y-%m-%d'),
             'generated_at': data.get('generated_at'),
             'level': data.get('level'),
+            'counts': data.get('counts'),
+            'risks': _brief(data.get('risks')),
+            'improvements': _brief(data.get('improvements')),
             'projects': data.get('projects'),
             'readiness': data.get('readiness'),
         }
@@ -147,6 +160,260 @@ def _save_radar(today: datetime.date, data: Dict[str, Any]) -> None:
         os.replace(tmp, path)
     except Exception as exc:
         logger.debug('保存风险雷达记录失败: %s', exc)
+
+
+# ==================== 趋势 / 周度复盘（v13.11.0） ====================
+
+_CATEGORY_CN = {
+    'blocker': 'Blocker 增加', 'bc': 'BC 上升', 'critical': 'Critical 增加',
+    'score': '健康分下降', 'fail_module': 'FAIL 模块变化', 'plan': '计划节点风险',
+    'snapshot': '快照陈旧', 'readiness': '主里程碑风险', 'forecast': '速率外推',
+}
+
+
+def _trend_point(day: str, record: Dict[str, Any]) -> Dict[str, Any]:
+    """把一份归档记录压成趋势点：计数 + 各项目关键指标 + 主里程碑。"""
+    counts = record.get('counts') if isinstance(record.get('counts'), dict) else None
+    projs: Dict[str, Dict[str, Any]] = {}
+    raw_projects = record.get('projects') or []
+    if isinstance(raw_projects, dict):
+        raw_projects = list(raw_projects.values())
+    derived = {'red': 0, 'yellow': 0, 'green': 0}
+    for p in raw_projects:
+        if not isinstance(p, dict):
+            continue
+        name = str(p.get('name') or p.get('key') or '')
+        if not name:
+            continue
+        m = p.get('metrics') if isinstance(p.get('metrics'), dict) else {}
+        projs[name] = {
+            'bc': m.get('bc'), 'blocker': m.get('blocker'), 'critical': m.get('critical'),
+            'unresolved': m.get('unresolved'), 'fail': m.get('fail'), 'score': m.get('score'),
+            'level': p.get('level') or 'green',
+        }
+        for it in p.get('items') or []:
+            lv = it.get('level') if isinstance(it, dict) else ''
+            if lv in derived:
+                derived[lv] += 1
+    for it in record.get('risks') or []:
+        if isinstance(it, dict) and it.get('level') in ('red', 'yellow'):
+            derived[it['level']] += 1
+    for it in record.get('improvements') or []:
+        if isinstance(it, dict) and it.get('level') == 'green':
+            derived['green'] += 1
+    rd = record.get('readiness') if isinstance(record.get('readiness'), dict) else {}
+    return {
+        'day': day,
+        'level': str(record.get('level') or 'green'),
+        'counts': counts or derived,
+        'projects': projs,
+        'readiness': {k: rd.get(k) for k in ('scope', 'milestone', 'level', 'risk_label', 'days_left') if k in rd},
+        'risks': record.get('risks') or [],
+        'improvements': record.get('improvements') or [],
+    }
+
+
+def _load_records(start: datetime.date, end: datetime.date) -> List[Dict[str, Any]]:
+    root = _root_dir()
+    out: List[Dict[str, Any]] = []
+    try:
+        names = sorted(n for n in os.listdir(root) if n.endswith('.json') and len(n) >= 15)
+    except OSError:
+        return out
+    s_txt, e_txt = start.strftime('%Y-%m-%d'), end.strftime('%Y-%m-%d')
+    for name in names:
+        day = name[:-5]
+        if not (s_txt <= day <= e_txt):
+            continue
+        try:
+            with open(os.path.join(root, name), encoding='utf-8') as fh:
+                rec = json.load(fh)
+        except Exception as exc:
+            logger.debug('读取风险雷达归档失败 %s: %s', name, exc)
+            continue
+        if isinstance(rec, dict):
+            rec.setdefault('day', day)
+            out.append(rec)
+    out.sort(key=lambda r: str(r.get('day') or ''))
+    return out
+
+
+def load_trend(days: int = 14, today: Any = None, ensure_today: bool = True) -> List[Dict[str, Any]]:
+    """近 days 天的风险雷达趋势点（升序）；ensure_today 且今天没有归档时自动补算并存档。"""
+    t = _as_date(today)
+    try:
+        days = max(1, min(int(days or 14), 60))
+    except (TypeError, ValueError):
+        days = 14
+    start = t - datetime.timedelta(days=days - 1)
+    recs = _load_records(start, t)
+    today_txt = t.strftime('%Y-%m-%d')
+    if ensure_today and not any(str(r.get('day')) == today_txt for r in recs):
+        try:
+            build_risk_radar(today=t, persist=True)
+            recs = _load_records(start, t)
+        except Exception as exc:
+            logger.debug('趋势补算今日风险雷达失败: %s', exc)
+    return [_trend_point(str(r.get('day')), r) for r in recs]
+
+
+def _avg_score(point: Dict[str, Any]) -> Optional[float]:
+    vals = [p.get('score') for p in (point.get('projects') or {}).values() if isinstance(p.get('score'), (int, float))]
+    return round(sum(vals) / len(vals), 1) if vals else None
+
+
+def _total_bc(point: Dict[str, Any]) -> Optional[int]:
+    vals = [p.get('bc') for p in (point.get('projects') or {}).values() if isinstance(p.get('bc'), (int, float))]
+    return int(sum(vals)) if vals else None
+
+
+def weekly_review(user_id: int = 1, today: Any = None, days: int = 7) -> Dict[str, Any]:
+    """周度风险复盘：首尾指标对比 + 项目变化 + 本周反复出现的风险 + 结论。"""
+    t = _as_date(today)
+    try:
+        days = max(2, min(int(days or 7), 30))
+    except (TypeError, ValueError):
+        days = 7
+    start = t - datetime.timedelta(days=days - 1)
+    data = build_risk_radar(user_id=user_id, today=t, persist=True)
+    # 用刚生成的今日数据覆盖归档里的今天，避免重复计算
+    recs = _load_records(start, t)
+    today_txt = t.strftime('%Y-%m-%d')
+    points: List[Dict[str, Any]] = []
+    today_tp = _trend_point(today_txt, {
+        'counts': data.get('counts'), 'projects': data.get('projects'),
+        'readiness': data.get('readiness'),
+        'risks': [{'level': x.get('level'), 'project': x.get('project') or '',
+                   'category': x.get('category') or '', 'title': x.get('title') or ''}
+                  for x in (data.get('risks') or [])],
+        'improvements': [{'level': 'green', 'project': x.get('project') or '',
+                          'category': x.get('category') or '', 'title': x.get('title') or ''}
+                         for x in (data.get('improvements') or [])],
+        'level': data.get('level'),
+    })
+    has_today_file = False
+    for r in recs:
+        day = str(r.get('day'))
+        if day == today_txt:
+            has_today_file = True
+            points.append(today_tp)
+        else:
+            points.append(_trend_point(day, r))
+    if not has_today_file:
+        # 归档写入失败（如磁盘只读）时仍用本次实时结果补上今天这一点
+        points.append(today_tp)
+    points.sort(key=lambda p: p['day'])
+
+    lines = [f"# 风险走势 · 近 {days} 天（{start.strftime('%Y-%m-%d')} ~ {today_txt}）", '']
+    n = len(points)
+    if n == 0:
+        lines.append('- 暂无风险雷达归档记录（打开 /risk-radar 或问「风险雷达」会自动生成今日记录）')
+        md = '\n'.join(lines).strip() + '\n'
+        return {'available': False, 'points': [], 'markdown': md, 'days': days, 'records': 0}
+
+    first, last = points[0], points[-1]
+    sum_red = sum(int((p.get('counts') or {}).get('red', 0) or 0) for p in points)
+    sum_yel = sum(int((p.get('counts') or {}).get('yellow', 0) or 0) for p in points)
+    sum_grn = sum(int((p.get('counts') or {}).get('green', 0) or 0) for p in points)
+    lines.append(f"- 归档天数：**{n} / {days}** 天；累计 🔴 高 {sum_red} · 🟡 中 {sum_yel} · 🟢 改善 {sum_grn}；"
+                 f"最近一天（{last['day']}）🔴 {(last.get('counts') or {}).get('red', 0)} · 🟡 {(last.get('counts') or {}).get('yellow', 0)}")
+
+    bc0, bc1 = _total_bc(first), _total_bc(last)
+    sc0, sc1 = _avg_score(first), _avg_score(last)
+    delta_bits: List[str] = []
+    verdict_txt = '数据天数不足，趋势待继续积累'
+    if bc0 is not None and bc1 is not None and first['day'] != last['day']:
+        delta_bits.append(f"BC 总量 {bc0} → {bc1}（{bc1 - bc0:+d}）")
+    if sc0 is not None and sc1 is not None and first['day'] != last['day']:
+        delta_bits.append(f"平均健康分 {sc0} → {sc1}（{sc1 - sc0:+.1f}）")
+    if delta_bits:
+        if bc1 is not None and bc0 is not None and (bc1 - bc0) >= 3 or (sc1 is not None and sc0 is not None and (sc1 - sc0) <= -3):
+            verdict_txt = '本周期质量指标整体走弱，需要重点盯 BC / 健康分下降的项目'
+        elif bc1 is not None and bc0 is not None and (bc1 - bc0) <= -3 or (sc1 is not None and sc0 is not None and (sc1 - sc0) >= 3):
+            verdict_txt = '本周期质量指标整体在改善，保持当前节奏'
+        else:
+            verdict_txt = '本周期质量指标整体基本持平'
+        lines.append('- 首尾对比（' + first['day'] + ' → ' + last['day'] + '）：' + '；'.join(delta_bits))
+    lines.append(f"- 趋势判断：{verdict_txt}")
+    lines.append('')
+
+    lines.append('## 每日一览')
+    lines.append('| 日期 | 等级 | 红 | 黄 | 改善 | 主里程碑 |')
+    lines.append('|---|---|---|---|---|---|')
+    lv_cn = {'red': '高', 'yellow': '中', 'green': '低'}
+    for p in points:
+        c = p.get('counts') or {}
+        rd = p.get('readiness') or {}
+        ms = f"{rd.get('scope', '')} · {rd.get('milestone', '')}".strip(' ·') or '—'
+        lines.append(f"| {p['day']} | {lv_cn.get(p.get('level'), p.get('level'))} | {c.get('red', 0)} | "
+                     f"{c.get('yellow', 0)} | {c.get('green', 0)} | {ms} |")
+    lines.append('')
+
+    # 项目首尾变化
+    if first['day'] != last['day']:
+        lines.append('## 项目变化（首日 → 最新）')
+        lines.append('| 项目 | BC | 健康分 | Blocker | FAIL 模块 | 走向 |')
+        lines.append('|---|---|---|---|---|---|')
+        names = []
+        for src in (last.get('projects') or {}, first.get('projects') or {}):
+            for nm in src:
+                if nm not in names:
+                    names.append(nm)
+        for nm in names[:12]:
+            a = (first.get('projects') or {}).get(nm) or {}
+            b = (last.get('projects') or {}).get(nm) or {}
+            def _pair(k):
+                va, vb = a.get(k), b.get(k)
+                if va is None and vb is None:
+                    return '—'
+                if va is None:
+                    return str(vb)
+                if vb is None:
+                    return str(va)
+                d = vb - va
+                return f"{va} → {vb}（{d:+d}）" if d else f"{vb}（持平）"
+            bc_d = (b.get('bc') or 0) - (a.get('bc') or 0) if a.get('bc') is not None and b.get('bc') is not None else 0
+            sc_d = (b.get('score') or 0) - (a.get('score') or 0) if a.get('score') is not None and b.get('score') is not None else 0
+            trend_cn = '改善' if (bc_d < 0 or sc_d > 0) and bc_d <= 0 else ('变差' if (bc_d > 0 or sc_d < 0) else '持平')
+            lines.append(f"| {nm} | {_pair('bc')} | {_pair('score')} | {_pair('blocker')} | {_pair('fail')} | {trend_cn} |")
+        lines.append('')
+
+    # 本周高频风险（按 项目+类别 聚合出现天数）
+    freq: Dict[Any, Dict[str, Any]] = {}
+    for p in points:
+        seen_today = set()
+        for it in p.get('risks') or []:
+            if it.get('level') not in ('red', 'yellow'):
+                continue
+            key = (it.get('project') or '', it.get('category') or 'other')
+            if key in seen_today:
+                continue
+            seen_today.add(key)
+            f = freq.setdefault(key, {'level': it.get('level'), 'days': 0, 'title': it.get('title') or '',
+                                      'last_day': p['day']})
+            f['days'] += 1
+            f['last_day'] = p['day']
+            f['title'] = it.get('title') or f['title']
+            if it.get('level') == 'red':
+                f['level'] = 'red'
+    top = sorted(freq.items(), key=lambda kv: (-(kv[1]['level'] == 'red'), -kv[1]['days'], kv[0][0]))[:8]
+    if top:
+        lines.append('## 本周期反复出现的风险（按出现天数）')
+        for (proj, cat), f in top:
+            icon = '🔴' if f['level'] == 'red' else '🟡'
+            tag = f"[{proj}] " if proj else ''
+            lines.append(f"- {icon} {tag}**{_CATEGORY_CN.get(cat, cat)}**（出现 {f['days']} 天，最近 {f['last_day'][5:]}：{f['title']}）")
+        lines.append('')
+
+    rd = data.get('readiness') or {}
+    if rd.get('scope'):
+        lines.append(f"当前主里程碑：**{rd.get('scope')} · {rd.get('milestone', '')}**（剩余 {rd.get('days_left', '—')} 天，"
+                     f"风险{rd.get('risk_label') or rd.get('level') or '—'}）")
+    lines.append('')
+    lines.append('（页面 /risk-radar 可看趋势图；每日风险变化并入早报）')
+    md = '\n'.join(lines).strip() + '\n'
+    return {'available': True, 'days': days, 'start': start.strftime('%Y-%m-%d'), 'end': today_txt,
+            'records': n, 'points': points, 'verdict': verdict_txt, 'markdown': md}
 
 
 def _eval_project(p: Dict[str, Any], cur: Optional[Dict[str, Any]],
@@ -373,6 +640,11 @@ def build_risk_radar(user_id: int = 1, today: Any = None, persist: bool = True,
     data['markdown'] = to_markdown(data)
     if persist:
         _save_radar(t, data)
+    try:
+        data['trend'] = load_trend(14, t, ensure_today=False)
+    except Exception as exc:
+        logger.debug('风险雷达趋势加载失败: %s', exc)
+        data['trend'] = []
     return data
 
 

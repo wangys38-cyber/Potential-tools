@@ -1,5 +1,17 @@
 # Potential-tools 更新日志
 
+## v13.11.0 (2026-12-28)
+
+### 个人效率第五批：缓存提速 + 今日汇报定时推送 + 沟通画像 + 风险趋势与周度复盘
+
+- **Outlook 索引缓存（`services/follow_up.py`）**：`_fetch_from_outlook` 增加 5 分钟内存缓存（TTL 300s，Outlook 不可用时 15s），同一时间窗内重复查询不再反复走 COM；并发请求单飞锁只扫一次；可用结果落盘 `data/mail_index_cache.json`，进程重启 5 分钟内也能直接复用；发信成功后 `mail_transport._after_mail_sent` 自动失效邮件缓存与总控台缓存，并 3 秒后后台预热总控台，刚发/刚收的邮件立即可见；`build_followups(..., refresh=True)` 与 `GET/POST /api/follow-ups?refresh=1` 支持手动强制刷新
+- **今日总控台缓存 + 启动预热（`services/today_cockpit.py`、`app.py`）**：`build_today` 结果缓存 60s（Outlook 不可用时 15s），支持 `refresh=True / use_cache=False` 强制重算，返回带 `cached` 标记；`app.py` 启动 6 秒后后台预热一次总控台，首个打开 `/today` 或语音问「今日总控台」直接命中缓存；`GET/POST /api/today?refresh=1` 支持强制刷新
+- **今日汇报定时推送（`services/scheduler.py`、`routes/scheduler.py`、`templates/scheduler.html`）**：定时任务新增类型 `today_cockpit`（今日工作汇报），走统一总控台聚合（强制刷新）→ 渲染邮件 HTML → 本机 Outlook 发送并自动抄送自己；邮件幂等键按「同一天同一类型」去重避免重复推送；任务创建允许无项目类型（today_cockpit / morning_brief / mail_command_poll）；已写入每日 08:45「今日工作汇报」任务（收件人本人）
+- **沟通画像 / 按人看回复（`services/follow_up.py::build_contact_profiles`、`templates/follow_ups.html`、路由 `contact_profile`）**：按联系人聚合近 14 天发出数、已回复数、未回复数、回复率、平均回复时长、最长等待工作日、最近联系与最近主题，排除自己和自动通知地址；`build_followups` 返回一并附带 `contacts`；页面 `/follow-ups` 新增「按邮件 / 按人（回复画像）」切换与搜索、强制刷新按钮；智能体新增确定性路由「谁经常不回邮件 / 谁回复最快 / 丰华平均多久回我 / 沟通画像」（从问句开头提取联系人名）
+- **风险雷达 14 天趋势 + 周度复盘（`services/risk_radar.py`、`templates/risk_radar.html`、`POST /api/risk-radar/weekly`、路由 `weekly_review`）**：每日归档扩展为 `day / counts / risks / improvements / projects / readiness`；新增 `load_trend(days=14)` 输出趋势点（每日红黄绿计数、各项目 BC / Blocker / Critical / 健康分、主里程碑），`build_risk_radar` 返回附带 `trend`；`/risk-radar` 页面用原生内联 SVG 绘制「每日风险条数」「各项目 BC 走势」双图（不引入 ECharts，保持低内存）与「本周风险复盘」按钮；`weekly_review(days=7)` 输出归档天数、累计红黄绿、首尾 BC 总量 / 平均健康分对比与趋势判断、每日一览表、项目首尾变化表、反复出现的风险、当前主里程碑与结论；智能体新增确定性路由「这周风险走势 / 本周风险 / 周度复盘 / 本周质量回顾」（说「两周 / 14 天」自动取 14 天）；今日归档未落盘时用本次实时结果补点，周复盘不会缺当天
+- **上下文守卫（`services/conversation.py`）**：新增沟通画像 / 回复统计 / 风险走势 / 周度复盘 / 质量回顾等关键词，短问不被上一轮项目名劫持
+- **测试**：新增 `tests/test_v1311.py`（14 条：邮件缓存命中 / 扩大时间窗重扫 / 失效重扫 / 不可用 15s TTL / 磁盘重启复用 / 发信后清缓存；总控台缓存命中与 refresh / 部分数据 15s TTL；沟通画像统计、回复率、平均回复时长、who 过滤与路由；风险雷达归档 trend 加载 / `build_risk_radar` 附带今日点 / `weekly_review` Markdown 与实时补点 / 路由不劫持；上下文守卫；`today_cockpit` 定时任务执行分支与类型标签；页面钩子存在性）；全量 `pytest tests` 通过，快评测 5/5 通过（0.6s）
+
 ## v13.10.0 (2026-12-28)
 
 ### 个人效率第四批：等待回复雷达 + 今日总控台 + 风险雷达 + 语音助手 3.0

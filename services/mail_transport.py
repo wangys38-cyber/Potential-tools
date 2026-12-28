@@ -203,6 +203,24 @@ def ensure_self_cc(mime_msg, self_addr=None):
     return addr
 
 
+def _after_mail_sent():
+    """发信成功后清掉邮件索引 / 总控台缓存，并后台预热一次，刚发 / 刚收的邮件立刻可见（v13.11.0）。"""
+    try:
+        from services import follow_up
+        follow_up.invalidate_mail_cache()
+    except Exception as exc:
+        logger.debug('发信后清理邮件索引缓存失败: %s', exc)
+    try:
+        from services import today_cockpit
+        today_cockpit.invalidate_today_cache()
+        import threading as _th
+        _tm = _th.Timer(3.0, today_cockpit.warm_today_cache, kwargs={'user_id': 1})
+        _tm.daemon = True
+        _tm.start()
+    except Exception as exc:
+        logger.debug('发信后清理总控台缓存失败: %s', exc)
+
+
 def send_via_outlook(mime_msg, cfg=None):
     """只走本机 Outlook 通道（主通道，不尝试 SMTP）。返回 (ok, message)。
 
@@ -213,6 +231,7 @@ def send_via_outlook(mime_msg, cfg=None):
     self_cc = ensure_self_cc(mime_msg)
     try:
         outlook_mail.send_mime_via_outlook(mime_msg)
+        _after_mail_sent()
         return True, '已通过本机 Outlook 发送' + (('（已抄送 %s）' % self_cc) if self_cc else '')
     except Exception as exc:
         return False, str(exc)

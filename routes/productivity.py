@@ -134,6 +134,27 @@ def api_risk_radar():
         return jsonify({'status': 'error', 'error': str(exc)}), 500
 
 
+@productivity_bp.route('/api/risk-radar/weekly', methods=['GET', 'POST'])
+def api_risk_radar_weekly():
+    """v13.11.0 本周风险走势 / 周度复盘（近 7 天，可传 days 看 14 天）。"""
+    from services import risk_radar
+    data = {}
+    if request.method == 'POST':
+        data = request.get_json(silent=True, force=True) or {}
+    else:
+        data = request.args
+    try:
+        days = int(data.get('days') or 7)
+    except (TypeError, ValueError):
+        days = 7
+    try:
+        result = risk_radar.weekly_review(user_id=_uid(), days=days)
+        return jsonify({'status': 'success', **result})
+    except Exception as exc:
+        logger.warning('周度风险复盘失败: %s', exc, exc_info=True)
+        return jsonify({'status': 'error', 'error': str(exc)}), 500
+
+
 @productivity_bp.route('/today')
 def today_page():
     return render_template('today.html', nav_title='今日总控台')
@@ -142,8 +163,13 @@ def today_page():
 @productivity_bp.route('/api/today', methods=['GET', 'POST'])
 def api_today():
     from services import today_cockpit
+    if request.method == 'POST':
+        data = request.get_json(silent=True, force=True) or {}
+    else:
+        data = request.args
+    refresh = str(data.get('refresh') or '').lower() in ('1', 'true', 'yes', 'on')
     try:
-        result = today_cockpit.build_today(user_id=_uid())
+        result = today_cockpit.build_today(user_id=_uid(), refresh=refresh)
         return jsonify({'status': 'success', **result})
     except Exception as exc:
         logger.warning('今日总控台生成失败: %s', exc, exc_info=True)
@@ -161,7 +187,9 @@ def api_follow_ups():
         min_days = data.get('min_days', 2)
         days = data.get('days', 14)
         who = (data.get('who') or '').strip()
-        result = follow_up.build_followups(user_id=_uid(), min_days=min_days, days=days, who=who)
+        refresh = str(data.get('refresh') or '').lower() in ('1', 'true', 'yes', 'on')
+        result = follow_up.build_followups(user_id=_uid(), min_days=min_days, days=days,
+                                           who=who, refresh=refresh)
         return jsonify({'status': 'success', **result})
     except Exception as exc:
         logger.warning('等待回复雷达失败: %s', exc, exc_info=True)

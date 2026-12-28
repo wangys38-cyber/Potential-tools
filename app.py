@@ -1784,6 +1784,23 @@ if __name__ == '__main__':
     _warmup_kb()
     _start_watchdog_guard()
 
+    # v13.11.0：启动 6 秒后后台预热今日总控台（顺带把 Outlook 已发送/收件箱索引拉进 5 分钟缓存），
+    # 用户第一次打开 /today 或问「今日总控台」不再等 10 秒
+    try:
+        def _warm_today():
+            try:
+                from services import today_cockpit
+                ok = today_cockpit.warm_today_cache(user_id=1)
+                logger.info("今日总控台预热完成: %s", 'ok' if ok else 'skipped')
+            except Exception as _we:
+                logger.debug("今日总控台预热跳过: %s", _we)
+        import threading as _wth
+        _wt = _wth.Timer(6.0, _warm_today)
+        _wt.daemon = True
+        _wt.start()
+    except Exception as _te:
+        logger.debug(f"今日总控台预热启动失败(可忽略): {_te}")
+
     # 启动项目状态定时自动刷新（每天 12:00 / 18:00 / 00:00）
     try:
         from services.pa_scheduler import start_scheduler

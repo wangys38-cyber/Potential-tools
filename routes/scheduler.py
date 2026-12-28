@@ -156,7 +156,7 @@ def create_task():
         if err:
             return jsonify({'status': 'error', 'error': err}), 400
         
-        if not task_type or not project_key:
+        if not task_type or (not project_key and task_type not in ('today_cockpit', 'morning_brief', 'mail_command_poll')):
             return jsonify({'status': 'error', 'error': '任务类型和项目Key不能为空'}), 400
         
         guard, blocked = _delivery_guard({

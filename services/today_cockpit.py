@@ -17,14 +17,42 @@
 """
 from __future__ import annotations
 
+import copy
 import datetime
 import logging
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
 
 _WEEKDAYS = ('周一', '周二', '周三', '周四', '周五', '周六', '周日')
+
+# v13.11.0：总控台结果缓存（60 秒），避免重复请求反复拉 6 块聚合；
+# Outlook 不可用时只缓存 15 秒，打开 Outlook 后很快能看到数据。
+_TODAY_TTL = 60
+_TODAY_TTL_PARTIAL = 15
+_TODAY_CACHE: Dict[Any, Dict[str, Any]] = {}
+_TODAY_CACHE_LOCK = threading.Lock()
+
+
+def invalidate_today_cache() -> None:
+    with _TODAY_CACHE_LOCK:
+        _TODAY_CACHE.clear()
+
+
+def warm_today_cache(user_id: int = 1) -> bool:
+    """后台预热（启动后 / 发信后调用）：把总控台与 Outlook 邮件索引提前拉进缓存。
+
+    返回是否成功完成一次构建；失败只记日志不抛异常。
+    """
+    try:
+        build_today(user_id=user_id, refresh=True, use_cache=False)
+        return True
+    except Exception as exc:
+        logger.debug('今日总控台预热失败: %s', exc)
+        return False
 
 
 def _as_date(value: Any) -> datetime.date:
@@ -143,17 +171,30 @@ def _compose_markdown(t: datetime.date, readiness: Dict[str, Any], actions: Dict
     return '\n'.join(lines).strip() + '\n'
 
 
-def build_today(user_id: int = 1, today: Any = None) -> Dict[str, Any]:
-    """并行聚合今日总控台数据；任一子任务失败只影响对应区块，不整体报错。"""
+def build_today(user_id: int = 1, today: Any = None, refresh: bool = False,
+                use_cache: bool = True) -> Dict[str, Any]:
+    """并行聚合今日总控台数据；任一子任务失败只影响对应区块，不整体报错。
+
+    默认结果缓存 60 秒（Outlook 不可用时 15 秒）；refresh=True 或 use_cache=False 强制重算。
+    """
+    t = _as_date(today)
+    cache_key = (int(user_id or 0), t.strftime('%Y-%m-%d'))
+    now = time.time()
+    if use_cache and not refresh:
+        with _TODAY_CACHE_LOCK:
+            hit = _TODAY_CACHE.get(cache_key)
+            if hit and (now - hit['ts']) < hit['ttl']:
+                data = copy.deepcopy(hit['data'])
+                data['cached'] = True
+                return data
     from services import (action_items, follow_up, inbox_brief, milestone_ready,
                           morning_brief)
 
-    t = _as_date(today)
     jobs = {
         'brief': lambda: morning_brief.build_brief(user_id=user_id, today=t),
         'readiness': lambda: milestone_ready.build_readiness(project='', user_id=user_id, today=t),
         'inbox': lambda: inbox_brief.build_inbox_brief(user_id=user_id, limit=15),
-        'followups': lambda: follow_up.build_followups(user_id=user_id),
+        'followups': lambda: follow_up.build_followups(user_id=user_id, refresh=refresh),
         'actions': lambda: action_items.summary(user_id, days=3, today=t),
     }
     results: Dict[str, Any] = {}
@@ -203,10 +244,11 @@ def build_today(user_id: int = 1, today: Any = None) -> Dict[str, Any]:
     except Exception:
         speech = markdown
 
-    return {
+    result = {
         'date': t.strftime('%Y-%m-%d'),
         'weekday': _WEEKDAYS[t.weekday()],
         'generated_at': summary['generated_at'],
+        'cached': False,
         'summary': summary,
         'primary_milestone': summary['primary_milestone'],
         'readiness': {k: readiness.get(k) for k in
@@ -232,3 +274,8 @@ def build_today(user_id: int = 1, today: Any = None) -> Dict[str, Any]:
         'markdown': markdown,
         'speech': speech,
     }
+    if use_cache:
+        ttl = _TODAY_TTL if (follow.get('available') and inbox.get('available')) else _TODAY_TTL_PARTIAL
+        with _TODAY_CACHE_LOCK:
+            _TODAY_CACHE[cache_key] = {'ts': time.time(), 'ttl': ttl, 'data': copy.deepcopy(result)}
+    return result

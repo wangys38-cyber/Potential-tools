@@ -96,28 +96,77 @@
         <span class="muted">也可直接问智能体：「哪些邮件还没回复」「催一下丰华」</span>
     </div>
 
+    <div class="bar">
+        <button class="b primary" id="tabMail" onclick="switchTab('mail')">按邮件（等待回复）</button>
+        <button class="b" id="tabPeople" onclick="switchTab('people')">按人（回复画像）</button>
+        <span class="muted">按人可看谁回复快、谁经常不回、平均多久回</span>
+    </div>
+
     <div class="summary" id="summary" style="display:none"></div>
     <div id="list"></div>
+    <div id="people" style="display:none"></div>
 </div>
 <div class="toast" id="toast"></div>
 <script>
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function toast(m){var t=document.getElementById('toast');t.textContent=m;t.classList.add('show');setTimeout(function(){t.classList.remove('show');},2200);}
 var ITEMS=[];
+var CUR_TAB='mail';
+function switchTab(t){
+    CUR_TAB=t;
+    document.getElementById('list').style.display=(t==='mail')?'':'none';
+    document.getElementById('people').style.display=(t==='people')?'':'none';
+    document.getElementById('tabMail').className='b'+(t==='mail'?' primary':'');
+    document.getElementById('tabPeople').className='b'+(t==='people'?' primary':'');
+    var s=document.getElementById('summary'); if(s.innerHTML) s.style.display=(t==='mail'||s.dataset.err)?'flex':'none';
+}
+function renderPeople(c){
+    var box=document.getElementById('people');
+    if(!c||!c.available){
+        box.innerHTML='<div class="empty">'+esc((c&&c.reason)||'Outlook 不可用')+'</div>';return;
+    }
+    var ps=c.profiles||[];
+    if(!ps.length){box.innerHTML='<div class="empty">近 '+c.days+' 天没有匹配到往来联系人</div>';return;}
+    var h='<div class="summary" style="display:flex"><span>联系人 <b>'+c.total+'</b> 位</span><span>存在未回复 <b>'+((c.counts||{}).with_waiting||0)+'</b> 人</span><span class="muted">点「看邮件」可筛出该联系人的等待回复邮件</span></div>';
+    h+='<div class="item" style="padding:0;overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">'+
+       '<tr style="color:var(--text-3);text-align:left"><th style="padding:10px 12px">联系人</th><th>发出</th><th>已回复</th><th>未回复</th><th>平均回复</th><th>最长等待</th><th>最近联系</th><th></th></tr>';
+    ps.forEach(function(p){
+        var nm=esc(p.name)+(p.email&&p.email.toLowerCase()!==(p.name||'').toLowerCase()?'<div class="muted">'+esc(p.email)+'</div>':'');
+        var rate=(p.reply_rate!=null)?'（'+Math.round(p.reply_rate*100)+'%）':'';
+        var wait=p.waiting?('<span class="'+(p.max_wait_workdays>=5?'wait long':'wait')+'">'+p.max_wait_workdays+' 个工作日</span>'):'—';
+        var last=p.last_contact?esc(String(p.last_contact).slice(5,16)):'—';
+        var subj=(p.waiting_subjects||[])[0];
+        h+='<tr style="border-top:1px solid var(--hair)"><td style="padding:10px 12px">'+nm+(subj?'<div class="muted">'+esc(subj)+'</div>':'')+'</td>'+
+           '<td>'+p.sent_count+'</td><td>'+p.replied+rate+'</td><td>'+(p.waiting?'<b style="color:var(--negative)">'+p.waiting+'</b>':'0')+'</td>'+
+           '<td>'+esc(p.avg_reply_text||'—')+'</td><td>'+wait+'</td><td>'+last+'</td>'+
+           '<td><button class="b" style="padding:4px 9px" onclick="filterPerson(\''+esc(p.name).replace(/'/g,"\\'")+'\')">看邮件</button></td></tr>';
+    });
+    h+='</table></div>';
+    box.innerHTML=h;
+}
+function filterPerson(name){
+    document.getElementById('whoInput').value=name;
+    switchTab('mail');
+    load(false);
+}
 function render(d){
     var sum=document.getElementById('summary');
-    sum.style.display='flex';
+    sum.style.display=(CUR_TAB==='mail')?'flex':'none';
     if(!d.available){
+        sum.dataset.err='1';
         sum.innerHTML='<span>⚠️ '+esc(d.reason||'Outlook 不可用')+'</span>';
         document.getElementById('list').innerHTML='<div class="empty">'+esc(d.reason||'Outlook 不可用')+'</div>';
+        renderPeople(d.contacts||{available:false,reason:d.reason});
         return;
     }
+    delete sum.dataset.err;
     var projs=Object.keys(d.projects||{}).map(function(k){return k+' '+d.projects[k];}).join(' · ');
     sum.innerHTML='<span>等待回复 <b>'+d.total+'</b> 封</span>'+
         '<span>扫描已发送 '+((d.counts||{}).scanned_sent||0)+' 封</span>'+
         '<span>已排除抄送自己的副本 '+((d.counts||{}).excluded_self||0)+' 封</span>'+
         (projs?'<span>涉及项目：'+esc(projs)+'</span>':'');
     ITEMS=d.items||[];
+    renderPeople(d.contacts||{});
     var box=document.getElementById('list');
     if(!ITEMS.length){box.innerHTML='<div class="empty">近 '+d.days+' 天没有等待 ≥'+d.min_days+' 个工作日仍未回复的邮件 🎉</div>';return;}
     box.innerHTML=ITEMS.map(function(it,i){
@@ -158,20 +207,21 @@ function sendDraft(i,btn){
         .catch(function(e){toast('发送失败: '+e.message);})
         .finally(function(){btn.disabled=false;btn.textContent=old;});
 }
-function load(){
-    var btn=document.getElementById('btnRefresh');btn.disabled=true;var old=btn.textContent;btn.textContent='扫描中…';
+function load(force){
+    var btn=document.getElementById('btnRefresh');btn.disabled=true;var old=btn.textContent;btn.textContent=force?'扫描中…':'加载中…';
     fetch('/api/follow-ups',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
         min_days:parseInt(document.getElementById('minDays').value||'2',10),
         days:parseInt(document.getElementById('scanDays').value||'14',10),
-        who:document.getElementById('whoInput').value.trim()
+        who:document.getElementById('whoInput').value.trim(),
+        refresh:!!force
     })}).then(function(r){return r.json();})
-      .then(function(d){if(d.status!=='success'){toast(d.error||'扫描失败');return;}render(d);toast('已扫描 '+d.total+' 封等待回复');})
+      .then(function(d){if(d.status!=='success'){toast(d.error||'扫描失败');return;}render(d);toast(force?'已重新扫描 Outlook':'已加载（5 分钟内缓存，点刷新强制重扫）');})
       .catch(function(e){toast('请求失败: '+e.message);})
       .finally(function(){btn.disabled=false;btn.textContent=old;});
 }
-document.getElementById('btnRefresh').onclick=load;
-document.getElementById('whoInput').addEventListener('keydown',function(e){if(e.key==='Enter')load();});
-load();
+document.getElementById('btnRefresh').onclick=function(){load(true);};
+document.getElementById('whoInput').addEventListener('keydown',function(e){if(e.key==='Enter')load(false);});
+load(false);
 </script>
 </body>
 </html>

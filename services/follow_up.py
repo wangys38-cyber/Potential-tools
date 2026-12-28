@@ -19,8 +19,12 @@
 from __future__ import annotations
 
 import datetime
+import json
 import logging
+import os
 import re
+import threading
+import time
 from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger(__name__)
@@ -31,6 +35,75 @@ _AUTO_RECIPIENT_HINTS = (
     'notifications', 'notification', 'newsletter', 'no_reply',
 )
 _CJK_RE = re.compile(r'[\u4e00-\u9fff]')
+
+# ==================== Outlook 索引缓存（v13.11.0） ====================
+# 已发送 80 封 + 收件箱 300 封索引一次扫描要 5~10 秒（COM 逐封读取）；
+# 5 分钟内复用同一份结果，并发请求只扫一次；发信后主动失效，保证刚发的邮件立刻可见。
+_MAIL_CACHE_TTL = 300
+_MAIL_CACHE_TTL_DOWN = 15
+_SCAN_LOCK = threading.Lock()
+_MAIL_CACHE: Dict[str, Any] = {
+    'ts': 0.0, 'days': 0, 'sent': [], 'inbox': [],
+    'available': False, 'reason': '', 'ttl': _MAIL_CACHE_TTL, 'disk_checked': False,
+}
+
+
+def _cache_dir() -> str:
+    db_dir = (os.environ.get('DB_DIR') or '').strip()
+    if db_dir:
+        return db_dir
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data')
+
+
+def _cache_file() -> str:
+    return os.path.join(_cache_dir(), 'mail_index_cache.json')
+
+
+def _save_disk_cache(c: Dict[str, Any]) -> None:
+    try:
+        path = _cache_file()
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + '.tmp'
+        payload = {'ts': c['ts'], 'days': c['days'], 'sent': c['sent'], 'inbox': c['inbox']}
+        with open(tmp, 'w', encoding='utf-8') as fh:
+            json.dump(payload, fh, ensure_ascii=False)
+        os.replace(tmp, path)
+    except Exception as exc:
+        logger.debug('写入邮件索引缓存失败: %s', exc)
+
+
+def _load_disk_cache() -> bool:
+    """进程重启后 5 分钟内仍可直接复用上一份索引，免去冷启动的 COM 全量扫描。"""
+    try:
+        path = _cache_file()
+        if not os.path.exists(path):
+            return False
+        with open(path, encoding='utf-8') as fh:
+            data = json.load(fh)
+        ts = float(data.get('ts') or 0)
+        if not ts or time.time() - ts >= _MAIL_CACHE_TTL or not isinstance(data.get('sent'), list):
+            return False
+        _MAIL_CACHE.update({'ts': ts, 'days': int(data.get('days') or 14),
+                            'sent': data.get('sent') or [], 'inbox': data.get('inbox') or [],
+                            'available': True, 'reason': '', 'ttl': _MAIL_CACHE_TTL})
+        return True
+    except Exception as exc:
+        logger.debug('读取邮件索引缓存失败: %s', exc)
+        return False
+
+
+def invalidate_mail_cache() -> None:
+    """发信 / 手动刷新后清空索引缓存（内存 + 落盘）。"""
+    with _SCAN_LOCK:
+        _MAIL_CACHE.update({'ts': 0.0, 'days': 0, 'sent': [], 'inbox': [],
+                            'available': False, 'reason': '', 'ttl': _MAIL_CACHE_TTL,
+                            'disk_checked': True})
+    try:
+        path = _cache_file()
+        if os.path.exists(path):
+            os.remove(path)
+    except OSError as exc:
+        logger.debug('清理邮件索引缓存文件失败: %s', exc)
 
 
 def _as_date(value: Any) -> datetime.date:
@@ -254,8 +327,8 @@ def _build_item(sent: Dict[str, Any], today: datetime.date) -> Dict[str, Any]:
     return item
 
 
-def _fetch_from_outlook(days: int):
-    """返回 (sent, inbox_index, available, reason)。"""
+def _scan_outlook(days: int):
+    """真正去读本机 Outlook（COM）；返回 (sent, inbox_index, available, reason)。"""
     try:
         from services import outlook_mail
     except Exception as exc:
@@ -277,6 +350,32 @@ def _fetch_from_outlook(days: int):
         return [], [], False, f'读取 Outlook 邮件失败：{exc}'
 
 
+def _fetch_from_outlook(days: int):
+    """带 5 分钟缓存的 Outlook 扫描：同一份索引 5 分钟内只扫一次（并发也只扫一次）。"""
+    days = max(1, int(days or 14))
+    c = _MAIL_CACHE
+    now = time.time()
+    if not c.get('disk_checked'):
+        c['disk_checked'] = True
+        if not c['ts']:
+            _load_disk_cache()
+    if c['ts'] and (now - c['ts'] < c['ttl']) and c['days'] >= days:
+        return list(c['sent']), list(c['inbox']), c['available'], c['reason']
+    with _SCAN_LOCK:
+        now = time.time()
+        if c['ts'] and (now - c['ts'] < c['ttl']) and c['days'] >= days:
+            return list(c['sent']), list(c['inbox']), c['available'], c['reason']
+        sent, inbox, available, reason = _scan_outlook(days)
+        if available:
+            c.update({'ts': time.time(), 'days': days, 'sent': sent, 'inbox': inbox,
+                      'available': True, 'reason': '', 'ttl': _MAIL_CACHE_TTL})
+            _save_disk_cache(c)
+        else:
+            c.update({'ts': time.time(), 'days': days, 'sent': [], 'inbox': [],
+                      'available': False, 'reason': reason, 'ttl': _MAIL_CACHE_TTL_DOWN})
+        return list(sent), list(inbox), available, reason
+
+
 def filter_by_who(items: List[Dict[str, Any]], who: str) -> List[Dict[str, Any]]:
     w = str(who or '').strip().lower()
     if not w:
@@ -289,10 +388,247 @@ def filter_by_who(items: List[Dict[str, Any]], who: str) -> List[Dict[str, Any]]
     return out
 
 
+# ==================== 沟通画像：按人看回复（v13.11.0） ====================
+
+def _fmt_hours(h: Optional[float]) -> str:
+    if h is None:
+        return '—'
+    if h < 1:
+        return f'{max(1, int(round(h * 60)))} 分钟'
+    if h < 48:
+        return f'{h:.1f} 小时'
+    return f'{h / 24:.1f} 天'
+
+
+def _reply_delay_hours(sent: Dict[str, Any], inbox_index: List[Dict[str, Any]],
+                       self_emails: set) -> Optional[float]:
+    """对方（非自己）在该封发出后首次回复的时间差（小时）；没回复返回 None。"""
+    sent_dt = _parse_dt(sent.get('sent_time'))
+    if not sent_dt:
+        return None
+    conv = str(sent.get('conversation_id') or '').strip()
+    norm = _norm_subject(sent.get('subject') or '')
+    earliest = None
+    for m in inbox_index or []:
+        if _is_self_sender(m, self_emails):
+            continue
+        m_dt = _parse_dt(m.get('received_time'))
+        if not m_dt or m_dt < sent_dt:
+            continue
+        m_conv = str(m.get('conversation_id') or '').strip()
+        if (conv and m_conv and conv == m_conv) or (norm and _norm_subject(m.get('subject') or '') == norm):
+            if earliest is None or m_dt < earliest:
+                earliest = m_dt
+    if earliest is None:
+        return None
+    return max(0.0, (earliest - sent_dt).total_seconds() / 3600.0)
+
+
+def _sent_targets(sent: Dict[str, Any], self_emails: set) -> List[Dict[str, str]]:
+    """一封已发送邮件的外部收件人（去重；排除自己和自动通知地址）。"""
+    out: List[Dict[str, str]] = []
+    seen = set()
+    for r in sent.get('recipients') or []:
+        if not isinstance(r, dict):
+            continue
+        email = str(r.get('email') or '').strip().lower()
+        name = str(r.get('name') or '').strip()
+        if email and email in self_emails:
+            continue
+        blob = (name + ' ' + email).lower()
+        if any(h in blob for h in _AUTO_RECIPIENT_HINTS):
+            continue
+        key = email or name
+        if not key:
+            continue
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append({'key': key, 'name': name, 'email': email if '@' in email else ''})
+    if not out and not sent.get('recipients'):
+        # 部分邮件只拿到 To 显示名（无 Recipients 集合）
+        txt = str(sent.get('to') or '').strip()
+        for part in re.split(r'[;,；，]', txt):
+            nm = part.strip()
+            if not nm:
+                continue
+            low = nm.lower()
+            if low in self_emails or any(h in low for h in _AUTO_RECIPIENT_HINTS):
+                continue
+            if nm in seen:
+                continue
+            seen.add(nm)
+            out.append({'key': nm, 'name': nm, 'email': nm if '@' in nm else ''})
+    return out
+
+
+def build_contact_profiles(user_id: int = 1, days: int = 14, today: Any = None,
+                           sent_items: Optional[List[Dict[str, Any]]] = None,
+                           inbox_index: Optional[List[Dict[str, Any]]] = None,
+                           self_emails: Optional[set] = None,
+                           who: str = '', refresh: bool = False) -> Dict[str, Any]:
+    """按联系人聚合往来与回复情况：发出数、已回复数、平均回复时长、未回复数、最近联系。"""
+    t = _as_date(today)
+    now_txt = datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
+    try:
+        days = max(1, min(int(days or 14), 60))
+    except (TypeError, ValueError):
+        days = 14
+    available, reason = True, ''
+    if sent_items is None or inbox_index is None:
+        if refresh:
+            invalidate_mail_cache()
+        sent_items, inbox_index, available, reason = _fetch_from_outlook(days)
+    sent_items = list(sent_items or [])
+    inbox_index = list(inbox_index or [])
+    if self_emails is None:
+        self_emails = _self_emails(user_id)
+
+    if not available:
+        md = (f"# 沟通画像（按人回复统计）· {t.strftime('%Y-%m-%d')}\n\n"
+              f"- ⚠️ {reason}\n"
+              "- 说明：需要本机 Outlook（已登录）才能读取已发送与收件箱统计回复情况。")
+        return {'available': False, 'reason': reason, 'generated_at': now_txt, 'days': days,
+                'total': 0, 'profiles': [], 'counts': {}, 'markdown': md}
+
+    from services.milestone_ready import working_days_between
+    people: Dict[str, Dict[str, Any]] = {}
+
+    def _entry(key: str, name: str, email: str) -> Dict[str, Any]:
+        p = people.get(key)
+        if p is None:
+            p = {'key': key, 'name': name or email or key, 'email': email or '',
+                 'sent_count': 0, 'received_count': 0, 'replied': 0, 'waiting': 0,
+                 'delays': [], 'max_wait_workdays': 0, 'last_contact': '', 'last_sent': '',
+                 'recent_subject': '', '_waiting_subjects': []}
+            people[key] = p
+        else:
+            if not p['name'] and (name or email):
+                p['name'] = name or email
+            if not p['email'] and email:
+                p['email'] = email
+        return p
+
+    for s in sent_items:
+        if not isinstance(s, dict):
+            continue
+        recips = _sent_targets(s, self_emails)
+        if not recips:
+            continue
+        replied = _replied(s, inbox_index, self_emails)
+        delay = _reply_delay_hours(s, inbox_index, self_emails) if replied else None
+        sent_time = str(s.get('sent_time') or '')
+        sent_dt = _parse_dt(sent_time)
+        wait_wd = working_days_between(sent_dt.date(), t) if sent_dt and sent_dt.date() < t else 0
+        for r in recips:
+            p = _entry(r['key'], r['name'], r['email'])
+            p['sent_count'] += 1
+            if replied:
+                p['replied'] += 1
+                if delay is not None:
+                    p['delays'].append(delay)
+            else:
+                p['waiting'] += 1
+                p['max_wait_workdays'] = max(p['max_wait_workdays'], wait_wd)
+                subj = str(s.get('subject') or '').strip()
+                if subj:
+                    p['_waiting_subjects'].append(subj)
+            if sent_time and sent_time > p['last_sent']:
+                p['last_sent'] = sent_time
+            if sent_time and sent_time > p['last_contact']:
+                p['last_contact'] = sent_time
+                p['recent_subject'] = str(s.get('subject') or '').strip()
+
+    for m in inbox_index:
+        if not isinstance(m, dict) or _is_self_sender(m, self_emails):
+            continue
+        email = str(m.get('sender') or '').strip().lower()
+        name = str(m.get('sender_name') or '').strip()
+        blob = (name + ' ' + email).lower()
+        if any(h in blob for h in _AUTO_RECIPIENT_HINTS):
+            continue
+        key = (email if '@' in email else '') or name
+        if not key:
+            continue
+        if key not in people and name:
+            # 发件箱里只有显示名、收件箱里是邮箱：尝试按名字合并
+            for k, p in people.items():
+                if p['name'] and name and p['name'].lower() == name.lower():
+                    key = k
+                    break
+        p = _entry(key, name, email if '@' in email else '')
+        p['received_count'] += 1
+        rt = str(m.get('received_time') or '')
+        if rt and rt > p['last_contact']:
+            p['last_contact'] = rt
+
+    profiles: List[Dict[str, Any]] = []
+    for p in people.values():
+        delays = p.pop('delays')
+        waiting_subjects = p.pop('_waiting_subjects')
+        avg = (sum(delays) / len(delays)) if delays else None
+        profiles.append({
+            'key': p['key'], 'name': p['name'], 'email': p['email'],
+            'sent_count': p['sent_count'], 'received_count': p['received_count'],
+            'replied': p['replied'], 'waiting': p['waiting'],
+            'reply_rate': round(p['replied'] / p['sent_count'], 2) if p['sent_count'] else None,
+            'avg_reply_hours': round(avg, 2) if avg is not None else None,
+            'avg_reply_text': _fmt_hours(avg),
+            'max_wait_workdays': p['max_wait_workdays'],
+            'last_contact': p['last_contact'],
+            'recent_subject': p['recent_subject'],
+            'waiting_subjects': waiting_subjects[:3],
+        })
+
+    if who:
+        w = str(who).strip().lower()
+        profiles = [x for x in profiles
+                    if w in (x['name'] + ' ' + x['email']).lower()]
+
+    profiles.sort(key=lambda x: (-x['waiting'], -x['sent_count'], -x['received_count'], x['name']))
+
+    with_waiting = [x for x in profiles if x['waiting'] > 0]
+    with_reply = [x for x in profiles if x['avg_reply_hours'] is not None]
+    fastest = min(with_reply, key=lambda x: x['avg_reply_hours']) if with_reply else None
+    slowest = max(with_waiting, key=lambda x: (x['max_wait_workdays'], x['waiting'])) if with_waiting else None
+
+    lines = [f"# 沟通画像（按人回复统计）· {t.strftime('%Y-%m-%d')}", '']
+    if not profiles:
+        lines.append(f"- 近 {days} 天没有匹配到往来联系人")
+    else:
+        lines.append(f"近 {days} 天共 {len(profiles)} 位联系人：{len(with_waiting)} 人存在未回复邮件")
+        if fastest:
+            lines.append(f"- 回复最快：**{fastest['name']}**（平均 {fastest['avg_reply_text']}，已回复 {fastest['replied']}/{fastest['sent_count']} 封）")
+        if slowest:
+            lines.append(f"- 最需要跟进：**{slowest['name']}**（未回复 {slowest['waiting']} 封，最长已等待 {slowest['max_wait_workdays']} 个工作日）")
+        lines.append('')
+        lines.append('| 联系人 | 发出 | 已回复 | 未回复 | 平均回复 | 最长等待 | 最近联系 |')
+        lines.append('|---|---|---|---|---|---|---|')
+        for x in profiles[:15]:
+            name = x['name'] + (f"（{x['email']}）" if x['email'] and x['email'].lower() != x['name'].lower() else '')
+            last = x['last_contact'][5:16] if len(x['last_contact']) >= 16 else (x['last_contact'][:10] or '—')
+            rate = f"（{int(round((x['reply_rate'] or 0) * 100))}%）" if x['reply_rate'] is not None else ''
+            wait_txt = f"{x['max_wait_workdays']} 个工作日" if x['waiting'] else '—'
+            lines.append(f"| {name} | {x['sent_count']} | {x['replied']}{rate} | {x['waiting']} | "
+                         f"{x['avg_reply_text']} | {wait_txt} | {last} |")
+        if len(profiles) > 15:
+            lines.append(f"\n- 其余 {len(profiles) - 15} 位联系人见页面 /follow-ups「按人」视图")
+        lines.append('')
+        lines.append('（页面 /follow-ups「按人」可查看全部，并可说「谁经常不回邮件」「丰华平均多久回我」）')
+
+    md = '\n'.join(lines).strip() + '\n'
+    return {
+        'available': True, 'reason': '', 'generated_at': now_txt, 'days': days,
+        'total': len(profiles), 'profiles': profiles,
+        'counts': {'contacts': len(profiles), 'with_waiting': len(with_waiting)},
+        'markdown': md,
+    }
+
+
 def build_followups(user_id: int = 1, min_days: int = 2, days: int = 14, today: Any = None,
                     sent_items: Optional[List[Dict[str, Any]]] = None,
                     inbox_index: Optional[List[Dict[str, Any]]] = None,
-                    who: str = '') -> Dict[str, Any]:
+                    who: str = '', refresh: bool = False) -> Dict[str, Any]:
     """列出等待回复的已发送邮件，并附催办草稿。传入 sent_items/inbox_index 时不读 Outlook。"""
     t = _as_date(today)
     now_txt = datetime.datetime.now().strftime('%Y-%m-%d %H:%M')
@@ -307,6 +643,8 @@ def build_followups(user_id: int = 1, min_days: int = 2, days: int = 14, today: 
 
     available, reason = True, ''
     if sent_items is None or inbox_index is None:
+        if refresh:
+            invalidate_mail_cache()
         sent_items, inbox_index, available, reason = _fetch_from_outlook(days)
     sent_items = list(sent_items or [])
     inbox_index = list(inbox_index or [])
@@ -318,6 +656,8 @@ def build_followups(user_id: int = 1, min_days: int = 2, days: int = 14, today: 
               "- 说明：需要本机 Outlook（已登录）才能读取已发送与收件箱做回复匹配。")
         return {'available': False, 'reason': reason, 'total': 0, 'fetched_at': now_txt,
                 'items': [], 'counts': {}, 'projects': {}, 'min_days': min_days,
+                'contacts': {'available': False, 'reason': reason, 'total': 0, 'profiles': [],
+                             'counts': {}, 'markdown': ''},
                 'markdown': md}
 
     waiting: List[Dict[str, Any]] = []
@@ -376,9 +716,13 @@ def build_followups(user_id: int = 1, min_days: int = 2, days: int = 14, today: 
         lines.append('（页面 /follow-ups 可一键生成催办邮件并通过本机 Outlook 发送；也可说「催一下丰华」）')
 
     md = '\n'.join(lines).strip() + '\n'
+    contacts = build_contact_profiles(user_id=user_id, days=days, today=t,
+                                      sent_items=sent_items, inbox_index=inbox_index,
+                                      self_emails=self_emails, who='')
     return {
         'available': True, 'reason': '', 'total': len(waiting), 'fetched_at': now_txt,
         'items': waiting, 'counts': {'waiting': len(waiting), 'scanned_sent': len(sent_items),
                                      'excluded_self': skipped_self},
-        'projects': projects, 'min_days': min_days, 'days': days, 'markdown': md,
+        'projects': projects, 'min_days': min_days, 'days': days, 'contacts': contacts,
+        'markdown': md,
     }
