@@ -95,6 +95,102 @@ def api_one_pager():
 
 # ==================== 中英双语邮件 API ====================
 
+@productivity_bp.route('/milestone-ready')
+def milestone_ready_page():
+    return render_template('milestone_ready.html', nav_title='里程碑就绪度',
+                           project=(request.args.get('project') or '').strip(),
+                           milestone=(request.args.get('milestone') or '').strip())
+
+
+@productivity_bp.route('/inbox-brief')
+def inbox_brief_page():
+    return render_template('inbox_brief.html', nav_title='收件箱简报')
+
+
+@productivity_bp.route('/plan-notice')
+def plan_notice_page():
+    return render_template('plan_notice.html', nav_title='计划变更通知',
+                           plan_id=(request.args.get('plan_id') or '').strip())
+
+
+@productivity_bp.route('/api/milestone-ready', methods=['GET', 'POST'])
+def api_milestone_ready():
+    from services import milestone_ready
+    if request.method == 'POST':
+        data = request.get_json(silent=True, force=True) or {}
+        project = (data.get('project') or '').strip()
+        milestone = (data.get('milestone') or '').strip()
+    else:
+        project = (request.args.get('project') or '').strip()
+        milestone = (request.args.get('milestone') or '').strip()
+    try:
+        result = milestone_ready.build_readiness(project=project, user_id=_uid(), milestone=milestone)
+        return jsonify({'status': 'success', **result})
+    except Exception as exc:
+        logger.warning('里程碑就绪度生成失败: %s', exc, exc_info=True)
+        return jsonify({'status': 'error', 'error': str(exc)}), 500
+
+
+@productivity_bp.route('/api/inbox-brief', methods=['GET', 'POST'])
+def api_inbox_brief():
+    from services import inbox_brief
+    if request.method == 'POST':
+        data = request.get_json(silent=True, force=True) or {}
+        limit = data.get('limit') or 20
+    else:
+        limit = request.args.get('limit') or 20
+    try:
+        result = inbox_brief.build_inbox_brief(user_id=_uid(), limit=limit)
+        return jsonify({'status': 'success', **result})
+    except Exception as exc:
+        logger.warning('收件箱简报失败: %s', exc, exc_info=True)
+        return jsonify({'status': 'error', 'error': str(exc)}), 500
+
+
+@productivity_bp.route('/api/inbox-brief/to-action', methods=['POST'])
+def api_inbox_to_action():
+    """把一封未读邮件转成行动项（用户点击才执行，不会自动操作收件箱）。"""
+    from services import action_items, inbox_brief
+    data = request.get_json(silent=True, force=True) or {}
+    subject = (data.get('subject') or '').strip()
+    if not subject:
+        return jsonify({'status': 'error', 'error': '缺少邮件主题'}), 400
+    try:
+        who = (data.get('who') or data.get('sender_name') or data.get('sender') or '').strip()
+        project = (data.get('project') or '').strip()
+        notes = (data.get('snippet') or '').strip()
+        if data.get('received_time'):
+            notes = f"来自邮件（{data['received_time']}）：{notes}"
+        item = action_items.add_item(
+            _uid(), inbox_brief.to_action_title({'subject': subject}),
+            owner=who, project=project, due_date=(data.get('deadline') or ''),
+            notes=notes, source='inbox')
+        if not item:
+            return jsonify({'status': 'error', 'error': '创建行动项失败'}), 400
+        return jsonify({'status': 'success', 'item': item})
+    except Exception as exc:
+        logger.warning('邮件转行动项失败: %s', exc, exc_info=True)
+        return jsonify({'status': 'error', 'error': str(exc)}), 500
+
+
+@productivity_bp.route('/api/inbox-brief/read', methods=['POST'])
+def api_inbox_mark_read():
+    """用户手动点击「标记已读」才调用；失败返回明确原因。"""
+    data = request.get_json(silent=True, force=True) or {}
+    entry_id = (data.get('entry_id') or '').strip()
+    if not entry_id:
+        return jsonify({'status': 'error', 'error': '缺少邮件 entry_id'}), 400
+    try:
+        from services import outlook_mail
+        ok = outlook_mail.mark_mail_read(entry_id)
+        if not ok:
+            return jsonify({'status': 'error', 'error': 'Outlook 不可用或邮件已移动，未能标记已读'}), 400
+        return jsonify({'status': 'success'})
+    except Exception as exc:
+        logger.warning('标记邮件已读失败: %s', exc, exc_info=True)
+        return jsonify({'status': 'error', 'error': str(exc)}), 500
+
+
 @productivity_bp.route('/api/mail-bilingual', methods=['POST'])
 def api_mail_bilingual():
     from services import mail_bilingual

@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>里程碑就绪度 - {{ APP_VERSION }}</title>
+    {% include '_navbar.html' %}
+    <style>
+        :root {
+            --bg-page: var(--pt-bg-page, #0b0d14);
+            --bg-card: var(--pt-bg-card, #11141c);
+            --bg-raised: var(--pt-bg-raised, #1a1e28);
+            --text-1: var(--pt-text-1, #eef0f5);
+            --text-2: var(--pt-text-2, #a3a9b8);
+            --text-3: var(--pt-text-3, #7a8296);
+            --hair: var(--pt-hairline, rgba(238, 240, 245, 0.08));
+            --accent: #8b6cff;
+            --positive: #5bd6a0;
+            --negative: #ff6b81;
+            --warning: #f2b55e;
+            --radius: 14px;
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: var(--bg-page); color: var(--text-1);
+            font-family: var(--pt-font-ui, 'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif);
+            font-size: 14px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+        .wrap { max-width: 1180px; margin: 0 auto; padding: 26px 28px 64px; }
+        header.top { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap;
+            padding-bottom: 16px; border-bottom: 1px solid var(--hair); }
+        header.top h1 { margin: 0; font-size: 23px; font-weight: 600; letter-spacing: -0.3px; }
+        header.top .sub { margin: 6px 0 0; color: var(--text-2); font-size: 13px; }
+        .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 16px; }
+        input[type=text] {
+            background: var(--bg-raised); border: 1px solid var(--hair); border-radius: 9px;
+            color: var(--text-1); padding: 8px 11px; font-size: 13px; outline: none; font-family: inherit; min-width: 210px; }
+        input[type=text]:focus { border-color: var(--accent); }
+        button.b, a.b {
+            background: var(--bg-raised); color: var(--text-1); border: 1px solid var(--hair);
+            border-radius: 9px; padding: 7px 14px; font-size: 13px; cursor: pointer; font-family: inherit;
+            text-decoration: none; display: inline-flex; align-items: center; transition: .16s; }
+        button.b:hover, a.b:hover { border-color: rgba(139,108,255,.6); background: #1f2432; }
+        button.b.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+        button.b.primary:hover { filter: brightness(1.1); }
+        button.b:disabled { opacity: .5; cursor: default; }
+        .hero { margin-top: 18px; background: var(--bg-card); border: 1px solid var(--hair); border-radius: var(--radius);
+            padding: 16px 18px; display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+        .hero .count { font-family: Consolas, monospace; font-size: 40px; font-weight: 700; line-height: 1; }
+        .hero .count small { font-size: 14px; color: var(--text-2); font-weight: 400; margin-left: 4px; }
+        .hero .mid { flex: 1; min-width: 240px; }
+        .hero .title { font-size: 18px; font-weight: 600; }
+        .hero .meta { color: var(--text-2); font-size: 12.5px; margin-top: 4px; }
+        .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+        .pill.high { background: rgba(255,107,129,.15); color: var(--negative); border: 1px solid rgba(255,107,129,.4); }
+        .pill.medium { background: rgba(242,181,94,.15); color: var(--warning); border: 1px solid rgba(242,181,94,.4); }
+        .pill.low { background: rgba(91,214,160,.15); color: var(--positive); border: 1px solid rgba(91,214,160,.4); }
+        .pill.unknown { background: rgba(163,169,184,.12); color: var(--text-2); border: 1px solid var(--hair); }
+        .kpis { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-top: 14px; }
+        .kpi { background: var(--bg-card); border: 1px solid var(--hair); border-left: 3px solid var(--accent); border-radius: 12px; padding: 12px 14px; }
+        .kpi .lab { color: var(--text-2); font-size: 12px; }
+        .kpi .val { font-size: 23px; font-weight: 700; margin: 2px 0; font-family: Consolas, monospace; }
+        .kpi .hint { color: var(--text-3); font-size: 11.5px; }
+        .kpi.bad .val { color: var(--negative); } .kpi.good .val { color: var(--positive); } .kpi.warn .val { color: var(--warning); }
+        .grid2 { display: grid; grid-template-columns: 1.25fr 1fr; gap: 12px; margin-top: 14px; }
+        .panel { background: var(--bg-card); border: 1px solid var(--hair); border-radius: var(--radius); padding: 14px 16px; }
+        .panel h2 { margin: 0 0 10px; font-size: 13.5px; font-weight: 600; }
+        .panel.bad h2 { color: var(--negative); } .panel.warn h2 { color: var(--warning); } .panel.good h2 { color: var(--positive); }
+        .panel ul { margin: 0; padding-left: 18px; line-height: 1.85; font-size: 13px; }
+        table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+        th { text-align: left; color: var(--text-3); font-weight: 500; padding: 6px 6px; border-bottom: 1px solid var(--hair); }
+        td { padding: 6px 6px; border-bottom: 1px solid var(--hair); vertical-align: top; }
+        tr:last-child td { border-bottom: none; }
+        .sev-blocker { color: var(--negative); font-weight: 600; }
+        .sev-critical { color: var(--warning); font-weight: 600; }
+        .steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 4px; }
+        .step { background: var(--bg-raised); border: 1px solid var(--hair); border-radius: 10px; padding: 9px 10px; }
+        .step.cur { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(139,108,255,.35) inset; }
+        .step.done { opacity: .65; }
+        .step .n { font-weight: 600; font-size: 12.5px; }
+        .step .d { color: var(--text-2); font-size: 11.5px; font-family: Consolas, monospace; }
+        .step .s { color: var(--text-3); font-size: 11px; margin-top: 2px; }
+        .changes { margin-top: 14px; }
+        .notice { margin-top: 16px; background: var(--bg-card); border: 1px solid var(--hair); border-radius: var(--radius); padding: 14px 16px; }
+        .notice textarea { width: 100%; min-height: 150px; background: var(--bg-raised); color: var(--text-1); border: 1px solid var(--hair);
+            border-radius: 10px; padding: 10px 12px; font-family: Consolas, 'Microsoft YaHei', monospace; font-size: 12.5px; line-height: 1.6; resize: vertical; }
+        .toast { position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%) translateY(20px);
+            background: #222838; color: #eef0f5; border: 1px solid rgba(139,108,255,.4); border-radius: 10px;
+            padding: 9px 16px; font-size: 13px; opacity: 0; transition: .25s; z-index: 1200; pointer-events: none; }
+        .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+        .muted { color: var(--text-3); font-size: 12px; }
+        @media (max-width: 960px) { .kpis { grid-template-columns: repeat(2, 1fr); } .grid2 { grid-template-columns: 1fr; } .steps { grid-template-columns: repeat(2, 1fr); } }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <header class="top">
+        <div>
+            <h1>里程碑就绪度</h1>
+            <p class="sub">计划库当前主里程碑 + 项目快照 + Gate 速率外推 → 倒计时、缺口、必须清零的 BC 与建议动作</p>
+        </div>
+        <div class="bar" style="margin-top:0">
+            <a href="/one-pager" style="color:var(--text-2);font-size:13px;text-decoration:none">一页纸汇报</a>
+            <a href="/plan-notice" style="color:var(--text-2);font-size:13px;text-decoration:none">计划变更通知</a>
+            <a href="/inbox-brief" style="color:var(--text-2);font-size:13px;text-decoration:none">收件箱简报</a>
+        </div>
+    </header>
+
+    <div class="bar">
+        <input type="text" id="projectInput" placeholder="项目名（留空 = 最近里程碑的项目），如 Santos" value="{{ project }}">
+        <input type="text" id="milestoneInput" placeholder="指定里程碑（留空 = 主里程碑），如 MR1 FC" value="{{ milestone }}">
+        <button class="b primary" id="btnGen">计算就绪度</button>
+        <span class="muted">也可直接问智能体：「MR1 FC 能按期吗」「Santos 里程碑就绪度」</span>
+    </div>
+
+    <div id="content" style="display:none">
+        <div class="hero">
+            <div>
+                <div class="count"><span id="daysLeft">—</span><small>天</small></div>
+                <div class="muted" id="workdays">工作日 —</div>
+            </div>
+            <div class="mid">
+                <div class="title" id="title">—</div>
+                <div class="meta" id="meta">—</div>
+            </div>
+            <div><span class="pill" id="riskPill">—</span></div>
+        </div>
+
+        <div class="kpis" id="kpis"></div>
+
+        <div class="grid2">
+            <div class="panel bad"><h2>判定依据</h2><ul id="reasons"></ul></div>
+            <div class="panel warn"><h2>建议动作</h2><ul id="checklist"></ul></div>
+        </div>
+
+        <div class="panel changes">
+            <h2>阶段节点</h2>
+            <div class="steps" id="steps"></div>
+        </div>
+
+        <div class="grid2">
+            <div class="panel bad"><h2>必须清零的 Blocker / Critical（前 10）</h2><div id="blockers"></div></div>
+            <div>
+                <div class="panel" style="margin-bottom:12px"><h2>BC 集中模块 Top 5</h2><div id="bcModules"></div></div>
+                <div class="panel"><h2>速率外推</h2><div id="forecast" class="muted"></div></div>
+            </div>
+        </div>
+
+        <div class="notice">
+            <h2 style="margin:0 0 10px;font-size:13.5px">发送就绪度邮件（本机 Outlook，自动抄送自己）</h2>
+            <div class="bar" style="margin-top:0">
+                <input type="text" id="recipient" placeholder="收件人：姓名或邮箱，如 丰华 / 姓名或完整邮箱地址">
+                <button class="b" id="btnCopy">复制正文</button>
+                <button class="b primary" id="btnSend">发送邮件</button>
+            </div>
+            <textarea id="mailBody" placeholder="点击「计算就绪度」后这里会填入邮件正文"></textarea>
+        </div>
+    </div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function toast(m){var t=document.getElementById('toast');t.textContent=m;t.classList.add('show');setTimeout(function(){t.classList.remove('show');},2000);}
+var LAST=null;
+function render(d){
+    LAST=d;
+    document.getElementById('content').style.display='block';
+    var pr=d.primary||{}, m=d.metrics||{};
+    document.getElementById('daysLeft').textContent=(pr.days_left!=null?pr.days_left:'—');
+    document.getElementById('workdays').textContent='工作日 '+(pr.workdays!=null?pr.workdays:'—');
+    document.getElementById('title').textContent=(d.scope||'')+' · '+(pr.name||'—')+'（'+(pr.date||'未排期')+'）';
+    var age=(m.age_hours!=null)?(' · 快照 '+ (m.snapshot_generated_at||'—') +'（'+Number(m.age_hours).toFixed(1)+'h 前）'):'';
+    document.getElementById('meta').textContent='计划：'+(d.plan_name||'—')+' · 状态 '+(pr.status_cn||'—')+' · 风险等级 '+d.risk_label+age;
+    var pill=document.getElementById('riskPill');pill.className='pill '+(d.risk_level||'unknown');pill.textContent=d.risk_label;
+    function kpi(cls,lab,val,hint){return '<div class="kpi '+cls+'"><div class="lab">'+lab+'</div><div class="val">'+val+'</div><div class="hint">'+hint+'</div></div>';}
+    document.getElementById('kpis').innerHTML=
+        kpi(m.bc>0?'bad':'good','Blocker / Critical',m.bc!=null?m.bc:'—','B '+(m.blocker||0)+' / C '+(m.critical||0))+
+        kpi('','未解决 CR',m.unresolved!=null?m.unresolved:'—',m.needed_per_workday!=null?('需 '+m.needed_per_workday+' 条/工作日'):'—')+
+        kpi(m.fail_modules>0?'warn':'good','FAIL 模块',(m.fail_modules!=null?m.fail_modules+'/'+(m.modules||0):'—'),'通过 '+((m.modules||0)-(m.fail_modules||0))+' 个')+
+        kpi((m.health_score!=null&&m.health_score<50)?'bad':'','健康分',m.health_score!=null?m.health_score:'—','快照 '+(m.snapshot_generated_at||'—'))+
+        kpi('','BC 需关闭速度',(m.bc_needed_per_workday!=null?m.bc_needed_per_workday+'/天':'—'),'按剩余工作日线性') ;
+    document.getElementById('reasons').innerHTML=(d.reasons||[]).map(function(x){return '<li>'+esc(x)+'</li>';}).join('')||'<li>—</li>';
+    document.getElementById('checklist').innerHTML=(d.checklist||[]).map(function(x){return '<li>'+esc(x)+'</li>';}).join('')||'<li>—</li>';
+    document.getElementById('steps').innerHTML=(d.phase_milestones||[]).map(function(x){
+        var cls='step'+(x.is_primary?' cur':'')+((x.status==='done'||x.status==='completed')?' done':'');
+        var dl=x.days_left;var dtxt=(dl==null||x.status==='done')?'—':(dl===0?'今天':(dl<0?('逾期'+Math.abs(dl)+'天'):(dl+'天后')));
+        return '<div class="'+cls+'"><div class="n">'+esc(x.name)+'</div><div class="d">'+esc(x.date||'—')+'</div><div class="s">'+esc(x.status_cn)+' · '+dtxt+'</div></div>';
+    }).join('');
+    var bs=d.blockers||[];var bh='';
+    if(bs.length){bh='<table><thead><tr><th>CR</th><th>严重度</th><th>状态</th><th>模块</th><th>标题</th></tr></thead><tbody>'+
+        bs.slice(0,10).map(function(b){return '<tr><td>'+esc(b.id)+'</td><td class="sev-'+esc(b.severity)+'">'+esc(b.severity_cn)+'</td><td>'+esc(b.status)+'</td><td>'+esc(b.module)+'</td><td>'+esc(b.title)+'</td></tr>';}).join('')+
+        '</tbody></table>';}else{bh='<div class="muted">没有未解决的 Blocker / Critical</div>';}
+    document.getElementById('blockers').innerHTML=bh;
+    var bm=d.bc_by_module||[];var mh='';
+    if(bm.length){mh='<table><thead><tr><th>模块</th><th>BC</th><th>未解决</th><th>FAIL</th></tr></thead><tbody>'+
+        bm.slice(0,5).map(function(x){return '<tr><td>'+esc(x.module)+'</td><td>'+x.bc+'</td><td>'+x.unresolved+'</td><td>'+(x.fail?'FAIL':'—')+'</td></tr>';}).join('')+'</tbody></table>';}
+    else{mh='<div class="muted">暂无 BC 模块数据</div>';}
+    document.getElementById('bcModules').innerHTML=mh;
+    var fc=d.forecast||{};document.getElementById('forecast').textContent=fc.text||'样本不足，未做速率外推';
+    document.getElementById('mailBody').value=d.markdown||'';
+}
+function gen(){
+    var btn=document.getElementById('btnGen');var old=btn.textContent;btn.disabled=true;btn.textContent='计算中…';
+    fetch('/api/milestone-ready',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project:document.getElementById('projectInput').value.trim(),milestone:document.getElementById('milestoneInput').value.trim()})})
+        .then(function(r){return r.json();})
+        .then(function(d){if(d.status!=='success'){toast(d.error||'计算失败');return;}render(d);toast('已计算 '+(d.primary&&d.primary.name||'就绪度'));})
+        .catch(function(e){toast('请求失败: '+e.message);})
+        .finally(function(){btn.disabled=false;btn.textContent=old;});
+}
+document.getElementById('btnGen').onclick=gen;
+document.getElementById('projectInput').addEventListener('keydown',function(e){if(e.key==='Enter')gen();});
+document.getElementById('btnCopy').onclick=function(){
+    var ta=document.getElementById('mailBody');ta.select();
+    try{navigator.clipboard.writeText(ta.value);toast('已复制正文');}catch(e){document.execCommand('copy');toast('已复制正文');}
+};
+document.getElementById('btnSend').onclick=function(){
+    var to=document.getElementById('recipient').value.trim();
+    var body=document.getElementById('mailBody').value.trim();
+    if(!to){toast('请先填写收件人（姓名或邮箱）');return;}
+    if(!LAST){toast('请先计算就绪度');return;}
+    var pr=LAST.primary||{};
+    var subject='[里程碑就绪度] '+LAST.scope+' '+pr.name+'（'+pr.date+'）— '+LAST.risk_label;
+    var btn=this;btn.disabled=true;var old=btn.textContent;btn.textContent='发送中…';
+    fetch('/api/email/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({to:to,subject:subject,body:body})})
+        .then(function(r){return r.json();})
+        .then(function(d){if(d.status==='success'){toast('已通过本机 Outlook 发送（已抄送自己）');}else{toast(d.error||'发送失败');}})
+        .catch(function(e){toast('发送失败: '+e.message);})
+        .finally(function(){btn.disabled=false;btn.textContent=old;});
+};
+if(document.getElementById('projectInput').value.trim()){gen();}
+</script>
+</body>
+</html>

@@ -639,10 +639,57 @@ def _route_plan_diff(ctx):
     return {'answer': '\n'.join(lines), 'contexts': []}
 
 
+def _route_milestone_ready(ctx):
+    """v13.9.0 里程碑就绪度：计划库主里程碑倒计时 + BC 缺口 + 速率外推。"""
+    if ctx['doc_filter']:
+        return None
+    q = ctx['question'] or ''
+    low = q.lower()
+    triggers = ('就绪度', '里程碑就绪', 'milestone ready', '能按期', '能否按期',
+                '来得及', '按期吗', '能按时', '倒计时')
+    related = any(k in low for k in ('里程碑', 'mr1', 'mr0', 'mr2'))
+    ask_days = any(k in q for k in ('还剩', '剩多少天', '几天', '多久', '距离', '还有多少天'))
+    if not (any(k in q for k in triggers) or (related and ask_days)):
+        return None
+    project = ''
+    for kw in ('santos', 'arceau', 'pasha', 'atlas', 'harmony', 'andes'):
+        if kw in low:
+            project = kw
+            break
+    milestone = ''
+    import re as _re
+    m = _re.search(r'\b(MR\d\s*(?:start|FC|DF|CF|RRR)?)\b', q, _re.IGNORECASE)
+    if m:
+        milestone = m.group(1).strip()
+    from services import milestone_ready
+    data = milestone_ready.build_readiness(project=project, user_id=ctx['user_id'], milestone=milestone)
+    ans = data['markdown']
+    if data.get('primary'):
+        ans += '\n（页面 /milestone-ready 可查看卡片并发送就绪度邮件）'
+    return {'answer': ans, 'contexts': []}
+
+
+def _route_inbox_brief(ctx):
+    """v13.9.0 收件箱简报：本机 Outlook 未读邮件 → 需回复/待办/知会分类摘要。"""
+    if ctx['doc_filter']:
+        return None
+    q = ctx['question'] or ''
+    low = q.lower()
+    if not any(k in q for k in ('收件箱', '未读邮件', '邮件简报', '未读的邮件')) and 'inbox' not in low:
+        return None
+    if any(k in q for k in ('发邮件', '发送', '发给', '转发', '回复邮件', '清空', '标记')):
+        return None
+    from services import inbox_brief
+    data = inbox_brief.build_inbox_brief(user_id=ctx['user_id'])
+    return {'answer': data['markdown'], 'contexts': []}
+
+
 _DETERMINISTIC_ROUTES = (
     ('one_pager', _route_one_pager),
     ('cr_approval', _route_cr_approval),
     ('plan_diff', _route_plan_diff),
+    ('milestone_ready', _route_milestone_ready),
+    ('inbox_brief', _route_inbox_brief),
     ('brief', _route_brief),
     ('action_items', _route_action_items),
     ('all_projects', _route_all_projects),

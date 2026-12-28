@@ -1340,6 +1340,21 @@ def create_plans_blueprint():
         d = plan_diff.latest_diff(plan_id, user['id'], plan_name=plan.get('projectName') or '')
         return jsonify({'status': 'success', 'diff': d})
 
+    @bp.route('/api/plans/<plan_id>/change-notice', methods=['GET'])
+    def api_plan_change_notice(plan_id):
+        """v13.9.0 计划变更通知草稿：最新一版 vs 上一版 → 可直接发送的邮件主题与正文。"""
+        user = _user()
+        if not user:
+            return jsonify({'status': 'error', 'error': '请先登录'}), 401
+        plan = get_plan(user['id'], plan_id)
+        if not plan:
+            return jsonify({'status': 'error', 'error': '计划不存在'}), 404
+        from services import plan_diff
+        notice = plan_diff.build_change_notice(
+            plan_id, user['id'], plan_name=plan.get('projectName') or plan.get('name') or '',
+            recipient=(request.args.get('recipient') or '').strip())
+        return jsonify({'status': 'success', **notice})
+
     @bp.route('/api/plan-changes', methods=['GET'])
     def api_plan_changes():
         """最近 N 天计划库变更汇总（早报 / 页面共用）。"""

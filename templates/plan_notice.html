@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>计划变更通知 - {{ APP_VERSION }}</title>
+    {% include '_navbar.html' %}
+    <style>
+        :root {
+            --bg-page: var(--pt-bg-page, #0b0d14);
+            --bg-card: var(--pt-bg-card, #11141c);
+            --bg-raised: var(--pt-bg-raised, #1a1e28);
+            --text-1: var(--pt-text-1, #eef0f5);
+            --text-2: var(--pt-text-2, #a3a9b8);
+            --text-3: var(--pt-text-3, #7a8296);
+            --hair: var(--pt-hairline, rgba(238, 240, 245, 0.08));
+            --accent: #8b6cff;
+            --positive: #5bd6a0;
+            --negative: #ff6b81;
+            --warning: #f2b55e;
+            --radius: 14px;
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: var(--bg-page); color: var(--text-1);
+            font-family: var(--pt-font-ui, 'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif);
+            font-size: 14px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+        .wrap { max-width: 1000px; margin: 0 auto; padding: 26px 28px 64px; }
+        header.top { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap;
+            padding-bottom: 16px; border-bottom: 1px solid var(--hair); }
+        header.top h1 { margin: 0; font-size: 23px; font-weight: 600; letter-spacing: -0.3px; }
+        header.top .sub { margin: 6px 0 0; color: var(--text-2); font-size: 13px; }
+        .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 16px; }
+        select, input[type=text] { background: var(--bg-raised); border: 1px solid var(--hair); border-radius: 9px;
+            color: var(--text-1); padding: 8px 11px; font-size: 13px; outline: none; font-family: inherit; min-width: 220px; }
+        select:focus, input[type=text]:focus { border-color: var(--accent); }
+        button.b { background: var(--bg-raised); color: var(--text-1); border: 1px solid var(--hair);
+            border-radius: 9px; padding: 7px 14px; font-size: 13px; cursor: pointer; font-family: inherit; transition: .16s; }
+        button.b:hover { border-color: rgba(139,108,255,.6); background: #1f2432; }
+        button.b.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+        button.b:disabled { opacity: .5; cursor: default; }
+        .card { background: var(--bg-card); border: 1px solid var(--hair); border-radius: var(--radius); padding: 14px 16px; margin-top: 16px; }
+        .card h2 { margin: 0 0 10px; font-size: 13.5px; font-weight: 600; }
+        input.full, textarea { width: 100%; }
+        textarea { min-height: 360px; background: var(--bg-raised); color: var(--text-1); border: 1px solid var(--hair);
+            border-radius: 10px; padding: 12px 14px; font-family: Consolas, 'Microsoft YaHei', monospace; font-size: 12.8px;
+            line-height: 1.65; resize: vertical; box-sizing: border-box; }
+        .row { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+        .row label { color: var(--text-2); font-size: 12.5px; min-width: 62px; }
+        .row input { flex: 1; min-width: 260px; }
+        .msg { margin-top: 12px; color: var(--text-2); font-size: 13px; }
+        .msg.warn { color: var(--warning); }
+        .toast { position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%) translateY(20px);
+            background: #222838; color: #eef0f5; border: 1px solid rgba(139,108,255,.4); border-radius: 10px;
+            padding: 9px 16px; font-size: 13px; opacity: 0; transition: .25s; z-index: 1200; pointer-events: none; }
+        .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+        .muted { color: var(--text-3); font-size: 12px; }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <header class="top">
+        <div>
+            <h1>计划变更通知</h1>
+            <p class="sub">读取计划库最新两次保存的 Diff → 生成可直接发送的变更通知邮件（本机 Outlook，自动抄送自己）</p>
+        </div>
+        <div class="bar" style="margin-top:0">
+            <a href="/plan-generator" style="color:var(--text-2);font-size:13px;text-decoration:none">计划库</a>
+            <a href="/milestone-ready" style="color:var(--text-2);font-size:13px;text-decoration:none">里程碑就绪度</a>
+            <a href="/one-pager" style="color:var(--text-2);font-size:13px;text-decoration:none">一页纸汇报</a>
+        </div>
+    </header>
+
+    <div class="bar">
+        <select id="planSel"></select>
+        <button class="b primary" id="btnGen">生成变更通知</button>
+        <span class="muted">没有变更时会提示无需发送</span>
+    </div>
+
+    <div class="card" id="editor" style="display:none">
+        <div class="row"><label>收件人</label><input type="text" id="recipient" placeholder="姓名或邮箱，如 丰华 / yangfh@motorola.com（多个用逗号分隔）"></div>
+        <div class="row"><label>主题</label><input type="text" id="subject" class="full"></div>
+        <textarea id="body"></textarea>
+        <div class="bar">
+            <button class="b" id="btnCopy">复制正文</button>
+            <button class="b primary" id="btnSend">通过本机 Outlook 发送</button>
+            <span class="muted">发送时会自动抄送你自己</span>
+        </div>
+    </div>
+    <div class="msg warn" id="msg"></div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function toast(m){var t=document.getElementById('toast');t.textContent=m;t.classList.add('show');setTimeout(function(){t.classList.remove('show');},2000);}
+var CURRENT=null;
+function loadPlans(){
+    fetch('/api/plans').then(function(r){return r.json();}).then(function(d){
+        var arr=(d.plans||d.data||d.items||[]);
+        var sel=document.getElementById('planSel');
+        sel.innerHTML=arr.map(function(p){return '<option value="'+esc(p.id)+'">'+esc(p.projectName||p.name||p.id)+'</option>';}).join('');
+        var want='{{ plan_id }}';
+        if(want){sel.value=want;}
+        if(arr.length){gen();}else{document.getElementById('msg').textContent='计划库里还没有计划。';}
+    }).catch(function(e){document.getElementById('msg').textContent='读取计划失败: '+e.message;});
+}
+function gen(){
+    var pid=document.getElementById('planSel').value;if(!pid)return;
+    var btn=document.getElementById('btnGen');var old=btn.textContent;btn.disabled=true;btn.textContent='生成中…';
+    document.getElementById('msg').textContent='';
+    fetch('/api/plans/'+encodeURIComponent(pid)+'/change-notice')
+        .then(function(r){return r.json();})
+        .then(function(d){
+            if(d.status!=='success'){toast(d.error||'生成失败');return;}
+            CURRENT=d;
+            if(!d.has_changes){
+                document.getElementById('editor').style.display='none';
+                document.getElementById('msg').textContent=(d.message||'最近两次保存内容一致，没有节点变化')+'，暂不需要发送变更通知。';
+                return;
+            }
+            document.getElementById('editor').style.display='block';
+            document.getElementById('subject').value=d.subject||'';
+            document.getElementById('body').value=d.markdown||'';
+            toast('已生成变更通知草稿');
+        })
+        .catch(function(e){toast('请求失败: '+e.message);})
+        .finally(function(){btn.disabled=false;btn.textContent=old;});
+}
+document.getElementById('btnGen').onclick=gen;
+document.getElementById('planSel').onchange=gen;
+document.getElementById('btnCopy').onclick=function(){
+    var ta=document.getElementById('body');ta.select();
+    try{navigator.clipboard.writeText(ta.value);toast('已复制正文');}catch(e){document.execCommand('copy');toast('已复制正文');}
+};
+document.getElementById('btnSend').onclick=function(){
+    var to=document.getElementById('recipient').value.trim();
+    var subject=document.getElementById('subject').value.trim();
+    var body=document.getElementById('body').value.trim();
+    if(!to){toast('请先填写收件人');return;}
+    if(!subject||!body){toast('主题或正文为空');return;}
+    var btn=this;btn.disabled=true;var old=btn.textContent;btn.textContent='发送中…';
+    fetch('/api/email/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({to:to,subject:subject,body:body})})
+        .then(function(r){return r.json();})
+        .then(function(d){if(d.status==='success'){toast('已通过本机 Outlook 发送（已抄送自己）');}else{toast(d.error||'发送失败');}})
+        .catch(function(e){toast('发送失败: '+e.message);})
+        .finally(function(){btn.disabled=false;btn.textContent=old;});
+};
+loadPlans();
+</script>
+</body>
+</html>

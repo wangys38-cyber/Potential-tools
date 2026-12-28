@@ -118,8 +118,11 @@ def test_weekly_report_aligns_metrics_and_gate():
     # 累计关闭率和当期未解决率必须分开写，不再用一个「解决率」冒充两者
     assert "累计关闭率" in md and "未解决率（当期）" in md
     assert "| 解决率 |" not in md
-    # 计划库 gate 进入周报，且给出保护该 gate 的关闭节奏
-    assert "下一 Gate" in md and "MR0 FC" in md
+    # 计划库 gate 进入周报，且给出保护该 gate 的关闭节奏（Gate 名取自计划库当前主里程碑）
+    from services.plan_schedule import get_plan_schedule
+    sched = get_plan_schedule("Santos", project_key="EKSANTOS")
+    assert sched
+    assert "下一 Gate" in md and sched["primary"]["name"] in md
     assert "Gate Burn-down" in md
     # 占比低于 30% 时不能报成 100%（布尔误判回归）
     assert "100.0%" not in md, "FAIL/未解决占比被算成 100%"

@@ -177,12 +177,18 @@ def _launch_outlook():
 
 
 def _outlook_running():
-    """经典 Outlook 进程是否还活着（tasklist 查，不依赖 psutil）。"""
+    """经典 Outlook 进程是否还活着（优先 psutil 毫秒级，兜底 tasklist）。"""
+    try:
+        import psutil
+        return any('outlook' in str(p.info.get('name') or '').lower()
+                   for p in psutil.process_iter(['name']))
+    except Exception as e:
+        logger.debug('psutil 检测 Outlook 进程失败，改用 tasklist: %s', e)
     try:
         import subprocess
         tasklist = os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'System32', 'tasklist.exe')
         out = subprocess.run([tasklist, '/FI', 'IMAGENAME eq OUTLOOK.EXE', '/NH'],
-                             capture_output=True, text=True, timeout=8,
+                             capture_output=True, text=True, errors='ignore', timeout=5,
                              creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0)).stdout or ''
         return 'OUTLOOK.EXE' in out.upper()
     except Exception:

@@ -413,3 +413,95 @@ def format_changes_markdown(changes: List[Dict[str, Any]], limit: int = 8) -> st
             head += f" ⚠️ {c['impact']}"
         lines.append(head)
     return '\n'.join(lines)
+
+
+def _notice_row(c: Dict[str, Any]) -> str:
+    """节点变更 → 通知邮件表格的一行。"""
+    name = str(c.get('name') or '').replace('|', '/')
+    flags = set(c.get('fields') or [])
+    old_date = c.get('old_date') or '—'
+    new_date = c.get('new_date') or '—'
+    if 'date' in flags:
+        delta = c.get('delta_days')
+        adj = '（不变）' if delta == 0 else (f'（{delta:+d} 天）' if isinstance(delta, int) else '（改期）')
+        date_txt = f"{old_date} → {new_date}{adj}"
+    else:
+        date_txt = new_date
+    if 'status' in flags:
+        st = f"{_status_cn(c.get('old_status'))} → {_status_cn(c.get('new_status'))}"
+    else:
+        st = _status_cn(c.get('new_status'))
+    if 'cwvDate' in flags and 'date' not in flags:
+        date_txt = f"CWV {c.get('old_date') or '—'} → {c.get('new_date') or '—'}"
+    return f"| {name} | {date_txt} | {st} |"
+
+
+def _status_cn(s: Any) -> str:
+    v = str(s or '').strip()
+    low = v.lower()
+    return {'pending': '未开始', 'in-progress': '进行中', 'done': '已完成',
+            'completed': '已完成', 'todo': '未开始', 'not-started': '未开始'}.get(low, v or '—')
+
+
+def build_change_notice(plan_id: str, user_id: int = 1, diff: Optional[Dict[str, Any]] = None,
+                        plan_name: str = '', recipient: str = '', sender: str = '') -> Dict[str, Any]:
+    """把最新一版计划变更生成可直接发送的「计划变更通知」邮件草稿（不发送）。"""
+    uid = int(user_id)
+    d = diff if isinstance(diff, dict) else latest_diff(plan_id, uid, plan_name=plan_name)
+    name = plan_name or d.get('plan_name') or plan_id
+    subject = f"[计划变更通知] {name} 计划调整"
+    if d.get('cur_saved_at'):
+        subject += f"（{str(d['cur_saved_at'])[:16]}）"
+    base = {
+        'plan_id': plan_id, 'plan_name': name, 'has_changes': bool(d.get('has_changes')),
+        'subject': subject, 'recipient': recipient, 'sender': sender,
+        'diff': d, 'markdown': '',
+    }
+    if not d.get('has_changes'):
+        msg = d.get('message') or '最近两次保存内容一致，没有节点变化'
+        base['message'] = msg
+        base['markdown'] = f"{msg}，暂不需要发送变更通知。"
+        return base
+
+    changed = d.get('changed') or []
+    added = d.get('added') or []
+    removed = d.get('removed') or []
+    downstream = d.get('downstream') or []
+    lines: List[str] = []
+    lines.append('各位好，')
+    lines.append('')
+    when = str(d.get('cur_saved_at') or '')[:16]
+    prev = str(d.get('prev_saved_at') or '')[:16]
+    lines.append(f"「{name}」计划已于 {when} 更新（上一版 {prev}），请按最新计划核对本模块排期与资源。")
+    lines.append('')
+    lines.append('## 变更摘要')
+    lines.append(d.get('summary') or '（见下方明细）')
+    lines.append('')
+    if changed:
+        lines.append('## 节点变更明细')
+        lines.append('| 节点 | 日期 / 调整 | 状态 |')
+        lines.append('|---|---|---|')
+        lines += [_notice_row(c) for c in changed]
+        lines.append('')
+    if added:
+        lines.append('## 新增节点')
+        lines += [f"- {x.get('name')}（{x.get('date') or '未排期'}）" for x in added]
+        lines.append('')
+    if removed:
+        lines.append('## 删除节点')
+        lines += [f"- {x.get('name')}（原 {x.get('date') or '未排期'}）" for x in removed]
+        lines.append('')
+    if downstream:
+        lines.append('## 下游未同步节点（请核对）')
+        lines += [f"- {x.get('node')}（{x.get('date')}）排在 {x.get('after')} 之后，日期尚未同步调整" for x in downstream]
+        lines.append('')
+    if d.get('impact'):
+        lines.append('## 影响提示')
+        lines.append(f"- {d['impact']}")
+        lines.append('')
+    lines.append('请各模块负责人按新日期确认影响并反馈；如排期或资源有冲突，请尽快回复本邮件。')
+    lines.append('')
+    lines.append('谢谢。')
+    body = '\n'.join(lines).strip() + '\n'
+    base['markdown'] = body
+    return base

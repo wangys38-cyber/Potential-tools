@@ -1,5 +1,29 @@
 # Potential-tools 更新日志
 
+## v13.9.0 (2026-12-28)
+
+### 个人效率第三批：里程碑就绪度（MR1 倒计时）+ 收件箱简报 + 计划变更通知
+
+- **里程碑就绪度（`services/milestone_ready.py` + `routes/productivity.py` + `templates/milestone_ready.html`，页面 `/milestone-ready`，API `GET/POST /api/milestone-ready`）**：以计划库当前主里程碑为靶心（Santos 自动取 `Santos MR1 plan` 的 MR1 FC → 2027-01-07），把项目快照与 Gate 速率外推合成一张就绪度卡片：
+  - 倒计时：自然日 10 天 / 工作日 7 天（扣周末 + 2027-01-01 元旦）；数据快照时间与新鲜度；
+  - 风险等级（高 / 中 / 低）+ 判定依据：剩余 ≤10 个工作日且 Blocker/Critical>0 判高风险；Blocker 未清零、FAIL 模块、速率外推 slip/impossible 均给出原因；
+  - 指标缺口：未解决 CR 314（Major 256 / Critical 48 / Blocker 7 / Minor 3）、BC 55、FAIL 模块 21/96、健康分 44，以及「每工作日需净关闭 44.9 条 CR / 7.9 条 BC」；
+  - 必须清零清单：未解决 Blocker 全列 + Critical 按模块排前 10（CR 单号 / 严重度 / 状态 / 模块 / 标题）；BC 集中模块 Top 5（Apps - iOS 10、FW_蓝牙电话_Call 10、Apps - Companion - Watch 6 …）；
+  - 阶段节点条（MR1 start 已完成 → MR1 FC → DF → CF → RRR）与建议动作（DF 紧随 FC 仅 1 天需并行准备、BC 集中模块拉齐 owner 等）；
+  - 问「MR1 FC 能按期吗」「距离 MR1 FC 还有多少天」即使不带项目名也会按里程碑名匹配到 `Santos MR1 plan`；页面一键复制正文 / 通过本机 Outlook 发送就绪度邮件（自动抄送自己）
+- **收件箱智能简报（`services/inbox_brief.py` + 页面 `/inbox-brief`，API `GET/POST /api/inbox-brief`、`POST /api/inbox-brief/to-action`、`POST /api/inbox-brief/read`）**：
+  - 只读取本机 Outlook 未读邮件（不自动改已读），按规则分为「需回复 / 待办 / 知会」三类，识别项目标签（Santos / Arceau Lite / Pasha / MR1 / NFC / Qira / ODM / OTA / iOS …）与截止提示（12月30日 / 明天 / EOD）；
+  - 摘要去掉引用历史与 URL、截断 120 字，每条给出建议动作；Outlook 未运行时明确提示原因不抛异常；
+  - Outlook 进程检测优先用 psutil（~0.1s），不可用时由 3.1s 降到 0.14s；
+  - 页面支持逐封「+ 转行动项」（写入行动项看板，来源 inbox，带发件人 / 项目 / 截止日期）与「标记已读」（用户点击才执行）
+- **计划变更通知（`services/plan_diff.py::build_change_notice` + `routes/plans.py` `GET /api/plans/<id>/change-notice` + 页面 `/plan-notice`）**：
+  - 读取最新两次保存的 Diff，生成主题 `[计划变更通知] <计划名> 计划调整（时间）` 与完整邮件正文：变更摘要、节点变更明细表（原日期 → 新日期（±N 天）/ 状态变化）、新增 / 删除节点、下游未同步节点、影响提示（CF / Launch / 下游节点）；
+  - 最近两次保存一致时明确提示「暂不需要发送变更通知」；页面可编辑主题正文、复制、通过本机 Outlook 发送（自动抄送自己）
+- **早报/会前简报增强（`services/morning_brief.py`）**：新增「🎯 主里程碑」倒计时行——计划库当前主里程碑即使超出 7 天窗口也前置提示（如 Santos MR1 plan · MR1 FC 2027-01-07，还有 10 天 / 7 个工作日），`build_brief` 返回 `primary_milestones`
+- **智能体确定性路由 + 上下文守卫**：新增「里程碑就绪度 / 能按期吗 / 距离 MR1 FC 还有多少天」「收件箱简报 / 未读邮件」毫秒级路由（发邮件/转发类问法不劫持到收件箱简报）；`conversation.py` 守卫扩展这些关键词；首页命令面板新增 3 个入口
+- **测试**：新增 `tests/test_v139.py`（11 条：工作日计算扣周末与元旦、就绪度高/低风险与无计划降级、无项目名按里程碑匹配计划、BC 严重度排序与已完成节点不显示逾期、相邻节点并行准备提示、主里程碑倒计时与早报文本、邮件三类分类/项目标签/截止识别、注入邮件简报 Markdown 与不可用/空收件箱、RE/FW 前缀清理、变更通知有/无变更、确定性路由与项目不劫持、上下文守卫不串项目）；修正 `test_plan_schedule.py`、`test_report_metrics.py` 两处写死 `MR0 FC` 的旧断言为按计划库当前主里程碑校验（MR1 计划入库后主里程碑已切到 MR1 FC）；全量 `pytest tests` 通过
+- **实测（v13.9.0 服务）**：`/health` version 13.9.0、boot 4.2–4.7s、内存 32.8–45.5MB；`/milestone-ready`、`/inbox-brief`、`/plan-notice` 页面 200（135ms / 20ms / 18ms）；`GET /api/milestone-ready?project=Santos` 0.20s（MR1 FC / 2027-01-07 / 10 天 / 7 个工作日 / 高风险 / BC 55 / 未解决 314 / Blocker 清单 55 条）；`ask-stream`：「MR1 FC 能按期吗」0.16s、「距离 MR1 FC 还有多少天」0.15s，均命中 Santos MR1 FC；「收件箱简报」Outlook 未运行时 0.14s 内明确返回「Outlook 未运行：打开桌面版 Outlook 后刷新即可读取未读邮件」；`GET /api/brief?scope=Santos` 0.17s，首段出现「🎯 主里程碑：Santos MR1 plan · MR1 FC（2027-01-07，还有 10 天 / 7 个工作日）」；`GET /api/plans/pl_d514910dc2/change-notice` 服务层验证生成 MR1 FC 状态变更通知；快评测 5/5 通过（0.5s）
+
 ## v13.8.0 (2026-12-28)
 
 ### 个人效率第二批：计划变更 Diff + CR 审批助手（中英） + 一页纸高管汇报 + 中英双语邮件

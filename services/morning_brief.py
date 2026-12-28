@@ -126,6 +126,37 @@ def collect_milestones(plans: List[Dict[str, Any]], today: date,
     return out
 
 
+def collect_primary_milestones(plans: List[Dict[str, Any]], today: date,
+                               existing: Optional[List[Dict[str, Any]]] = None) -> List[Dict[str, Any]]:
+    """v13.9.0：每个计划当前的主里程碑倒计时（即使超出 ahead_days 窗口也前置提示）。"""
+    from services import plan_schedule
+    from services.milestone_ready import working_days_between
+    seen = {(str(m.get('plan') or ''), str(m.get('node') or '')) for m in (existing or [])}
+    out: List[Dict[str, Any]] = []
+    for plan in plans or []:
+        plan_name = str(plan.get('projectName') or plan.get('name') or '未命名计划')
+        try:
+            sched = plan_schedule.build_schedule(plan.get('nodes') or [], today=today)
+        except Exception as exc:
+            logger.debug('早报读取主里程碑失败: %s', exc)
+            continue
+        if not sched or not sched.get('primary'):
+            continue
+        p = sched['primary']
+        d = p.get('date')
+        if not d or d < today:
+            continue
+        nm = str(p.get('name') or '')
+        if (plan_name, nm) in seen:
+            continue
+        out.append({
+            'plan': plan_name, 'node': nm, 'date': d.strftime('%Y-%m-%d'),
+            'days_left': (d - today).days, 'workdays': working_days_between(today, d),
+        })
+    out.sort(key=lambda x: (x['date'], x['plan'], x['node']))
+    return out
+
+
 def _milestone_line(m: Dict[str, Any]) -> str:
     dl = m['days_left']
     if dl < 0:
@@ -195,6 +226,7 @@ def build_brief(user_id: int = 1, today: Any = None, ahead_days: int = 7,
     projects_scope = _pick_projects_by_scope(all_projects, scope)
 
     milestones = collect_milestones(plans_scope, t, past_days=7, ahead_days=ahead_days)
+    primary_ms = collect_primary_milestones(plans_scope, t, existing=milestones)
     act_summary = ai_svc.summary(user_id, days=3, today=t)
     plan_changes: List[Dict[str, Any]] = []
     try:
@@ -214,6 +246,9 @@ def build_brief(user_id: int = 1, today: Any = None, ahead_days: int = 7,
 
     # 一、里程碑
     lines.append(f'## 一、里程碑（近 7 天逾期 / 未来 {ahead_days} 天到期）')
+    for pm in primary_ms[:5]:
+        lines.append(f"- 🎯 主里程碑：**{pm['plan']}** · {pm['node']}（{pm['date']}，还有 "
+                     f"{pm['days_left']} 天 / {pm['workdays']} 个工作日）")
     if milestones:
         lines += [_milestone_line(m) for m in milestones[:15]]
         if len(milestones) > 15:
@@ -261,6 +296,7 @@ def build_brief(user_id: int = 1, today: Any = None, ahead_days: int = 7,
         'weekday': _WEEKDAYS[t.weekday()],
         'scope': scope,
         'milestones': milestones,
+        'primary_milestones': primary_ms,
         'actions': {
             'overdue': overdue, 'due_soon': due_soon,
             'open_no_due': act_summary['open_no_due'], 'open': act_summary['open'],
