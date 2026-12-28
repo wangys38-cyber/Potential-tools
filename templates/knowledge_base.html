@@ -2348,6 +2348,13 @@ async function confirmAgentAction(btn, approved) {
         const data = await res.json().catch(function() { return {}; });
         if (res.ok && data.status === 'success') {
             card.classList.add(approved ? 'ok' : 'cancel');
+            if (data.persisted) {
+                // v13.6.0 确认卡片持久化：服务重启后原 SSE 通道已断，结果由确认接口直接带回，追加成一条回答
+                const txt = (data.result || '').trim() || (approved ? '已确认，但没有返回执行结果' : '已取消');
+                if (state) state.textContent = approved ? (data.executed ? '已确认并执行' : '已处理') : '已取消';
+                addMessage('ai', (approved && data.executed ? '（服务重启后补执行）\n' : '') + txt, []);
+                return;
+            }
             if (state) state.textContent = approved ? '已确认，正在执行…' : '已取消';
             const msg = card.closest('.kb-msg');
             const st = msg && msg.querySelector('.kb-loading-status span:last-child');

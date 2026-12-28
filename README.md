@@ -4,7 +4,7 @@
 
 覆盖 CR 缺陷分析、项目状态日报、智能知识库、研发智能体、计划与测试报告、邮件与会议纪要等 20+ 工具页。
 
-[![Version](https://img.shields.io/badge/version-v13.5.0-blue.svg)](https://github.com/wangys38-cyber/Potential-tools)
+[![Version](https://img.shields.io/badge/version-v13.6.0-blue.svg)](https://github.com/wangys38-cyber/Potential-tools)
 [![Python](https://img.shields.io/badge/python-3.13-green.svg)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.x-lightgrey.svg)](https://flask.palletsprojects.com/)
 [![License](https://img.shields.io/badge/license-MIT-orange.svg)](LICENSE)
@@ -330,7 +330,7 @@ Potential-tools/
 
 ```powershell
 .\venv\Scripts\python.exe scripts\run_eval.py                   # 5 个快用例（全确定性路由，约 1s）
-.\venv\Scripts\python.exe scripts\run_eval.py --include-slow    # 追加 LLM 综述慢用例
+.\venv\Scripts\python.exe scripts\run_eval.py --include-slow    # 追加 3 个慢用例：综述两段式、发邮件/计划邮件确认取消（约 70s）
 .\venv\Scripts\python.exe scripts\run_eval.py --case clarify_then_short_answer
 ```
 

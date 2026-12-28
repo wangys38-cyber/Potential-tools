@@ -63,10 +63,32 @@ cases:
         max_total_s: 8.0
 
   - id: explicit_summary_slow
-    name: 明确要「状态综述」才走流式 LLM 综述
+    name: 明确要「状态综述」才走流式 LLM 综述（两段式：先 0.1s 快照，再续流综述）
     slow: true
     turns:
       - ask: "Santos 状态综述"
-        contains: ["Santos"]
-        max_first_token_s: 45.0
+        contains: ["Santos", "---"]
+        max_first_token_s: 1.5
         max_total_s: 90.0
+
+  - id: mail_contact_confirm_cancel
+    name: 发邮件链路：通讯录解析收件人 → 确认卡片 → 自动取消（不能真发、不能回答已发送）
+    slow: true
+    turns:
+      - ask: "给丰华发一封邮件，主题是测试，正文是测试"
+        contains: ["取消"]
+        not_contains: ["已通过本机 Outlook 发送", "已发送"]
+        expect_confirm: send_email
+        max_first_token_s: 60.0
+        max_total_s: 90.0
+
+  - id: plan_mail_confirm_cancel
+    name: 计划库邮件链路：把计划发给丰华 → 确认卡片 → 自动取消（不能真发、不能回答已发送）
+    slow: true
+    turns:
+      - ask: "把 Arceau lite 的计划发给丰华"
+        contains: ["取消"]
+        not_contains: ["已通过本机 Outlook 发送", "已发送"]
+        expect_confirm: send_email
+        max_first_token_s: 60.0
+        max_total_s: 150.0

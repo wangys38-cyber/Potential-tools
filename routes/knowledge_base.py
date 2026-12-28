@@ -495,28 +495,40 @@ def _route_stability(ctx):
 
 
 def _route_status_row(ctx):
-    """单项目 CR / 状态：快照必答；明确要综述才走 LLM 综述（综述降级，v13.5.0）。"""
+    """单项目 CR / 状态：快照必答；明确要综述才走 LLM 综述（综述降级，v13.5.0）。
+
+    v13.6.0 两段式：明确要综述时先 0.1s 吐实时快照，再续流 LLM 综述 —— 首字不再等模型 20+ 秒。
+    """
     if ctx['doc_filter']:
         return None
     q = ctx['question']
     row = _status_row(q)
     if row is None:
         return None
+    snap_ans, snap_ctxs = _project_cr_answer(row)
     if kb_synthesis.wants_summary(q):
         if ctx['kb'] is None:
             return None               # 快速路径不做综述，让主链路的同一张表走流式
 
         def _gen():
+            # 第一段：实时快照（确定性，毫秒级）
+            yield {"type": "status", "stage": "live",
+                   "text": "已给出实时快照，正在串联知识库里的里程碑 / 风险 / 进展（约 20–40 秒）…"}
+            yield {"type": "token", "token": snap_ans + "\n\n---\n\n"}
+            # 第二段：LLM 综述（流式；命中缓存则秒回，数据刷新时先答上次的并在后台重算）
             for ev in kb_synthesis.synthesize_stream(ctx['kb'], q, row):
+                if isinstance(ev, dict) and ev.get('type') == 'done' and ev.get('answer'):
+                    # done.answer 是客户端最终显示口径（前端/评测以它为准）→ 把第一段快照拼回去
+                    ev = dict(ev)
+                    ev['answer'] = snap_ans + "\n\n---\n\n" + str(ev['answer'])
                 yield ev
         return {'events': _gen()}
-    answer, contexts = _project_cr_answer(row)
     if kb_synthesis.is_summary_question(q):
         # 「状态 / 最近 / 怎么样」这类宽泛问法：先 0.1s 给实时快照，想串知识库里程碑 / 风险再明说要综述
         name = row.get('project') or row.get('key') or '该项目'
-        answer += ('\n\n（以上是实时快照；想让我把知识库里的里程碑 / 风险 / 进展也串起来，'
-                   '说「%s 状态综述」即可。）' % name)
-    return {'answer': answer, 'contexts': contexts}
+        snap_ans += ('\n\n（以上是实时快照；想让我把知识库里的里程碑 / 风险 / 进展也串起来，'
+                     '说「%s 状态综述」即可。）' % name)
+    return {'answer': snap_ans, 'contexts': snap_ctxs}
 
 
 _DETERMINISTIC_ROUTES = (
@@ -1322,8 +1334,11 @@ def ask_stream_route():
                         if _agent_answer and not _agent_failed:
                             if not _agent_streamed:
                                 yield sse({"type": "token", "token": _agent_answer})
+                            # v13.6.0：done 附带最终回答 —— 模型边生成边流出的「草稿」可能和最终结论不一致
+                            # （如已取消的发邮件被说成「已发送」），前端/客户端以 done.answer 为准替换显示
                             yield sse({"type": "done", "contexts": _agent_ctx, "citations": [],
                                        "insufficient": False, "steps": _agent_steps,
+                                       "answer": _agent_answer,
                                        "suggestions": build_suggestions(question, _agent_ctx)})
                             save_chat_history(user_id, question, _agent_answer)
                             return
@@ -1488,9 +1503,16 @@ def agent_confirm_route():
     except Exception as e:
         logger.error('unified_agent 导入失败: %s', e)
         return jsonify({"status": "error", "error": "智能体模块不可用"}), 500
-    if not unified_agent.resolve_confirmation(confirm_id, approved, user_id=user_id):
-        return jsonify({"status": "error", "error": "确认已失效（超时或已处理），请重新提问"}), 404
-    return jsonify({"status": "success", "approved": approved})
+    if unified_agent.resolve_confirmation(confirm_id, approved, user_id=user_id):
+        return jsonify({"status": "success", "approved": approved})
+    # v13.6.0 确认卡片持久化：服务重启后内存等待已丢失，用落库记录收尾（取消直接取消；确认则由服务端补执行）
+    res = unified_agent.resolve_persisted_confirmation(confirm_id, approved, user_id=user_id) or {}
+    if res.get('ok'):
+        return jsonify({"status": "success", "approved": approved, "persisted": True,
+                        "executed": bool(res.get('executed')),
+                        "result": res.get('result') or ''})
+    return jsonify({"status": "error",
+                    "error": res.get('reason') or "确认已失效（超时或已处理），请重新提问"}), 404
 
 
 @kb_bp.route('/api/upload-file', methods=['POST'])

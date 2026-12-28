@@ -40,8 +40,11 @@ MAX_TOKENS = 3500
 _DOC_CHARS = 1500
 _MAX_DOCS = 6
 _CACHE_TTL = 600
+_STALE_MAX_AGE = 12 * 3600        # v13.6.0：数据刷新后，旧综述最多沿用 12 小时（先给旧的，后台重算）
 _cache = {}
 _cache_lock = threading.Lock()
+_refreshing = set()               # 正在后台刷新缓存的 (question, key)，避免并发重复触发
+_refresh_lock = threading.Lock()
 
 _LLM_ERROR_MARKERS = ('AI 回答失败', '模型调用超限', '模型账户', 'AI 服务未配置',
                       'API Key 无效', '所选模型当前访问量过大')
@@ -763,6 +766,40 @@ def _cache_put(question, key, asof, result):
                 _cache.pop(old, None)
 
 
+def _cache_get_stale(question, key, max_age=_STALE_MAX_AGE):
+    """v13.6.0 数据刷新后的旧综述：不看 asof，只要不超过 max_age 就返回（先答旧的，后台重算）。"""
+    with _cache_lock:
+        e = _cache.get((question.strip(), key))
+    if e and time.time() - e['ts'] < max_age and (e.get('result') or {}).get('answer'):
+        return e
+    return None
+
+
+def _refresh_stale_in_background(kb, question, row):
+    """后台重算旧综述并写回缓存；同一个 (问题, 项目) 同时只跑一个刷新线程。"""
+    key = (question.strip(), row.get('key'))
+    with _refresh_lock:
+        if key in _refreshing:
+            return False
+        _refreshing.add(key)
+
+    def _run():
+        try:
+            synthesize(kb, question, row)
+        finally:
+            with _refresh_lock:
+                _refreshing.discard(key)
+
+    try:
+        threading.Thread(target=_run, name='kb-summary-refresh', daemon=True).start()
+        return True
+    except Exception as exc:
+        logger.debug('综述后台刷新线程启动失败: %s', exc)
+        with _refresh_lock:
+            _refreshing.discard(key)
+        return False
+
+
 def prepare(kb, question, row, live=None, facts=None):
     """备证据。返回 dict(live, docs, prompt, name, asof)；快照不存在时返回 None。"""
     if live is None:
@@ -911,6 +948,20 @@ def synthesize_stream(kb, question, row):
             yield {"type": "token", "token": r["answer"]}
             yield {"type": "done", "contexts": r["contexts"], "citations": r.get("citations", []),
                    "insufficient": False, "cached": True, "answer": r["answer"],
+                   "suggestions": build_suggestions(question, r.get("contexts"))}
+            return
+        # v13.6.0 stale-while-revalidate：数据刷新 / 缓存过期后不干等几十秒重算，先给上次综述，
+        # 后台线程用最新快照重算并写回缓存（下次提问即命中新结果）。
+        stale = _cache_get_stale(question, hit_key) if live else None
+        if stale:
+            r = stale['result']
+            refreshed = _refresh_stale_in_background(kb, question, row)
+            yield {"type": "status", "stage": "read", "cached": True,
+                   "text": ("数据有更新，先给出上次综述，后台正在用最新快照刷新…" if refreshed
+                            else "命中稍旧的缓存综述，直接回答")}
+            yield {"type": "token", "token": r["answer"]}
+            yield {"type": "done", "contexts": r.get("contexts") or [], "citations": r.get("citations", []),
+                   "insufficient": False, "cached": True, "stale": True, "answer": r["answer"],
                    "suggestions": build_suggestions(question, r.get("contexts"))}
             return
         yield {"type": "status", "stage": "retrieve",

@@ -146,6 +146,37 @@ def clear_user(user_id: Any) -> None:
     _delete(user_id, None)
 
 
+# ---------------- 通用键值状态（v13.6.0：确认卡片等也落在这张表） ----------------
+def save_state(user_id: Any, name: str, value: Any) -> None:
+    _save(user_id, name, value)
+
+
+def load_state(user_id: Any, name: str) -> Any:
+    return _load(user_id, name)
+
+
+def delete_state(user_id: Any, name: str) -> None:
+    _delete(user_id, name)
+
+
+def delete_states_before(prefix: str, cutoff_ts: float) -> int:
+    """删除 name 以 prefix 开头、且 updated_at 早于 cutoff_ts 的状态行（过期确认卡片清理）。"""
+    try:
+        with _LOCK:
+            conn = _connect()
+            try:
+                cur = conn.execute(
+                    'DELETE FROM conversation_state WHERE name LIKE ? AND updated_at < ?',
+                    (prefix + '%', float(cutoff_ts)))
+                conn.commit()
+                return cur.rowcount or 0
+            finally:
+                conn.close()
+    except Exception as exc:
+        logger.debug('会话状态批量清理失败(%s): %s', prefix, exc)
+        return 0
+
+
 # ==================== 待澄清追问 ====================
 def is_clarify_answer(answer: str) -> bool:
     """这句话是不是在向用户反问（缺项目 / 缺收件人 / 信息不足）。"""

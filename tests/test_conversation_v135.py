@@ -113,7 +113,10 @@ def test_explicit_summary_streams_when_kb_given(monkeypatch):
     hit = _route('Santos 状态综述', kb=object())
     assert hit and hit['route'] == 'status_row' and hit['events'] is not None
     evs = list(hit['events'])
-    assert evs[0] == {'type': 'token', 'token': '综述'}
+    # v13.6.0 两段式：先 status(live) + 实时快照 token，再续流模型综述
+    assert evs[0]['type'] == 'status' and evs[0]['stage'] == 'live'
+    assert evs[1]['type'] == 'token' and '未解决' in evs[1]['token']
+    assert evs[2] == {'type': 'token', 'token': '综述'}
 
 
 def test_explicit_summary_without_kb_skips_fast_path():

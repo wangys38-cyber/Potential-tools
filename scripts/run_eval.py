@@ -87,6 +87,7 @@ def ask(base_url: str, question: str, timeout: float = 150.0) -> dict:
     toks = []
     notes = []
     err = None
+    done_answer = ''
     payload = {'question': question, 'doc_filter': [], 'agent': True}
     with requests.post(base_url.rstrip('/') + '/knowledge-base/api/ask-stream',
                        json=payload, stream=True, timeout=timeout) as r:
@@ -107,10 +108,13 @@ def ask(base_url: str, question: str, timeout: float = 150.0) -> dict:
                 toks.append(ev.get('token') or '')
             elif et == 'done':
                 notes.append('done')
+                # 与前端一致：done.answer 是最终显示口径（可校正流式草稿，如取消的发信被说成已发送）
+                if ev.get('answer'):
+                    done_answer = str(ev.get('answer'))
                 break
             elif et == 'confirm':
-                # 评测不发真实邮件 / 不写真实计划：确认卡片一律拒绝
-                notes.append('confirm:%s' % (ev.get('name') or ev.get('title') or '?'))
+                # 评测不发真实邮件 / 不写真实计划：确认卡片一律拒绝（记录卡片工具名供断言）
+                notes.append('confirm:%s' % (ev.get('tool') or ev.get('name') or '?'))
                 threading.Thread(
                     target=requests.post,
                     args=(base_url.rstrip('/') + '/knowledge-base/api/agent/confirm',),
@@ -120,7 +124,7 @@ def ask(base_url: str, question: str, timeout: float = 150.0) -> dict:
                 err = str(ev.get('error') or ev.get('message') or 'error')
             elif et == 'status':
                 notes.append('status:%s' % (ev.get('text') or '')[:40])
-    return {'answer': ''.join(toks), 'first_s': first, 'total_s': time.time() - t0,
+    return {'answer': done_answer or ''.join(toks), 'first_s': first, 'total_s': time.time() - t0,
             'error': err, 'notes': notes}
 
 
@@ -144,6 +148,20 @@ def check_turn(turn: dict, res: dict, defaults: dict):
     for kw in turn.get('not_contains') or []:
         if _norm(kw) in text:
             fails.append('不应出现 %r' % kw)
+    # 确认卡片断言：expect_confirm: true（任意卡片）/ 'send_email'（指定工具）/ [..]；expect_no_confirm: true
+    notes = res.get('notes') or []
+    want_confirm = turn.get('expect_confirm')
+    if want_confirm:
+        if want_confirm is True:
+            if not any(n.startswith('confirm:') for n in notes):
+                fails.append('没有弹出确认卡片')
+        else:
+            tools = want_confirm if isinstance(want_confirm, list) else [str(want_confirm)]
+            for t in tools:
+                if ('confirm:%s' % t) not in notes:
+                    fails.append('没有弹出确认卡片 %s' % t)
+    if turn.get('expect_no_confirm') and any(n.startswith('confirm:') for n in notes):
+        fails.append('不应弹出确认卡片')
     first = res.get('first_s')
     total = res.get('total_s') or 0.0
     if first is None or first > limit_first:

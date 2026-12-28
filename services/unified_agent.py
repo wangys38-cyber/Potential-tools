@@ -347,10 +347,32 @@ def _system_prompt() -> str:
 CONFIRM_TIMEOUT = 180
 _CONFIRM_LOCK = threading.Lock()
 _CONFIRM_STATE: Dict[str, Dict[str, Any]] = {}
+_CONFIRM_STATE_PREFIX = 'confirm:'      # conversation_state 表里的 name 前缀（v13.6.0 持久化）
 
 
-def request_confirmation(confirm_id: str, user_id: Any) -> Dict[str, Any]:
-    """登记一次待确认操作，返回 {'event': Event, 'approved': None} 状态字典。"""
+def _drop_confirm_record(confirm_id: str, user_id: Any = None) -> None:
+    try:
+        if user_id is not None:
+            _conversation.delete_state(user_id, _CONFIRM_STATE_PREFIX + confirm_id)
+            return
+        with _CONFIRM_LOCK:
+            st = _CONFIRM_STATE.get(confirm_id)
+        uid = st.get('user_id') if st else None
+        if uid is not None:
+            _conversation.delete_state(uid, _CONFIRM_STATE_PREFIX + confirm_id)
+    except Exception as exc:
+        logger.debug('确认记录删除失败(%s): %s', confirm_id, exc)
+
+
+def request_confirmation(confirm_id: str, user_id: Any, action: Optional[str] = None,
+                         args: Optional[Dict[str, Any]] = None, label: str = '',
+                         details: str = '') -> Dict[str, Any]:
+    """登记一次待确认操作，返回 {'event': Event, 'approved': None} 状态字典。
+
+    v13.6.0：同时把「待确认的工具 + 参数」落库（conversation_state，name=confirm:<id>），
+    服务重启 / 看门狗拉起后仍可通过 /api/agent/confirm 确认或取消：
+    - 取消：直接标记已取消；- 确认：服务端按落库参数直接补执行该动作，返回执行结果。
+    """
     now = time.time()
     with _CONFIRM_LOCK:
         stale = [k for k, v in _CONFIRM_STATE.items() if now - v.get('ts', 0) > CONFIRM_TIMEOUT + 60]
@@ -358,12 +380,24 @@ def request_confirmation(confirm_id: str, user_id: Any) -> Dict[str, Any]:
             _CONFIRM_STATE.pop(k, None)
         st = {'event': threading.Event(), 'approved': None, 'user_id': str(user_id), 'ts': now}
         _CONFIRM_STATE[confirm_id] = st
-        return st
+    if action:
+        rec = {'confirm_id': confirm_id, 'user_id': int(user_id or 0) if str(user_id).isdigit() else user_id,
+               'tool': action, 'args': args or {}, 'label': label, 'details': details,
+               'ts': now, 'expires_at': now + CONFIRM_TIMEOUT + 60, 'status': 'pending'}
+        _conversation.save_state(user_id, _CONFIRM_STATE_PREFIX + confirm_id, rec)
+        try:
+            _conversation.delete_states_before(_CONFIRM_STATE_PREFIX, now - 3600)
+        except Exception as exc:
+            logger.debug('清理过期确认记录失败: %s', exc)
+    return st
 
 
 def drop_confirmation(confirm_id: str) -> None:
     with _CONFIRM_LOCK:
-        _CONFIRM_STATE.pop(confirm_id, None)
+        st = _CONFIRM_STATE.pop(confirm_id, None)
+    uid = st.get('user_id') if st else None
+    if uid is not None:
+        _drop_confirm_record(confirm_id, uid)
 
 
 def resolve_confirmation(confirm_id: str, approved: bool, user_id: Any = None) -> bool:
@@ -381,6 +415,72 @@ def resolve_confirmation(confirm_id: str, approved: bool, user_id: Any = None) -
         st['approved'] = bool(approved)
         st['event'].set()
     return True
+
+
+def _describe_action_result(result: Any) -> str:
+    """把工具返回整理成一句人话（重启后补执行时回给前端展示）。"""
+    if isinstance(result, dict):
+        if result.get('error') and not result.get('sent') and not result.get('created') and not result.get('plan_id'):
+            return '执行失败：%s' % result.get('error')
+        msg = result.get('message') or result.get('summary')
+        if msg:
+            return str(msg)
+    return _serialize_result(result)
+
+
+def resolve_persisted_confirmation(confirm_id: str, approved: bool, user_id: Any = None) -> Dict[str, Any]:
+    """v13.6.0 确认卡片持久化：服务重启后内存里已没有等待中的事件，按落库记录收尾。
+
+    - 取消：直接标记已取消（不执行任何动作）；
+    - 确认：用落库的「工具 + 参数」由服务端直接补执行，返回执行结果文本；
+    - 已处理 / 已过期 / 不属于该用户：返回 ok=False。
+    返回 {'ok', 'executed', 'result', 'reason'}。
+    """
+    cid = str(confirm_id or '').strip()
+    if not cid:
+        return {'ok': False, 'executed': False, 'reason': '缺少 confirm_id'}
+    raw_uid = user_id if user_id is not None else 0
+    uid = int(raw_uid) if str(raw_uid).isdigit() else raw_uid
+    name = _CONFIRM_STATE_PREFIX + cid
+    with _CONFIRM_LOCK:
+        rec = _conversation.load_state(uid, name)
+        if not isinstance(rec, dict) or rec.get('status') != 'pending':
+            return {'ok': False, 'executed': False,
+                    'reason': '确认已失效（超时或已处理），请重新提问'}
+        if rec.get('user_id') is not None and str(rec.get('user_id')) != str(uid):
+            return {'ok': False, 'executed': False, 'reason': '确认不属于当前用户'}
+        if time.time() > float(rec.get('expires_at') or 0):
+            _conversation.delete_state(uid, name)
+            return {'ok': False, 'executed': False, 'reason': '确认已超时，请重新提问'}
+        if not approved:
+            _conversation.delete_state(uid, name)
+            logger.info('确认卡片（重启后）已取消: %s', cid)
+            return {'ok': True, 'executed': False, 'result': '已取消，未执行任何操作'}
+        # 先占位再执行：防止同一张卡片被连点两次导致重复发信 / 重复建计划
+        rec['status'] = 'executing'
+        rec['resolved_at'] = time.time()
+        _conversation.save_state(uid, name, rec)
+    tool = str(rec.get('tool') or '').strip()
+    args = rec.get('args') if isinstance(rec.get('args'), dict) else {}
+    if not tool:
+        _drop_confirm_record(cid, uid)
+        return {'ok': False, 'executed': False, 'reason': '确认记录缺少工具信息，请重新提问'}
+    ctx = ExecutionContext(agent_id='unified_confirm_%s' % uid, task=str(rec.get('label') or tool))
+    ctx.data['user_id'] = uid
+    if args.get('project_key'):
+        ctx.data['project_key'] = args.get('project_key')
+    try:
+        result = _run_agent_tool(tool, args, ctx)
+    except Exception as exc:
+        logger.warning('重启后补执行 %s 失败: %s', tool, exc, exc_info=True)
+        result = {'error': '%s: %s' % (type(exc).__name__, exc)}
+    _drop_confirm_record(cid, uid)
+    text = _describe_action_result(result)
+    failed = isinstance(result, dict) and bool(result.get('error')) and not (
+        result.get('sent') or result.get('created') or result.get('plan_id'))
+    logger.info('确认卡片（重启后）补执行 %s -> %s', tool, 'failed' if failed else 'ok')
+    return {'ok': True, 'executed': not failed, 'result': text,
+            **({'reason': text} if failed else {})}
 
 
 # ==================== 确认框文案 ====================
@@ -622,7 +722,7 @@ def _await_confirm(action: str, args: Dict[str, Any], user_id: Any, label: str):
     """弹出确认卡片并阻塞等待前端确认（期间每 12 秒发一次心跳）；生成器返回 bool。"""
     cid = uuid.uuid4().hex[:20]
     details = _format_confirm_details(action, args)
-    st = request_confirmation(cid, user_id)
+    st = request_confirmation(cid, user_id, action=action, args=args, label=label, details=details)
     yield {'type': 'confirm', 'confirm_id': cid, 'tool': action, 'label': label, 'details': details}
     deadline = time.time() + CONFIRM_TIMEOUT
     while time.time() < deadline and not st['event'].is_set():
@@ -1645,7 +1745,13 @@ def _run_stream_impl(question: str, user_id: int = 1, doc_filter: Optional[List[
         # 「信息不足，无法直接发送邮件，需要先查询…」）也不流式——这句话马上会被确定性补跑
         # （查数据 → 弹确认 → 发送）的结果取代，先流出去用户会先看到一句「发不了」再看到确认框。
         tried_write = any(s.get('action') in _WRITE_TOOLS for s in steps)
-        allow_stream = bool(history) and (not is_action or tried_write or executed_any_action)
+        # v13.6.0：用户已经取消了写操作（且没有写操作成功）→ final 不流式：模型常把「用户取消了」
+        # 汇报成「已发送」，先流出去就收不回了；整段收口后由下方的取消兜底改写为「已取消：…没有执行。」
+        _cancelled_so_far = any(s.get('cancelled') for s in steps)
+        _write_ok_so_far = any(s.get('action') in _WRITE_TOOLS and s.get('ok') and not s.get('cancelled')
+                               for s in steps)
+        allow_stream = (bool(history) and (not is_action or tried_write or executed_any_action)
+                        and not (_cancelled_so_far and not _write_ok_so_far))
         sniffer = _AnswerSniffer()
         chunks: List[str] = []
         llm_calls += 1
@@ -1860,6 +1966,21 @@ def _run_stream_impl(question: str, user_id: int = 1, doc_filter: Optional[List[
         logger.info('统一智能体未调用任何工具，转默认问答链路: %s', question[:40])
         yield {'type': 'error', 'error': '未调用工具，转默认问答链路'}
         return
+
+    # v13.6.0：写操作被用户取消（且没有任何写操作成功）时，最终回答绝不能是「已发送 / 已创建」。
+    # 模型没给出回答（原逻辑会重新汇总）或汇总文本宣称已执行 → 直接如实告知已取消。
+    _cancelled_steps = [s for s in steps if s.get('cancelled')]
+    _write_ok = [s for s in steps if s.get('action') in _WRITE_TOOLS and s.get('ok') and not s.get('cancelled')]
+    if _cancelled_steps and not _write_ok:
+        _claims_success = any(w in (answer or '') for w in (
+            '已通过本机 Outlook 发送', '已发送', '发送成功', '已发出', '已创建', '已保存'))
+        if not answer or _claims_success or kb_agent._looks_bad_answer(answer):
+            _labels = '、'.join(dict.fromkeys(
+                str(s.get('label') or s.get('action') or '操作') for s in _cancelled_steps))
+            logger.info('写操作已取消，最终回答如实告知取消: %s', question[:30])
+            yield {'type': 'final', 'answer': '已取消：%s没有执行。' % _labels,
+                   'contexts': contexts, 'steps': steps, 'cancelled': True}
+            return
 
     if not answer and history:
         # 工具次数用完 / final 文本异常：用普通散文根据观察结果重新汇总
