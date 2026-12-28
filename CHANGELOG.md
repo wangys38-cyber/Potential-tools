@@ -1,5 +1,16 @@
 # Potential-tools 更新日志
 
+## v13.12.1 (2026-12-29)
+
+### 日报自动并入「邮件同步的项目进展」（不再依赖人工去问 Copilot）
+
+- **新增 `mail_intel.build_daily_brief()`**：从本机 Outlook 近 30 天邮件按项目筛选，AI 归纳成「整体结论 / 关键进展 / 当前风险 / 下一步行动 / 需确认的口径差异」，带发件人+日期+主题出处；按邮件签名缓存 6 小时，LLM 不可用自动降级为邮件原文摘录
+- **长邮件关键段不再被截断**：`_report_clip()` 保留正文开头 + 全文命中专题关键词的句子（周报中后段的 iOS 上架 High Risk / LaunchCal / ETA 等能进入上下文）；`_select_report_mails()` 先按专题（iOS 上架、质量、OTA、NFC、AI Health、本地化、ODM）各取代表邮件再按时间补足
+- **上架/审批原文兜底**：若 AI 归纳漏掉 `LaunchCal` / `Coming Soon` 等关键线索，自动追加「补充：上架/审批原文线索」保留原句与出处；同时清理模型偶发的嵌套标题、占位话（「邮件未提及明确风险」）
+- **日报接入**：`pa_report.generate_daily_report(..., include_mail_intel=False)` 第 5 节末尾追加 `#### 5.x 邮件同步的项目进展（自动识别，近 30 天）`，标题层级降为加粗不破坏日报结构契约；`save_daily_report_to_notes` 与 `services/scheduler.py` 4 处日报生成调用默认开启
+- **今日 Santos 日报已集成 Copilot 版 iOS 上架进展**：牛马笔记 `daily-report-EKSANTOS-20261229` 摘要新增「iOS 上架速览」，5.2 写入整体状态（High Risk）、8 项关键工作进展、3 条最新进展、4 项风险、特别关注与 6 项下一步行动
+- **测试**：`tests/test_v1312.py` 扩到 12 条（LLM 输出清洗/上架线索兜底/规则降级/未知项目为空/开关默认关闭），全部通过
+
 ## v13.12.0 (2026-12-29)
 
 ### 邮箱项目情报：遍历 Outlook 邮件补全 CR/计划里没有的项目信息

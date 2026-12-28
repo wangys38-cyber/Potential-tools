@@ -143,3 +143,46 @@ def test_deterministic_route_prefers_mail_intel_for_launch_question(monkeypatch)
     monkeypatch.setattr(mi, 'answer_question', lambda q, user_id=1: 'MAIL-INTEL-ANSWER')
     hit = kb.deterministic_route('Santos iOS 上架情况', user_id=1)
     assert hit and hit['route'] == 'mail_intel' and 'MAIL-INTEL-ANSWER' in hit['answer']
+
+
+# ---------------- v13.12.1：日报自动并入「邮件同步的项目进展」 ----------------
+
+def test_daily_brief_llm_output_is_sandboxed_for_daily_report(monkeypatch):
+    c = _corpus()
+    c['mails'].append({
+        'id': 'in:5', 'direction': 'in', 'subject': 'Santos SW Weekly Report',
+        'body': ('开头是其他项目。\n' * 40) + '[High Risk] Issue: iOS Watch App delayed. '
+                'LaunchCal approval and localization not finished yet. Owner: Pini ETA: 12/28\n',
+        'time': '2026-12-27 09:00:00', 'date': '2026-12-27', 'party': 'Fenghua Yang'})
+    mi._CORPUS.update(c)
+
+    def fake_report(project, mails, days):
+        return ('**整体结论**\n- iOS 上架延迟\n  - **关键进展**\n- 测试通过率 95%\n'
+                '**当前风险**\n- 邮件未提及明确风险\n- P0：审批未批\n'
+                '**下一步行动**\n| 行动 | Owner | 时间 |\n|---|---|---|\n| 提交 Apple | Rita | 12/30 |')
+
+    monkeypatch.setattr(mi, '_llm_report_summary', fake_report)
+    out = mi.build_daily_brief('Santos', days=30, allow_refresh=False, use_llm=True)
+    assert 'AI 归纳' in out and 'Santos 相关 4 封' in out
+    assert '\n### ' not in out and '\n## ' not in out
+    assert '**关键进展**' in out and '邮件未提及明确风险' not in out
+    # 长周报中后段的 LaunchCal 原句被补回提示词，且 LLM 漏掉时由原文线索兜底
+    prompt = mi._report_prompt('Santos', mi._project_mails(c, 'Santos'), 30)
+    assert 'LaunchCal approval' in prompt and 'Owner: Pini' in prompt
+    assert '补充：上架/审批原文线索' in out and 'LaunchCal' in out
+
+
+def test_daily_brief_falls_back_to_rule_extract_and_is_empty_for_unknown_project(monkeypatch):
+    mi._CORPUS.update(_corpus())
+    monkeypatch.setattr(mi, '_llm_report_summary', lambda *a, **k: '')
+    out = mi.build_daily_brief('Santos', days=30, allow_refresh=False, use_llm=True)
+    assert '提取方式' in out and '###' not in out and 'iOS 上架' in out
+    assert mi.build_daily_brief('Atlas', days=30, allow_refresh=False, use_llm=False) == ''
+
+
+def test_generate_daily_report_accepts_mail_intel_switch():
+    import inspect
+    from services import pa_report
+    sig = inspect.signature(pa_report.generate_daily_report)
+    assert 'include_mail_intel' in sig.parameters
+    assert sig.parameters['include_mail_intel'].default is False

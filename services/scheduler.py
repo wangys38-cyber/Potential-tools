@@ -461,7 +461,7 @@ def build_report_email(project_key, report_type=TASK_TYPE_DAILY_REPORT, generate
         label = ((snap or {}).get("project_name") or "").strip() \
             or _project_display_name(project_key) or project_key
         if report_type == TASK_TYPE_DAILY_REPORT:
-            report_md, err = pa.generate_daily_report(project_key, snap=snap)
+            report_md, err = pa.generate_daily_report(project_key, snap=snap, include_mail_intel=True)
         else:
             report_md, err = pa.generate_weekly_report(project_key, snap=snap)
         if err:
@@ -968,7 +968,7 @@ def _execute_task_once(task):
                     f"⚠️ 数据刷新失败（{(snap_err or '未知原因')[:80]}），"
                     f"使用 {snap_age}h 前的旧快照；")
             # 生成日报（复用刚刚校验过的快照，避免重复读盘）
-            report, err = pa.generate_daily_report(task["project_key"], snap=snap)
+            report, err = pa.generate_daily_report(task["project_key"], snap=snap, include_mail_intel=True)
             if err:
                 raise Exception(err)
             # 飞书通知摘要：CR 指标 + bring up 计划进展
@@ -1366,7 +1366,7 @@ def _execute_task_once(task):
                     try:
                         if task["type"] == "daily_report":
                             from services import project_assistant as pa
-                            report, err = pa.generate_daily_report(task["project_key"])
+                            report, err = pa.generate_daily_report(task["project_key"], include_mail_intel=True)
                             if report:
                                 report_content = report if isinstance(report, str) else str(report)
                         elif task["type"] == "weekly_report":
@@ -1472,7 +1472,7 @@ def _execute_task_once(task):
                         try:
                             from services import project_assistant as _pa
                             if task["type"] == "daily_report":
-                                _rep, _err = _pa.generate_daily_report(task["project_key"])
+                                _rep, _err = _pa.generate_daily_report(task["project_key"], include_mail_intel=True)
                             else:
                                 _rep, _err = _pa.generate_weekly_report(task["project_key"])
                             body = _report_md_to_feishu_text(_rep or "")

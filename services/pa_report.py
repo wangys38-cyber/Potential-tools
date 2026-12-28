@@ -873,12 +873,16 @@ def generate_bug_trend_png(project_key):
         title=f"Bug 每日新增 vs 已解决（仅 Bug，近 {days} 天）")
 
 
-def generate_daily_report(project_key, reporter="", chart_format="svg", snap=None):
+def generate_daily_report(project_key, reporter="", chart_format="svg", snap=None,
+                          include_mail_intel=False):
     """基于项目状态快照生成项目日报，返回 Markdown 正文与错误信息。
 
     拆成「数据准备 _daily_prepare」+「正文渲染 _render_daily」两段，输出与结构契约保持不变。
+    include_mail_intel=True 时在 5.x 追加「邮件同步的项目进展」（v13.12.1，正常保存/定时任务开启，
+    默认关闭以保持纯快照单测快速、可复现）。
     """
-    ctx, err = _daily_prepare(project_key, reporter, chart_format, snap)
+    ctx, err = _daily_prepare(project_key, reporter, chart_format, snap,
+                              include_mail_intel=include_mail_intel)
     if err:
         return None, err
     md = _render_daily(ctx)
@@ -895,7 +899,7 @@ def generate_daily_report(project_key, reporter="", chart_format="svg", snap=Non
     return md, None
 
 
-def _daily_prepare(project_key, reporter="", chart_format="svg", snap=None):
+def _daily_prepare(project_key, reporter="", chart_format="svg", snap=None, include_mail_intel=False):
     """基于项目状态快照生成项目日报，返回Markdown格式的日报内容。
 
     日报正文不放折线图；chart_format 保留仅为兼容既有调用方
@@ -2956,6 +2960,25 @@ def _render_daily(ctx):
         lines.append("---")
         lines.append("")
 
+    # v13.12.1：邮件同步的项目进展（iOS 上架 / 审核 / 客户结论等 CR 快照看不到的信息）
+    # 放在第 5 节末尾、第 6 节之前；LLM 可用时按 Copilot 风格归纳，否则退回原文摘录。
+    if ctx.get("include_mail_intel"):
+        _mail_brief_inner = ""
+        try:
+            from services import mail_intel as _mail_intel
+            _mail_brief_inner = _mail_intel.build_daily_brief(
+                project_name, days=30, allow_refresh=True, use_llm=True)
+        except Exception as _mb_exc:
+            logger.debug('日报并入邮箱情报失败（忽略）: %s', _mb_exc)
+        if _mail_brief_inner:
+            _sub_no += 1
+            lines.append(f"#### 5.{_sub_no} 邮件同步的项目进展（自动识别，近 30 天）")
+            lines.append("")
+            lines.extend(str(_mail_brief_inner).splitlines())
+            lines.append("")
+            lines.append("---")
+            lines.append("")
+
     # 质量指标与趋势
     lines.append(f"### {_quality_no}. 质量指标与趋势")
     lines.append("")
@@ -3245,7 +3268,8 @@ def save_daily_report_to_notes(project_key, reporter="", user_id=1, report=None,
     if snap is None:
         snap = load_snapshot(project_key)
     if report is None:
-        report, err = generate_daily_report(project_key, reporter, chart_format="png", snap=snap)
+        report, err = generate_daily_report(project_key, reporter, chart_format="png", snap=snap,
+                                            include_mail_intel=True)
         if err:
             return None, err
 

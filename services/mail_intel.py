@@ -806,6 +806,280 @@ def build_project_digest(project: str, days: int = 30, refresh: bool = False,
     }
 
 
+_REPORT_SECTIONS = ('整体结论', '关键进展', '当前风险', '下一步行动', '需确认的口径差异')
+
+
+def _flatten_md_headings(md: str) -> str:
+    """把 Markdown 标题降为加粗行，避免嵌进日报第 5 节时破坏章节结构契约。"""
+    out: List[str] = []
+    for raw in str(md or '').splitlines():
+        line = raw.rstrip()
+        m = re.match(r'^\s*#{1,6}\s*(.+?)\s*$', line)
+        if m:
+            out.append(f"**{m.group(1).strip().strip('*')}**")
+            continue
+        # LLM 偶尔把下一节写成列表项（如 "  - **关键进展**" 或 "- **关键进展**"）
+        m2 = re.match(r'^\s*[-*]\s+\*\*(.+?)\*\*\s*$', line)
+        if m2 and m2.group(1).strip() in _REPORT_SECTIONS:
+            out.append(f"**{m2.group(1).strip()}**")
+            continue
+        out.append(line)
+    # 风险段落已经有真实条目时，去掉 LLM 顺手写的占位话
+    cleaned: List[str] = []
+    in_risk = False
+    risk_lines: List[str] = []
+    for line in out:
+        if line.strip() == '**当前风险**':
+            in_risk = True
+            cleaned.append(line)
+            continue
+        if in_risk and line.strip().startswith('**') and line.strip().endswith('**'):
+            # 进入下一节：先清理风险块里的占位话
+            real = [x for x in risk_lines if x.strip() and '邮件未提及明确风险' not in x]
+            cleaned.extend(real if real else ['- 邮件未提及明确风险'])
+            risk_lines = []
+            in_risk = False
+            cleaned.append(line)
+            continue
+        if in_risk:
+            risk_lines.append(line)
+        else:
+            cleaned.append(line)
+    if in_risk:
+        real = [x for x in risk_lines if x.strip() and '邮件未提及明确风险' not in x]
+        cleaned.extend(real if real else ['- 邮件未提及明确风险'])
+    # 压掉连续空行
+    final: List[str] = []
+    for line in cleaned:
+        if line.strip() == '' and (not final or final[-1].strip() == ''):
+            continue
+        final.append(line)
+    return '\n'.join(final).strip()
+
+
+def _launch_spotlight(prog: List[Dict[str, Any]], report_md: str, limit: int = 3) -> str:
+    """LLM 漏掉 LaunchCal / App Store 等关键上架线索时，追加原文句子作为兜底。"""
+    low_md = str(report_md or '').lower()
+    terms = ('launchcal', 'coming soon', 'app store', 'apple store', 'testflight')
+    if 'launchcal' in low_md:
+        return ''
+    picked: List[str] = []
+    for m in sorted(prog, key=lambda x: str(x.get('time') or x.get('date') or ''), reverse=True):
+        if len(picked) >= limit:
+            break
+        if 'ios_launch' not in _match_topics(m):
+            continue
+        pieces = re.split(r'(?<=[\n。！？!?;；])', str(m.get('body') or ''))
+        for raw in pieces:
+            s = ' '.join(str(raw or '').split()).lstrip('*-• ').strip()
+            if len(s) < 12:
+                continue
+            low = s.lower()
+            if not any(t in low for t in terms):
+                continue
+            if 'launchcal' not in low and 'coming soon' not in low:
+                continue
+            source = f"（{_short(m.get('party') or '未知', 20)} {_mmdd(m.get('date'))}）"
+            row = f"- {_short(s, 190)}{source}"
+            if row not in picked:
+                picked.append(row)
+            if len(picked) >= limit:
+                break
+    if not picked:
+        return ''
+    return "**补充：上架/审批原文线索**\n" + '\n'.join(picked)
+
+
+def _select_report_mails(mails: List[Dict[str, Any]], limit: int = 28) -> List[Dict[str, Any]]:
+    """为日报归纳挑选邮件：先保证每个专题（尤其 iOS 上架）都有代表邮件，再按时间补足。
+
+    单纯按时间截断会让较早但关键的专项邮件（如 LaunchCal / App Store 审批）被挤出上下文。
+    """
+    ordered = sorted(mails, key=lambda m: str(m.get('time') or m.get('date') or ''), reverse=True)
+    picked: List[Dict[str, Any]] = []
+    seen = set()
+    for topic in _TOPICS:
+        cnt = 0
+        for m in ordered:
+            if cnt >= 3 or len(picked) >= limit:
+                break
+            key = id(m)
+            if key in seen:
+                continue
+            if topic['id'] in _match_topics(m):
+                picked.append(m)
+                seen.add(key)
+                cnt += 1
+    for m in ordered:
+        if len(picked) >= limit:
+            break
+        if id(m) not in seen:
+            picked.append(m)
+            seen.add(id(m))
+    picked.sort(key=lambda m: str(m.get('time') or m.get('date') or ''), reverse=True)
+    return picked
+
+
+def _report_clip(mail: Dict[str, Any], limit: int = 720) -> str:
+    """日报 LLM 上下文用的正文节选：开头 + 全文中的专题关键词句。
+
+    周报等长邮件的关键结论（例如 iOS 上架 High Risk 段）常在正文中后段，
+    单纯截前 N 字会把最关键的事实截掉，所以把命中的句子补回上下文。
+    """
+    body = str(mail.get('body') or '')
+    if len(body) <= limit:
+        return _short(body, limit)
+    head = _short(body, 260)
+    kws = tuple(k for t in _TOPICS for k in t['mail_kw'])
+    picked: List[str] = []
+    used = 0
+    for raw in re.split(r'(?<=[\n。！？!?;；])', body):
+        s = ' '.join(str(raw or '').split())
+        if len(s) < 8 or s in head or any(s in p for p in picked):
+            continue
+        low = s.lower()
+        if any(k in low for k in kws):
+            if used + len(s) > 460:
+                continue
+            picked.append(s)
+            used += len(s)
+    if picked:
+        return head + ' … ' + ' '.join(picked)
+    return head + ' … ' + _short(body[260:], 240)
+
+
+def _report_prompt(project: str, mails: List[Dict[str, Any]], days: int) -> str:
+    lines: List[str] = []
+    budget = 12000
+    for m in _select_report_mails(mails, limit=24):
+        direction = '收件' if m.get('direction') == 'in' else '发件'
+        head = (f"[{m.get('date')} | {direction} | {m.get('party') or '未知'} | "
+                f"主题：{_short(m.get('subject') or '(无主题)', 80)}]")
+        body = _report_clip(m, 720)
+        chunk = head + '\n' + body
+        if sum(len(x) + 2 for x in lines) + len(chunk) > budget:
+            break
+        lines.append(chunk)
+    body_txt = '\n\n'.join(lines)
+    return (
+        f"下面是 {project} 项目最近 {days} 天与本项目相关的本机 Outlook 邮件摘录（按时间倒序，已去掉引用历史与签名）。"
+        "请站在项目经理视角，把它们整理成可直接放进《项目日报》的「邮件同步的项目进展」，"
+        "用于补充 CR 快照和计划库看不到的信息（例如 iOS App 上架/TestFlight/审核、客户与 ODM 结论、临时方案等）。\n\n"
+        "输出要求（Markdown，不要使用任何 # 标题，只用加粗行 + 列表/表格，总长不超过 600 字）：\n"
+        "**整体结论**\n"
+        "- 2 句话说明当前阶段、最关键进展与最大阻塞，每条末尾用（发件人 MM-DD《主题简称》）标注来源\n"
+        "**关键进展**\n"
+        "- 3–5 条事实，带关键日期/数字/负责人，必须优先覆盖外部可见进展（App 上架/审核/测试报告/客户或 ODM 结论）\n"
+        "**当前风险**\n"
+        "- 最多 4 条，只列邮件明确写出的风险/阻塞；优先级（High Risk / P0 / P1）必须照抄邮件原文，不要自行推断；没有明确风险就写「邮件未提及明确风险」\n"
+        "**下一步行动**\n"
+        "| 行动 | Owner | 时间 |\n"
+        "|---|---|---|\n"
+        "| ... | ... | ... |\n"
+        "最多 5 行，只选最重要且尚未完成的行动（邮件已标 Done/已完成/已关闭的不要列）；Owner 和时间必须与邮件里的行动一一对应，不得错配；邮件没写 Owner/日期就写「待定」\n"
+        "**需确认的口径差异**\n"
+        "- 只有确实存在矛盾或待确认点时写 1–2 条（例如测试 PASS 但仍有遗留 Blocker）；没有就省略整个段落，不要写「邮件未提及明确风险」之类占位话\n\n"
+        "硬性规则：只能使用邮件里的事实，禁止编造；保留原文专有名词与英文术语；日期/数字不得改动；"
+        "若某封邮件只是自动回复/寒暄/与项目无关的周报模板内容，忽略它。"
+        "若邮件涉及 App 上架/提交/审核/测试报告/客户公告等重要外部进度，必须单独概括其当前状态与阻塞，不得遗漏。\n\n"
+        f"【邮件摘录】\n{body_txt}"
+    )
+
+
+def _llm_report_summary(project: str, mails: List[Dict[str, Any]], days: int) -> str:
+    try:
+        from services.ai.knowledge_base import get_llm_response, _is_llm_error_text
+    except Exception as exc:
+        logger.debug('LLM 模块不可用: %s', exc)
+        return ''
+    try:
+        text = get_llm_response(
+            _report_prompt(project, mails, days),
+            system="你是资深硬件项目 PM 助理，只根据给定邮件原文整理，严禁编造邮件里没有的事实。",
+            temperature=0.1,
+            max_tokens=1400,
+        )
+    except Exception as exc:
+        logger.debug('日报邮箱情报 LLM 归纳失败: %s', exc)
+        return ''
+    text = str(text or '').strip()
+    if not text or _is_llm_error_text(text) or len(text) < 20:
+        logger.debug('日报邮箱情报 LLM 返回异常，降级为邮件原文摘录')
+        return ''
+    return _flatten_md_headings(text)[:3800]
+
+
+def build_daily_brief(project: str, days: int = 30, allow_refresh: bool = True,
+                      use_llm: bool = True) -> str:
+    """生成可嵌入日报第 5 节的「邮件同步的项目进展」片段（无相关邮件返回空串）。
+
+    v13.12.1：日报不再只依赖 CR/计划/EBI，自动把邮箱里的 iOS 上架、审核、沟通结论等并进来。
+    - 有邮件语料缓存时直接使用；allow_refresh=True 且 Outlook 在运行时按需刷新；
+    - 有 LLM 时生成「整体结论 / 关键进展 / 当前风险 / 下一步行动 / 需确认的口径差异」，按邮件签名缓存 6 小时；
+    - LLM 不可用时退回专题原文摘录（同样带出处），保证日报仍可生成。
+    """
+    proj = canonical_project(project) or str(project or '').strip()
+    days = max(7, min(90, int(days or 30)))
+    if allow_refresh:
+        corpus = _load_corpus(days=days, refresh=False)
+    else:
+        if _CORPUS.get('mails'):
+            corpus = dict(_CORPUS)
+        else:
+            corpus = _load_disk_corpus() or {'mails': [], 'available': False, 'reason': '',
+                                             'scanned_at': '', 'stale': False}
+    if not (corpus.get('mails') or []):
+        return ''
+    prog = _project_mails(corpus, proj)
+    if not prog:
+        return ''
+    sig = _signature(prog)
+    cache_key = proj.lower() + ':report'
+    rec = _llm_cache().get(cache_key) or {}
+    fresh = (rec.get('signature') == sig and int(rec.get('days') or 0) == days
+             and time.time() - float(rec.get('ts') or 0) < _LLM_TTL and rec.get('llm_md'))
+    report_md = ''
+    used_llm = False
+    if fresh:
+        report_md = str(rec.get('llm_md') or '')
+        used_llm = bool(report_md)
+    elif use_llm:
+        report_md = _llm_report_summary(proj, prog, days)
+        if report_md:
+            _save_llm_cache(cache_key, {'ts': time.time(), 'signature': sig, 'days': days,
+                                        'llm_md': report_md, 'scanned_at': corpus.get('scanned_at') or ''})
+            used_llm = True
+    if not report_md:
+        lines: List[str] = []
+        seen: set = set()
+        for topic in _TOPICS:
+            sec = _render_topic_section(topic, prog, max_mails=3, seen=seen)
+            if sec:
+                lines += sec
+        if lines:
+            report_md = _flatten_md_headings('\n'.join(lines))
+        else:
+            for m in prog[:5]:
+                direction = '收' if m.get('direction') == 'in' else '发'
+                report_md += (f"- {_mmdd(m.get('date'))} · {direction} · {_short(m.get('party') or '未知', 16)} ·"
+                              f"《{_short(m.get('subject') or '(无主题)', 40)}》\n")
+            report_md = report_md.strip()
+
+    n_in = sum(1 for m in prog if m.get('direction') == 'in')
+    n_out = len(prog) - n_in
+    dates = [m.get('date') for m in prog if m.get('date')]
+    rng = f"{min(dates)} ~ {max(dates)}" if dates else '—'
+    head = (f"**来源：** 本机 Outlook 近 {days} 天邮件（扫描 {len(corpus.get('mails') or [])} 封，"
+            f"{proj} 相关 {len(prog)} 封：收件 {n_in} / 发件 {n_out}，{rng}；扫描于 {corpus.get('scanned_at') or _now_txt()}）。")
+    if corpus.get('stale'):
+        head += f" **注意：** {corpus.get('reason') or 'Outlook 未运行'}，以上为最近一次扫描缓存。"
+    meta = (f"**AI 归纳：** 基于上述邮件自动整理（{_now_txt()}）。" if used_llm
+            else "**提取方式：** 规则抽取邮件原文（AI 归纳未启用或暂不可用）。")
+    spotlight = _launch_spotlight(prog, report_md) if used_llm else ''
+    tail = ('\n\n' + spotlight) if spotlight else ''
+    return head + '\n\n' + meta + '\n\n' + _flatten_md_headings(report_md) + tail
+
+
 def answer_question(question: str, user_id: int = 1) -> Optional[str]:
     """邮箱情报问答：命中「项目 + 邮件/专题词」时返回 Markdown，否则返回 None。"""
     q = str(question or '').strip()
