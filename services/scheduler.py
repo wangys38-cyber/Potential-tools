@@ -44,6 +44,8 @@ TASK_TYPE_EXCEL_WEEKLY = "excel_weekly_report"     # Excel周报自动生成
 TASK_TYPE_WORKFLOW = "workflow_execution"           # 工作流执行
 # EBL 数据同步
 TASK_TYPE_EBL_SYNC = "ebl_sync"                     # 拉取指定项目的 EBL 数据
+TASK_TYPE_MORNING_BRIEF = "morning_brief"           # 每日早报/会前简报（v13.7.0）
+TASK_TYPE_MAIL_COMMAND = "mail_command_poll"        # 邮件即指令：扫收件箱 #指令 并回信（v13.7.0）
 
 
 # 执行频率
@@ -359,6 +361,7 @@ def _wrap_report_email(html_body, report_type, project_key, generated_at):
 _REPORT_TYPE_CN = {
     TASK_TYPE_DAILY_REPORT: "项目日报",
     TASK_TYPE_WEEKLY_REPORT: "项目周报",
+    TASK_TYPE_MORNING_BRIEF: "每日早报",
 }
 
 
@@ -1285,6 +1288,33 @@ def _execute_task_once(task):
             result["executed_nodes"] = wf_result.get("executed_nodes", 0)
             result["total_nodes"] = wf_result.get("total_nodes", 0)
 
+        elif task["type"] == TASK_TYPE_MORNING_BRIEF:
+            # 每日早报：计划库到期/逾期节点 + 行动项 + 项目快照（纯规则、秒级）
+            from services import morning_brief as mb
+            uid = task.get("owner_id") or task.get("user_id") or 1
+            brief = mb.build_brief(user_id=uid)
+            result["report_content"] = brief["markdown"]
+            c = brief["counts"]
+            result["message"] = (
+                f"早报已生成：{c['milestones']} 个里程碑节点（逾期 {c['milestones_overdue']}），"
+                f"行动项逾期 {c['actions_overdue']} / 3 天内到期 {c['actions_due_soon']}")
+            result["brief_counts"] = c
+
+        elif task["type"] == TASK_TYPE_MAIL_COMMAND:
+            # 邮件即指令：扫收件箱未读 #指令 邮件 → 统一智能体 → 回信
+            from services import mail_command as mc
+            poll = mc.poll_once()
+            if not poll.get("ok"):
+                raise Exception(poll.get("error") or "邮件指令轮询失败")
+            result["message"] = (
+                f"邮件指令轮询完成：检查未读 {poll.get('checked', 0)} 封，"
+                f"处理 {poll.get('processed', 0)} 封")
+            result["mail_command"] = {
+                "checked": poll.get("checked", 0),
+                "processed": poll.get("processed", 0),
+                "results": poll.get("results", []),
+            }
+
         # 对外展示统一用项目显示名（Santos），内部 key 继续用于幂等 / JQL / 缓存
         project_label = _project_display_name(task["project_key"]) or task["project_key"]
 
@@ -1298,13 +1328,16 @@ def _execute_task_once(task):
                 type_names = {
                     "daily_report": "项目日报",
                     "weekly_report": "项目周报",
+                    "morning_brief": "每日早报",
                     "aging_report": "老化预警报告",
                     "alert_check": "智能预警检查",
                     "data_refresh": "数据刷新",
                     "ebl_sync": "EBL 数据同步",
                 }
                 report_type = type_names.get(task["type"], task["type"])
-                subject = f"【{report_type}】{project_label} - {datetime.now().strftime('%Y-%m-%d')}"
+                subject = (f"【{report_type}】{project_label} - {datetime.now().strftime('%Y-%m-%d')}"
+                           if project_label else
+                           f"【{report_type}】{datetime.now().strftime('%Y-%m-%d')}")
                 
                 # 尝试获取报告内容
                 report_content = ""

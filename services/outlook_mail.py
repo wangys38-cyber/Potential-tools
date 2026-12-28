@@ -514,3 +514,128 @@ def send_mime_via_outlook(mime_msg):
                 logger.debug('Outlook 线程 COM 反初始化失败（忽略）', exc_info=True)
 
     return 'outlook'
+
+# ==================== 收件箱读取（v13.7.0：邮件即指令） ====================
+OL_FOLDER_INBOX = 6
+
+
+def fetch_recent_inbox(limit=30):
+    """读取本机 Outlook 收件箱最近的未读邮件（按接收时间倒序）。
+
+    返回 ``[{entry_id, subject, body, sender, sender_name, received_time}]``；
+    Outlook 不可用 / 未登录时返回 []，绝不抛异常拖垮调用方。
+    """
+    if not available():
+        return []
+    # 邮件即指令轮询不主动拉起 Outlook：Outlook 没开说明本机没在收信，等它开着再扫
+    try:
+        if not _outlook_running():
+            return []
+    except Exception:
+        logger.debug('检查 Outlook 进程失败，继续尝试连接', exc_info=True)
+    try:
+        import pythoncom
+        co_initialized = False
+        try:
+            pythoncom.CoInitialize()
+            co_initialized = True
+        except Exception:
+            co_initialized = False
+        outlook = None
+        try:
+            outlook = _connect_outlook(wait=30)
+            ns = outlook.GetNamespace('MAPI')
+            folder = ns.GetDefaultFolder(OL_FOLDER_INBOX)
+            items = folder.Items
+            try:
+                items.Sort('[ReceivedTime]', True)
+            except Exception:
+                logger.debug('收件箱排序失败，按默认顺序读取', exc_info=True)
+            out = []
+            total = int(items.Count or 0)
+            scan = min(total, max(int(limit) * 4, 60))
+            for idx in range(1, scan + 1):
+                try:
+                    item = items.Item(idx)
+                    if not bool(getattr(item, 'UnRead', False)):
+                        continue
+                    received = getattr(item, 'ReceivedTime', None)
+                    try:
+                        received_txt = received.strftime('%Y-%m-%d %H:%M:%S') if received else ''
+                    except Exception:
+                        received_txt = str(received or '')
+                    sender = ''
+                    try:
+                        sender = str(getattr(item, 'SenderEmailAddress', '') or '')
+                    except Exception:
+                        sender = ''
+                    if not sender or '@' not in sender:
+                        try:
+                            sender = str(getattr(item, 'SenderName', '') or '')
+                        except Exception:
+                            logger.debug('读取 SenderName 失败 idx=%s', idx, exc_info=True)
+                    out.append({
+                        'entry_id': str(getattr(item, 'EntryID', '') or ''),
+                        'subject': str(getattr(item, 'Subject', '') or ''),
+                        'body': str(getattr(item, 'Body', '') or ''),
+                        'sender': sender,
+                        'sender_name': str(getattr(item, 'SenderName', '') or ''),
+                        'received_time': received_txt,
+                    })
+                    if len(out) >= int(limit):
+                        break
+                except Exception:
+                    logger.debug('读取单封邮件失败 idx=%s', idx, exc_info=True)
+            return out
+        finally:
+            try:
+                del outlook
+            except NameError:
+                pass
+            if co_initialized:
+                try:
+                    pythoncom.CoUninitialize()
+                except Exception:
+                    logger.debug('收件箱线程 COM 反初始化失败（忽略）', exc_info=True)
+    except Exception:
+        logger.debug('读取 Outlook 收件箱失败', exc_info=True)
+        return []
+
+
+def mark_mail_read(entry_id):
+    """把指定 EntryID 的邮件标记为已读；失败返回 False。"""
+    eid = str(entry_id or '').strip()
+    if not eid or not available():
+        return False
+    try:
+        import pythoncom
+        co_initialized = False
+        try:
+            pythoncom.CoInitialize()
+            co_initialized = True
+        except Exception:
+            co_initialized = False
+        outlook = None
+        try:
+            outlook = _connect_outlook(wait=30)
+            ns = outlook.GetNamespace('MAPI')
+            item = ns.GetItemFromID(eid)
+            item.UnRead = False
+            try:
+                item.Save()
+            except Exception:
+                logger.debug('保存邮件已读状态失败', exc_info=True)
+            return True
+        finally:
+            try:
+                del outlook
+            except NameError:
+                pass
+            if co_initialized:
+                try:
+                    pythoncom.CoUninitialize()
+                except Exception:
+                    logger.debug('标记已读线程 COM 反初始化失败（忽略）', exc_info=True)
+    except Exception:
+        logger.debug('标记邮件已读失败', exc_info=True)
+        return False

@@ -269,6 +269,10 @@ def context_project_name(question: str, recent: Optional[List[Dict[str, Any]]]) 
         q = (question or '').strip()
         if not q or not recent:
             return ''
+        # v13.7.0：早报 / 会前简报 / 行动项这类「自带完整意图」的短问题不补项目名
+        # （以前「今日早报」只有 4 个字，会被误当成上一轮的追问而拼上上一轮的项目）
+        if any(w in q for w in ('早报', '简报', '晨报', '行动项', '承诺追踪', '未闭环事项')):
+            return ''
         from services.kb_sources import cr_projects
         rows = cr_projects() or []
         if not rows or _names_project(rows, q):

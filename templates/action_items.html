@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>行动项 · 承诺追踪 - {{ APP_VERSION }}</title>
+    {% include '_navbar.html' %}
+    <style>
+        :root {
+            --bg-page: var(--pt-bg-page, #0b0d14);
+            --bg-card: var(--pt-bg-card, #11141c);
+            --bg-raised: var(--pt-bg-raised, #1a1e28);
+            --text-1: var(--pt-text-1, #eef0f5);
+            --text-2: var(--pt-text-2, #a3a9b8);
+            --text-3: var(--pt-text-3, #7a8296);
+            --hair: var(--pt-hairline, rgba(238, 240, 245, 0.08));
+            --accent: #7c8cff;
+            --positive: #4cc38a;
+            --negative: #e5484d;
+            --warning: #d9a05b;
+            --radius: 14px;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0; background: var(--bg-page); color: var(--text-1);
+            font-family: var(--pt-font-ui, 'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif);
+            font-size: 14px; line-height: 1.55; -webkit-font-smoothing: antialiased;
+        }
+        .wrap { max-width: 1180px; margin: 0 auto; padding: 26px 28px 64px; }
+        header.top { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; padding-bottom: 18px; border-bottom: 1px solid var(--hair); }
+        header.top h1 { margin: 0; font-size: 23px; font-weight: 600; letter-spacing: -0.3px; }
+        header.top .sub { margin: 6px 0 0; color: var(--text-2); font-size: 13px; }
+        .btn-row { display: flex; gap: 8px; flex-wrap: wrap; }
+        button.b {
+            background: var(--bg-raised); color: var(--text-1); border: 1px solid var(--hair);
+            border-radius: 9px; padding: 7px 13px; font-size: 13px; cursor: pointer; transition: .16s;
+            font-family: inherit;
+        }
+        button.b:hover { border-color: rgba(124,140,255,.55); background: #1f2432; }
+        button.b.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+        button.b.primary:hover { filter: brightness(1.08); background: var(--accent); }
+        button.b.danger:hover { border-color: var(--negative); color: var(--negative); }
+        button.b:disabled { opacity: .5; cursor: default; }
+        .chips { display: flex; gap: 10px; flex-wrap: wrap; margin: 16px 0 4px; }
+        .chip { background: var(--bg-card); border: 1px solid var(--hair); border-radius: 999px; padding: 5px 13px; font-size: 12.5px; color: var(--text-2); }
+        .chip b { color: var(--text-1); font-weight: 600; margin-left: 4px; }
+        .chip.red b { color: var(--negative); }
+        .chip.amber b { color: var(--warning); }
+        .chip.green b { color: var(--positive); }
+        .panel { background: var(--bg-card); border: 1px solid var(--hair); border-radius: var(--radius); padding: 16px 18px; margin-top: 16px; }
+        .panel h2 { margin: 0 0 10px; font-size: 14px; font-weight: 600; color: var(--text-1); display: flex; justify-content: space-between; align-items: center; }
+        .brief-body {
+            white-space: pre-wrap; font-size: 13.5px; color: var(--text-1); line-height: 1.75;
+            background: var(--bg-raised); border-radius: 10px; padding: 14px 16px; max-height: 420px; overflow: auto;
+            font-family: inherit;
+        }
+        .add-row { display: flex; gap: 8px; flex-wrap: wrap; }
+        input[type=text], input[type=date], textarea {
+            background: var(--bg-raised); border: 1px solid var(--hair); border-radius: 9px;
+            color: var(--text-1); padding: 8px 11px; font-size: 13px; outline: none; font-family: inherit;
+        }
+        input[type=text]:focus, input[type=date]:focus, textarea:focus { border-color: var(--accent); }
+        .add-row input#quickText { flex: 1; min-width: 260px; }
+        details.extract { margin-top: 10px; }
+        details.extract summary { cursor: pointer; color: var(--text-2); font-size: 12.5px; }
+        details.extract textarea { width: 100%; min-height: 84px; margin-top: 8px; resize: vertical; }
+        .hint { color: var(--text-3); font-size: 12px; margin-top: 6px; }
+        .filters { display: flex; justify-content: space-between; align-items: center; margin-top: 18px; }
+        .filters label { color: var(--text-2); font-size: 12.5px; display: flex; align-items: center; gap: 6px; cursor: pointer; }
+        .items { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+        .item {
+            display: grid; grid-template-columns: 22px 1fr auto; gap: 12px; align-items: center;
+            background: var(--bg-card); border: 1px solid var(--hair); border-left: 3px solid transparent;
+            border-radius: 12px; padding: 11px 14px; transition: border-color .16s;
+        }
+        .item:hover { border-color: rgba(124,140,255,.35); }
+        .item.overdue { border-left-color: var(--negative); }
+        .item.due_soon { border-left-color: var(--warning); }
+        .item.upcoming { border-left-color: var(--accent); }
+        .item.done { opacity: .55; }
+        .item.done .title { text-decoration: line-through; }
+        .chk {
+            width: 18px; height: 18px; border-radius: 50%; border: 1.6px solid var(--text-3);
+            cursor: pointer; background: transparent; padding: 0;
+        }
+        .chk:hover { border-color: var(--positive); }
+        .item.done .chk { background: var(--positive); border-color: var(--positive); }
+        .title { font-size: 14px; font-weight: 500; word-break: break-word; }
+        .meta { margin-top: 3px; font-size: 12px; color: var(--text-2); display: flex; gap: 10px; flex-wrap: wrap; }
+        .badge { border-radius: 999px; padding: 1px 8px; font-size: 11.5px; border: 1px solid var(--hair); }
+        .badge.red { color: var(--negative); border-color: rgba(229,72,77,.4); }
+        .badge.amber { color: var(--warning); border-color: rgba(217,160,91,.4); }
+        .badge.blue { color: var(--accent); border-color: rgba(124,140,255,.4); }
+        .badge.green { color: var(--positive); border-color: rgba(76,195,138,.4); }
+        .row-actions { display: flex; gap: 6px; }
+        .row-actions button { background: transparent; border: 1px solid var(--hair); color: var(--text-2); border-radius: 7px; padding: 4px 9px; font-size: 12px; cursor: pointer; }
+        .row-actions button:hover { color: var(--text-1); border-color: rgba(124,140,255,.5); }
+        .empty { text-align: center; color: var(--text-3); padding: 28px 0; font-size: 13px; }
+        .modal-mask {
+            position: fixed; inset: 0; background: rgba(0,0,0,.55); backdrop-filter: blur(4px);
+            display: none; align-items: center; justify-content: center; z-index: 999;
+        }
+        .modal-mask.show { display: flex; }
+        .modal { background: var(--bg-card); border: 1px solid var(--hair); border-radius: 16px; width: min(640px, 92vw); padding: 20px; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+        .modal h3 { margin: 0 0 10px; font-size: 15px; }
+        .modal input, .modal textarea { width: 100%; margin-bottom: 10px; }
+        .modal textarea { min-height: 190px; resize: vertical; }
+        .toast {
+            position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%) translateY(20px);
+            background: #222838; color: #eef0f5; border: 1px solid rgba(124,140,255,.4);
+            border-radius: 10px; padding: 9px 16px; font-size: 13px; opacity: 0; transition: .25s; z-index: 1200; pointer-events: none;
+        }
+        .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+        .hidden { display: none !important; }
+        .muted { color: var(--text-3); font-size: 12px; }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <header class="top">
+        <div>
+            <h1>行动项 · 承诺追踪</h1>
+            <p class="sub">谁 · 什么时候前 · 交什么 —— 到期提醒、逾期催办草稿、每日早报</p>
+        </div>
+        <div class="btn-row">
+            <button class="b primary" id="btnBrief">生成早报</button>
+            <button class="b" id="btnSpeak">语音播报</button>
+            <button class="b" id="btnPoll">检查 #指令 邮件</button>
+        </div>
+    </header>
+
+    <div class="chips">
+        <span class="chip red">逾期<b id="cOverdue">0</b></span>
+        <span class="chip amber">3 天内到期<b id="cDueSoon">0</b></span>
+        <span class="chip">未闭环<b id="cOpen">0</b></span>
+        <span class="chip green">已完成<b id="cDone">0</b></span>
+        <span class="chip" id="mailCmdChip" title="手机 Outlook 给自己发主题以 #指令 开头的邮件，这里每 5 分钟自动处理">邮件即指令：<b id="mailCmdState">—</b></span>
+    </div>
+
+    <section class="panel hidden" id="briefPanel">
+        <h2>
+            <span id="briefTitle">每日早报</span>
+            <span class="btn-row">
+                <button class="b" id="btnSpeakInline">播报</button>
+                <button class="b" id="btnCopyBrief">复制</button>
+                <button class="b" id="btnCloseBrief">收起</button>
+            </span>
+        </h2>
+        <div class="brief-body" id="briefBody"></div>
+    </section>
+
+    <section class="panel">
+        <h2>添加行动项</h2>
+        <div class="add-row">
+            <input type="text" id="quickText" placeholder="一句话：事项 @负责人 截止日期，例如：ODM 提交 Quality Recovery Plan @舟海 2027-01-20">
+            <button class="b primary" id="btnAdd">添加</button>
+            <input type="text" id="meetingProject" placeholder="会前简报：输入项目名（如 Santos）" style="width:230px">
+            <button class="b" id="btnMeeting">会前简报</button>
+        </div>
+        <div class="hint">支持「明天 / 下周五 / 1月22日 / 2027-01-20」等写法；也可点下面从会议纪要粘贴文本自动抽取。</div>
+        <details class="extract">
+            <summary>从会议纪要 / 邮件粘贴文本抽取行动项</summary>
+            <textarea id="extractText" placeholder="粘贴会议纪要或邮件正文：每行带明确日期（如 1月22日 / 2027-01-20 / 明天）的事项会被抽出来。"></textarea>
+            <div class="btn-row" style="margin-top:8px">
+                <button class="b" id="btnExtract">抽取预览</button>
+                <button class="b primary" id="btnExtractSave">抽取并加入看板</button>
+            </div>
+            <div id="extractResult" class="hint"></div>
+        </details>
+    </section>
+
+    <div class="filters">
+        <span class="muted" id="listHint">按紧急程度排序</span>
+        <div class="btn-row">
+            <button class="b" id="btnReminder">生成催办草稿（逾期 + 3 天内到期）</button>
+            <label><input type="checkbox" id="showDone"> 显示已完成</label>
+        </div>
+    </div>
+    <div class="items" id="items"><div class="empty">加载中…</div></div>
+</div>
+
+<div class="modal-mask" id="modalMask">
+    <div class="modal">
+        <h3 id="modalTitle">催办邮件草稿</h3>
+        <input type="text" id="modalSubject" readonly>
+        <textarea id="modalBody" readonly></textarea>
+        <div class="btn-row" style="justify-content:flex-end">
+            <button class="b" id="btnModalCopy">复制正文</button>
+            <button class="b primary" id="btnModalClose">关闭</button>
+        </div>
+    </div>
+</div>
+<div class="toast" id="toast"></div>
+<audio id="ttsAudio" preload="none" class="hidden"></audio>
+
+<script>
+(function () {
+    const CSRF = (document.querySelector('meta[name="csrf-token"]') || {}).content || '';
+    const $ = (id) => document.getElementById(id);
+    let items = [];
+    let lastBrief = null;
+    let toastTimer = null;
+
+    function toast(msg) {
+        const el = $('toast');
+        el.textContent = msg;
+        el.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    async function api(url, opts) {
+        opts = opts || {};
+        opts.headers = Object.assign({'Content-Type': 'application/json', 'X-CSRF-Token': CSRF}, opts.headers || {});
+        const res = await fetch(url, opts);
+        let data = {};
+        try { data = await res.json(); } catch (e) { data = {}; }
+        if (!res.ok || data.status === 'error') {
+            throw new Error(data.error || ('请求失败 (' + res.status + ')'));
+        }
+        return data;
+    }
+
+    function esc(s) {
+        return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    }
+
+    function urgencyText(it) {
+        if (it.status === 'done') return ['已完成', 'green'];
+        if (it.urgency === 'overdue') return ['逾期 ' + Math.abs(it.days_left) + ' 天', 'red'];
+        if (it.days_left === 0) return ['今天到期', 'amber'];
+        if (it.urgency === 'due_soon') return ['还有 ' + it.days_left + ' 天', 'amber'];
+        if (it.urgency === 'upcoming') return ['还有 ' + it.days_left + ' 天', 'blue'];
+        return ['无截止日期', ''];
+    }
+
+    function renderSummary(s) {
+        const c = (s && s.counts) || {};
+        $('cOverdue').textContent = c.overdue || 0;
+        $('cDueSoon').textContent = c.due_soon || 0;
+        $('cOpen').textContent = c.open || 0;
+        $('cDone').textContent = c.done || 0;
+    }
+
+    function renderItems() {
+        const box = $('items');
+        if (!items.length) {
+            box.innerHTML = '<div class="empty">还没有行动项。在上面一句话添加，或从会议纪要里抽取。</div>';
+            return;
+        }
+        box.innerHTML = items.map(it => {
+            const [uTxt, uCls] = urgencyText(it);
+            const cls = it.status === 'done' ? 'done' : it.urgency;
+            const due = it.due_date ? ('截止 ' + esc(it.due_date)) : '无截止日期';
+            return '<div class="item ' + cls + '" data-id="' + esc(it.id) + '">' +
+                '<button class="chk" title="标记完成/重新打开" data-act="toggle"></button>' +
+                '<div><div class="title">' + esc(it.title) + '</div>' +
+                '<div class="meta">' +
+                (it.project ? '<span>项目：' + esc(it.project) + '</span>' : '') +
+                '<span>负责人：' + esc(it.owner || '未指定') + '</span>' +
+                '<span>' + due + '</span>' +
+                '<span class="badge ' + uCls + '">' + esc(uTxt) + '</span>' +
+                '</div></div>' +
+                '<div class="row-actions">' +
+                '<button data-act="remind" title="生成单项催办草稿">催办</button>' +
+                '<button data-act="delete" class="danger" title="删除">删除</button>' +
+                '</div></div>';
+        }).join('');
+    }
+
+    async function load() {
+        const inc = $('showDone').checked ? '?include_done=1' : '';
+        try {
+            const data = await api('/api/action-items' + inc);
+            items = data.items || [];
+            renderSummary(data.summary);
+            renderItems();
+        } catch (e) { toast(e.message); }
+    }
+
+    async function loadMailCmd() {
+        try {
+            const data = await api('/api/mail-command/status');
+            const last = data.last || {};
+            if (last.at) {
+                $('mailCmdState').textContent = '上次 ' + last.at.slice(5, 16) + ' · 处理 ' + (last.processed || 0) + ' 封';
+                $('mailCmdChip').title = '主题写 "#指令 问题" 的邮件会被自动执行并回信';
+            } else {
+                $('mailCmdState').textContent = '未运行';
+            }
+        } catch (e) { $('mailCmdState').textContent = '—'; }
+    }
+
+    $('btnAdd').onclick = async () => {
+        const text = $('quickText').value.trim();
+        if (!text) return toast('先输入内容');
+        try {
+            await api('/api/action-items', {method: 'POST', body: JSON.stringify({text})});
+            $('quickText').value = '';
+            toast('已加入看板');
+            load();
+        } catch (e) { toast(e.message); }
+    };
+    $('quickText').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnAdd').click(); });
+
+    $('items').addEventListener('click', async (e) => {
+        const btn = e.target.closest('button[data-act]');
+        if (!btn) return;
+        const row = btn.closest('.item');
+        const id = row && row.dataset.id;
+        const it = items.find(x => x.id === id);
+        if (!id || !it) return;
+        const act = btn.dataset.act;
+        try {
+            if (act === 'toggle') {
+                await api('/api/action-items/' + id, {method: 'PATCH', body: JSON.stringify({status: it.status === 'done' ? 'open' : 'done'})});
+                load();
+            } else if (act === 'delete') {
+                if (!confirm('删除这条行动项？\n' + it.title)) return;
+                await api('/api/action-items/' + id, {method: 'DELETE'});
+                load();
+            } else if (act === 'remind') {
+                const data = await api('/api/action-items/reminder', {method: 'POST', body: JSON.stringify({ids: [id]})});
+                showDraft(data.draft);
+            }
+        } catch (err) { toast(err.message); }
+    });
+
+    $('btnReminder').onclick = async () => {
+        try {
+            const data = await api('/api/action-items/reminder', {method: 'POST', body: JSON.stringify({})});
+            showDraft(data.draft);
+        } catch (e) { toast(e.message); }
+    };
+
+    function showDraft(draft) {
+        $('modalSubject').value = draft.subject || '';
+        $('modalBody').value = draft.body || '';
+        $('modalMask').classList.add('show');
+    }
+    $('btnModalCopy').onclick = async () => {
+        const txt = '主题：' + $('modalSubject').value + '\n\n' + $('modalBody').value;
+        try { await navigator.clipboard.writeText(txt); toast('已复制草稿'); } catch (e) { toast('复制失败，请手动选择文本'); }
+    };
+    $('btnModalClose').onclick = () => $('modalMask').classList.remove('show');
+    $('modalMask').addEventListener('click', (e) => { if (e.target === $('modalMask')) $('modalMask').classList.remove('show'); });
+
+    $('btnExtract').onclick = () => doExtract(false);
+    $('btnExtractSave').onclick = () => doExtract(true);
+    async function doExtract(save) {
+        const text = $('extractText').value.trim();
+        if (!text) return toast('先粘贴文本');
+        try {
+            const data = await api('/api/action-items/extract', {method: 'POST', body: JSON.stringify({text, save})});
+            const cands = data.candidates || [];
+            $('extractResult').textContent = cands.length
+                ? (save ? '已加入 ' + cands.length + ' 条' : '抽到 ' + cands.length + ' 条：\n' + cands.map(c => '· ' + c.title + (c.owner ? ' @' + c.owner : '') + '（' + c.due_date + '）').join('\n'))
+                : '没有抽到带明确日期的行动项（每行需要包含日期）';
+            if (save) { load(); toast('已加入看板'); }
+        } catch (e) { toast(e.message); }
+    }
+
+    function showBrief(brief) {
+        lastBrief = brief;
+        $('briefTitle').textContent = (brief.title || '每日早报') + ' · ' + (brief.date || '');
+        $('briefBody').textContent = brief.markdown || '';
+        $('briefPanel').classList.remove('hidden');
+        $('briefPanel').scrollIntoView({behavior: 'smooth', block: 'nearest'});
+    }
+
+    $('btnBrief').onclick = async () => {
+        try {
+            const d = await api('/api/brief');
+            showBrief(d.brief);
+            load();
+        } catch (e) { toast(e.message); }
+    };
+    $('btnMeeting').onclick = async () => {
+        const p = $('meetingProject').value.trim();
+        if (!p) return toast('输入项目名，如 Santos');
+        try {
+            const d = await api('/api/meeting-brief?project=' + encodeURIComponent(p));
+            showBrief(d.brief);
+        } catch (e) { toast(e.message); }
+    };
+    $('btnCloseBrief').onclick = () => $('briefPanel').classList.add('hidden');
+    $('btnCopyBrief').onclick = async () => {
+        if (!lastBrief) return;
+        try { await navigator.clipboard.writeText(lastBrief.markdown || ''); toast('早报已复制'); } catch (e) { toast('复制失败'); }
+    };
+
+    async function speakBrief() {
+        if (!lastBrief) { toast('先生成早报 / 会前简报'); return; }
+        const audio = $('ttsAudio');
+        if (!audio.paused) { audio.pause(); toast('已停止播报'); return; }
+        $('btnSpeak').disabled = true; $('btnSpeak').textContent = '合成中…';
+        try {
+            const res = await fetch('/knowledge-base/api/tts', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json', 'X-CSRF-Token': CSRF},
+                body: JSON.stringify({text: lastBrief.text || lastBrief.markdown || ''})
+            });
+            if (!res.ok) throw new Error('语音合成失败');
+            const blob = await res.blob();
+            audio.src = URL.createObjectURL(blob);
+            await audio.play();
+            toast('开始播报');
+        } catch (e) { toast(e.message); }
+        $('btnSpeak').disabled = false; $('btnSpeak').textContent = '语音播报';
+    }
+    $('btnSpeak').onclick = speakBrief;
+    $('btnSpeakInline').onclick = speakBrief;
+
+    $('btnPoll').onclick = async () => {
+        $('btnPoll').disabled = true;
+        try {
+            const d = await api('/api/mail-command/poll', {method: 'POST', body: JSON.stringify({})});
+            const r = (d.result || {});
+            toast('检查未读 ' + (r.checked || 0) + ' 封，处理指令 ' + (r.processed || 0) + ' 封');
+            loadMailCmd();
+        } catch (e) { toast(e.message); }
+        $('btnPoll').disabled = false;
+    };
+
+    $('showDone').onchange = load;
+
+    load();
+    loadMailCmd();
+    setInterval(loadMailCmd, 60000);
+})();
+</script>
+</body>
+</html>

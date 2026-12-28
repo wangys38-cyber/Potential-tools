@@ -1497,6 +1497,10 @@ app.register_blueprint(create_sync_blueprint())
 from routes.plans import create_plans_blueprint  # noqa: E402
 app.register_blueprint(create_plans_blueprint())
 
+# 行动项看板 / 每日早报 / 邮件即指令（v13.7.0）
+from routes.actions import actions_bp  # noqa: E402
+app.register_blueprint(actions_bp)
+
 # 手机控制入口（v13.4.1）：/m 手机极简页、/mobile 控制台（二维码 + HTTPS 隧道）
 from routes.mobile import create_mobile_blueprint  # noqa: E402
 app.register_blueprint(create_mobile_blueprint(cached_render))

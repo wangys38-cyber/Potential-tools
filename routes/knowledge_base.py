@@ -531,7 +531,54 @@ def _route_status_row(ctx):
     return {'answer': snap_ans, 'contexts': snap_ctxs}
 
 
+def _route_brief(ctx):
+    """v13.7.0 每日早报 / 会前简报：规则拼装，毫秒级。"""
+    if ctx['doc_filter']:
+        return None
+    q = ctx['question'] or ''
+    if not any(k in q for k in ('早报', '每日简报', '今日简报', '晨报', '会前简报')):
+        return None
+    from services import morning_brief
+    scope = ''
+    low = q.lower()
+    for kw in ('santos', 'arceau', 'pasha', 'atlas', 'harmony', 'andes'):
+        if kw in low:
+            scope = kw
+            break
+    if '会前' in q:
+        brief = morning_brief.build_meeting_brief(scope or 'Santos', user_id=ctx['user_id'])
+    else:
+        brief = morning_brief.build_brief(user_id=ctx['user_id'], scope=scope)
+    return {'answer': brief['markdown'], 'contexts': []}
+
+
+def _route_action_items(ctx):
+    """v13.7.0 行动项/承诺追踪查询：直接读 action_items 表。"""
+    if ctx['doc_filter']:
+        return None
+    q = ctx['question'] or ''
+    if not any(k in q for k in ('行动项', '承诺追踪', '未闭环事项')):
+        return None
+    from services import action_items
+    s = action_items.summary(ctx['user_id'])
+    if not s['open']:
+        return {'answer': '当前没有未闭环的行动项。', 'contexts': []}
+    lines = [f"## 行动项（未闭环 {s['open']} 项：逾期 {s['counts']['overdue']}，"
+             f"3 天内到期 {s['counts']['due_soon']}）", '']
+    for it in (s['overdue'] + s['due_soon']):
+        dl = it.get('days_left')
+        tag = f"逾期 {abs(dl)} 天" if dl is not None and dl < 0 else (
+            '今天到期' if dl == 0 else f"还有 {dl} 天")
+        who = it.get('owner') or '未指定'
+        lines.append(f"- **{it['title']}**（{who}，{it.get('due_date') or '无日期'}，{tag}）")
+    if s['open_no_due']:
+        lines.append(f"- 另有 {s['open_no_due']} 项未设截止日期，完整列表见「行动项」看板 /action-items")
+    return {'answer': '\n'.join(lines), 'contexts': []}
+
+
 _DETERMINISTIC_ROUTES = (
+    ('brief', _route_brief),
+    ('action_items', _route_action_items),
     ('all_projects', _route_all_projects),
     ('compare', _route_compare),
     ('ebl', _route_ebl),
