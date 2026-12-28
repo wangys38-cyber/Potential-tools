@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>今日总控台 - {{ APP_VERSION }}</title>
+    {% include '_navbar.html' %}
+    <style>
+        :root {
+            --bg-page: var(--pt-bg-page, #0b0d14);
+            --bg-card: var(--pt-bg-card, #11141c);
+            --bg-raised: var(--pt-bg-raised, #1a1e28);
+            --text-1: var(--pt-text-1, #eef0f5);
+            --text-2: var(--pt-text-2, #a3a9b8);
+            --text-3: var(--pt-text-3, #7a8296);
+            --hair: var(--pt-hairline, rgba(238, 240, 245, 0.08));
+            --accent: #8b6cff;
+            --positive: #5bd6a0;
+            --negative: #ff6b81;
+            --warning: #f2b55e;
+            --radius: 14px;
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: var(--bg-page); color: var(--text-1);
+            font-family: var(--pt-font-ui, 'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif);
+            font-size: 14px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+        .wrap { max-width: 1200px; margin: 0 auto; padding: 26px 28px 64px; }
+        header.top { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap;
+            padding-bottom: 16px; border-bottom: 1px solid var(--hair); }
+        header.top h1 { margin: 0; font-size: 23px; font-weight: 600; letter-spacing: -0.3px; }
+        header.top .sub { margin: 6px 0 0; color: var(--text-2); font-size: 13px; }
+        .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 14px; }
+        input[type=text], textarea { background: var(--bg-raised); border: 1px solid var(--hair); border-radius: 9px;
+            color: var(--text-1); padding: 8px 11px; font-size: 13px; outline: none; font-family: inherit; }
+        input[type=text] { min-width: 220px; }
+        input:focus, textarea:focus { border-color: var(--accent); }
+        button.b { background: var(--bg-raised); color: var(--text-1); border: 1px solid var(--hair);
+            border-radius: 9px; padding: 7px 14px; font-size: 13px; cursor: pointer; font-family: inherit; transition: .16s; }
+        button.b:hover { border-color: rgba(139,108,255,.6); background: #1f2432; }
+        button.b.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+        button.b:disabled { opacity: .5; cursor: default; }
+        .hero { margin-top: 18px; background: var(--bg-card); border: 1px solid var(--hair); border-radius: var(--radius);
+            padding: 16px 18px; display: flex; gap: 20px; align-items: center; flex-wrap: wrap; }
+        .hero .count { font-family: Consolas, monospace; font-size: 40px; font-weight: 700; line-height: 1; }
+        .hero .count small { font-size: 14px; color: var(--text-2); font-weight: 400; margin-left: 4px; }
+        .hero .mid { flex: 1; min-width: 260px; }
+        .hero .title { font-size: 18px; font-weight: 600; }
+        .hero .meta { color: var(--text-2); font-size: 12.5px; margin-top: 4px; }
+        .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+        .pill.high, .pill.red { background: rgba(255,107,129,.15); color: var(--negative); border: 1px solid rgba(255,107,129,.4); }
+        .pill.medium, .pill.yellow { background: rgba(242,181,94,.15); color: var(--warning); border: 1px solid rgba(242,181,94,.4); }
+        .pill.low, .pill.green { background: rgba(91,214,160,.15); color: var(--positive); border: 1px solid rgba(91,214,160,.4); }
+        .pill.unknown { background: rgba(163,169,184,.12); color: var(--text-2); border: 1px solid var(--hair); }
+        .chips { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+        .chip { background: var(--bg-card); border: 1px solid var(--hair); border-radius: 12px; padding: 10px 14px; min-width: 128px; flex: 1; }
+        .chip .lab { color: var(--text-2); font-size: 12px; }
+        .chip .val { font-size: 22px; font-weight: 700; font-family: Consolas, monospace; margin-top: 2px; }
+        .chip.bad .val { color: var(--negative); } .chip.warn .val { color: var(--warning); } .chip.ok .val { color: var(--positive); }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+        .panel { background: var(--bg-card); border: 1px solid var(--hair); border-radius: var(--radius); padding: 14px 16px; }
+        .panel h2 { margin: 0 0 10px; font-size: 13.5px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+        .panel h2 a { color: var(--accent); font-size: 12px; font-weight: 400; text-decoration: none; }
+        .panel ul { margin: 0; padding-left: 18px; line-height: 1.85; font-size: 13px; }
+        .panel li b { font-weight: 600; }
+        .muted { color: var(--text-3); font-size: 12px; }
+        .email-box { margin-top: 14px; background: var(--bg-card); border: 1px solid var(--hair); border-radius: var(--radius); padding: 14px 16px; }
+        .email-box textarea { width: 100%; min-height: 150px; line-height: 1.6; resize: vertical; font-family: Consolas, 'Microsoft YaHei', monospace; font-size: 12.5px; }
+        .toast { position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%) translateY(20px);
+            background: #222838; color: #eef0f5; border: 1px solid rgba(139,108,255,.4); border-radius: 10px;
+            padding: 9px 16px; font-size: 13px; opacity: 0; transition: .25s; z-index: 1200; pointer-events: none; }
+        .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+        @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <header class="top">
+        <div>
+            <h1>今日总控台</h1>
+            <p class="sub">主里程碑 · 行动项 · 等待回复 · 未读需回复 · 今日风险变化 · 计划变更 —— 一屏看完，可直接生成今日汇报邮件</p>
+        </div>
+        <div class="bar" style="margin-top:0">
+            <a href="/risk-radar" style="color:var(--text-2);font-size:13px;text-decoration:none">风险雷达</a>
+            <a href="/follow-ups" style="color:var(--text-2);font-size:13px;text-decoration:none">等待回复</a>
+            <a href="/inbox-brief" style="color:var(--text-2);font-size:13px;text-decoration:none">收件箱简报</a>
+            <a href="/milestone-ready" style="color:var(--text-2);font-size:13px;text-decoration:none">里程碑就绪度</a>
+        </div>
+    </header>
+
+    <div class="bar">
+        <button class="b primary" id="btnRefresh">刷新</button>
+        <span class="muted" id="genAt"></span>
+        <span class="muted">也可直接问智能体：「今日总控台」「今天要忙什么」</span>
+    </div>
+
+    <div class="hero" id="hero" style="display:none">
+        <div>
+            <div class="count"><span id="daysLeft">—</span><small>天</small></div>
+            <div class="muted" id="workdays">工作日 —</div>
+        </div>
+        <div class="mid">
+            <div class="title" id="heroTitle">—</div>
+            <div class="meta" id="heroMeta">—</div>
+        </div>
+        <div><span class="pill" id="riskPill">—</span></div>
+    </div>
+
+    <div class="chips" id="chips"></div>
+
+    <div class="grid">
+        <div class="panel"><h2>今日行动项（逾期 / 3 天内到期）<a href="/action-items">全部</a></h2><ul id="actions"></ul></div>
+        <div class="panel"><h2>等待回复（已发送 ≥2 工作日）<a href="/follow-ups">去催办</a></h2><ul id="followups"></ul></div>
+        <div class="panel"><h2>收件箱未读 · 需回复<a href="/inbox-brief">简报</a></h2><ul id="inbox"></ul></div>
+        <div class="panel"><h2>今日风险变化<a href="/risk-radar">风险雷达</a></h2><ul id="risks"></ul></div>
+        <div class="panel" style="grid-column:1 / -1"><h2>计划库变更（近 7 天）<a href="/plan-generator">计划库</a></h2><ul id="changes"></ul></div>
+    </div>
+
+    <div class="email-box">
+        <h2 style="margin:0 0 10px;font-size:13.5px">发送今日汇报邮件（本机 Outlook，自动抄送自己）</h2>
+        <div class="bar" style="margin-top:0">
+            <input type="text" id="recipient" placeholder="收件人：姓名或邮箱，如 丰华 / 姓名或完整邮箱地址">
+            <button class="b" id="btnCopy">复制正文</button>
+            <button class="b primary" id="btnSend">发送今日汇报</button>
+        </div>
+        <textarea id="mailBody" style="margin-top:10px"></textarea>
+    </div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function toast(m){var t=document.getElementById('toast');t.textContent=m;t.classList.add('show');setTimeout(function(){t.classList.remove('show');},2200);}
+var LAST=null;
+function li(arr,fmt,empty){if(!arr||!arr.length){return '<li class="muted">'+esc(empty||'暂无')+'</li>';}return arr.map(function(x){return '<li>'+fmt(x)+'</li>';}).join('');}
+function render(d){
+    LAST=d;var s=d.summary||{};
+    document.getElementById('genAt').textContent='生成于 '+d.generated_at;
+    document.getElementById('hero').style.display='flex';
+    var pm=d.primary_milestone;
+    if(pm){
+        document.getElementById('daysLeft').textContent=(pm.days_left!=null?pm.days_left:'—');
+        document.getElementById('workdays').textContent='工作日 '+(pm.workdays!=null?pm.workdays:'—');
+        document.getElementById('heroTitle').textContent=(pm.scope||'')+' · '+pm.name+'（'+(pm.date||'未排期')+'）';
+        document.getElementById('heroMeta').textContent='主里程碑风险等级 '+pm.risk_label;
+        var rp=document.getElementById('riskPill');rp.className='pill '+(pm.risk_level||'unknown');rp.textContent=pm.risk_label;
+    }else{
+        document.getElementById('daysLeft').textContent='—';
+        document.getElementById('heroTitle').textContent='计划库暂无可计算的里程碑';
+        document.getElementById('heroMeta').textContent='到 /plan-generator 添加计划';
+        document.getElementById('riskPill').className='pill unknown';document.getElementById('riskPill').textContent='无排期';
+    }
+    function chip(cls,lab,val){return '<div class="chip '+cls+'"><div class="lab">'+lab+'</div><div class="val">'+(val==null?'—':val)+'</div></div>';}
+    document.getElementById('chips').innerHTML=
+        chip(s.actions_overdue>0?'bad':'ok','逾期行动项',s.actions_overdue)+
+        chip(s.actions_due_soon>0?'warn':'','3 天内到期行动项',s.actions_due_soon)+
+        chip(s.followups_waiting>0?'warn':'','等待回复邮件',s.followups_waiting)+
+        chip(s.replies_waiting>0?'warn':'','未读需回复',s.replies_waiting)+
+        chip(s.risk_red>0?'bad':(s.risk_yellow>0?'warn':'ok'),'今日风险 红/黄',s.risk_red+' / '+s.risk_yellow)+
+        chip('','计划变更(7天)',s.plan_changes);
+    var a=d.actions||{};
+    document.getElementById('actions').innerHTML=
+        li(a.overdue,function(x){return '🔴 <b>'+esc(x.title)+'</b>（'+esc(x.owner||'未指定')+'，'+esc(x.due_date||'')+'）';},'没有逾期行动项')+
+        (a.due_soon||[]).map(function(x){return '<li>🟡 '+esc(x.title)+'（'+esc(x.owner||'未指定')+'，'+esc(x.due_date||'')+'）</li>';}).join('');
+    var f=d.followups||{};
+    document.getElementById('followups').innerHTML=f.available?li(f.items,function(x){return '<b>'+esc(x.subject)+'</b> → '+esc(x.to||'未知')+' <span class="muted">等待 '+x.wait_workdays+' 个工作日</span>';},'没有等待回复的邮件'):'<li class="muted">'+esc(f.reason||'Outlook 不可用')+'</li>';
+    var ib=d.inbox||{};
+    document.getElementById('inbox').innerHTML=ib.available?(li(ib.reply,function(x){return '<b>'+esc(x.who)+'</b>：'+esc(x.subject)+(x.deadline?' <span class="muted">截止 '+esc(x.deadline)+'</span>':'');},'没有需回复的未读邮件')+(ib.total?'<li class="muted">共 '+ib.total+' 封未读：需回复 '+((ib.counts||{}).reply||0)+' · 待办 '+((ib.counts||{}).todo||0)+' · 知会 '+((ib.counts||{}).fyi||0)+'</li>':'')):'<li class="muted">'+esc(ib.reason||'Outlook 不可用')+'</li>';
+    var rr=d.risk_radar||{};
+    document.getElementById('risks').innerHTML=li(rr.risks,function(x){return (x.level==='red'?'🔴':'🟡')+' '+(x.project?'['+esc(x.project)+'] ':'')+esc(x.title);},'今日暂无新增或恶化风险');
+    document.getElementById('changes').innerHTML=li(d.plan_changes,function(x){return '🕐 '+esc(x.plan_name||x.plan_id||'计划')+'：'+esc(x.summary||'节点有调整');},'近 7 天计划库没有记录到变更');
+    document.getElementById('mailBody').value=d.markdown||'';
+}
+function load(){
+    var btn=document.getElementById('btnRefresh');btn.disabled=true;var old=btn.textContent;btn.textContent='加载中…';
+    fetch('/api/today').then(function(r){return r.json();})
+        .then(function(d){if(d.status!=='success'){toast(d.error||'加载失败');return;}render(d);toast('已更新');})
+        .catch(function(e){toast('请求失败: '+e.message);})
+        .finally(function(){btn.disabled=false;btn.textContent=old;});
+}
+document.getElementById('btnRefresh').onclick=load;
+document.getElementById('btnCopy').onclick=function(){var ta=document.getElementById('mailBody');ta.select();try{navigator.clipboard.writeText(ta.value);toast('已复制正文');}catch(e){document.execCommand('copy');toast('已复制正文');}};
+document.getElementById('btnSend').onclick=function(){
+    var to=document.getElementById('recipient').value.trim();var body=document.getElementById('mailBody').value.trim();
+    if(!to){toast('请先填写收件人（姓名或邮箱）');return;}
+    if(!body){toast('正文为空');return;}
+    var subject='今日工作汇报 '+(LAST&&LAST.date||'');
+    var btn=this;btn.disabled=true;var old=btn.textContent;btn.textContent='发送中…';
+    fetch('/api/email/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({to:to,subject:subject,body:body})})
+        .then(function(r){return r.json();})
+        .then(function(d){if(d.status==='success'){toast('已通过本机 Outlook 发送（已抄送自己）');}else{toast(d.error||'发送失败');}})
+        .catch(function(e){toast('发送失败: '+e.message);})
+        .finally(function(){btn.disabled=false;btn.textContent=old;});
+};
+load();
+</script>
+</body>
+</html>

@@ -1185,10 +1185,12 @@
                 <div class="kb-refs" id="kbRefs"></div>
                 <div class="kb-agent-row">
                     <button class="kb-agent-toggle" id="ttsToggle" type="button" onclick="toggleTts()" aria-pressed="false" title="语音播报：回答生成后自动朗读"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.2a9 9 0 0 1 0 13.6"/></svg><span>语音播报</span></button>
+                    <button class="kb-agent-toggle" id="voiceLoopToggle" type="button" onclick="toggleVoiceLoop()" aria-pressed="false" title="连续对话：回答播报完自动继续听下一句，说话即可打断播报"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg><span>连续对话</span></button>
+                    <span class="muted" id="hotkeyHint" style="font-size:11.5px;color:var(--pt-text-3,#7a8296);margin-left:4px"></span>
                 </div>
                 <div class="kb-input-wrap">
                     <input type="text" class="kb-input" id="questionInput" name="kb_query_field" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="提问或下达任务，如「把 Santos 的 Blocker 发我邮箱」，输入 @ 可指定文档" onkeydown="composerKey(event)" oninput="composerInput(event)" onpaste="handlePaste(event)">
-                    <button class="kb-mic" id="micBtn" onclick="toggleMic()" title="语音提问（点一下说话，说完自动发送）"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg></button>
+                    <button class="kb-mic" id="micBtn" onclick="_manualMic()" title="语音提问（点一下说话，说完自动发送；播报中点击立即打断）"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg></button>
                     <button class="kb-send" id="sendBtn" onclick="sendQuestion()">发送</button>
                 </div>
                 <div class="kb-at-pop" id="kbAtPop"></div>
@@ -1601,6 +1603,13 @@ function _micFlashHint(text) {
     }, 2600);
 }
 
+// 用户手动点麦克风：算一次语音发起（连续对话模式下答完会继续听）；播报中点击即打断
+function _manualMic() {
+    if (_autoListenTimer) { clearTimeout(_autoListenTimer); _autoListenTimer = null; }
+    _autoListening = false;
+    if (_rec.phase !== 'recording') _lastTurnVoice = true;
+    toggleMic();
+}
 function toggleMic() {
     if (_rec.phase === 'uploading' || _rec.phase === 'stopping') return;
     if (_rec.phase === 'recording') {
@@ -1755,7 +1764,14 @@ function _onRecordingStop() {
     if (_rec.ac) { try { _rec.ac.close(); } catch (e) {} }
     _rec.ac = null; _rec.an = null; _rec.stream = null;
     if (!_rec.heard && !(_rec.chunks && _rec.chunks.length)) {
-        _rec.phase = 'idle'; _micSetUi('idle'); _micFlashHint('没听到声音，请点麦克风再试一次'); return;
+        _rec.phase = 'idle'; _micSetUi('idle');
+        if (_autoListening) {
+            _autoListening = false; _lastTurnVoice = false;
+            _micFlashHint('没听到声音，连续对话已暂停；点麦克风或按快捷键继续');
+        } else {
+            _micFlashHint('没听到声音，请点麦克风再试一次');
+        }
+        return;
     }
     const blob = new Blob(_rec.chunks || [], { type: (_rec.mr && _rec.mr.mimeType) || 'audio/webm' });
     if (!blob.size) { _rec.phase = 'idle'; _micSetUi('idle'); _micFlashHint('没录到声音，请再试一次'); return; }
@@ -1782,10 +1798,13 @@ function _onRecordingStop() {
 function _afterVoiceText(text) {
     const input = document.getElementById('questionInput');
     if (!input) return;
+    _autoListening = false;
     input.value = text;
     input.focus();
     if (_abort) return;
-    sendQuestion();
+    _lastTurnVoice = true;
+    _fromVoiceSubmit = true;
+    try { sendQuestion(); } finally { _fromVoiceSubmit = false; }
 }
 
 /* ---------- 语音播报（浏览器 speechSynthesis，系统自带中文语音） ---------- */
@@ -1833,6 +1852,69 @@ function toggleTts() {
     if (inp) inp.focus();
 }
 document.addEventListener('DOMContentLoaded', syncTtsToggle);
+
+/* ---------- v13.10.0 语音助手 3.0：连续对话 + 全局快捷键 + 打断 ---------- */
+let _voiceLoop = false;
+try { _voiceLoop = localStorage.getItem('kb_voice_loop') === '1'; } catch (e) {}
+let _lastTurnVoice = false;   // 本轮问题来自语音（才在播报结束后自动续听）
+let _fromVoiceSubmit = false; // sendQuestion 内部用：区分语音提交与手动输入
+let _autoListening = false;   // 当前这次录音是连续对话自动续听
+let _autoListenTimer = null;
+
+function syncVoiceLoopToggle() {
+    const b = document.getElementById('voiceLoopToggle');
+    if (!b) return;
+    b.classList.toggle('on', _voiceLoop);
+    b.setAttribute('aria-pressed', _voiceLoop ? 'true' : 'false');
+}
+function toggleVoiceLoop() {
+    _voiceLoop = !_voiceLoop;
+    try { localStorage.setItem('kb_voice_loop', _voiceLoop ? '1' : '0'); } catch (e) {}
+    syncVoiceLoopToggle();
+    if (!_voiceLoop) {
+        _lastTurnVoice = false;
+        if (_autoListenTimer) { clearTimeout(_autoListenTimer); _autoListenTimer = null; }
+        _micFlashHint('连续对话已关闭');
+    } else {
+        _micFlashHint('连续对话已开启：回答播报完会自动继续听');
+    }
+}
+// 播报自然结束 / 无播报回答完成 → 连续对话模式下自动再开麦续听
+function _scheduleAutoListen(delay) {
+    if (!_voiceLoop || !_lastTurnVoice) return;
+    if (_autoListenTimer) clearTimeout(_autoListenTimer);
+    _autoListenTimer = setTimeout(function() {
+        _autoListenTimer = null;
+        if (!_voiceLoop || !_lastTurnVoice || _abort) return;
+        if (_rec.phase !== 'idle') return;
+        _autoListening = true;
+        toggleMic();
+    }, delay == null ? 350 : delay);
+}
+// 悬浮窗全局快捷键（desktop_assistant.py RegisterHotKey）唤起后的回调：
+// 正在播报 → 立即打断并开始听（barge-in）；空闲 → 直接开始听
+window.ptOnHotkey = function() {
+    try {
+        if (_rec.phase === 'recording') return;      // 已经在听
+        if (_rec.phase === 'uploading' || _rec.phase === 'stopping' || _rec.phase === 'busy') return;
+        if (_ttsIsPlaying() || _ttsStream) stopTts();
+        _lastTurnVoice = true;
+        _autoListening = false;
+        toggleMic();
+    } catch (e) {}
+};
+function _initDesktopHints() {
+    try {
+        if (window.pywebview && window.pywebview.api && window.pywebview.api.tray_info) {
+            window.pywebview.api.tray_info().then(function(info) {
+                const el = document.getElementById('hotkeyHint');
+                if (el && info && info.hotkey) el.textContent = info.hotkey + ' 唤起/说话 · 最小化收进托盘';
+            }).catch(function() {});
+        }
+    } catch (e) {}
+}
+window.addEventListener('pywebviewready', _initDesktopHints);
+document.addEventListener('DOMContentLoaded', function() { syncVoiceLoopToggle(); _initDesktopHints(); });
 
 function stopTts() {
     _ttsGen++;
@@ -1970,6 +2052,7 @@ function speakAnswer(btn) {
         _ttsCleanup();
         if (_ttsBtn) _ttsBtn.classList.remove('speaking');
         _ttsBtn = null;
+        _scheduleAutoListen(320);
     };
 
     // 逐块向服务端要语音：当前块在播时预取下一块，衔接更顺
@@ -2083,7 +2166,7 @@ function _startStreamTts() {
         if (_ttsStream === api) _ttsStream = null;
         if (cleaned) return;
         cleaned = true;
-        if (gen === _ttsGen) _ttsCleanup();
+        if (gen === _ttsGen) { _ttsCleanup(); _scheduleAutoListen(320); }
     }
 
     function speakFallback(text) {
@@ -2374,6 +2457,8 @@ function sendQuestion() {
     const input = document.getElementById('questionInput');
     const q = input.value.trim();
     if (!q) return;
+    if (!_fromVoiceSubmit) _lastTurnVoice = false;
+    if (_autoListenTimer) { clearTimeout(_autoListenTimer); _autoListenTimer = null; }
     const refs = takeRefs();
     input.value = '';
     closeAtPop();
@@ -2456,7 +2541,7 @@ async function askQuestion(q, refs, opts) {
     });
     // 流式播报收尾：把最后没读完的尾巴补读完；被手动停止则立即闭嘴
     if (ttsStream) ttsStream.close();
-    if (stopped) stopTts();
+    if (stopped) { _lastTurnVoice = false; stopTts(); }
     // 语音播报开启但流式过程中没有可读内容（例如兜底提示）→ 落地后补读整条回答
     const streamAlreadySpoke = !!(ttsStream && ttsStream.spoke());
     if (_ttsAuto && !stopped && lastMsgId && _ttsSupported() && !streamAlreadySpoke) {
@@ -2464,6 +2549,8 @@ async function askQuestion(q, refs, opts) {
         const tbtn = m && m.querySelector('.kb-fb-tts');
         if (tbtn) setTimeout(function() { if (_ttsAuto) speakAnswer(tbtn); }, 80);
     }
+    // v13.10.0 连续对话：没有开语音播报时，回答落地后直接续听下一句
+    if (!stopped && !_ttsAuto) _scheduleAutoListen(550);
 }
 
 // 重新生成：沿用原问题与 @ 引用，跳过重复的用户消息

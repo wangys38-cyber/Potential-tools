@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>等待回复雷达 - {{ APP_VERSION }}</title>
+    {% include '_navbar.html' %}
+    <style>
+        :root {
+            --bg-page: var(--pt-bg-page, #0b0d14);
+            --bg-card: var(--pt-bg-card, #11141c);
+            --bg-raised: var(--pt-bg-raised, #1a1e28);
+            --text-1: var(--pt-text-1, #eef0f5);
+            --text-2: var(--pt-text-2, #a3a9b8);
+            --text-3: var(--pt-text-3, #7a8296);
+            --hair: var(--pt-hairline, rgba(238, 240, 245, 0.08));
+            --accent: #8b6cff;
+            --positive: #5bd6a0;
+            --negative: #ff6b81;
+            --warning: #f2b55e;
+            --radius: 14px;
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: var(--bg-page); color: var(--text-1);
+            font-family: var(--pt-font-ui, 'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif);
+            font-size: 14px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+        .wrap { max-width: 1080px; margin: 0 auto; padding: 26px 28px 64px; }
+        header.top { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap;
+            padding-bottom: 16px; border-bottom: 1px solid var(--hair); }
+        header.top h1 { margin: 0; font-size: 23px; font-weight: 600; letter-spacing: -0.3px; }
+        header.top .sub { margin: 6px 0 0; color: var(--text-2); font-size: 13px; }
+        .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 16px; }
+        input[type=text], input[type=number], textarea, select {
+            background: var(--bg-raised); border: 1px solid var(--hair); border-radius: 9px;
+            color: var(--text-1); padding: 8px 11px; font-size: 13px; outline: none; font-family: inherit; }
+        input[type=number] { width: 84px; }
+        input:focus, textarea:focus { border-color: var(--accent); }
+        button.b, a.b {
+            background: var(--bg-raised); color: var(--text-1); border: 1px solid var(--hair);
+            border-radius: 9px; padding: 7px 14px; font-size: 13px; cursor: pointer; font-family: inherit;
+            text-decoration: none; display: inline-flex; align-items: center; transition: .16s; }
+        button.b:hover, a.b:hover { border-color: rgba(139,108,255,.6); background: #1f2432; }
+        button.b.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+        button.b.primary:hover { filter: brightness(1.1); }
+        button.b:disabled { opacity: .5; cursor: default; }
+        .summary { margin-top: 16px; background: var(--bg-card); border: 1px solid var(--hair); border-radius: var(--radius);
+            padding: 13px 16px; color: var(--text-2); font-size: 13px; display: flex; gap: 18px; flex-wrap: wrap; }
+        .summary b { color: var(--text-1); font-size: 18px; font-family: Consolas, monospace; }
+        .item { margin-top: 12px; background: var(--bg-card); border: 1px solid var(--hair); border-radius: var(--radius); padding: 14px 16px; }
+        .item .head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+        .item .subj { font-size: 15px; font-weight: 600; }
+        .item .meta { color: var(--text-2); font-size: 12.5px; margin-top: 4px; }
+        .item .snip { color: var(--text-2); font-size: 12.5px; margin-top: 6px; }
+        .tag { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+            background: rgba(139,108,255,.15); color: #b9a4ff; border: 1px solid rgba(139,108,255,.35); margin-right: 4px; }
+        .wait { font-family: Consolas, monospace; font-weight: 700; font-size: 15px; color: var(--warning); }
+        .wait.long { color: var(--negative); }
+        .editor { margin-top: 12px; border-top: 1px dashed var(--hair); padding-top: 12px; display: none; }
+        .editor.open { display: block; }
+        .editor label { display: block; color: var(--text-3); font-size: 12px; margin: 8px 0 4px; }
+        .editor textarea { width: 100%; min-height: 130px; line-height: 1.6; resize: vertical; }
+        .editor input[type=text] { width: 100%; }
+        .row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; align-items: center; }
+        .toast { position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%) translateY(20px);
+            background: #222838; color: #eef0f5; border: 1px solid rgba(139,108,255,.4); border-radius: 10px;
+            padding: 9px 16px; font-size: 13px; opacity: 0; transition: .25s; z-index: 1200; pointer-events: none; }
+        .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+        .muted { color: var(--text-3); font-size: 12px; }
+        .empty { margin-top: 18px; padding: 26px; text-align: center; color: var(--text-2); background: var(--bg-card);
+            border: 1px solid var(--hair); border-radius: var(--radius); }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <header class="top">
+        <div>
+            <h1>等待回复雷达</h1>
+            <p class="sub">扫描本机 Outlook 已发送邮件 → 关联收件箱回复 → 找出等待 ≥ N 个工作日仍未回复的邮件，一键生成催办草稿</p>
+        </div>
+        <div class="bar" style="margin-top:0">
+            <a href="/today" style="color:var(--text-2);font-size:13px;text-decoration:none">今日总控台</a>
+            <a href="/inbox-brief" style="color:var(--text-2);font-size:13px;text-decoration:none">收件箱简报</a>
+            <a href="/milestone-ready" style="color:var(--text-2);font-size:13px;text-decoration:none">里程碑就绪度</a>
+        </div>
+    </header>
+
+    <div class="bar">
+        <label class="muted">等待 ≥</label>
+        <input type="number" id="minDays" value="2" min="0" max="30" title="等待工作日数阈值">
+        <label class="muted">个工作日</label>
+        <label class="muted" style="margin-left:8px">扫描</label>
+        <input type="number" id="scanDays" value="14" min="1" max="60" title="扫描近多少天的已发送邮件">
+        <label class="muted">天</label>
+        <input type="text" id="whoInput" placeholder="按收件人/主题筛选，如 丰华" style="min-width:190px">
+        <button class="b primary" id="btnRefresh">刷新</button>
+        <span class="muted">也可直接问智能体：「哪些邮件还没回复」「催一下丰华」</span>
+    </div>
+
+    <div class="summary" id="summary" style="display:none"></div>
+    <div id="list"></div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function toast(m){var t=document.getElementById('toast');t.textContent=m;t.classList.add('show');setTimeout(function(){t.classList.remove('show');},2200);}
+var ITEMS=[];
+function render(d){
+    var sum=document.getElementById('summary');
+    sum.style.display='flex';
+    if(!d.available){
+        sum.innerHTML='<span>⚠️ '+esc(d.reason||'Outlook 不可用')+'</span>';
+        document.getElementById('list').innerHTML='<div class="empty">'+esc(d.reason||'Outlook 不可用')+'</div>';
+        return;
+    }
+    var projs=Object.keys(d.projects||{}).map(function(k){return k+' '+d.projects[k];}).join(' · ');
+    sum.innerHTML='<span>等待回复 <b>'+d.total+'</b> 封</span>'+
+        '<span>扫描已发送 '+((d.counts||{}).scanned_sent||0)+' 封</span>'+
+        '<span>已排除抄送自己的副本 '+((d.counts||{}).excluded_self||0)+' 封</span>'+
+        (projs?'<span>涉及项目：'+esc(projs)+'</span>':'');
+    ITEMS=d.items||[];
+    var box=document.getElementById('list');
+    if(!ITEMS.length){box.innerHTML='<div class="empty">近 '+d.days+' 天没有等待 ≥'+d.min_days+' 个工作日仍未回复的邮件 🎉</div>';return;}
+    box.innerHTML=ITEMS.map(function(it,i){
+        var tags=(it.tags||[]).map(function(t){return '<span class="tag">'+esc(t)+'</span>';}).join('');
+        var wcls=it.wait_workdays>=5?'wait long':'wait';
+        var when=it.sent_time?it.sent_time.slice(5,16):'—';
+        var draft=it.draft||{};
+        return '<div class="item" data-i="'+i+'">'+
+            '<div class="head"><div>'+
+                '<div class="subj">'+tags+esc(it.subject)+'</div>'+
+                '<div class="meta">收件人：'+esc(it.to||'未知')+' · 发出时间：'+esc(when)+'</div>'+
+                (it.snippet?'<div class="snip">原文摘要：'+esc(it.snippet)+'</div>':'')+
+            '</div><div style="text-align:right"><div class="'+wcls+'">'+it.wait_workdays+' 个工作日</div>'+
+                '<div class="muted">'+it.wait_days+' 天未回复</div></div></div>'+
+            '<div class="row"><button class="b" onclick="toggleEditor('+i+')">生成催办邮件</button></div>'+
+            '<div class="editor" id="ed'+i+'">'+
+                '<label>收件人（邮箱或通讯录姓名）</label><input type="text" id="to'+i+'" value="'+esc(draft.to||it.draft_to||'')+'">'+
+                '<label>主题</label><input type="text" id="subj'+i+'" value="'+esc(draft.subject||'')+'">'+
+                '<label>正文（可编辑）</label><textarea id="body'+i+'">'+esc(draft.body||'')+'</textarea>'+
+                '<div class="row"><button class="b primary" onclick="sendDraft('+i+',this)">用本机 Outlook 发送（自动抄送自己）</button>'+
+                '<button class="b" onclick="copyDraft('+i+')">复制正文</button>'+
+                '<span class="muted">已发送邮件中可查到（会抄送给你自己）</span></div>'+
+            '</div></div>';
+    }).join('');
+}
+function toggleEditor(i){var el=document.getElementById('ed'+i);el.classList.toggle('open');}
+function copyDraft(i){var b=document.getElementById('body'+i);b.select();try{navigator.clipboard.writeText(b.value);toast('已复制正文');}catch(e){document.execCommand('copy');toast('已复制正文');}}
+function sendDraft(i,btn){
+    var to=document.getElementById('to'+i).value.trim();
+    var subject=document.getElementById('subj'+i).value.trim();
+    var body=document.getElementById('body'+i).value.trim();
+    if(!to){toast('请填写收件人');return;}
+    if(!subject||!body){toast('主题和正文不能为空');return;}
+    btn.disabled=true;var old=btn.textContent;btn.textContent='发送中…';
+    fetch('/api/email/send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({to:to,subject:subject,body:body,is_html:false})})
+        .then(function(r){return r.json();})
+        .then(function(d){if(d.status==='success'){toast('已通过本机 Outlook 发送（已抄送自己）');document.getElementById('ed'+i).classList.remove('open');}else{toast(d.error||'发送失败');}})
+        .catch(function(e){toast('发送失败: '+e.message);})
+        .finally(function(){btn.disabled=false;btn.textContent=old;});
+}
+function load(){
+    var btn=document.getElementById('btnRefresh');btn.disabled=true;var old=btn.textContent;btn.textContent='扫描中…';
+    fetch('/api/follow-ups',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({
+        min_days:parseInt(document.getElementById('minDays').value||'2',10),
+        days:parseInt(document.getElementById('scanDays').value||'14',10),
+        who:document.getElementById('whoInput').value.trim()
+    })}).then(function(r){return r.json();})
+      .then(function(d){if(d.status!=='success'){toast(d.error||'扫描失败');return;}render(d);toast('已扫描 '+d.total+' 封等待回复');})
+      .catch(function(e){toast('请求失败: '+e.message);})
+      .finally(function(){btn.disabled=false;btn.textContent=old;});
+}
+document.getElementById('btnRefresh').onclick=load;
+document.getElementById('whoInput').addEventListener('keydown',function(e){if(e.key==='Enter')load();});
+load();
+</script>
+</body>
+</html>

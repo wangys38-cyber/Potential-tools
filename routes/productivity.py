@@ -113,6 +113,61 @@ def plan_notice_page():
                            plan_id=(request.args.get('plan_id') or '').strip())
 
 
+@productivity_bp.route('/follow-ups')
+def follow_ups_page():
+    return render_template('follow_ups.html', nav_title='等待回复雷达')
+
+
+@productivity_bp.route('/risk-radar')
+def risk_radar_page():
+    return render_template('risk_radar.html', nav_title='风险雷达')
+
+
+@productivity_bp.route('/api/risk-radar', methods=['GET', 'POST'])
+def api_risk_radar():
+    from services import risk_radar
+    try:
+        result = risk_radar.build_risk_radar(user_id=_uid())
+        return jsonify({'status': 'success', **result})
+    except Exception as exc:
+        logger.warning('风险雷达生成失败: %s', exc, exc_info=True)
+        return jsonify({'status': 'error', 'error': str(exc)}), 500
+
+
+@productivity_bp.route('/today')
+def today_page():
+    return render_template('today.html', nav_title='今日总控台')
+
+
+@productivity_bp.route('/api/today', methods=['GET', 'POST'])
+def api_today():
+    from services import today_cockpit
+    try:
+        result = today_cockpit.build_today(user_id=_uid())
+        return jsonify({'status': 'success', **result})
+    except Exception as exc:
+        logger.warning('今日总控台生成失败: %s', exc, exc_info=True)
+        return jsonify({'status': 'error', 'error': str(exc)}), 500
+
+
+@productivity_bp.route('/api/follow-ups', methods=['GET', 'POST'])
+def api_follow_ups():
+    from services import follow_up
+    if request.method == 'POST':
+        data = request.get_json(silent=True, force=True) or {}
+    else:
+        data = request.args
+    try:
+        min_days = data.get('min_days', 2)
+        days = data.get('days', 14)
+        who = (data.get('who') or '').strip()
+        result = follow_up.build_followups(user_id=_uid(), min_days=min_days, days=days, who=who)
+        return jsonify({'status': 'success', **result})
+    except Exception as exc:
+        logger.warning('等待回复雷达失败: %s', exc, exc_info=True)
+        return jsonify({'status': 'error', 'error': str(exc)}), 500
+
+
 @productivity_bp.route('/api/milestone-ready', methods=['GET', 'POST'])
 def api_milestone_ready():
     from services import milestone_ready

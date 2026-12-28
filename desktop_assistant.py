@@ -405,6 +405,9 @@ class FloatingApi:
 
     def minimize(self):
         try:
+            cb = getattr(self, '_hide_cb', None)
+            if cb and cb():
+                return  # v13.10.0：最小化改为收进系统托盘常驻
             self._window.minimize()
         except Exception as e:
             _log('最小化失败: %s' % e)
@@ -451,6 +454,193 @@ def _top_hwnd_of(window):
         return int(user32.GetAncestor(hwnd_ctrl, 2) or 0)
     except Exception:
         return 0
+
+
+# ==================== v13.10.0 语音助手 3.0：全局快捷键 + 托盘常驻 ====================
+DEFAULT_HOTKEY = 'ctrl+alt+space'
+_VK_MAP = {
+    'space': 0x20, 'enter': 0x0D, 'return': 0x0D, 'tab': 0x09, 'esc': 0x1B, 'escape': 0x1B,
+    'backspace': 0x08, 'delete': 0x2E, 'insert': 0x2D, 'home': 0x24, 'end': 0x23,
+    'pageup': 0x21, 'pagedown': 0x22, 'left': 0x25, 'up': 0x26, 'right': 0x27, 'down': 0x28,
+    '`': 0xC0, '-': 0xBD, '=': 0xBB, '[': 0xDB, ']': 0xDD, '\\': 0xDC, ';': 0xBA,
+    "'": 0xDE, ',': 0xBC, '.': 0xBE, '/': 0xBF,
+}
+_MOD_ALT, _MOD_CONTROL, _MOD_SHIFT, _MOD_WIN, _MOD_NOREPEAT = 0x0001, 0x0002, 0x0004, 0x0008, 0x4000
+WM_HOTKEY = 0x0312
+
+
+def _parse_hotkey(spec):
+    """解析 'ctrl+alt+space' 之类的快捷键为 (mods, vk, label)；非法返回 None。"""
+    raw = str(spec or '').strip().lower()
+    if not raw:
+        return None
+    parts = [p.strip() for p in raw.replace(' ', '').split('+') if p.strip()]
+    if not parts:
+        return None
+    mods, vk, names = 0, None, []
+    for p in parts:
+        if p in ('ctrl', 'control'):
+            mods |= _MOD_CONTROL; names.append('Ctrl')
+        elif p == 'alt':
+            mods |= _MOD_ALT; names.append('Alt')
+        elif p == 'shift':
+            mods |= _MOD_SHIFT; names.append('Shift')
+        elif p in ('win', 'meta', 'super'):
+            mods |= _MOD_WIN; names.append('Win')
+        elif p in _VK_MAP:
+            vk = _VK_MAP[p]; names.append(p.capitalize())
+        elif len(p) == 1 and p.isalnum():
+            vk = ord(p.upper()); names.append(p.upper())
+        elif p.startswith('f') and p[1:].isdigit() and 1 <= int(p[1:]) <= 24:
+            vk = 0x6F + int(p[1:]); names.append(p.upper())
+    if vk is None or mods == 0:
+        return None
+    return mods | _MOD_NOREPEAT, vk, '+'.join(names)
+
+
+def _start_hotkey_listener(on_press, spec=None, stop_event=None):
+    """后台线程注册系统全局快捷键（RegisterHotKey），按下时回调 on_press()。
+
+    返回实际生效的快捷键文案（如 'Ctrl+Alt+Space'）；注册失败返回 ''。
+    """
+    parsed = _parse_hotkey(spec or os.environ.get('PT_HOTKEY') or DEFAULT_HOTKEY)
+    if not parsed:
+        _log('全局快捷键配置非法，忽略：%r' % (spec or os.environ.get('PT_HOTKEY')))
+        return ''
+    mods, vk, label = parsed
+    stop_event = stop_event or threading.Event()
+    ready = threading.Event()
+    state = {'ok': False}
+
+    def _run():
+        try:
+            import ctypes
+            from ctypes import wintypes
+            user32 = ctypes.windll.user32
+            user32.RegisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT]
+            user32.RegisterHotKey.restype = wintypes.BOOL
+            user32.GetMessageW.argtypes = [ctypes.POINTER(wintypes.MSG), wintypes.HWND, wintypes.UINT, wintypes.UINT]
+            user32.GetMessageW.restype = ctypes.c_int
+            user32.UnregisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int]
+            # 线程级注册（hwnd=None）：WM_HOTKEY 投递到本线程消息队列
+            if not user32.RegisterHotKey(None, 1, mods, vk):
+                _log('全局快捷键 %s 注册失败（可能已被其它程序占用）' % label)
+                ready.set()
+                return
+            state['ok'] = True
+            ready.set()
+            _log('全局快捷键已注册：%s' % label)
+            msg = wintypes.MSG()
+            while not stop_event.is_set():
+                r = user32.GetMessageW(ctypes.byref(msg), None, 0, 0)
+                if r <= 0:
+                    break
+                if msg.message == WM_HOTKEY:
+                    try:
+                        on_press()
+                    except Exception as e:  # noqa: BLE001
+                        _log('快捷键回调异常: %s' % e)
+            try:
+                user32.UnregisterHotKey(None, 1)
+            except Exception:
+                pass
+        except Exception as e:  # noqa: BLE001
+            _log('快捷键监听线程异常: %s' % e)
+            ready.set()
+
+    t = threading.Thread(target=_run, name='pt-hotkey', daemon=True)
+    t.start()
+    ready.wait(2.0)
+    return label if state['ok'] else ''
+
+
+def _show_window(hwnd, window=None, fire_js=True):
+    """把悬浮窗从托盘 / 最小化恢复到前台；可选触发网页里的语音回调。"""
+    try:
+        import ctypes
+        user32 = ctypes.windll.user32
+        if hwnd:
+            user32.ShowWindow(int(hwnd), 9)  # SW_RESTORE
+            try:
+                user32.SetForegroundWindow(int(hwnd))
+            except Exception:
+                pass
+        elif window is not None:
+            try:
+                window.show()
+            except Exception:
+                pass
+        if fire_js and window is not None:
+            try:
+                window.evaluate_js('window.ptOnHotkey && window.ptOnHotkey()')
+            except Exception as e:  # noqa: BLE001
+                _log('触发网页语音回调失败（窗口已恢复）: %s' % e)
+    except Exception as e:  # noqa: BLE001
+        _log('恢复窗口失败: %s' % e)
+
+
+def _hide_window(hwnd):
+    try:
+        import ctypes
+        if hwnd:
+            ctypes.windll.user32.ShowWindow(int(hwnd), 0)  # SW_HIDE
+            return True
+    except Exception as e:  # noqa: BLE001
+        _log('隐藏到托盘失败: %s' % e)
+    return False
+
+
+class _TrayController:
+    """系统托盘常驻（pystray + Pillow，图标复用 static/desktop/agent.ico）。"""
+
+    def __init__(self, on_show, on_exit, hotkey_label='Ctrl+Alt+Space'):
+        self._icon = None
+        self._on_show = on_show
+        self._on_exit = on_exit
+        self._hotkey_label = hotkey_label or 'Ctrl+Alt+Space'
+        self._alive = False
+
+    def start(self):
+        if self._alive:
+            return True
+        try:
+            import pystray
+            from PIL import Image
+        except Exception as e:  # noqa: BLE001
+            _log('托盘组件不可用（pystray/Pillow 未安装），最小化退回任务栏: %s' % e)
+            return False
+        try:
+            if os.path.exists(ICON_PATH):
+                image = Image.open(ICON_PATH)
+            else:
+                image = Image.new('RGB', (64, 64), (139, 108, 255))
+            menu = pystray.Menu(
+                pystray.MenuItem('显示悬浮窗', lambda icon, item: self._safe(self._on_show), default=True),
+                pystray.MenuItem('退出', lambda icon, item: self._safe(self._on_exit)),
+            )
+            self._icon = pystray.Icon('PotentialToolsAssistant', image,
+                                      f'智能体悬浮窗（{self._hotkey_label} 唤起）', menu)
+            self._icon.run_detached()
+            self._alive = True
+            _log('系统托盘图标已启动')
+            return True
+        except Exception as e:  # noqa: BLE001
+            _log('启动托盘图标失败: %s' % e)
+            return False
+
+    def _safe(self, fn):
+        try:
+            fn()
+        except Exception as e:  # noqa: BLE001
+            _log('托盘菜单操作异常: %s' % e)
+
+    def stop(self):
+        try:
+            if self._icon is not None:
+                self._icon.stop()
+        except Exception:
+            pass
+        self._alive = False
 
 
 def _apply_window_chrome(window):
@@ -591,6 +781,47 @@ def main():
     api._window = window
     trim_stop = threading.Event()
     loaded_once = {'v': False}
+    hwnd_cache = {'v': 0}
+    hotkey_stop = threading.Event()
+    tray_holder = {'tray': None}
+
+    def _safe_destroy():
+        try:
+            window.destroy()
+        except Exception as e:  # noqa: BLE001
+            _log('退出窗口失败: %s' % e)
+
+    def _resolve_hwnd():
+        if not hwnd_cache['v']:
+            hwnd_cache['v'] = _top_hwnd_of(window)
+        return hwnd_cache['v']
+
+    def _on_hotkey():
+        _show_window(_resolve_hwnd(), window, fire_js=True)
+
+    hotkey_label = _start_hotkey_listener(_on_hotkey, stop_event=hotkey_stop)
+    api.hotkey_label = hotkey_label
+
+    tray = _TrayController(
+        on_show=lambda: _show_window(_resolve_hwnd(), window, fire_js=True),
+        on_exit=_safe_destroy,
+        hotkey_label=hotkey_label or DEFAULT_HOTKEY.replace('ctrl', 'Ctrl').replace('alt', 'Alt').replace('space', 'Space'),
+    )
+    tray_holder['tray'] = tray
+    tray.start()
+
+    def _hide_to_tray():
+        if not tray._alive:
+            return False
+        return _hide_window(_resolve_hwnd())
+
+    api._hide_cb = _hide_to_tray
+
+    def _tray_info():
+        return {'hotkey': hotkey_label or '', 'default_hotkey': DEFAULT_HOTKEY,
+                'tray': bool(tray._alive)}
+
+    api.tray_info = _tray_info
 
     def _persist_state(*_args):
         try:
@@ -600,6 +831,11 @@ def main():
 
     def _on_closing(*_args):
         trim_stop.set()
+        hotkey_stop.set()
+        try:
+            tray.stop()
+        except Exception:
+            pass
         _persist_state()
 
     def _on_loaded():
@@ -607,6 +843,7 @@ def main():
             return
         loaded_once['v'] = True
         _configure_webview(window)
+        hwnd_cache['v'] = _top_hwnd_of(window)
         _log('页面已加载: %s' % window.get_current_url())
         # 页面加载完后整理一次自身工作集（pywebview/.NET 启动阶段会留下不少可回收页）
         threading.Timer(6.0, _trim_own_working_set).start()

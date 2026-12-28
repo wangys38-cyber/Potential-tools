@@ -289,6 +289,34 @@ def build_brief(user_id: int = 1, today: Any = None, ahead_days: int = 7,
         lines.append('- 暂无项目快照数据')
     lines.append('')
 
+    # 五、今日风险变化（v13.10.0 风险雷达）
+    risk_radar_data = None
+    try:
+        from services import risk_radar as _risk_svc
+        risk_radar_data = _risk_svc.build_risk_radar(user_id=user_id, today=t, persist=plans is None)
+    except Exception as exc:
+        logger.debug('早报读取风险雷达失败: %s', exc)
+    lines.append('## 五、今日风险变化（风险雷达）')
+    if risk_radar_data:
+        rc = risk_radar_data.get('counts') or {}
+        rr_lines = risk_radar_data.get('markdown', '').splitlines()
+        # 去掉风险雷达自己的标题、首条汇总行与页脚提示，只保留条目
+        body = []
+        for ln in rr_lines[2:]:
+            s = ln.strip()
+            if not s or s.startswith('（页面'):
+                continue
+            if s.startswith(f"今日风险：") or s.startswith('- 🟢 今日暂无'):
+                body.append('- ' + s.lstrip('- '))
+                continue
+            body.append(ln)
+        lines += body[:16] if body else ['- 今日暂无新增风险']
+        if len(body) > 16:
+            lines.append(f"- 其余 {len(body) - 16} 条见 /risk-radar")
+    else:
+        lines.append('- 风险雷达暂不可用')
+    lines.append('')
+
     markdown = '\n'.join(lines).strip() + '\n'
     brief = {
         'title': title,
@@ -303,12 +331,17 @@ def build_brief(user_id: int = 1, today: Any = None, ahead_days: int = 7,
         },
         'projects': projects_scope,
         'plan_changes': plan_changes,
+        'risk_radar': ({k: risk_radar_data.get(k) for k in
+                        ('level', 'level_label', 'counts', 'risks', 'improvements', 'readiness')}
+                       if risk_radar_data else None),
         'counts': {
             'milestones': len(milestones),
             'milestones_overdue': sum(1 for m in milestones if m['state'] == 'overdue'),
             'actions_overdue': len(overdue),
             'actions_due_soon': len(due_soon),
             'plan_changes': len(plan_changes),
+            'risk_red': ((risk_radar_data or {}).get('counts') or {}).get('red', 0),
+            'risk_yellow': ((risk_radar_data or {}).get('counts') or {}).get('yellow', 0),
         },
         'markdown': markdown,
     }

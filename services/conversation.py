@@ -274,7 +274,9 @@ def context_project_name(question: str, recent: Optional[List[Dict[str, Any]]]) 
         if any(w in q for w in ('早报', '简报', '晨报', '行动项', '承诺追踪', '未闭环事项',
                                 '一页纸', '高管汇报', '计划变更', '计划diff', '计划 diff',
                                 'CR审批', 'CR 审批', '审批意见', '审批助手',
-                                '收件箱', '未读邮件', '邮件简报', '就绪度', '倒计时', '能按期')):
+                                '收件箱', '未读邮件', '邮件简报', '就绪度', '倒计时', '能按期',
+                                '等待回复', '没回复', '未回复', '催一下', '催催', '催办',
+                                '今日总控', '总控台', '风险雷达', '风险变化', '今日风险')):
             return ''
         from services.kb_sources import cr_projects
         rows = cr_projects() or []

@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>风险雷达 - {{ APP_VERSION }}</title>
+    {% include '_navbar.html' %}
+    <style>
+        :root {
+            --bg-page: var(--pt-bg-page, #0b0d14);
+            --bg-card: var(--pt-bg-card, #11141c);
+            --bg-raised: var(--pt-bg-raised, #1a1e28);
+            --text-1: var(--pt-text-1, #eef0f5);
+            --text-2: var(--pt-text-2, #a3a9b8);
+            --text-3: var(--pt-text-3, #7a8296);
+            --hair: var(--pt-hairline, rgba(238, 240, 245, 0.08));
+            --accent: #8b6cff;
+            --positive: #5bd6a0;
+            --negative: #ff6b81;
+            --warning: #f2b55e;
+            --radius: 14px;
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: var(--bg-page); color: var(--text-1);
+            font-family: var(--pt-font-ui, 'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif);
+            font-size: 14px; line-height: 1.55; -webkit-font-smoothing: antialiased; }
+        .wrap { max-width: 1120px; margin: 0 auto; padding: 26px 28px 64px; }
+        header.top { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap;
+            padding-bottom: 16px; border-bottom: 1px solid var(--hair); }
+        header.top h1 { margin: 0; font-size: 23px; font-weight: 600; letter-spacing: -0.3px; }
+        header.top .sub { margin: 6px 0 0; color: var(--text-2); font-size: 13px; }
+        .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 16px; }
+        button.b { background: var(--bg-raised); color: var(--text-1); border: 1px solid var(--hair);
+            border-radius: 9px; padding: 7px 14px; font-size: 13px; cursor: pointer; font-family: inherit; transition: .16s; }
+        button.b:hover { border-color: rgba(139,108,255,.6); background: #1f2432; }
+        button.b.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+        button.b:disabled { opacity: .5; cursor: default; }
+        .overview { margin-top: 16px; background: var(--bg-card); border: 1px solid var(--hair); border-radius: var(--radius);
+            padding: 16px 18px; display: flex; gap: 22px; align-items: center; flex-wrap: wrap; }
+        .overview .big { font-size: 26px; font-weight: 700; }
+        .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+        .pill.red { background: rgba(255,107,129,.15); color: var(--negative); border: 1px solid rgba(255,107,129,.4); }
+        .pill.yellow { background: rgba(242,181,94,.15); color: var(--warning); border: 1px solid rgba(242,181,94,.4); }
+        .pill.green { background: rgba(91,214,160,.15); color: var(--positive); border: 1px solid rgba(91,214,160,.4); }
+        .grid { display: grid; grid-template-columns: 1.2fr 1fr; gap: 12px; margin-top: 14px; }
+        .panel { background: var(--bg-card); border: 1px solid var(--hair); border-radius: var(--radius); padding: 14px 16px; }
+        .panel h2 { margin: 0 0 10px; font-size: 13.5px; font-weight: 600; }
+        .panel ul { margin: 0; padding-left: 18px; line-height: 1.8; font-size: 13px; }
+        .panel li .d { color: var(--text-2); font-size: 12.5px; }
+        table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+        th { text-align: left; color: var(--text-3); font-weight: 500; padding: 6px; border-bottom: 1px solid var(--hair); }
+        td { padding: 6px; border-bottom: 1px solid var(--hair); font-family: Consolas, 'Microsoft YaHei', monospace; }
+        tr:last-child td { border-bottom: none; }
+        .up { color: var(--negative); } .down { color: var(--positive); }
+        .muted { color: var(--text-3); font-size: 12px; }
+        .toast { position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%) translateY(20px);
+            background: #222838; color: #eef0f5; border: 1px solid rgba(139,108,255,.4); border-radius: 10px;
+            padding: 9px 16px; font-size: 13px; opacity: 0; transition: .25s; z-index: 1200; pointer-events: none; }
+        .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+        @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <header class="top">
+        <div>
+            <h1>风险雷达</h1>
+            <p class="sub">对比今日与昨日归档快照 + 计划库临期节点 + 主里程碑风险等级变化 → “今天比昨天更糟在哪里”</p>
+        </div>
+        <div class="bar" style="margin-top:0">
+            <a href="/today" style="color:var(--text-2);font-size:13px;text-decoration:none">今日总控台</a>
+            <a href="/milestone-ready" style="color:var(--text-2);font-size:13px;text-decoration:none">里程碑就绪度</a>
+        </div>
+    </header>
+
+    <div class="bar">
+        <button class="b primary" id="btnRefresh">刷新风险雷达</button>
+        <span class="muted" id="genAt"></span>
+        <span class="muted">也可直接问智能体：「今日风险变化」「风险雷达」</span>
+    </div>
+
+    <div class="overview" id="overview"></div>
+    <div class="grid">
+        <div class="panel"><h2>需要关注（红 → 黄）</h2><ul id="risks"></ul></div>
+        <div class="panel"><h2>改善项</h2><ul id="imps"></ul></div>
+    </div>
+    <div class="panel" style="margin-top:12px"><h2>各项目指标对比（今日 vs 昨日基线）</h2><div id="proj"></div></div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function toast(m){var t=document.getElementById('toast');t.textContent=m;t.classList.add('show');setTimeout(function(){t.classList.remove('show');},2000);}
+function render(d){
+    document.getElementById('genAt').textContent='生成于 '+d.generated_at+' · 基线'+(d.baseline_available?'可用（昨日及之前归档）':'不可用（仅单点检查）');
+    var c=d.counts||{};
+    var rd=d.readiness||{};
+    document.getElementById('overview').innerHTML=
+        '<div><span class="pill '+(d.level||'green')+'">'+esc(d.level_label||'')+'风险</span></div>'+
+        '<div class="big">🔴 '+c.red+' <span style="font-size:14px;color:var(--text-2)">高</span> · 🟡 '+c.yellow+' <span style="font-size:14px;color:var(--text-2)">中</span> · 🟢 '+c.green+' <span style="font-size:14px;color:var(--text-2)">改善</span></div>'+
+        (rd.scope?'<div class="muted">主里程碑：'+esc(rd.scope)+' · '+esc(rd.milestone||'')+'（剩余 '+(rd.days_left!=null?rd.days_left:'—')+' 天，'+(rd.risk_label||rd.level||'—')+'）</div>':'');
+    var risks=d.risks||[];
+    document.getElementById('risks').innerHTML=risks.length?risks.map(function(x){
+        return '<li>'+(x.level==='red'?'🔴':'🟡')+' '+(x.project?'['+esc(x.project)+'] ':'')+'<b>'+esc(x.title)+'</b>'+(x.detail?'<div class="d">'+esc(x.detail)+'</div>':'')+'</li>';
+    }).join(''):'<li class="muted">今日暂无新增或恶化风险</li>';
+    var imps=d.improvements||[];
+    document.getElementById('imps').innerHTML=imps.length?imps.map(function(x){
+        return '<li>🟢 '+(x.project?'['+esc(x.project)+'] ':'')+esc(x.title)+'</li>';
+    }).join(''):'<li class="muted">暂无</li>';
+    var ps=d.projects||[];
+    var h='<table><thead><tr><th>项目</th><th>等级</th><th>未解决 CR</th><th>BC</th><th>Blocker</th><th>Critical</th><th>FAIL</th><th>健康分</th><th>基线日期</th></tr></thead><tbody>';
+    ps.forEach(function(p){
+        var m=p.metrics||{}, dl=p.deltas||{};
+        function cell(k){if(m[k]==null)return '—';var dv=dl[k];var s=String(m[k]);if(dv!=null&&dv!==0){s+=' ('+(dv>0?'+'+dv:dv)+')';}return s;}
+        h+='<tr><td>'+esc(p.name)+'</td><td><span class="pill '+(p.level||'green')+'">'+({red:'高',yellow:'中',green:'低'}[p.level]||'低')+'</span></td>'+
+            '<td>'+cell('unresolved')+'</td><td>'+cell('bc')+'</td><td>'+cell('blocker')+'</td><td>'+cell('critical')+'</td><td>'+cell('fail')+'</td><td>'+cell('score')+'</td>'+
+            '<td>'+(p.base_day?esc(p.base_day):'<span class="muted">无基线</span>')+'</td></tr>';
+    });
+    h+='</tbody></table>';
+    document.getElementById('proj').innerHTML=h;
+}
+function load(){
+    var btn=document.getElementById('btnRefresh');btn.disabled=true;var old=btn.textContent;btn.textContent='计算中…';
+    fetch('/api/risk-radar',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
+        .then(function(r){return r.json();})
+        .then(function(d){if(d.status!=='success'){toast(d.error||'计算失败');return;}render(d);toast('已更新');})
+        .catch(function(e){toast('请求失败: '+e.message);})
+        .finally(function(){btn.disabled=false;btn.textContent=old;});
+}
+document.getElementById('btnRefresh').onclick=load;
+load();
+</script>
+</body>
+</html>

@@ -608,6 +608,202 @@ def fetch_recent_inbox(limit=30):
         return []
 
 
+# ==================== 已发送 / 会话索引（v13.10.0：等待回复雷达） ====================
+OL_FOLDER_SENT = 5
+
+
+def _fmt_dt(value):
+    try:
+        return value.strftime('%Y-%m-%d %H:%M:%S') if value else ''
+    except Exception:
+        return str(value or '')
+
+
+def _open_outlook_folder(folder_id):
+    """（内部）初始化 COM 并返回 (outlook, folder)；调用方负责调用 _close_outlook。"""
+    import pythoncom
+    co_initialized = False
+    try:
+        pythoncom.CoInitialize()
+        co_initialized = True
+    except Exception:
+        co_initialized = False
+    outlook = None
+    try:
+        outlook = _connect_outlook(wait=30)
+        ns = outlook.GetNamespace('MAPI')
+        folder = ns.GetDefaultFolder(folder_id)
+        return outlook, folder, co_initialized, pythoncom
+    except Exception:
+        if outlook is not None:
+            try:
+                del outlook
+            except Exception:
+                logger.debug('释放 Outlook COM 对象失败（忽略）', exc_info=True)
+        if co_initialized:
+            try:
+                pythoncom.CoUninitialize()
+            except Exception:
+                logger.debug('Outlook 线程 COM 反初始化失败（忽略）', exc_info=True)
+        raise
+
+
+def _close_outlook(outlook, co_initialized, pythoncom):
+    try:
+        del outlook
+    except Exception:
+        logger.debug('释放 Outlook COM 对象失败（忽略）', exc_info=True)
+    if co_initialized:
+        try:
+            pythoncom.CoUninitialize()
+        except Exception:
+            logger.debug('Outlook 线程 COM 反初始化失败（忽略）', exc_info=True)
+
+
+def fetch_sent_items(days=14, limit=80):
+    """读取本机 Outlook「已发送邮件」近 days 天（按发送时间倒序）。
+
+    返回 ``[{entry_id, subject, body, sent_time, conversation_id, recipients:[{name,email}], to}]``；
+    Outlook 不可用 / 未运行 / 读取失败时返回 []，不抛异常。
+    """
+    if not available():
+        return []
+    try:
+        if not _outlook_running():
+            return []
+    except Exception:
+        logger.debug('检查 Outlook 进程失败，继续尝试读取已发送', exc_info=True)
+    try:
+        import datetime
+        outlook, folder, co_init, pythoncom = _open_outlook_folder(OL_FOLDER_SENT)
+    except Exception:
+        logger.debug('打开 Outlook 已发送文件夹失败', exc_info=True)
+        return []
+    try:
+        items = folder.Items
+        try:
+            items.Sort('[SentOn]', True)
+        except Exception:
+            logger.debug('已发送邮件排序失败，按默认顺序读取', exc_info=True)
+        cutoff = datetime.datetime.now() - datetime.timedelta(days=max(1, int(days or 14)))
+        out = []
+        total = int(items.Count or 0)
+        scan = min(total, max(int(limit) * 5, 200))
+        for idx in range(1, scan + 1):
+            if len(out) >= int(limit):
+                break
+            try:
+                item = items.Item(idx)
+                sent = getattr(item, 'SentOn', None)
+                try:
+                    sent_dt = datetime.datetime(sent.year, sent.month, sent.day,
+                                                sent.hour, sent.minute, sent.second) if sent else None
+                except Exception:
+                    sent_dt = None
+                if sent_dt is not None and sent_dt < cutoff:
+                    break  # 已按时间倒序，后面的更旧
+                recips = []
+                try:
+                    rs = item.Recipients
+                    for j in range(1, int(rs.Count or 0) + 1):
+                        r = rs.Item(j)
+                        addr = str(getattr(r, 'Address', '') or '').strip()
+                        name = str(getattr(r, 'Name', '') or '').strip()
+                        if addr.upper().startswith('SMTP:'):
+                            addr = addr[5:]
+                        recips.append({'name': name, 'email': addr if '@' in addr else ''})
+                except Exception:
+                    logger.debug('读取已发送收件人失败 idx=%s', idx, exc_info=True)
+                to_txt = ''
+                try:
+                    to_txt = str(getattr(item, 'To', '') or '')
+                except Exception:
+                    to_txt = ''
+                conv = ''
+                try:
+                    conv = str(getattr(item, 'ConversationID', '') or '')
+                except Exception:
+                    conv = ''
+                out.append({
+                    'entry_id': str(getattr(item, 'EntryID', '') or ''),
+                    'subject': str(getattr(item, 'Subject', '') or ''),
+                    'body': str(getattr(item, 'Body', '') or ''),
+                    'sent_time': _fmt_dt(sent),
+                    'conversation_id': conv,
+                    'recipients': recips,
+                    'to': to_txt or ', '.join((x.get('name') or x.get('email') or '') for x in recips),
+                })
+            except Exception:
+                logger.debug('读取单封已发送邮件失败 idx=%s', idx, exc_info=True)
+        return out
+    except Exception:
+        logger.debug('读取 Outlook 已发送邮件失败', exc_info=True)
+        return []
+    finally:
+        _close_outlook(outlook, co_init, pythoncom)
+
+
+def fetch_mail_index(limit=300):
+    """读取收件箱最近 limit 封（含已读）的轻量索引，用于判断「已发送是否收到回复」。
+
+    返回 ``[{entry_id, subject, sender, sender_name, received_time, conversation_id, unread}]``；
+    Outlook 不可用 / 未运行 / 读取失败时返回 []。
+    """
+    if not available():
+        return []
+    try:
+        if not _outlook_running():
+            return []
+    except Exception:
+        logger.debug('检查 Outlook 进程失败，继续尝试读取收件箱索引', exc_info=True)
+    try:
+        outlook, folder, co_init, pythoncom = _open_outlook_folder(OL_FOLDER_INBOX)
+    except Exception:
+        logger.debug('打开 Outlook 收件箱失败', exc_info=True)
+        return []
+    try:
+        items = folder.Items
+        try:
+            items.Sort('[ReceivedTime]', True)
+        except Exception:
+            logger.debug('收件箱排序失败，按默认顺序读取', exc_info=True)
+        out = []
+        total = int(items.Count or 0)
+        scan = min(total, max(int(limit), 0))
+        for idx in range(1, scan + 1):
+            try:
+                item = items.Item(idx)
+                sender = ''
+                try:
+                    sender = str(getattr(item, 'SenderEmailAddress', '') or '')
+                except Exception:
+                    sender = ''
+                if sender.upper().startswith('SMTP:'):
+                    sender = sender[5:]
+                conv = ''
+                try:
+                    conv = str(getattr(item, 'ConversationID', '') or '')
+                except Exception:
+                    conv = ''
+                out.append({
+                    'entry_id': str(getattr(item, 'EntryID', '') or ''),
+                    'subject': str(getattr(item, 'Subject', '') or ''),
+                    'sender': sender if '@' in sender else sender,
+                    'sender_name': str(getattr(item, 'SenderName', '') or ''),
+                    'received_time': _fmt_dt(getattr(item, 'ReceivedTime', None)),
+                    'conversation_id': conv,
+                    'unread': bool(getattr(item, 'UnRead', False)),
+                })
+            except Exception:
+                logger.debug('读取收件箱索引第 %s 封失败', idx, exc_info=True)
+        return out
+    except Exception:
+        logger.debug('读取 Outlook 收件箱索引失败', exc_info=True)
+        return []
+    finally:
+        _close_outlook(outlook, co_init, pythoncom)
+
+
 def mark_mail_read(entry_id):
     """把指定 EntryID 的邮件标记为已读；失败返回 False。"""
     eid = str(entry_id or '').strip()

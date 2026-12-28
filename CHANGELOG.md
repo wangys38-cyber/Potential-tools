@@ -1,5 +1,30 @@
 # Potential-tools 更新日志
 
+## v13.10.0 (2026-12-28)
+
+### 个人效率第四批：等待回复雷达 + 今日总控台 + 风险雷达 + 语音助手 3.0
+
+- **等待回复雷达（`services/follow_up.py` + `services/outlook_mail.py::fetch_sent_items/fetch_mail_index` + `routes/productivity.py` + `templates/follow_ups.html`，页面 `/follow-ups`，API `GET/POST /api/follow-ups`）**：
+  - 读取本机 Outlook 已发送（近 14 天）与收件箱轻量索引，按会话 ID / 规范化主题（去 Re/FW 前缀）匹配回复，列出等待 ≥2 个工作日仍无回复的邮件，显示等待自然日 / 工作日、收件人、项目标签、摘要；
+  - 关键修正：所有外发邮件会自动抄送自己，抄送副本会出现在同一会话收件箱，判定回复时排除「发件人是我自己」的副本（邮箱 + 显示名双比对），避免全部误判为已回复；实测扫描已发送 29 封、识别出 7 封真实等待回复邮件（涉及 Arceau Lite 2 / AI Health 1 / Santos 1 等）；
+  - 每封邮件可展开生成催办草稿（中文 / 英文自动切换，主题 `Re: 原主题`），支持按收件人筛选（「催一下丰华」），页面一键通过本机 Outlook 发送并自动抄送自己；Outlook 未运行时快速返回明确提示不阻塞
+- **今日总控台（`services/today_cockpit.py` + `templates/today.html`，页面 `/today`，API `GET/POST /api/today`）**：
+  - 5 路并行聚合（ThreadPoolExecutor）6 块信息：① 主里程碑就绪度（倒计时 + 风险等级 + 缺口）② 行动项逾期 / 3 天内到期 ③ 等待回复邮件 ④ 收件箱未读需回复 / 待办 ⑤ 今日风险变化 ⑥ 近 7 天计划变更；任一子任务失败只影响对应区块；
+  - 拼装「今日工作汇报」Markdown 与语音稿（`speech`），页面可一键通过本机 Outlook 发送今日汇报（主题 `今日工作汇报 <日期>`，自动抄送自己）；实测热态 `/api/today` 0.70s（首次冷启动含 Outlook COM 约 10.9s），问「今日总控台」0.65s 返回
+- **风险雷达（`services/risk_radar.py` + `templates/risk_radar.html`，页面 `/risk-radar`，API `/api/risk-radar`）**：
+  - 对比每个项目「今日快照 vs 昨日（及之前最近一份归档）快照」的 Δ：未解决 CR / BC / Blocker / Critical / FAIL 模块 / 健康分；规则分级——红：Blocker 增加、BC +≥3、健康分 -≥5、新增 FAIL 模块 ≥2、里程碑节点逾期未完成、主里程碑风险恶化、快照 >48h；黄：BC +1~2、Critical +≥3、FAIL +1、健康分 -1~4、快照 >24h、3 天内到期节点；绿：BC 减少 / 退出 FAIL 模块 / 健康分改善；
+  - 每日结果落盘 `data/risk_radar/<day>.json` 供次日对比；并入每日早报新增第五节「今日风险变化（风险雷达）」，`build_brief` 返回 `risk_radar` 与 `counts.risk_red/risk_yellow`；
+  - 实测：`/api/risk-radar` 0.49s，今日 🔴 2 · 🟡 5（Harmony BC +9（198→207）、Harmony Critical +11（154→165）、Device SW 计划 CP1 节点已逾期 3 天、Harmony 新增 FAIL 模块 Qauntum、Andes BC +1（163→164）等），主里程碑 Arceau_lite · CP2 节点剩余 5 天高风险
+- **语音助手 3.0（`desktop_assistant.py` + `templates/knowledge_base.html`）**：
+  - 全局快捷键 `Ctrl+Alt+Space`（Win32 RegisterHotKey 独立线程消息循环，可用环境变量 `PT_HOTKEY` 自定义；单键拒绝注册避免干扰正常输入）：唤起悬浮窗并触发 `window.ptOnHotkey()`，正在播报时立即打断并开麦（barge-in），空闲时直接开麦；
+  - 系统托盘常驻（pystray + 现有 `agent.ico`，菜单「显示悬浮窗 / 退出」），点最小化收进托盘不占任务栏；托盘提示显示实际生效快捷键；
+  - 连续对话开关（`voiceLoopToggle`，localStorage 记忆）：语音提问 → 回答播报自然结束（或未开播报回答完成）后自动续听下一句；无声自动停麦并提示连续对话已暂停；手动点麦仍可单次提问；页面底部提示当前快捷键与托盘状态
+  - 自检通过：`python desktop_assistant.py --selftest` 日志依次输出「悬浮窗启动 → 全局快捷键已注册：Ctrl+Alt+Space → 系统托盘图标已启动 → 页面已加载 → 悬浮窗已关闭」
+- **智能体入口**：新增确定性路由 `follow_up`（哪些邮件还没回复 / 催一下某某 / 跟进…）、`risk_radar`（风险雷达 / 今日风险 / 比昨天 / 恶化…）、`today`（今日总控台 / 总控台 / 今天要忙什么 / 今日待办…），毫秒级直答；`conversation.py` 上下文守卫新增等待回复 / 催办 / 总控台 / 风险雷达关键词，短问不被上一轮项目名劫持；首页命令面板新增「今日总控台 / 等待回复雷达 / 风险雷达」3 个入口
+- **依赖**：`requirements.txt` 新增 `pystray==0.19.5; sys_platform == "win32"`（托盘常驻）
+- **实测（v13.10.0 服务）**：`/health` version 13.10.0 status ok，启动 4.9s，内存 42.2MB；`/today` 153ms、`/follow-ups` 26ms、`/risk-radar` 19ms 均 200；`/api/today` 0.70s（热）、`/api/follow-ups` Outlook 未运行时 9ms 明确提示 / Outlook 运行时列出 7 封等待回复、`/api/risk-radar` 0.49s；`ask-stream`「今日总控台」0.65s、「今天比昨天多了哪些风险」0.57s（命中风险雷达，🔴 2 · 🟡 5）、「哪些邮件还没回复」5.1s（真实扫描并列出 7 封等待回复）；快评测 5/5 通过（0.7s）；全量 `pytest tests` 通过
+- **测试**：新增 `tests/test_v1310.py`（12 条：等待回复判定 / 排除自动抄送自己的副本 / 已回复不计 / 工作日阈值 / 中英文催办草稿 / 按收件人筛选 / Outlook 不可用提示；风险雷达指标 Δ / 红黄绿分级 / 无基线降级 / 仅里程碑节点逾期与临期 / 早报第五节；今日总控台并行聚合与六段 Markdown / 语音稿；3 条确定性路由与上下文守卫；快捷键解析（单键拒绝）；语音助手 3.0 前后端钩子存在性）；修复 `services/outlook_mail.py`、`services/risk_radar.py` 新增宽泛静默异常（改为 `logger.debug` 留痕）
+
 ## v13.9.0 (2026-12-28)
 
 ### 个人效率第三批：里程碑就绪度（MR1 倒计时）+ 收件箱简报 + 计划变更通知

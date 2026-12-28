@@ -684,11 +684,71 @@ def _route_inbox_brief(ctx):
     return {'answer': data['markdown'], 'contexts': []}
 
 
+def _route_follow_up(ctx):
+    """v13.10.0 等待回复雷达：已发送邮件里等待对方回复 ≥2 个工作日的清单 + 催办建议。"""
+    if ctx['doc_filter']:
+        return None
+    q = ctx['question'] or ''
+    low = q.lower()
+    triggers = ('等待回复', '还没回复', '没回复', '未回复', '没回我', '没回邮件', '催一下', '催催', '催办',
+                'follow up', 'follow-up', 'followup', '等回复', '回复了吗', '催进度')
+    if not any(k in low for k in triggers):
+        return None
+    if any(k in q for k in ('收件箱简报', '未读邮件', '未读的邮件')):
+        return None
+    # 「催一下丰华」「跟进一下 OTA」→ 按收件人 / 主题筛选；「哪些邮件还没回复」→ 全量
+    who = ''
+    import re as _re
+    m = _re.search(r'(?:催一下|催催|催办|跟进一下|跟进|催)\s*([^\s，。,.!！?？]{1,12})', q)
+    if m:
+        who = m.group(1).strip()
+        who = _re.sub(r'(的事|的事情|一下|吧|呢|啊|邮件|进度)$', '', who).strip()
+        if who in ('一下', '邮件', '进度', '回复', '进度吧'):
+            who = ''
+    if any(k in q for k in ('哪些', '有没有', '还有', '多少', '列表', '清单')):
+        who = ''
+    from services import follow_up
+    data = follow_up.build_followups(user_id=ctx['user_id'], who=who)
+    ans = data['markdown']
+    if data.get('total'):
+        ans += '\n（页面 /follow-ups 可逐封生成催办草稿并用本机 Outlook 发送，自动抄送自己）'
+    return {'answer': ans, 'contexts': []}
+
+
+def _route_risk_radar(ctx):
+    """v13.10.0 风险雷达：今日 vs 昨日快照 Δ 变化 + 临期/逾期计划节点。"""
+    if ctx['doc_filter']:
+        return None
+    q = ctx['question'] or ''
+    if not any(k in q for k in ('风险雷达', '今日风险', '风险变化', '新增风险', '比昨天', '风险有', '恶化')):
+        return None
+    from services import risk_radar
+    data = risk_radar.build_risk_radar(user_id=ctx['user_id'])
+    return {'answer': data['markdown'], 'contexts': []}
+
+
+def _route_today(ctx):
+    """v13.10.0 今日总控台：主里程碑 + 行动项 + 等待回复 + 未读需回复 + 风险变化 + 计划变更。"""
+    if ctx['doc_filter']:
+        return None
+    q = ctx['question'] or ''
+    triggers = ('今日总控', '总控台', '今天要忙什么', '今日工作台', '今天重点', '今日概览',
+                '今日总览', '今日待办', '今天要做什么', '今天有什么要处理', '今天重点是什么')
+    if not any(k in q for k in triggers):
+        return None
+    from services import today_cockpit
+    data = today_cockpit.build_today(user_id=ctx['user_id'])
+    return {'answer': data['markdown'], 'contexts': []}
+
+
 _DETERMINISTIC_ROUTES = (
     ('one_pager', _route_one_pager),
     ('cr_approval', _route_cr_approval),
     ('plan_diff', _route_plan_diff),
     ('milestone_ready', _route_milestone_ready),
+    ('follow_up', _route_follow_up),
+    ('risk_radar', _route_risk_radar),
+    ('today', _route_today),
     ('inbox_brief', _route_inbox_brief),
     ('brief', _route_brief),
     ('action_items', _route_action_items),
