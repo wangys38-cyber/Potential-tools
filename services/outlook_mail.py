@@ -660,6 +660,98 @@ def _close_outlook(outlook, co_initialized, pythoncom):
             logger.debug('Outlook 线程 COM 反初始化失败（忽略）', exc_info=True)
 
 
+def fetch_inbox_messages(days=30, limit=200, body_limit=2600):
+    """读取本机 Outlook 收件箱近 days 天邮件（含已读，按接收时间倒序，供邮箱项目情报使用，v13.12.0）。
+
+    与 ``fetch_recent_inbox``（只读未读、给「邮件即指令」用）不同，这里包含已读邮件并截断正文。
+    返回 ``[{entry_id, subject, body, sender, sender_name, received_time, to,
+    conversation_id, unread}]``；Outlook 不可用 / 未运行 / 失败时返回 []。
+    """
+    if not available():
+        return []
+    try:
+        if not _outlook_running():
+            return []
+    except Exception:
+        logger.debug('检查 Outlook 进程失败，继续尝试读取收件箱', exc_info=True)
+    try:
+        import datetime
+        outlook, folder, co_init, pythoncom = _open_outlook_folder(OL_FOLDER_INBOX)
+    except Exception:
+        logger.debug('打开 Outlook 收件箱失败', exc_info=True)
+        return []
+    try:
+        items = folder.Items
+        try:
+            items.Sort('[ReceivedTime]', True)
+        except Exception:
+            logger.debug('收件箱排序失败，按默认顺序读取', exc_info=True)
+        cutoff = datetime.datetime.now() - datetime.timedelta(days=max(1, int(days or 30)))
+        out = []
+        total = int(items.Count or 0)
+        scan = min(total, max(int(limit) * 4, 300))
+        keep = max(200, min(int(body_limit or 2600), 6000))
+        for idx in range(1, scan + 1):
+            if len(out) >= int(limit):
+                break
+            try:
+                item = items.Item(idx)
+                received = getattr(item, 'ReceivedTime', None)
+                try:
+                    recv_dt = datetime.datetime(received.year, received.month, received.day,
+                                                received.hour, received.minute, received.second) if received else None
+                except Exception:
+                    recv_dt = None
+                if recv_dt is not None and recv_dt < cutoff:
+                    break  # 已按时间倒序，后面的更旧
+                sender = ''
+                try:
+                    sender = str(getattr(item, 'SenderEmailAddress', '') or '')
+                except Exception:
+                    sender = ''
+                if sender.upper().startswith('SMTP:'):
+                    sender = sender[5:]
+                if not sender or '@' not in sender:
+                    try:
+                        sender = str(getattr(item, 'SenderName', '') or '')
+                    except Exception:
+                        logger.debug('读取 SenderName 失败 idx=%s', idx, exc_info=True)
+                conv = ''
+                try:
+                    conv = str(getattr(item, 'ConversationID', '') or '')
+                except Exception:
+                    conv = ''
+                body = ''
+                try:
+                    body = str(getattr(item, 'Body', '') or '')
+                except Exception:
+                    body = ''
+                to_txt = ''
+                try:
+                    to_txt = str(getattr(item, 'To', '') or '')
+                except Exception:
+                    to_txt = ''
+                out.append({
+                    'entry_id': str(getattr(item, 'EntryID', '') or ''),
+                    'subject': str(getattr(item, 'Subject', '') or ''),
+                    'body': body[:keep],
+                    'sender': sender,
+                    'sender_name': str(getattr(item, 'SenderName', '') or ''),
+                    'received_time': _fmt_dt(received),
+                    'to': to_txt,
+                    'conversation_id': conv,
+                    'unread': bool(getattr(item, 'UnRead', False)),
+                })
+            except Exception:
+                logger.debug('读取收件箱单封邮件失败 idx=%s', idx, exc_info=True)
+        return out
+    except Exception:
+        logger.debug('读取 Outlook 收件箱邮件失败', exc_info=True)
+        return []
+    finally:
+        _close_outlook(outlook, co_init, pythoncom)
+
+
 def fetch_sent_items(days=14, limit=80):
     """读取本机 Outlook「已发送邮件」近 days 天（按发送时间倒序）。
 

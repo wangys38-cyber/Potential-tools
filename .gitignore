@@ -169,3 +169,5 @@ data/desktop_window_state.json
 
 # 评测运行报告（v13.5.0）
 /evals/reports/
+
+data/mail_intel/

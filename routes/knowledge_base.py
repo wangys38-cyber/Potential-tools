@@ -494,6 +494,22 @@ def _route_stability(ctx):
     return {'answer': ans, 'contexts': []} if ans else None
 
 
+def _route_mail_intel(ctx):
+    """v13.12.0 邮箱项目情报：遍历 Outlook 邮件，补 CR/计划里没有的项目信息（如 iOS 上架）。"""
+    if ctx['doc_filter']:
+        return None
+    ans = None
+    try:
+        from services import mail_intel
+        ans = mail_intel.answer_question(ctx['question'], user_id=ctx['user_id'])
+    except Exception as e:
+        logger.debug('邮箱项目情报路由失败，跳过: %s', e)
+        return None
+    if not ans:
+        return None
+    return {'answer': ans, 'contexts': []}
+
+
 def _route_status_row(ctx):
     """单项目 CR / 状态：快照必答；明确要综述才走 LLM 综述（综述降级，v13.5.0）。
 
@@ -801,6 +817,7 @@ _DETERMINISTIC_ROUTES = (
     ('plan_progress', _route_plan_progress),
     ('cr_trend', _route_cr_trend),
     ('stability', _route_stability),
+    ('mail_intel', _route_mail_intel),
     ('status_row', _route_status_row),
 )
 

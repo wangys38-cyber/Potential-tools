@@ -1801,6 +1801,22 @@ if __name__ == '__main__':
     except Exception as _te:
         logger.debug(f"今日总控台预热启动失败(可忽略): {_te}")
 
+    # v13.12.0：启动 20 秒后后台预热邮箱项目情报（Outlook 在运行时才扫描；不在时快速跳过）
+    try:
+        def _warm_mail_intel():
+            try:
+                from services import mail_intel
+                ok = mail_intel.warm_mail_intel()
+                logger.info("邮箱项目情报预热完成: %s", 'ok' if ok else 'skipped')
+            except Exception as _me:
+                logger.debug("邮箱项目情报预热跳过: %s", _me)
+        import threading as _mail_warm_threading
+        _mt = _mail_warm_threading.Timer(20.0, _warm_mail_intel)
+        _mt.daemon = True
+        _mt.start()
+    except Exception as _mte:
+        logger.debug(f"邮箱项目情报预热启动失败(可忽略): {_mte}")
+
     # 启动项目状态定时自动刷新（每天 12:00 / 18:00 / 00:00）
     try:
         from services.pa_scheduler import start_scheduler

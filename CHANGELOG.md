@@ -1,5 +1,16 @@
 # Potential-tools 更新日志
 
+## v13.12.0 (2026-12-29)
+
+### 邮箱项目情报：遍历 Outlook 邮件补全 CR/计划里没有的项目信息
+
+- **新增 `services/mail_intel.py`**：读取本机 Outlook 收件箱 + 已发送近 N 天邮件（默认 30 天，最多 220 收件 / 140 发件，正文截断并去掉引用历史、签名与免责声明，过滤自动通知/营销邮件），按项目别名（Santos / Arceau Lite / Pasha / Atlas / Andes / Harmony，含 EKSANTOS 等 Key）筛选，同会话（ConversationID）邮件自动归入同一项目
+- **专题化原文抽取**：iOS 上架 / TestFlight / 审核、计划与里程碑、质量 / 稳定性、OTA、NFC、AI Health、本地化、ODM / SOW 商务；每个专题摘录邮件原句并保留出处「发件人 · MM-DD ·《主题》」，支持按问句聚焦专题（如「Santos iOS 上架情况」「Santos OTA 进展」「邮箱里 Santos 有什么进展」）
+- **AI 归纳 + 规则速览双层**：规则摘要毫秒级返回；同一时间后台用 LLM 生成「核心结论 / 分主题进展 / 待跟进」并按邮件签名缓存 6 小时，再次提问直接用 AI 归纳；LLM 不可用自动退回规则版，不编造
+- **缓存与离线可用**：语料内存缓存 10 分钟、落盘 `data/mail_intel/corpus.json`；Outlook 未运行时可读最近一次扫描结果并标注「最近一次扫描缓存」，完全无缓存时明确提示打开 Outlook；启动 20 秒后后台预热（仅 Outlook 运行时才扫描，不常驻额外内存）
+- **路由接入**：`routes/knowledge_base.py` 新增确定性路由 `mail_intel`（排在单项目 CR 快照之前，避免「Santos iOS 上架情况」被 CR 状态路由抢答；仅项目+邮件/专题词命中，不抢原有 CR/计划/稳定性问答）；`services/conversation.py` 上下文守卫补充邮箱情报关键词
+- **测试**：新增 `tests/test_v1312.py`（9 条：正文清洗保留列表项、项目/专题/天数识别、扫描过滤自动邮件与归一、iOS 上架证据出处、多专题汇总、LLM 归纳缓存复用、Outlook 未运行提示、磁盘过期缓存降级、路由优先命中）；全量 `pytest tests` 除 2 条既有日期硬编码用例外通过；快评测 5/5 通过
+
 ## v13.11.1 (2026-12-29)
 
 ### Santos 日报：结论全部带数据依据 + 修复日报生成失败
