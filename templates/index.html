@@ -758,7 +758,7 @@
             </div>
             <div class="hero-facts" aria-label="平台概况">
               <span><b id="heroToolCount">45</b> 个工具</span>
-              <span><b>5</b> 大场景</span>
+              <span><b>6</b> 大场景</span>
               <span><b>1</b> 个统一入口</span>
             </div>
           </div>
@@ -1062,6 +1062,7 @@
         { name: '智能预警', url: '/alerts', group: 'V{{ VERSION_SHORT }}新功能' },
         { name: '定时任务', url: '/scheduler', group: 'V{{ VERSION_SHORT }}新功能' },
         { name: 'Excel周报', url: '/excel-weekly', group: 'V{{ VERSION_SHORT }}新功能' },
+
         { name: 'Excel分析', url: '/excel-analysis', group: '研发效能' },
         { name: 'Bug趋势', url: '/bug-trend', group: '研发效能' },
         { name: '标签筛选', url: '/label-filter', group: '研发效能' },
@@ -1069,30 +1070,34 @@
         { name: '每日站会', url: '/daily-standup', group: '研发效能' },
         { name: '周报', url: '/weekly-report', group: '研发效能' },
         { name: '发布检查', url: '/release-checklist', group: '研发效能' },
+        { name: '数据看板', url: '/dashboard', group: '研发效能' },
+        { name: '数据可视化', url: '/data-viz', group: '研发效能' },
+        { name: 'MTTF看板', url: '/mttf-dashboard', group: '研发效能' },
+
         { name: '智能体（问答 + 办事）', url: '/knowledge-base', group: 'AI助手' },
-        { name: '行动项看板（早报 / 催办）', url: '/action-items', group: 'AI助手' },
-        { name: 'CR 审批助手（中英意见）', url: '/cr-approval', group: 'AI助手' },
-        { name: '一页纸高管汇报', url: '/one-pager', group: 'AI助手' },
-        { name: '中英双语邮件', url: '/bilingual-mail', group: 'AI助手' },
-        { name: '里程碑就绪度（MR1 倒计时）', url: '/milestone-ready', group: 'AI助手' },
-        { name: '收件箱简报（Outlook 未读）', url: '/inbox-brief', group: 'AI助手' },
-        { name: '计划变更通知邮件', url: '/plan-notice', group: 'AI助手' },
-        { name: '今日总控台（一屏总览）', url: '/today', group: 'AI助手' },
-        { name: '等待回复雷达（催办邮件）', url: '/follow-ups', group: 'AI助手' },
-        { name: '风险雷达（每日变化预警）', url: '/risk-radar', group: 'AI助手' },
-        { name: '牛马笔记', url: '/notes', group: 'AI助手' },
-        { name: '研发知识图谱', url: '/knowledge-graph', group: 'AI助手' },
         { name: 'AI报告', url: '/ai-reports', group: 'AI助手' },
+        { name: 'CR 审批助手（中英意见）', url: '/cr-approval', group: 'AI助手' },
+        { name: '中英双语邮件', url: '/bilingual-mail', group: 'AI助手' },
         { name: '会议纪要', url: '/meeting-minutes', group: 'AI助手' },
         { name: 'HLD生成', url: '/hld', group: 'AI助手' },
-        { name: '计划库', url: '/plan-generator', group: 'AI助手' },
-        { name: '手机控制', url: '/mobile', group: 'AI助手' },
         { name: '翻译器', url: '/translator', group: 'AI助手' },
-        { name: 'PDF快转', url: '/md2pdf', group: 'AI助手' },
-        { name: '数据看板', url: '/dashboard', group: '数据分析' },
-        { name: '数据可视化', url: '/data-viz', group: '数据分析' },
-        { name: 'MTTF看板', url: '/mttf-dashboard', group: '数据分析' },
-        { name: '邮件助手', url: '/email-assistant', group: '团队协作' },
+
+        { name: '今日总控台（一屏总览）', url: '/today', group: '项目总控' },
+        { name: '里程碑就绪度（MR1 倒计时）', url: '/milestone-ready', group: '项目总控' },
+        { name: '行动项看板（早报 / 催办）', url: '/action-items', group: '项目总控' },
+        { name: '风险雷达（每日变化预警）', url: '/risk-radar', group: '项目总控' },
+        { name: '等待回复雷达（催办邮件）', url: '/follow-ups', group: '项目总控' },
+        { name: '计划库', url: '/plan-generator', group: '项目总控' },
+        { name: '计划变更通知邮件', url: '/plan-notice', group: '项目总控' },
+        { name: '一页纸高管汇报', url: '/one-pager', group: '项目总控' },
+        { name: '收件箱简报（Outlook 未读）', url: '/inbox-brief', group: '项目总控' },
+
+        { name: '牛马笔记', url: '/notes', group: '文档与效率' },
+        { name: '研发知识图谱', url: '/knowledge-graph', group: '文档与效率' },
+        { name: 'PDF快转', url: '/md2pdf', group: '文档与效率' },
+        { name: '手机控制', url: '/mobile', group: '文档与效率' },
+        { name: '邮件助手', url: '/email-assistant', group: '文档与效率' },
+
         { name: '团队', url: '/teams', group: '团队协作' },
         { name: '工作区', url: '/workspaces', group: '团队协作' },
         { name: '我的活动', url: '/my-activity', group: '团队协作' },
@@ -1115,7 +1120,8 @@
         'V{{ VERSION_SHORT }}新功能': { label: '最新能力' },
         '研发效能': { label: '研发效能' },
         'AI助手': { label: 'AI 助手' },
-        '数据分析': { label: '数据分析' },
+        '项目总控': { label: '项目总控' },
+        '文档与效率': { label: '文档与效率' },
         '团队协作': { label: '团队协作' }
       };
 
@@ -1123,7 +1129,8 @@
         '最新能力': { cls: 'g-latest', wide: false, icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg>' },
         '研发效能': { cls: 'g-eff', wide: false, icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3.5L5.5 13H11l-1 7.5L18 10h-5.5z"/></svg>' },
         'AI 助手': { cls: 'g-ai', wide: true, icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="7.5" width="15" height="12" rx="4"/><path d="M12 3.5V7.5M9 13h.01M15 13h.01M9.5 16.5c1.5 1 3.5 1 5 0M2.5 12v3M21.5 12v3"/></svg>' },
-        '数据分析': { cls: 'g-data', wide: false, icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5V4M4 19.5h16"/><path d="M8 15l3.5-4 3 2.2L19 7.5"/></svg>' },
+        '项目总控': { cls: 'g-control', wide: true, icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h16v12H4z"/><path d="M8 9.5h8M8 13h5"/><path d="M4 17.5l3.5-3 3 2 4-4 5.5 4.5"/></svg>' },
+        '文档与效率': { cls: 'g-doc', wide: false, icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h7l5 5V20a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1z"/><path d="M13 3.5v5h5M8.5 13h7M8.5 16.5h5"/></svg>' },
         '团队协作': { cls: 'g-team', wide: false, icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3"/><path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><circle cx="17" cy="9.5" r="2.2"/><path d="M16 14.6c2.2.2 3.8 1.4 4.5 3.9"/></svg>' }
       };
       var TOOL_ICON_SVG = {
@@ -1139,22 +1146,26 @@
         shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5.5c0 4.3-2.9 7.4-7 9-4.1-1.6-7-4.7-7-9V6z"/><path d="M9 12l2.2 2.2L15.5 10"/></svg>',
         terminal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7 10l3 2.5L7 15M12.5 15H17"/></svg>',
         globe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.4 3.8 5.3 3.8 8.5s-1.3 6.1-3.8 8.5c-2.5-2.4-3.8-5.3-3.8-8.5s1.3-6.1 3.8-8.5z"/></svg>',
+        bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8.5a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 14.5 18 8.5"/><path d="M10 19.5a2.1 2.1 0 0 0 4 0"/></svg>',
+        phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="6.5" y="2.5" width="11" height="19" rx="3"/><path d="M10.5 18.5h3"/></svg>',
         grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/></svg>'
       };
       function pickToolIcon(name) {
         var n = String(name || '');
-        if (/邮件|收件箱|双语/.test(n)) return TOOL_ICON_SVG.mail;
-        if (/Excel|数据|看板|图表|可视化|趋势|MTTF|EBL|筛选|分析/.test(n)) return TOOL_ICON_SVG.chart;
-        if (/定时|任务|每日|周报|站会|计划库/.test(n)) return TOOL_ICON_SVG.calendar;
+        if (/智能体|AI报告|AI 报告/.test(n)) return TOOL_ICON_SVG.spark;
+        if (/邮件|收件箱|双语|邮件助手/.test(n)) return TOOL_ICON_SVG.mail;
+        if (/Excel|数据|看板|图表|可视化|趋势|MTTF|EBL|筛选|分析|总控/.test(n)) return TOOL_ICON_SVG.chart;
+        if (/预警|风险|雷达|等待/.test(n)) return TOOL_ICON_SVG.bell;
+        if (/定时|任务|每日|周报|站会|计划库|计划变更/.test(n)) return TOOL_ICON_SVG.calendar;
         if (/工作流|工作区/.test(n)) return TOOL_ICON_SVG.flow;
         if (/CR|发布|检查|审批/.test(n)) return TOOL_ICON_SVG.shield;
         if (/日志/.test(n)) return TOOL_ICON_SVG.terminal;
-        if (/翻译|手机/.test(n)) return TOOL_ICON_SVG.globe;
+        if (/翻译/.test(n)) return TOOL_ICON_SVG.globe;
+        if (/手机/.test(n)) return TOOL_ICON_SVG.phone;
         if (/团队|我的活动/.test(n)) return TOOL_ICON_SVG.users;
         if (/设置/.test(n)) return TOOL_ICON_SVG.gear;
-        if (/PDF|HLD|报告|纪要|笔记|摘要|一页纸|里程碑|风险|行动项|催办/.test(n)) return TOOL_ICON_SVG.file;
-        if (/项目|工作台|监控|预警/.test(n)) return TOOL_ICON_SVG.folder;
-        if (/智能体|AI|助手/.test(n)) return TOOL_ICON_SVG.spark;
+        if (/PDF|HLD|报告|纪要|笔记|摘要|一页纸|里程碑|行动项|催办|图谱/.test(n)) return TOOL_ICON_SVG.file;
+        if (/项目|工作台|监控/.test(n)) return TOOL_ICON_SVG.folder;
         return TOOL_ICON_SVG.grid;
       }
 

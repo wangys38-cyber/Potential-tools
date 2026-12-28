@@ -488,8 +488,10 @@ body:has(#hero-section) .tool-index .tool-group:hover {
   border-color: rgba(255, 255, 255, 0.14) !important;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 16px 38px rgba(0, 0, 0, 0.24) !important;
 }
-body:has(#hero-section) .tool-index .tool-group.g-ai {
+body:has(#hero-section) .tool-index .tool-group.tool-group-wide {
   grid-column: 1 / -1 !important;
+}
+body:has(#hero-section) .tool-index .tool-group.g-ai {
   background:
     radial-gradient(520px 200px at 0% 0%, rgba(10, 132, 255, 0.12), transparent 70%),
     radial-gradient(520px 200px at 100% 0%, rgba(191, 90, 242, 0.1), transparent 70%),
@@ -517,6 +519,29 @@ body:has(#hero-section) .tool-group.g-latest .tool-group-ico { background: rgba(
 body:has(#hero-section) .tool-group.g-eff .tool-group-ico { background: rgba(48, 209, 88, 0.14) !important; border-color: rgba(48, 209, 88, 0.26) !important; color: var(--ab-green) !important; }
 body:has(#hero-section) .tool-group.g-ai .tool-group-ico { background: rgba(191, 90, 242, 0.16) !important; border-color: rgba(191, 90, 242, 0.3) !important; color: #d0a2ff !important; }
 body:has(#hero-section) .tool-group.g-data .tool-group-ico { background: rgba(255, 159, 10, 0.14) !important; border-color: rgba(255, 159, 10, 0.26) !important; color: var(--ab-orange) !important; }
+body:has(#hero-section) .tool-group.g-control .tool-group-ico { background: rgba(255, 159, 10, 0.15) !important; border-color: rgba(255, 159, 10, 0.28) !important; color: var(--ab-orange) !important; }
+body:has(#hero-section) .tool-group.g-doc .tool-group-ico { background: rgba(94, 92, 230, 0.18) !important; border-color: rgba(94, 92, 230, 0.32) !important; color: #a3a1ff !important; }
+body:has(#hero-section) .tool-group.g-control {
+  background:
+    radial-gradient(520px 200px at 0% 0%, rgba(255, 159, 10, 0.09), transparent 70%),
+    radial-gradient(520px 200px at 100% 0%, rgba(255, 69, 58, 0.06), transparent 70%),
+    var(--ab-surface) !important;
+}
+body:has(#hero-section) .tool-group.g-control .tool-ico {
+  background: rgba(255, 159, 10, 0.08) !important;
+  border-color: rgba(255, 159, 10, 0.14) !important;
+  color: var(--ab-orange) !important;
+}
+body:has(#hero-section) .tool-group.g-control .tool-link:hover .tool-ico {
+  background: rgba(255, 159, 10, 0.18) !important;
+  border-color: rgba(255, 159, 10, 0.34) !important;
+  color: #ffc266 !important;
+}
+body:has(#hero-section) .tool-group.g-doc .tool-ico {
+  background: rgba(94, 92, 230, 0.09) !important;
+  border-color: rgba(94, 92, 230, 0.14) !important;
+  color: #9d9bff !important;
+}
 body:has(#hero-section) .tool-group.g-team .tool-group-ico { background: rgba(100, 210, 255, 0.14) !important; border-color: rgba(100, 210, 255, 0.26) !important; color: #64d2ff !important; }
 body:has(#hero-section) .tool-index .tool-group-title {
   flex: 1 !important;
