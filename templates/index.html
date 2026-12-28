@@ -703,6 +703,7 @@
 </style>
     <!-- ========== End Linear Design System 优化 ========== -->
     <link rel="stylesheet" href="/static/css/apple-design.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/home-apple.css?v={{ STATIC_VERSION }}">
 </head>
 <body>
 
@@ -710,7 +711,7 @@
 
     <nav class="glass fixed top-0 left-0 right-0 z-[1000] flex items-center justify-between h-14 px-8 border-b border-white/[0.08]">
       <div class="flex items-center gap-8">
-        <span class="text-white text-lg font-semibold tracking-wide cursor-pointer hover:opacity-80 transition-opacity" onclick="window.scrollTo({top:0,behavior:'smooth'})">Potential Tools</span>
+        <span class="home-brand text-white text-lg font-semibold tracking-wide cursor-pointer hover:opacity-80 transition-opacity" onclick="window.scrollTo({top:0,behavior:'smooth'})"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><path d="M17 13.5v7M13.5 17h7"/></svg></span><span>Potential Tools</span></span>
         <div class="flex items-center gap-1">
           <button onclick="switchNavTab(this,'home')" class="nav-tab-active text-[13px] font-medium px-4 py-2 rounded-lg transition-colors" style="background:#1a1e28;color:#eef0f5;box-shadow:none;border-bottom:1px solid rgba(238,240,245,.16);">首页</button>
           <button onclick="switchNavTab(this,'explore')" class="text-white/65 text-[13px] font-medium px-4 py-2 rounded-lg hover:text-white hover:bg-white/[0.08] transition-all">全部工具</button>
@@ -751,8 +752,14 @@
             <div class="hero-actions">
               <a href="#heroMoreTools" class="hero-btn-primary" onclick="scrollToTools();return false;">查看全部工具</a>
               <a href="/project/EKSANTOS" class="hero-btn-secondary">项目工作台</a>
+              <a href="/knowledge-base" class="hero-btn-secondary">智能体</a>
               <a href="/ebl?project=EKSANTOS" class="hero-btn-secondary">EBL 电池寿命</a>
               <a href="/cr-reminder?project=EKSANTOS" class="hero-btn-secondary">CR 催办</a>
+            </div>
+            <div class="hero-facts" aria-label="平台概况">
+              <span><b id="heroToolCount">45</b> 个工具</span>
+              <span><b>5</b> 大场景</span>
+              <span><b>1</b> 个统一入口</span>
             </div>
           </div>
           <div class="hero-live" id="heroLive" aria-live="polite">
@@ -929,11 +936,17 @@
 
   // 首屏右栏：有调度器任务时展示真实运行状态；没有（如未登录）则退回快速入口，不留空白
   var QUICK_ENTRIES = [
-    { name: '项目工作台', url: '/project/EKSANTOS' },
-    { name: '多项目监控', url: '/multi-monitor' },
-    { name: '智能预警', url: '/alerts' },
-    { name: '智能体', url: '/knowledge-base' }
+    { name: '项目工作台', url: '/project/EKSANTOS', icon: 'folder' },
+    { name: '多项目监控', url: '/multi-monitor', icon: 'grid' },
+    { name: '智能预警', url: '/alerts', icon: 'bell' },
+    { name: '智能体', url: '/knowledge-base', icon: 'spark' }
   ];
+  var QUICK_ICONS = {
+    folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h4l2 2h6a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 18 19H6a2.5 2.5 0 0 1-2.5-2.5z"/><path d="M3.5 10h17"/></svg>',
+    grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/></svg>',
+    bell: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8.5a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 14.5 18 8.5"/><path d="M10 19.5a2.1 2.1 0 0 0 4 0"/></svg>',
+    spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg>'
+  };
 
   function renderHeroQuick() {
     var live = document.getElementById('heroLive');
@@ -946,8 +959,9 @@
     if (list) {
       list.innerHTML = QUICK_ENTRIES.map(function (q) {
         return '<a class="live-quick-row" href="' + q.url + '">' +
+          '<span class="live-quick-ico">' + (QUICK_ICONS[q.icon] || QUICK_ICONS.spark) + '</span>' +
           '<span class="live-quick-name">' + q.name + '</span>' +
-          '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>' +
+          '<svg class="live-quick-arrow" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>' +
           '</a>';
       }).join('');
     }
@@ -1105,16 +1119,67 @@
         '团队协作': { label: '团队协作' }
       };
 
-      // 两列目录：左列放新功能与研发效能，右列放 AI / 数据 / 协作
+      var GROUP_META = {
+        '最新能力': { cls: 'g-latest', wide: false, icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z"/></svg>' },
+        '研发效能': { cls: 'g-eff', wide: false, icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3.5L5.5 13H11l-1 7.5L18 10h-5.5z"/></svg>' },
+        'AI 助手': { cls: 'g-ai', wide: true, icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="7.5" width="15" height="12" rx="4"/><path d="M12 3.5V7.5M9 13h.01M15 13h.01M9.5 16.5c1.5 1 3.5 1 5 0M2.5 12v3M21.5 12v3"/></svg>' },
+        '数据分析': { cls: 'g-data', wide: false, icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5V4M4 19.5h16"/><path d="M8 15l3.5-4 3 2.2L19 7.5"/></svg>' },
+        '团队协作': { cls: 'g-team', wide: false, icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3"/><path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><circle cx="17" cy="9.5" r="2.2"/><path d="M16 14.6c2.2.2 3.8 1.4 4.5 3.9"/></svg>' }
+      };
+      var TOOL_ICON_SVG = {
+        spark: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/></svg>',
+        mail: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M4 7.5l8 5.5 8-5.5"/></svg>',
+        chart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5V4M4 19.5h16"/><path d="M8 15l3.5-4 3 2.2L19 7.5"/></svg>',
+        calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 9.5h17M8 3.5v3M16 3.5v3"/></svg>',
+        file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5h7l5 5V20a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1z"/><path d="M13 3.5v5h5M8.5 13h7M8.5 16.5h5"/></svg>',
+        folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h4l2 2h6a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 18 19H6a2.5 2.5 0 0 1-2.5-2.5z"/></svg>',
+        users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8.5" r="3"/><path d="M3.5 19c.6-3 2.8-4.5 5.5-4.5s4.9 1.5 5.5 4.5"/><circle cx="17" cy="9.5" r="2.2"/></svg>',
+        gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.2a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.2a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.2a1.7 1.7 0 0 0 1 1.5h.1a1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.2a1.7 1.7 0 0 0-1.4 1z"/></svg>',
+        flow: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="6" height="5" rx="1.5"/><rect x="15" y="15" width="6" height="5" rx="1.5"/><path d="M9 6.5h4a2 2 0 0 1 2 2v9M15 17.5h-4a2 2 0 0 1-2-2v-9"/></svg>',
+        shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5.5c0 4.3-2.9 7.4-7 9-4.1-1.6-7-4.7-7-9V6z"/><path d="M9 12l2.2 2.2L15.5 10"/></svg>',
+        terminal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7 10l3 2.5L7 15M12.5 15H17"/></svg>',
+        globe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.4 3.8 5.3 3.8 8.5s-1.3 6.1-3.8 8.5c-2.5-2.4-3.8-5.3-3.8-8.5s1.3-6.1 3.8-8.5z"/></svg>',
+        grid: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/></svg>'
+      };
+      function pickToolIcon(name) {
+        var n = String(name || '');
+        if (/邮件|收件箱|双语/.test(n)) return TOOL_ICON_SVG.mail;
+        if (/Excel|数据|看板|图表|可视化|趋势|MTTF|EBL|筛选|分析/.test(n)) return TOOL_ICON_SVG.chart;
+        if (/定时|任务|每日|周报|站会|计划库/.test(n)) return TOOL_ICON_SVG.calendar;
+        if (/工作流|工作区/.test(n)) return TOOL_ICON_SVG.flow;
+        if (/CR|发布|检查|审批/.test(n)) return TOOL_ICON_SVG.shield;
+        if (/日志/.test(n)) return TOOL_ICON_SVG.terminal;
+        if (/翻译|手机/.test(n)) return TOOL_ICON_SVG.globe;
+        if (/团队|我的活动/.test(n)) return TOOL_ICON_SVG.users;
+        if (/设置/.test(n)) return TOOL_ICON_SVG.gear;
+        if (/PDF|HLD|报告|纪要|笔记|摘要|一页纸|里程碑|风险|行动项|催办/.test(n)) return TOOL_ICON_SVG.file;
+        if (/项目|工作台|监控|预警/.test(n)) return TOOL_ICON_SVG.folder;
+        if (/智能体|AI|助手/.test(n)) return TOOL_ICON_SVG.spark;
+        return TOOL_ICON_SVG.grid;
+      }
+
+      // 分组卡片：首页采用 Apple 风格 Bento 布局，AI 助手组横跨整行
       function buildGroup(groupName) {
         var gs = groupStyle[groupName] || { label: groupName };
+        var meta = GROUP_META[gs.label] || GROUP_META['研发效能'];
         var groupDiv = document.createElement('div');
-        groupDiv.className = 'tool-group';
+        groupDiv.className = 'tool-group ' + meta.cls + (meta.wide ? ' tool-group-wide' : '');
 
+        var head = document.createElement('div');
+        head.className = 'tool-group-head';
+        var ico = document.createElement('span');
+        ico.className = 'tool-group-ico';
+        ico.innerHTML = meta.icon;
         var title = document.createElement('div');
         title.className = 'tool-group-title';
         title.textContent = gs.label;
-        groupDiv.appendChild(title);
+        var cnt = document.createElement('span');
+        cnt.className = 'tool-group-count';
+        cnt.textContent = (groups[groupName] || []).length;
+        head.appendChild(ico);
+        head.appendChild(title);
+        head.appendChild(cnt);
+        groupDiv.appendChild(head);
 
         var toolsDiv = document.createElement('div');
         toolsDiv.className = 'tool-group-list';
@@ -1122,8 +1187,16 @@
         groups[groupName].forEach(function(t) {
           var link = document.createElement('a');
           link.href = t.url;
-          link.textContent = t.name;
           link.className = 'tool-link';
+          link.title = t.name;
+          var tIco = document.createElement('span');
+          tIco.className = 'tool-ico';
+          tIco.innerHTML = pickToolIcon(t.name);
+          var tName = document.createElement('span');
+          tName.className = 'tool-name';
+          tName.textContent = t.name;
+          link.appendChild(tIco);
+          link.appendChild(tName);
           toolsDiv.appendChild(link);
         });
 
@@ -1131,21 +1204,17 @@
         return groupDiv;
       }
 
-      // 四列目录：按组精确分配，四列项数 7 / 8 / 9 / 9，底部基本齐平
+      // 按分组顺序平铺渲染，由 CSS Grid 组成 Bento 布局（2 列 + AI 助手通栏）
       var groupNames = Object.keys(groups);
-      var layout = [[0], [1], [2], [3, 4]];
-      layout.forEach(function(idxs) {
-        var col = document.createElement('div');
-        col.className = 'tool-col';
-        idxs.forEach(function(i) {
-          if (groupNames[i]) col.appendChild(buildGroup(groupNames[i]));
-        });
-        if (col.childElementCount) moreList.appendChild(col);
+      groupNames.forEach(function(name) {
+        if (groups[name] && groups[name].length) moreList.appendChild(buildGroup(name));
       });
 
       var countEl = document.getElementById('toolIndexCount');
       TOOL_TOTAL = otherTools.length;
       if (countEl) countEl.textContent = TOOL_TOTAL + ' 项';
+      var heroCount = document.getElementById('heroToolCount');
+      if (heroCount) heroCount.textContent = TOOL_TOTAL;
 
       var search = document.getElementById('toolSearch');
       if (search) {
