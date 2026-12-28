@@ -1,5 +1,23 @@
 # Potential-tools 更新日志
 
+## v13.5.0 (2026-12-28)
+
+### 架构：会话层收口 + 确定性路由表 + 综述降级 + 多轮回归评测
+
+- **新增 `services/conversation.py`（会话状态层）**
+  - 把原来散在 `routes/knowledge_base.py`、`services/unified_agent.py` 里的多轮上下文逻辑（待澄清追问合并、指代补全项目、对话块 / 缓存签名）收口到一处；路由与统一智能体里的同名函数改为薄封装（保留旧名供测试与调用方使用）
+  - 待澄清追问状态写入 `users.db` 的 `conversation_state(user_id, name, value JSON, updated_at)` 表（与库同路径口径 `DB_DIR` 优先），内存 `CLARIFY_CACHE` 仅作热缓存：服务重启 / watchdog 拉起 / 手机与桌面切换后，反问后的短答（「Santos」「丰华」）仍能自动合并回原问题；15 分钟 TTL 过期自动清理
+  - `/api/clear-history` 同时清内存与 `conversation_state`（`conversation.clear_user`）
+- **确定性问答路由表（`routes/knowledge_base.py`）**
+  - 新增 `_DETERMINISTIC_ROUTES` + `deterministic_route()`：显式优先级 全项目汇总 → 多项目对比 → EBL → 计划进度 → CR 趋势 → 稳定性 → 单项目状态；`ask-stream` 主链路原来的 7 段串行 `if` 与 `_fast_deterministic_answer` 快速路径统一复用这一张表，单个 handler 异常时记录 debug 日志并继续往下试，不再中断整条链路
+  - **综述降级**：单项目「状态 / 最近 / 怎么样」这类宽泛问法不再直接进 30–40s 的 LLM 综述，而是先 0.1s 返回实时 CR 快照，并在末尾提示「说『XX 状态综述』可把知识库里的里程碑 / 风险 / 进展串起来」；只有明确要综述（`kb_synthesis.wants_summary`：综述 / 总结 / 梳理 / 详细 / 分析 / 风险 / 汇报 / 周报…）才走流式综述
+- **多轮回归评测集（`evals/multiturn.yaml` + `scripts/run_eval.py`）**
+  - 6 个对话用例（稳定性→「那未解决的 bug 呢」、反问→「Santos」、全项目状态、Santos 近 20 天 CR 新增/解决、Arceau lite 计划进度、显式综述慢用例），逐轮断言 `contains` / `not_contains` / 首字与总耗时上限（`slow: true` 默认跳过，`--include-slow` 才跑）
+  - 运行器对本地服务打 SSE、遇确认卡片自动拒绝（不发真实邮件），输出汇总表与 JSON 报告（`evals/reports/` 已加入 .gitignore）；结束时只清理本次新增的 `kb_chat_history` 行（`id > 开始前最大 id`）与本次写入的 `conversation_state`
+  - 用法：`.\venv\Scripts\python.exe scripts\run_eval.py`
+- **测试**：新增 `tests/test_conversation_v135.py`（12 条：落库/内存丢失后恢复、TTL 过期、清空、统一智能体别名共用状态、路由表优先级、快照+综述提示、显式综述才流式、doc_filter 跳过、handler 异常继续往下）；全量 `pytest tests` 通过
+- **实测（v13.5.0 服务）**：评测 5/5 快用例通过——`Arceau Lite 的稳定性怎么样` 0.1s、`那未解决的 bug 呢` 0.1s、`看一下sos的状态。` → `Santos` 0.1s 快照（v13.4.8 同一链路为 5.4s 首字 / 39.1s 总）、全项目状态 0.1s、Santos 近 20 天 CR 0.1s、Arceau lite 计划进度 0.1s
+
 ## v13.4.8 (2026-12-25)
 
 ### 修复：上下文联系太差——追问 / 短答 / 指代被当成全新问题

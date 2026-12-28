@@ -4,7 +4,7 @@
 
 覆盖 CR 缺陷分析、项目状态日报、智能知识库、研发智能体、计划与测试报告、邮件与会议纪要等 20+ 工具页。
 
-[![Version](https://img.shields.io/badge/version-v13.4.8-blue.svg)](https://github.com/wangys38-cyber/Potential-tools)
+[![Version](https://img.shields.io/badge/version-v13.5.0-blue.svg)](https://github.com/wangys38-cyber/Potential-tools)
 [![Python](https://img.shields.io/badge/python-3.13-green.svg)](https://www.python.org/)
 [![Flask](https://img.shields.io/badge/Flask-3.x-lightgrey.svg)](https://flask.palletsprojects.com/)
 [![License](https://img.shields.io/badge/license-MIT-orange.svg)](LICENSE)
@@ -312,13 +312,26 @@ Potential-tools/
 │   ├── cr_status_summary.py# 严重度、已解决、Bug 判定
 │   ├── health_score.py     # 唯一健康分实现
 │   ├── project_assistant.py# AI 上下文与本地问答
+│   ├── conversation.py     # 多轮会话状态层（待澄清追问落库 / 指代补全）
 │   └── ai/                 # 知识库与模型服务
 ├── templates/              # Jinja2 页面
 ├── static/                 # 前端资源（CSS / JS / vendor）
 ├── db/                     # 数据模型与访问层
 ├── data/                   # 快照、缓存、笔记资源
+├── evals/                  # 多轮回归评测集（multiturn.yaml）
 ├── tests/                  # pytest 回归
-└── scripts/                # 站点审计等运维脚本
+└── scripts/                # 站点审计、评测运行（run_eval.py）等运维脚本
+```
+
+### 多轮回归评测（v13.5.0）
+
+服务启动后运行 `scripts/run_eval.py`，对 `evals/multiturn.yaml` 的对话用例逐轮打 SSE，
+断言回答关键词、不应出现的内容、首字与总耗时上限，输出汇总表与 JSON 报告（`evals/reports/`）：
+
+```powershell
+.\venv\Scripts\python.exe scripts\run_eval.py                   # 5 个快用例（全确定性路由，约 1s）
+.\venv\Scripts\python.exe scripts\run_eval.py --include-slow    # 追加 LLM 综述慢用例
+.\venv\Scripts\python.exe scripts\run_eval.py --case clarify_then_short_answer
 ```
 
 ---

@@ -1,0 +1,72 @@
+# 多轮回归评测集（v13.5.0）
+# 用法：.\venv\Scripts\python.exe scripts\run_eval.py
+# 说明：
+#   - 每个 case 是一段连续对话（同一个用户上下文），按顺序对本地服务 /knowledge-base/api/ask-stream 发 SSE 请求；
+#   - contains / not_contains 为不区分大小写的子串断言；max_first_token_s / max_total_s 为延迟上限（秒）；
+#   - slow: true 的 case 会走 LLM（几十秒），默认跳过，加 --include-slow 才跑；
+#   - 跑完自动删除本次新增的聊天记录（kb_chat_history 中 id > 开始前最大 id 的行）与会话状态。
+suite: multiturn
+description: Santos / Arceau Lite 多轮追问、澄清合并、快照直答、路由表优先级回归
+defaults:
+  max_first_token_s: 2.0
+  max_total_s: 8.0
+cases:
+  - id: stability_then_followup_bug
+    name: 稳定性快照 → 指代追问未解决 bug
+    turns:
+      - ask: "Arceau Lite 的稳定性怎么样"
+        contains: ["Arceau"]
+        not_contains: ["哪个项目"]
+        max_first_token_s: 1.0
+        max_total_s: 5.0
+      - ask: "那未解决的 bug 呢"
+        contains: ["Arceau_lite", "未解决"]
+        not_contains: ["哪个项目"]
+        max_first_token_s: 1.0
+        max_total_s: 5.0
+
+  - id: clarify_then_short_answer
+    name: 反问哪个项目 → 短答合并（v13.4.8 曾 39s，v13.5.0 应 ≤2s 快照）
+    turns:
+      - ask: "看一下sos的状态。"
+        contains: ["哪个项目"]
+        max_first_token_s: 1.0
+        max_total_s: 4.0
+      - ask: "Santos"
+        contains: ["Santos", "未解决", "状态综述"]
+        not_contains: ["哪个项目"]
+        max_first_token_s: 1.0
+        max_total_s: 5.0
+
+  - id: all_projects_snapshot
+    name: 全项目状态汇总（路由表第一优先级）
+    turns:
+      - ask: "所有项目现在什么状态"
+        contains: ["Santos", "Arceau"]
+        max_first_token_s: 2.0
+        max_total_s: 8.0
+
+  - id: cr_trend_20d
+    name: Santos 近 20 天 CR 新增 / 解决
+    turns:
+      - ask: "Santos 近20天的CR新增和解决数据"
+        contains: ["Santos", "近 20 天", "新增"]
+        max_first_token_s: 2.0
+        max_total_s: 8.0
+
+  - id: plan_progress
+    name: 计划库进度（Arceau lite）
+    turns:
+      - ask: "Arceau lite 的计划进度怎么样"
+        contains: ["Arceau Lite", "完成度"]
+        max_first_token_s: 2.0
+        max_total_s: 8.0
+
+  - id: explicit_summary_slow
+    name: 明确要「状态综述」才走流式 LLM 综述
+    slow: true
+    turns:
+      - ask: "Santos 状态综述"
+        contains: ["Santos"]
+        max_first_token_s: 45.0
+        max_total_s: 90.0

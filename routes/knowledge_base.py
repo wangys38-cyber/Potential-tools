@@ -363,31 +363,20 @@ def _kb_agent_sync(question, user_id, doc_filter=None):
 
 
 def _fast_deterministic_answer(question, user_id=1, doc_filter=None):
-    """确定性可秒回的问题（全项目汇总 / EBL / 计划进度 / 稳定性 / 单项目 CR 快照）。
+    """确定性可秒回的问题（全项目汇总 / EBL / 计划进度 / CR 趋势 / 稳定性 / 单项目 CR 快照）。
 
     智能体模式下也先过这一层：命中就直接返回，不让模型白跑一轮（5–10s 省掉，
     也避免弱模型把完整清单概括成一句话）。返回 (answer, contexts) 或 None。
+
+    v13.5.0：改为复用确定性路由表（_DETERMINISTIC_ROUTES），不再自己写一遍顺序；
+    需要流式（对比 / 明确要综述）的命中直接返回 None，交给主链路的同一张表走流式。
     """
     if doc_filter:
         return None
     try:
-        if _wants_all_projects(question):
-            return _all_projects_answer(question)
-        ebl_ans = _ebl_answer(question)
-        if ebl_ans:
-            return ebl_ans, []
-        plan_ans = _plan_progress_answer(question, user_id=user_id)
-        if plan_ans:
-            return plan_ans, []
-        trend_ans = _cr_trend_answer(question)
-        if trend_ans:
-            return trend_ans, []
-        stab_ans = _stability_answer(question)
-        if stab_ans:
-            return stab_ans, []
-        row = _status_row(question)
-        if row is not None and not kb_synthesis.is_summary_question(question):
-            return _project_cr_answer(row)
+        hit = deterministic_route(question, user_id=user_id, doc_filter=doc_filter, kb=None)
+        if hit and hit.get('events') is None and hit.get('answer'):
+            return hit['answer'], hit.get('contexts') or []
     except Exception as e:
         logger.debug('确定性直达失败，交给智能体: %s', e)
     return None
@@ -448,6 +437,114 @@ def _status_row(question):
     if not rows:
         return None
     return _match_project_row(rows, question)
+
+
+# ==================== 确定性问答路由表（v13.5.0） ====================
+# 以前 ask-stream 里是一条串行 if 链（顺序敏感、和 _fast_deterministic_answer 各写一遍、容易互相抢答）。
+# 现在收敛成一张显式优先级表：每项 (name, handler)，handler(ctx) 命中返回
+#   {'answer': str, 'contexts': [...]}   直接可发的确定性回答
+#   {'events': generator}                需要流式（多项目对比 / 明确要综述）
+# 未命中返回 None，按表顺序继续往下试。ctx = {'question','user_id','doc_filter','kb'}；
+# kb 为 None 表示「只取可秒回答案」的快速路径（对比 / 综述这类要 kb 的命中直接让位给主链路）。
+def _route_all_projects(ctx):
+    if not _wants_all_projects(ctx['question']):
+        return None
+    answer, contexts = _all_projects_answer(ctx['question'])
+    return {'answer': answer, 'contexts': contexts}
+
+
+def _route_compare(ctx):
+    if ctx['doc_filter'] or ctx['kb'] is None:
+        return None
+    rows = _compare_rows(ctx['question'])
+    if not rows:
+        return None
+
+    def _gen():
+        for ev in kb_synthesis.synthesize_compare_stream(ctx['kb'], ctx['question'], rows):
+            yield ev
+    return {'events': _gen()}
+
+
+def _route_ebl(ctx):
+    if ctx['doc_filter']:
+        return None
+    ans = _ebl_answer(ctx['question'])
+    return {'answer': ans, 'contexts': []} if ans else None
+
+
+def _route_plan_progress(ctx):
+    if ctx['doc_filter']:
+        return None
+    ans = _plan_progress_answer(ctx['question'], user_id=ctx['user_id'])
+    return {'answer': ans, 'contexts': []} if ans else None
+
+
+def _route_cr_trend(ctx):
+    if ctx['doc_filter']:
+        return None
+    ans = _cr_trend_answer(ctx['question'])
+    return {'answer': ans, 'contexts': []} if ans else None
+
+
+def _route_stability(ctx):
+    if ctx['doc_filter']:
+        return None
+    ans = _stability_answer(ctx['question'])
+    return {'answer': ans, 'contexts': []} if ans else None
+
+
+def _route_status_row(ctx):
+    """单项目 CR / 状态：快照必答；明确要综述才走 LLM 综述（综述降级，v13.5.0）。"""
+    if ctx['doc_filter']:
+        return None
+    q = ctx['question']
+    row = _status_row(q)
+    if row is None:
+        return None
+    if kb_synthesis.wants_summary(q):
+        if ctx['kb'] is None:
+            return None               # 快速路径不做综述，让主链路的同一张表走流式
+
+        def _gen():
+            for ev in kb_synthesis.synthesize_stream(ctx['kb'], q, row):
+                yield ev
+        return {'events': _gen()}
+    answer, contexts = _project_cr_answer(row)
+    if kb_synthesis.is_summary_question(q):
+        # 「状态 / 最近 / 怎么样」这类宽泛问法：先 0.1s 给实时快照，想串知识库里程碑 / 风险再明说要综述
+        name = row.get('project') or row.get('key') or '该项目'
+        answer += ('\n\n（以上是实时快照；想让我把知识库里的里程碑 / 风险 / 进展也串起来，'
+                   '说「%s 状态综述」即可。）' % name)
+    return {'answer': answer, 'contexts': contexts}
+
+
+_DETERMINISTIC_ROUTES = (
+    ('all_projects', _route_all_projects),
+    ('compare', _route_compare),
+    ('ebl', _route_ebl),
+    ('plan_progress', _route_plan_progress),
+    ('cr_trend', _route_cr_trend),
+    ('stability', _route_stability),
+    ('status_row', _route_status_row),
+)
+
+
+def deterministic_route(question, user_id=1, doc_filter=None, kb=None):
+    """按优先级表跑确定性回答；命中返回 {'route','answer','contexts','events'}，全部未命中返回 None。"""
+    ctx = {'question': question or '', 'user_id': user_id,
+           'doc_filter': doc_filter or [], 'kb': kb}
+    for name, handler in _DETERMINISTIC_ROUTES:
+        try:
+            hit = handler(ctx)
+        except Exception as e:
+            logger.debug('确定性路由 %s 执行失败，跳过: %s', name, e)
+            continue
+        if hit:
+            logger.info('确定性路由命中: %s | %s', name, ctx['question'][:40])
+            return {'route': name, 'answer': hit.get('answer'),
+                    'contexts': hit.get('contexts') or [], 'events': hit.get('events')}
+    return None
 
 
 # ==================== LLM 结果缓存 ====================
@@ -550,76 +647,22 @@ def _get_chat_context_turns(user_id, limit=8):
     return list(reversed(_get_chat_history_from_db(user_id, limit=limit)))
 
 
-# ==================== 多轮上下文：指代补全（v13.4.8） ====================
-_FOLLOWUP_PREFIXES = ('那', '那么', '它', '这个', '那个', '该', '还有', '以及', '再', '继续', '同样',
-                      '上面', '刚才', '他', '她', '其')
-_FOLLOWUP_GLOBAL_WORDS = ('所有', '全部', '各项目', '整体', '对比', '排行', '排名', '分布', '汇总', '标签')
-
-
+# ==================== 多轮上下文（v13.4.8 起；v13.5.0 逻辑迁到 services.conversation） ====================
+# 这里只做薄封装：保留原函数名给路由与测试用，状态存储 / 合并 / 指代补全都在 conversation 模块。
 def _rows_mentioned(rows, text):
-    """文本里点名了哪些项目（显示名 / key / 去 EK 的 key，去空格后包含匹配），返回命中行列表。"""
-    compact = re.sub(r'[\s_\-]+', '', (text or '').lower())
-    if not compact:
-        return []
-    hits = []
-    for r in rows:
-        nm = re.sub(r'[\s_\-]+', '', (r.get('project') or '').lower())
-        key = (r.get('key') or '').lower()
-        bare = key[2:] if key.startswith('ek') else key
-        if (nm and nm in compact) or (key and key in compact) or (len(bare) > 2 and bare in compact):
-            hits.append(r)
-    return hits
+    from services import conversation
+    return conversation.rows_mentioned(rows, text)
 
 
 def _context_project_name(question, recent):
-    """指代型追问（「那未解决的呢」「它稳定性怎么样」）没点名项目时，从上一轮对话里找回项目名。"""
-    try:
-        q = (question or '').strip()
-        if not q or not recent:
-            return ''
-        from services.kb_sources import cr_projects
-        rows = cr_projects() or []
-        if not rows or _match_project_row(rows, q):
-            return ''                     # 本轮已经点名项目，不用补
-        if any(w in q for w in _FOLLOWUP_GLOBAL_WORDS) or _wants_all_projects(q):
-            return ''
-        short = q.rstrip('。.!！?？ ')
-        if len(short) > 24:
-            return ''
-        # 只认「明显在接着上文说」的问法：以「那 / 它 / 还有…」开头、以「呢」结尾、带代词、或极短
-        has_pronoun = any(w in short for w in ('它', '这个', '那个', '该', '上面', '刚才', '同样'))
-        if not (short.startswith(_FOLLOWUP_PREFIXES) or short.endswith('呢') or has_pronoun
-                or len(short) <= 4):
-            return ''
-        for h in reversed(list(recent[-2:])):
-            for field in ('question', 'answer'):
-                hits = _rows_mentioned(rows, str(h.get(field) or ''))
-                if len(hits) == 1:
-                    return hits[0].get('project') or hits[0].get('key') or ''
-                if hits:
-                    return ''             # 上一轮提到多个项目，指代不清，不乱补
-        return ''
-    except Exception as e:
-        logger.debug('指代项目补全失败: %s', e)
-        return ''
+    from services import conversation
+    return conversation.context_project_name(question, recent)
 
 
 def _resolve_followup(question, user_id, recent):
     """把用户这一句和上文接起来：先看上一轮是不是反问（短答合并回原问题），再补指代的项目名。"""
-    q = (question or '').strip()
-    try:
-        from services import unified_agent as _ua_mt
-        merged = _ua_mt.merge_pending_clarify(user_id, q)
-        if merged:
-            logger.info('多轮上下文：短答合并 %r + %r → %r', recent[-1].get('question') if recent else '', q, merged)
-            return merged
-    except Exception as e:
-        logger.debug('短答合并失败: %s', e)
-    proj = _context_project_name(q, recent)
-    if proj:
-        logger.info('多轮上下文：指代补全 %r + 项目 %r', q, proj)
-        return '%s %s' % (q, proj)
-    return q
+    from services import conversation
+    return conversation.resolve_followup(user_id, question, recent)
 
 
 def parse_csv_file(file_obj) -> str:
@@ -1293,98 +1336,35 @@ def ask_stream_route():
                     else:
                         logger.debug('纯文档问答跳过统一智能体，直接走知识库 RAG: %s', question[:40])
 
-            # 全项目状态 / PPT：确定性汇总，绕开单项目检索与五维模板
-            if _wants_all_projects(question):
-                answer, contexts = _all_projects_answer(question)
-                yield sse({"type": "token", "token": answer})
-                yield sse({"type": "done", "contexts": contexts, "citations": [],
-                           "insufficient": False,
-                           "suggestions": build_suggestions(question, contexts)})
-                save_chat_history(user_id, question, answer)
-                return
-
-            # 多项目对比：两个项目的实时数据块并排，按对比结构作答
-            cmp_rows = [] if doc_filter else _compare_rows(question)
-            if cmp_rows:
-                full = ''
-                for ev in kb_synthesis.synthesize_compare_stream(kb, question, cmp_rows):
-                    if ev.get("type") == "token":
-                        full += ev["token"]
-                    yield sse(ev)
-                save_chat_history(user_id, question, full)
-                return
-
-            # EBL / DOU（使用天数）：直接读 EBL 快照，避免检索到旧异常文档
-            ebl_ans = None if doc_filter else _ebl_answer(question)
-            if ebl_ans:
-                yield sse({"type": "token", "token": ebl_ans})
-                yield sse({"type": "done", "contexts": [], "citations": [],
-                           "insufficient": False,
-                           "suggestions": build_suggestions(question, [])})
-                save_chat_history(user_id, question, ebl_ans)
-                return
-
-            # 计划进度（bringup / 里程碑 / 完成度）：直接读计划模块算百分比
-            plan_ans = None if doc_filter else _plan_progress_answer(question, user_id)
-            if plan_ans:
-                yield sse({"type": "token", "token": plan_ans})
-                yield sse({"type": "done", "contexts": [], "citations": [],
-                           "insufficient": False,
-                           "suggestions": build_suggestions(question, [])})
-                save_chat_history(user_id, question, plan_ans)
-                return
-
-            # CR 新增 / 解决趋势（近 N 天）：读快照 daily_stats，直接给汇总 + 明细表
-            trend_ans = None if doc_filter else _cr_trend_answer(question)
-            if trend_ans:
-                yield sse({"type": "token", "token": trend_ans})
-                yield sse({"type": "done", "contexts": [], "citations": [],
-                           "insufficient": False,
-                           "suggestions": build_suggestions(question, [])})
-                save_chat_history(user_id, question, trend_ans)
-                return
-
-            # 稳定性问题（死机 / 重启 / 冻屏 / 崩溃）：直接读快照的 stability 专项
-            stab_ans = None if doc_filter else _stability_answer(question)
-            if stab_ans:
-                yield sse({"type": "token", "token": stab_ans})
-                yield sse({"type": "done", "contexts": [], "citations": [],
-                           "insufficient": False,
-                           "suggestions": build_suggestions(question, [])})
-                save_chat_history(user_id, question, stab_ans)
-                return
-
-            # 单项目 CR / 状态：纯查数秒回确定性答案；「最近状态 / 风险 / 进展」类走综述。
-            # @ 引用了具体文档时不走这两条，交给通用检索在指定文档内回答。
-            row = None if doc_filter else _status_row(question)
-            if row is not None:
-                events = None
-                if kb_synthesis.is_summary_question(question):
-                    events = kb_synthesis.synthesize_stream(kb, question, row)
-                if events is not None:
+            # 确定性问答（优先级表 _DETERMINISTIC_ROUTES）：全项目 / 对比 / EBL / 计划进度 / CR 趋势 /
+            # 稳定性 / 单项目状态（明确要综述才流式综述，否则先 0.1s 给快照）。@ 引用文档时表内自动跳过。
+            hit = deterministic_route(question, user_id=user_id, doc_filter=doc_filter, kb=kb)
+            if hit:
+                if hit.get('events') is not None:
                     full = ''
-                    for ev in events:
+                    for ev in hit['events']:
                         if ev.get("type") == "token":
                             full += ev["token"]
                         yield sse(ev)
                     save_chat_history(user_id, question, full)
                     return
-
-                answer, contexts = _project_cr_answer(row)
-                yield sse({"type": "token", "token": answer})
-                yield sse({"type": "done", "contexts": contexts, "citations": [],
+                _det_ans = hit.get('answer') or ''
+                _det_ctxs = hit.get('contexts') or []
+                yield sse({"type": "token", "token": _det_ans})
+                yield sse({"type": "done", "contexts": _det_ctxs, "citations": [],
                            "insufficient": False,
-                           "suggestions": build_suggestions(question, contexts)})
-                save_chat_history(user_id, question, answer)
+                           "suggestions": build_suggestions(question, _det_ctxs)})
+                save_chat_history(user_id, question, _det_ans)
                 return
 
             # 状态类问题没点名项目 → 反问哪个项目
-            clarify = None if (row is not None or doc_filter) else _clarify_projects(question)
+            clarify = None if doc_filter else _clarify_projects(question)
             if clarify:
                 # v13.4.8：记住「上一轮是反问」，用户下一句短答（「Santos」）自动合并回原问题再查
+                # v13.5.0：状态落库（conversation_state），服务重启后仍能接上
                 try:
-                    from services import unified_agent as _ua_mt
-                    _ua_mt.note_clarify(user_id, question, clarify)
+                    from services import conversation as _conv_mt
+                    _conv_mt.note_clarify(user_id, question, clarify)
                 except Exception as _e:
                     logger.debug('记录待澄清追问失败: %s', _e)
                 yield sse({"type": "token", "token": clarify})
@@ -2363,10 +2343,10 @@ def clear_history():
     except Exception as e:
         logger.debug('清空对话历史失败: %s', e)
     try:
-        from services import unified_agent as _ua_mt
-        _ua_mt.clear_clarify(user_id)
+        from services import conversation as _conv_mt
+        _conv_mt.clear_user(user_id)
     except Exception as e:
-        logger.debug('清空待澄清追问失败: %s', e)
+        logger.debug('清空会话状态失败: %s', e)
     return jsonify({"status": "success", "message": "对话历史已清空"})
 
 

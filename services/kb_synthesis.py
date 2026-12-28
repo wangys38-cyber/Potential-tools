@@ -105,6 +105,20 @@ def is_summary_question(question):
     return any(w in q for w in SUMMARY_WORDS)
 
 
+# v13.5.0 综述降级：单项目「状态 / 最近 / 怎么样」这类宽泛问法先 0.1s 给实时快照（CR 数、健康分、
+# 严重度、BC 列表），只有用户明确要「综述 / 总结 / 梳理 / 风险 / 详细 / 分析…」才走 30~40s 的 LLM 综述。
+_EXPLICIT_SUMMARY_WORDS = ('综述', '总结', '梳理', '汇总', '概览', '整体', '综合', '详细', '展开',
+                           '分析', '深入', '汇报', '简报', '周报', '月报', '风险', '全面')
+
+
+def wants_summary(question):
+    """是否明确要求「完整综述」（在摘要类问法基础上，还必须带明确的综述诉求词）。"""
+    q = (question or '').lower()
+    if not is_summary_question(q):
+        return False
+    return any(w in q for w in _EXPLICIT_SUMMARY_WORDS)
+
+
 def _is_llm_error(text):
     t = str(text or '')
     return len(t) < 300 and any(m in t for m in _LLM_ERROR_MARKERS)

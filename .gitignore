@@ -166,3 +166,6 @@ data/mobile_tunnel.json
 data/known_hosts_lhr
 bin/
 data/desktop_window_state.json
+
+# 评测运行报告（v13.5.0）
+/evals/reports/

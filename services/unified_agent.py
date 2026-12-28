@@ -30,6 +30,7 @@ import uuid
 from typing import Any, Dict, List, Optional
 
 from services import kb_agent
+from services import conversation as _conversation
 from services import agent_tools  # noqa: F401  触发内置工具注册
 from services.agent_engine import ExecutionContext, tool_registry
 
@@ -1492,99 +1493,19 @@ def _force_action(action_kinds: List[str], question: str, user_id: Any, ctx: Exe
     yield {'type': '_forced_final', 'answer': ''}
 
 
-# ==================== 多轮上下文（v13.4.8） ====================
-# 统一智能体本身无状态：每次请求都由路由把最近对话（时间正序，最新在最后）传进来并注入提示词。
-# 另外记住「上一轮是反问」时的原问题——用户下一句短答（「Santos」「发给我」「丰华」）自动合并回
-# 原问题再执行，而不是当成一个全新的问题（知识库历史里这类断链最多）。
-_CLARIFY_STATE: Dict[str, Dict[str, Any]] = {}
-_CLARIFY_TTL = 900            # 15 分钟内有效
-_CLARIFY_MAX_ANSWER = 300     # 反问式回答通常很短；长回答里出现「哪个项目」不算反问
-_FOLLOWUP_MAX_LEN = 16        # 超过这个长度视为用户换了新问题，不再合并
-_CLARIFY_PATTERNS = (
-    re.compile(r'(是|问的是|说明是|确认是|指的是)?(哪|那)个项目'),
-    re.compile(r'(要)?发给谁'),
-    re.compile(r'(请|先)?(提供|给出|补充|告诉).{0,8}(收件人|邮箱|姓名)'),
-    re.compile(r'收件人.{0,10}(姓名|邮箱|是谁)'),
-    re.compile(r'信息不足'),
-    re.compile(r'还缺.{0,8}(收件人|项目|内容)'),
-    re.compile(r'把.{0,12}发给谁'),
-)
-
-
-def _is_clarify_answer(answer: str) -> bool:
-    """这句话是不是在向用户反问（缺项目 / 缺收件人 / 信息不足）。"""
-    t = (answer or '').strip()
-    if not t or len(t) > _CLARIFY_MAX_ANSWER:
-        return False
-    return any(p.search(t) for p in _CLARIFY_PATTERNS)
-
-
-def note_clarify(user_id: Any, question: str, answer: str) -> None:
-    """回答是反问 → 记住原问题；不是反问 → 清掉上一轮的待澄清状态。"""
-    key = str(user_id)
-    try:
-        if _is_clarify_answer(answer) and (question or '').strip():
-            _CLARIFY_STATE[key] = {'question': question.strip(), 'answer': (answer or '')[:200],
-                                   'ts': time.time()}
-        else:
-            _CLARIFY_STATE.pop(key, None)
-    except Exception as exc:
-        logger.debug('记录待澄清追问失败: %s', exc)
-
-
-def clear_clarify(user_id: Any) -> None:
-    _CLARIFY_STATE.pop(str(user_id), None)
-
-
-def merge_pending_clarify(user_id: Any, question: str) -> Optional[str]:
-    """上一轮是反问、这一句是短答 → 返回「原问题 + 短答」；否则 None。
-
-    用户换了新问题（句子太长 / 原样重复）时不合并，顺手清掉过期的待澄清状态。
-    """
-    key = str(user_id)
-    st = _CLARIFY_STATE.get(key)
-    if not st:
-        return None
-    if time.time() - float(st.get('ts') or 0) > _CLARIFY_TTL:
-        _CLARIFY_STATE.pop(key, None)
-        return None
-    q = (question or '').strip()
-    short = q.strip('。.!！？?，,、 ')
-    if not short:
-        return None
-    if len(short) > _FOLLOWUP_MAX_LEN:
-        _CLARIFY_STATE.pop(key, None)         # 用户重新说了一个完整问题
-        return None
-    base = (st.get('question') or '').strip()
-    if not base or q in base:
-        _CLARIFY_STATE.pop(key, None)
-        return None
-    _CLARIFY_STATE.pop(key, None)
-    return '%s %s' % (base, short)
-
-
-def _format_dialogue(history: Optional[List[Dict[str, Any]]], max_turns: int = 3) -> str:
-    """把最近对话（时间正序）压成提示词里的上下文块；没有对话返回空串。"""
-    rows = [h for h in (history or []) if isinstance(h, dict) and str(h.get('question') or '').strip()]
-    if not rows:
-        return ''
-    lines = ['最近对话（时间正序，最新一轮在最后；只用于理解追问、指代与省略，数据以本轮工具返回为准）：']
-    for h in rows[-max_turns:]:
-        q = re.sub(r'\s+', ' ', str(h.get('question') or '')).strip()[:120]
-        a = re.sub(r'\s+', ' ', str(h.get('answer') or '')).strip()[:240]
-        lines.append('用户：' + q)
-        if a:
-            lines.append('助手：' + a)
-    return '\n'.join(lines)
-
-
-def _history_sig(history: Optional[List[Dict[str, Any]]]) -> str:
-    """缓存键里的上下文签名：最近一问不同，同一个问题（「那 XX 呢」）的答案也可能不同。"""
-    rows = [h for h in (history or []) if isinstance(h, dict)]
-    if not rows:
-        return ''
-    last = rows[-1]
-    return (str(last.get('question') or '') + '|' + str(last.get('answer') or '')[:120])[:200]
+# ==================== 多轮上下文（v13.4.8 起；v13.5.0 迁到 services.conversation） ====================
+# 会话状态统一由 services.conversation 管理：待澄清追问落库（conversation_state 表）+ 内存热缓存，
+# 服务重启 / watchdog 拉起后「上一轮是反问」这类状态不再丢；指代补全、对话块、缓存签名也在那里。
+# 这里保留同名函数 / 常量（_CLARIFY_STATE、_CLARIFY_TTL、_is_clarify_answer、note_clarify、
+# clear_clarify、merge_pending_clarify、_format_dialogue、_history_sig）给路由与测试直接引用。
+_CLARIFY_STATE = _conversation.CLARIFY_CACHE
+_CLARIFY_TTL = _conversation.CLARIFY_TTL
+_is_clarify_answer = _conversation.is_clarify_answer
+note_clarify = _conversation.note_clarify
+clear_clarify = _conversation.clear_clarify
+merge_pending_clarify = _conversation.merge_clarify
+_format_dialogue = _conversation.format_dialogue
+_history_sig = _conversation.history_sig
 
 
 # ==================== 主循环 ====================
