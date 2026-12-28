@@ -1009,6 +1009,22 @@ def create_api_blueprint(base_dir, static_version):
 
         to = ', '.join(_resolved_emails)
 
+        # v13.12.2：抄送支持姓名/邮箱/「通讯录中的所有人」
+        _cc_raw = data.get('cc')
+        if isinstance(_cc_raw, (list, tuple)):
+            _cc_raw = '、'.join(str(x).strip() for x in _cc_raw if str(x).strip())
+        _cc_raw = str(_cc_raw or '').strip()
+        _cc_emails, _cc_recips, _cc_err = ([], [], '')
+        if _cc_raw:
+            _cc_emails, _cc_recips, _cc_err = _ec.resolve_cc_emails(_cc_raw)
+            if _cc_err:
+                return jsonify({'status': 'error', 'error': _cc_err}), 400
+            _to_low = {x.lower() for x in _resolved_emails}
+            _cc_pairs = [(str(r.get('email') or '').strip(), r) for r in _cc_recips
+                         if str(r.get('email') or '').strip().lower() not in _to_low]
+            _cc_emails = [e for e, _ in _cc_pairs]
+            _cc_recips = [r for _, r in _cc_pairs]
+
         cfg = db.get_config('smtp_mail_config') or {}
 
         from services import mail_transport
@@ -1037,11 +1053,17 @@ def create_api_blueprint(base_dir, static_version):
 
             msg['To'] = to
 
+            if _cc_emails:
+                msg['Cc'] = ', '.join(_cc_emails)
+
             msg['Subject'] = Header(subject, 'utf-8')
 
             msg.attach(MIMEText(body, 'html' if is_html else 'plain', 'utf-8'))
 
             rcpts = [x.strip() for x in to.split(',') if x.strip()]
+            for _em in _cc_emails:
+                if _em.lower() not in {x.lower() for x in rcpts}:
+                    rcpts.append(_em)
 
             result = mail_transport.send_mail(msg, recipients=rcpts, cfg=cfg)
 
@@ -1051,14 +1073,16 @@ def create_api_blueprint(base_dir, static_version):
 
             try:
 
-                _ec.record_usage_by_emails(_resolved_emails)
+                _ec.record_usage_by_emails(_resolved_emails + _cc_emails)
 
             except Exception as _exc:
 
                 logger.debug('记录邮件通讯录使用次数失败: %s', _exc)
 
             return jsonify({'status': 'success', 'message': result['message'], 'channel': result['channel'],
-                            'resolved_to': [{'name': r.get('name') or '', 'email': r.get('email') or ''} for r in _recips]})
+                            'resolved_to': [{'name': r.get('name') or '', 'email': r.get('email') or ''} for r in _recips],
+                            'resolved_cc': [{'name': r.get('name') or '', 'email': r.get('email') or ''} for r in _cc_recips],
+                            'cc': result.get('cc') or ''})
 
         except Exception as e:
 

@@ -112,11 +112,12 @@ def _is_transient(err_text):
     return any(h in low for h in TRANSIENT_HINTS)
 
 
-def _send_scheduler_email(to_emails, subject, html_content, inline_images=None):
+def _send_scheduler_email(to_emails, subject, html_content, inline_images=None, cc_emails=None):
     """发送定时任务邮件（使用系统SMTP配置）。
 
     inline_images: [(content_id, bytes, subtype)]，用于把折线图以 CID 内嵌，
     避免 Outlook 桌面端不渲染内联 SVG。
+    cc_emails: 可选抄送列表；v13.12.2 起用于「把日报发给丰华并抄送通讯录所有人」等临时发信。
     配置缺失/鉴权失败立即返回；DNS、连接、超时类错误自动重试。
     """
     try:
@@ -171,7 +172,17 @@ def _send_scheduler_email(to_emails, subject, html_content, inline_images=None):
         msg['Subject'] = Header(subject, 'utf-8')
         msg['From'] = formataddr((str(Header(from_name, 'utf-8')), username)) if username else from_name
         msg['To'] = ', '.join(to_emails) if isinstance(to_emails, list) else to_emails
-        recipients = to_emails if isinstance(to_emails, list) else [to_emails]
+        _cc_list = []
+        for _em in (cc_emails or []):
+            _s = str(_em or '').strip()
+            if _s and _s.lower() not in {x.lower() for x in _cc_list}:
+                _cc_list.append(_s)
+        if _cc_list:
+            msg['Cc'] = ', '.join(_cc_list)
+        recipients = list(to_emails) if isinstance(to_emails, list) else [to_emails]
+        for _em in _cc_list:
+            if _em.lower() not in {str(x).lower() for x in recipients}:
+                recipients.append(_em)
 
         # 唯一通道：本机已登录的 Outlook（所有邮件入口统一走 mail_transport）
         outlook_err = ""
@@ -461,7 +472,14 @@ def build_report_email(project_key, report_type=TASK_TYPE_DAILY_REPORT, generate
         label = ((snap or {}).get("project_name") or "").strip() \
             or _project_display_name(project_key) or project_key
         if report_type == TASK_TYPE_DAILY_REPORT:
-            report_md, err = pa.generate_daily_report(project_key, snap=snap, include_mail_intel=True)
+            import inspect as _inspect
+            _kw = {'snap': snap}
+            try:
+                if 'include_mail_intel' in _inspect.signature(pa.generate_daily_report).parameters:
+                    _kw['include_mail_intel'] = True
+            except Exception:
+                pass
+            report_md, err = pa.generate_daily_report(project_key, **_kw)
         else:
             report_md, err = pa.generate_weekly_report(project_key, snap=snap)
         if err:

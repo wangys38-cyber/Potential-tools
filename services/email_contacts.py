@@ -540,6 +540,123 @@ def resolve_to_emails(text, self_name='', self_email=''):
     return res['emails'], res['recipients'], ''
 
 
+def _all_contacts_result(token=''):
+    """通讯录全部联系人 → CC 收件人（去重，按 收藏 > 使用次数 > 姓名 排序）。"""
+    recipients, seen = [], set()
+    for c in list_contacts():
+        em = str(c.get('email') or '').strip()
+        low = em.lower()
+        if not em or low in seen or not _STRICT_EMAIL_RE.match(em):
+            continue
+        seen.add(low)
+        recipients.append({'name': c.get('name') or '', 'email': em, 'token': token,
+                           'score': 100.0, 'contact_id': c.get('id') or ''})
+    return {'status': 'ok' if recipients else 'none',
+            'emails': [r['email'] for r in recipients],
+            'names': [r.get('name') or '' for r in recipients],
+            'recipients': recipients, 'token': token, 'scope': 'all',
+            'message': '' if recipients else '邮件通讯录为空，没有可抄送的联系人'}
+
+
+_CC_ALL_RE = re.compile(
+    r'(?:'
+    r'(?:通讯录|邮件通讯录)(?:里|中|内)?(?:的)?(?:所有|全部|全体)(?:的)?(?:联系人|人|成员|邮箱)?'
+    r'|(?:所有|全部|全体)(?:的)?(?:联系人|人|成员)'
+    r'|(?:通讯录|邮件通讯录)(?:里|中|内)?(?:的)?全部'
+    r'|all\s*(?:the\s*)?contacts?'
+    r'|everyone\s*in\s*(?:the\s*)?(?:address\s*book|contacts?)'
+    r')', re.I)
+
+
+def _is_all_contacts_phrase(text):
+    s = re.sub(r'\s+', '', str(text or '')).lower()
+    if not s:
+        return False
+    # 必须带「所有 / 全部 / 全体」语义才展开通讯录，避免把「抄送联系人」误展开成全部
+    if not any(w in s for w in ('所有', '全部', '全体', 'allcontacts', 'everyone')):
+        return False
+    return bool(_CC_ALL_RE.search(s))
+
+
+def _resolve_cc_raw(raw, self_name='', self_email='', contacts=None):
+    """解析抄送文本：支持「通讯录中的所有人」或 邮箱 / 姓名 / 同音字列表。"""
+    text = str(raw or '').strip()
+    if not text:
+        return {'status': 'none', 'emails': [], 'names': [], 'recipients': [],
+                'token': '', 'scope': '', 'message': ''}
+    # 去掉前缀「抄送给 / cc:」与引号
+    cleaned = re.sub(r'^(?:抄送(?:给|至|到)?|cc)\s*[:：]?\s*', '', text, flags=re.I).strip()
+    cleaned = re.sub(r'^(?:通讯录|邮件通讯录)(?:里|中|内)?的?', '', cleaned).strip()
+    if _is_all_contacts_phrase(text) or _is_all_contacts_phrase(cleaned):
+        return _all_contacts_result(token=text)
+    # 「抄送我 / 我自己 / 本人」：已由全局自动抄送规则处理，不重复加
+    if _norm(cleaned) in {_norm(x) for x in _SELF_TOKENS}:
+        return {'status': 'none', 'emails': [], 'names': [], 'recipients': [],
+                'token': text, 'scope': 'self', 'message': ''}
+    res = resolve_recipient(cleaned, self_name=self_name, self_email=self_email,
+                            contacts=contacts)
+    if res['ambiguous']:
+        return {'status': 'ambiguous', 'emails': [], 'names': [],
+                'candidates': res['ambiguous'][0]['candidates'],
+                'recipients': [], 'token': cleaned, 'scope': 'specific',
+                'message': '抄送人「%s」匹配到多个联系人' % cleaned}
+    if res['unresolved']:
+        return {'status': 'unresolved', 'emails': [], 'names': [], 'recipients': [],
+                'candidates': [], 'token': '、'.join(res['unresolved']),
+                'scope': 'specific',
+                'message': '邮件通讯录里没找到抄送人「%s」' % '、'.join(res['unresolved'])}
+    if not res['emails']:
+        return {'status': 'none', 'emails': [], 'names': [], 'recipients': [],
+                'token': cleaned, 'scope': '', 'message': ''}
+    return {'status': 'ok', 'emails': res['emails'],
+            'names': [r.get('name') or '' for r in res['recipients']],
+            'recipients': res['recipients'], 'token': cleaned, 'scope': 'specific', 'message': ''}
+
+
+def resolve_cc_emails(text):
+    """发信工具调用：把 cc 参数解析成 (emails, recipients, error)。"""
+    res = _resolve_cc_raw(text)
+    if res['status'] == 'ambiguous':
+        opts = '、'.join('%s（%s）' % (c.get('name') or c.get('email'), c.get('email'))
+                        for c in (res.get('candidates') or []))
+        return [], [], '抄送人匹配到多个联系人：%s。请说全名或直接给出邮箱地址' % opts
+    if res['status'] == 'unresolved':
+        return [], [], '邮件通讯录里没找到抄送人「%s」，请先在「设置 → 邮件通讯录」里添加，或直接给出完整邮箱地址' % (
+            res.get('token') or '')
+    if res['status'] != 'ok':
+        return [], [], ''
+    return list(res['emails']), list(res['recipients']), ''
+
+
+def cc_from_text(question):
+    """从整句语音提问里找抄送要求（支持「抄送通讯录中的所有人」「抄送张三、李四」）。
+
+    返回 dict：{'status': 'ok'|'none'|'unresolved'|'ambiguous', 'emails': [...],
+                'names': [...], 'recipients': [...], 'scope': 'all'|'specific',
+                'token': str, 'message': str}
+    """
+    q = str(question or '').strip()
+    empty = {'status': 'none', 'emails': [], 'names': [], 'recipients': [],
+             'candidates': [], 'token': '', 'scope': '', 'message': ''}
+    if not q:
+        return empty
+    m = re.search(r'(?:抄送|cc)\s*(?:给|至|到)?\s*[:：]?\s*(.+)$', q, re.I)
+    if not m:
+        return empty
+    seg = m.group(1).strip()
+    # 截到句末或客套话之前
+    seg = re.split(r'[。；;\n]|(?:\s|,|，)*(?:谢谢|感谢|请确认|请查收|辛苦了|thanks|thank you)',
+                   seg, maxsplit=1, flags=re.I)[0].strip(' ，,、')
+    if not seg:
+        return empty
+    # 「抄送张三，同时发给李四」这类倒装：只取抄送后到下一个动作前
+    seg = re.split(r'[，,]\s*(?:并|同时|然后|再)\s*(?:发送|发|通知|生成)', seg, maxsplit=1)[0].strip(' ，,、')
+    # 若同一句里还出现了多个逗号分隔的抄送对象，只取紧跟抄送的那一段；
+    # 但「抄送通讯录中的所有 人」被截断时用原句兜底
+    res = _resolve_cc_raw(seg)
+    return res
+
+
 # 「发给我 / 发个邮件给我 / 给我发邮件 / 发我邮箱 / 我自己的邮箱」→ 本人邮箱（v13.4.7）
 # 口语里「邮件」「给」常夹在「发」和「我」中间（发个邮件给我），旧正则只认「发…我」紧挨着会漏掉，
 # 结果「发个邮件给我，告诉我要完成 ios 的上架工作」被反问「要发给谁」。这里把常见说法都认上，

@@ -698,6 +698,28 @@ def register_builtin_tools():
         if _resolve_err:
             return {'error': _resolve_err}
         to = ', '.join(_resolved_emails)
+        # 抄送：支持邮箱 / 通讯录姓名 / 「通讯录中的所有人」；自动抄送自己由发信层统一兜底
+        _cc_emails, _cc_recips = [], []
+        _cc_raw = params.get('cc')
+        if isinstance(_cc_raw, (list, tuple)):
+            _cc_raw = '、'.join(str(x).strip() for x in _cc_raw if str(x).strip())
+        _cc_raw = str(_cc_raw or '').strip()
+        if _cc_raw and _cc_raw != 'AUTO_DETECT':
+            _cc_emails, _cc_recips, _cc_err = _ec.resolve_cc_emails(_cc_raw)
+            if _cc_err:
+                return {'error': _cc_err}
+        _to_low = {e.lower() for e in _resolved_emails}
+        _cc_seen, _cc_emails_eff, _cc_recips_eff = set(), [], []
+        for _r in _cc_recips:
+            _em = str(_r.get('email') or '').strip()
+            _low = _em.lower()
+            if not _em or _low in _cc_seen or _low in _to_low:
+                continue
+            _cc_seen.add(_low)
+            _cc_emails_eff.append(_em)
+            _cc_recips_eff.append(_r)
+        _cc_emails = _cc_emails_eff
+        _cc_recips = _cc_recips_eff
         # body 为 AUTO_DETECT 或空时，使用上下文中的报告
         if not body or body == 'AUTO_DETECT':
             body = ctx.data.get('last_report', '')
@@ -858,20 +880,37 @@ def register_builtin_tools():
             msg = MIMEMultipart('alternative')
             msg['From'] = username or (cfg.get('from_name') or 'Potential Tools')
             msg['To'] = to
+            if _cc_emails:
+                msg['Cc'] = ', '.join(_cc_emails)
             msg['Subject'] = subject or 'Potential Tools 通知'
             msg.attach(MIMEText(body, 'plain', 'utf-8'))
             msg.attach(MIMEText(html_content, 'html', 'utf-8'))
             # 统一通道：优先本机已登录的 Outlook，不可用时才用公共邮箱 SMTP 兜底
             _rcpts = [x.strip() for x in str(to).split(',') if x.strip()]
+            for _em in _cc_emails:
+                if _em.lower() not in {x.lower() for x in _rcpts}:
+                    _rcpts.append(_em)
             _res = mail_transport.send_mail(msg, recipients=_rcpts, cfg=cfg)
             if _res['ok']:
                 try:
-                    _ec.record_usage_by_emails(_resolved_emails)
+                    _ec.record_usage_by_emails(_resolved_emails + _cc_emails)
                 except Exception as _exc:
                     logger.debug('记录邮件通讯录使用次数失败: %s', _exc)
+                _self_cc = str(_res.get('cc') or '')
+                _cc_labels = [
+                    ('%s（%s）' % (r.get('name') or '', r.get('email'))) if r.get('name') else str(r.get('email') or '')
+                    for r in _cc_recips
+                ]
+                _cc_all = list(_cc_emails)
+                if _self_cc and _self_cc.lower() not in {x.lower() for x in _cc_all} \
+                        and _self_cc.lower() not in _to_low:
+                    _cc_all.append(_self_cc)
                 return {'sent': True, 'to': to,
                         'recipients': [{'name': r.get('name') or '', 'email': r.get('email') or ''} for r in _recips],
-                        'cc': _res.get('cc') or '',
+                        'cc': _self_cc,
+                        'cc_all': ', '.join(_cc_all),
+                        'cc_resolved': _cc_labels,
+                        'cc_count': len(_cc_emails),
                         'subject': subject,
                         'channel': _res['channel'], 'message': _res.get('message', '')}
             return {'sent': False, 'error': _res['message']}
@@ -888,11 +927,12 @@ def register_builtin_tools():
 
     tool_registry.register(Tool(
         name='send_email',
-        description='发送邮件给指定收件人（收件人可以是邮箱地址，也可以是邮件通讯录里的姓名/昵称，系统会自动查通讯录并支持同音字），支持发送状态报告。邮件一律通过本机已登录的 Outlook 发送（Outlook 没开会自动拉起），发送成功后请在回答里说明「已通过本机 Outlook 发送」',
+        description='发送邮件给指定收件人（收件人可以是邮箱地址，也可以是邮件通讯录里的姓名/昵称，系统会自动查通讯录并支持同音字），支持抄送（cc 可填姓名/邮箱；填「通讯录中的所有人」或「所有人」会抄送通讯录全部联系人），支持发送状态报告。邮件一律通过本机已登录的 Outlook 发送（Outlook 没开会自动拉起），发送成功后请在回答里说明「已通过本机 Outlook 发送」',
         parameters={
             'type': 'object',
             'properties': {
                 'to': {'type': 'string', 'description': '收件人：邮箱地址，或通讯录里的姓名/昵称（如「张伟」「我」）'},
+                'cc': {'type': 'string', 'description': '抄送人（可选）：邮箱地址或通讯录姓名，多个用顿号/逗号分隔；填「通讯录中的所有人」或「所有人」表示抄送通讯录全部联系人'},
                 'subject': {'type': 'string', 'description': '邮件主题'},
                 'body': {'type': 'string', 'description': '邮件正文，默认为上次生成的报告'}
             },

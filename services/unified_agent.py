@@ -500,14 +500,26 @@ def _format_confirm_details(tool_name: str, args: Dict[str, Any]) -> str:
             lines.append('来源：' + str(args.get('source_note')))
         _rcpt_show = '；'.join(str(x) for x in (args.get('to_resolved') or []) if x) or str(args.get('to') or '（未填）')
         lines.append('收件人：' + _rcpt_show)
-        # v13.3.43：所有发出的邮件都自动抄送自己（在 mail_transport 发送时强制补上，这里只展示）
+        # v13.12.2：显式抄送（通讯录全部联系人 / 指定姓名）与「自动抄送自己」合并成一行展示
+        _cc_items = [str(x) for x in (args.get('cc_resolved') or []) if str(x).strip()]
+        if not _cc_items and args.get('cc'):
+            _cc_items = [str(args.get('cc'))]
+        if len(_cc_items) > 12:
+            _cc_items = _cc_items[:10] + ['… 共 %d 人' % len([x for x in (args.get('cc_resolved') or []) if str(x).strip()] or _cc_items)]
         try:
             from services import mail_transport as _mt_cc
             _self_cc = _mt_cc.self_cc_address()
         except Exception as exc:
             logger.debug('确认卡片读取自有邮箱失败: %s', exc)
             _self_cc = ''
-        if _self_cc:
+        _self_low = _self_cc.lower() if _self_cc else ''
+        _self_in_list = bool(_self_low) and any(_self_low in x.lower() for x in _cc_items)
+        if _cc_items:
+            _show = '；'.join(_cc_items)
+            if _self_low and not _self_in_list:
+                _show += '；%s（自动抄送你本人）' % _self_cc
+            lines.append('抄送：' + _show)
+        elif _self_cc:
             lines.append('抄送：%s（自动抄送你本人）' % _self_cc)
         lines.append('主题：' + str(args.get('subject') or '（自动生成）'))
         body = str(args.get('body') or '')
@@ -550,6 +562,81 @@ def _serialize_result(result: Any) -> str:
     except Exception:
         logger.debug('统一智能体工具结果序列化失败，退回 str()', exc_info=True)
         return str(result)
+
+
+def _resolve_cc_for_args(raw_cc: str, to_emails: Optional[List[str]] = None):
+    """把抄送参数解析成 (emails, labels, error)。支持「通讯录中的所有人」/ 姓名 / 邮箱列表。"""
+    from services import email_contacts as _ec
+    raw = str(raw_cc or '').strip()
+    if not raw:
+        return [], [], ''
+    try:
+        res = _ec._resolve_cc_raw(raw)
+    except Exception as exc:
+        logger.debug('解析抄送失败: %s', exc)
+        return [], [], '抄送人解析失败：%s' % exc
+    status = res.get('status')
+    if status == 'ambiguous':
+        opts = '、'.join('%s（%s）' % (c.get('name') or c.get('email'), c.get('email'))
+                        for c in (res.get('candidates') or []))
+        return [], [], '抄送人「%s」匹配到多个联系人：%s。请说全名或直接给出邮箱地址' % (
+            res.get('token') or '', opts)
+    if status == 'unresolved':
+        return [], [], '邮件通讯录里没找到抄送人「%s」。请先在「设置 → 邮件通讯录」里添加，或直接说出完整邮箱地址' % (
+            res.get('token') or '')
+    if status != 'ok':
+        return [], [], ''
+    exclude = {str(e).strip().lower() for e in (to_emails or []) if str(e).strip()}
+    emails: List[str] = []
+    labels: List[str] = []
+    seen = set()
+    for r in (res.get('recipients') or []):
+        em = str(r.get('email') or '').strip()
+        low = em.lower()
+        if not em or low in seen or low in exclude:
+            continue
+        seen.add(low)
+        emails.append(em)
+        nm = str(r.get('name') or '').strip()
+        labels.append(('%s（%s）' % (nm, em)) if nm else em)
+    return emails, labels, ''
+
+
+def _resolve_cc_from_question(question: str, to_emails: Optional[List[str]] = None):
+    """从整句用户原话里解析抄送要求（用于确定性发信流程）。"""
+    from services import email_contacts as _ec
+    try:
+        hit = _ec.cc_from_text(str(question or ''))
+    except Exception as exc:
+        logger.debug('从原话解析抄送失败: %s', exc)
+        return [], [], ''
+    status = hit.get('status')
+    if status == 'none':
+        return [], [], ''
+    if status == 'ambiguous':
+        opts = '、'.join('%s（%s）' % (c.get('name') or c.get('email'), c.get('email'))
+                        for c in (hit.get('candidates') or []))
+        return [], [], '抄送人「%s」匹配到多个联系人：%s。请说全名或直接给出邮箱地址' % (
+            hit.get('token') or '', opts)
+    if status == 'unresolved':
+        return [], [], '邮件通讯录里没找到抄送人「%s」。请先在「设置 → 邮件通讯录」里添加，或直接说出完整邮箱地址' % (
+            hit.get('token') or '')
+    if status != 'ok':
+        return [], [], ''
+    exclude = {str(e).strip().lower() for e in (to_emails or []) if str(e).strip()}
+    emails: List[str] = []
+    labels: List[str] = []
+    seen = set()
+    for r in (hit.get('recipients') or []):
+        em = str(r.get('email') or '').strip()
+        low = em.lower()
+        if not em or low in seen or low in exclude:
+            continue
+        seen.add(low)
+        emails.append(em)
+        nm = str(r.get('name') or '').strip()
+        labels.append(('%s（%s）' % (nm, em)) if nm else em)
+    return emails, labels, ''
 
 
 def _normalize_action_args(name: str, args: Dict[str, Any], ctx: ExecutionContext,
@@ -597,6 +684,25 @@ def _normalize_action_args(name: str, args: Dict[str, Any], ctx: ExecutionContex
                         ]
             except Exception as exc:
                 logger.debug('统一智能体解析邮件收件人失败: %s', exc)
+        # 抄送：模型给的 cc → 解析成邮箱；模型漏给但用户原话里有「抄送…」→ 自动补上
+        if not out.get('cc_resolved'):
+            try:
+                _cc_raw = str(out.get('cc') or '').strip()
+                if not _cc_raw or _cc_raw == 'AUTO_DETECT':
+                    _to_list = [x.strip() for x in str(out.get('to') or '').split(',') if x.strip()]
+                    _cc_raw = str(getattr(ctx, 'task', '') or '').strip()
+                    if _cc_raw:
+                        _cc_emails, _cc_labels, _cc_err = _resolve_cc_from_question(_cc_raw, _to_list)
+                    else:
+                        _cc_emails, _cc_labels, _cc_err = [], [], ''
+                else:
+                    _to_list = [x.strip() for x in str(out.get('to') or '').split(',') if x.strip()]
+                    _cc_emails, _cc_labels, _cc_err = _resolve_cc_for_args(_cc_raw, _to_list)
+                if _cc_emails and not _cc_err:
+                    out['cc'] = ', '.join(_cc_emails)
+                    out['cc_resolved'] = _cc_labels
+            except Exception as exc:
+                logger.debug('统一智能体解析邮件抄送人失败: %s', exc)
     return out
 
 
@@ -1000,6 +1106,10 @@ def _content_email_flow(question: str, user_id: Any, hit: Dict[str, Any],
         for i, e in enumerate(emails)
     ]
     to_label = '、'.join(to_resolved)
+    cc_emails, cc_resolved, cc_err = _resolve_cc_from_question(question or '', emails)
+    if cc_err:
+        yield {'type': 'final', 'contexts': [], 'steps': [], 'forced': True, 'answer': cc_err}
+        return
     steps: List[Dict[str, Any]] = []
 
     # 1) 知识库检索（只保留真正相关的片段）
@@ -1051,6 +1161,9 @@ def _content_email_flow(question: str, user_id: Any, hit: Dict[str, Any],
     # 3) 确认 → 本机 Outlook 发送（自动抄送本人）
     subject = subject_override or ('%s%s - %s' % ((pname + ' ') if pname else '', topic, today))
     args = {'to': to, 'subject': subject, 'body': body, 'to_resolved': to_resolved}
+    if cc_emails:
+        args['cc'] = ', '.join(cc_emails)
+        args['cc_resolved'] = cc_resolved
     label = TOOL_LABELS['send_email']
     approved = yield from _await_confirm('send_email', args, user_id, label)
     if not approved:
@@ -1068,8 +1181,12 @@ def _content_email_flow(question: str, user_id: Any, hit: Dict[str, Any],
     yield {'type': 'tool', 'name': 'send_email', 'label': label, 'status': 'done' if ok else 'failed'}
     if ok:
         ans = '已把《%s》发送到 %s（渠道：本机 Outlook）。' % (subject, to_label)
-        _cc_sent = (res.get('cc') if isinstance(res, dict) else '') or ''
-        if _cc_sent:
+        _cc_sent = (res.get('cc_all') if isinstance(res, dict) else '') or ''
+        if cc_emails:
+            ans += '\n抄送：%s（共 %d 人%s）' % (
+                '；'.join(cc_resolved) if cc_resolved else ', '.join(cc_emails), len(cc_emails),
+                '，已自动抄送你本人' if _cc_sent else '')
+        elif _cc_sent:
             ans += '\n抄送：%s（已自动抄送你自己）' % _cc_sent
         if res.get('message'):
             ans += '\n' + str(res.get('message'))
@@ -1309,6 +1426,12 @@ def _send_report_email_flow(report_type: str, question: str, user_id: Any):
             yield _final('把%s发给谁？告诉联系人姓名或邮箱地址就行（通讯录里还没设置你的本人邮箱）。' % type_cn)
             return
 
+    # 2.1) 抄送：支持「抄送通讯录中的所有人」「抄送张三、李四」；未指定则沿用自动抄送本人
+    cc_emails, cc_resolved, cc_err = _resolve_cc_from_question(question or '', emails)
+    if cc_err:
+        yield _final(cc_err)
+        return
+
     # 3) 按定时任务同口径生成报告邮件
     label_gen = '生成' + type_cn
     yield {'type': 'tool', 'name': report_type, 'label': label_gen, 'status': 'running'}
@@ -1340,6 +1463,9 @@ def _send_report_email_flow(report_type: str, question: str, user_id: Any):
     # 4) 弹确认 → 通过本机 Outlook 发出（与 _send_scheduler_email 同一条通道）
     confirm_args = {'to': to, 'to_resolved': to_resolved or list(emails),
                     'subject': subject, 'body': md, 'source_note': source_note}
+    if cc_emails:
+        confirm_args['cc'] = ', '.join(cc_emails)
+        confirm_args['cc_resolved'] = cc_resolved
     label = TOOL_LABELS['send_email']
     approved = yield from _await_confirm('send_email', confirm_args, user_id, label)
     steps = [{'action': report_type, 'label': label_gen, 'ok': True}]
@@ -1351,9 +1477,14 @@ def _send_report_email_flow(report_type: str, question: str, user_id: Any):
     yield {'type': 'tool', 'name': 'send_email', 'label': label, 'status': 'running'}
     yield {'type': 'status', 'stage': 'read', 'text': '正在通过本机 Outlook 发送%s…' % type_cn}
     try:
-        ok, msg = _sch._send_scheduler_email(
-            list(emails), subject, str(rep.get('html') or ''),
-            inline_images=rep.get('inline_images'))
+        if cc_emails:
+            ok, msg = _sch._send_scheduler_email(
+                list(emails), subject, str(rep.get('html') or ''),
+                inline_images=rep.get('inline_images'), cc_emails=cc_emails)
+        else:
+            ok, msg = _sch._send_scheduler_email(
+                list(emails), subject, str(rep.get('html') or ''),
+                inline_images=rep.get('inline_images'))
     except Exception as exc:
         logger.warning('统一智能体发送报告邮件异常: %s', exc, exc_info=True)
         ok, msg = False, '%s: %s' % (type(exc).__name__, exc)
@@ -1362,6 +1493,12 @@ def _send_report_email_flow(report_type: str, question: str, user_id: Any):
     if ok:
         ans = '已通过本机 Outlook 把 %s %s（与定时任务同口径%s）发送到 %s。' % (
             pname, type_cn, '，含趋势图' if has_chart else '', to_label)
+        if cc_emails:
+            _cc_show = '；'.join(cc_resolved) if cc_resolved else ', '.join(cc_emails)
+            ans += '\n抄送：%s（共 %d 人%s）。' % (
+                _cc_show, len(cc_emails),
+                '，另自动抄送你本人' if not any((_ec.self_email_hint() or '').lower() == e.lower()
+                                               for e in cc_emails) else '')
         if msg:
             ans += '\n' + str(msg)
         snap_at = rep.get('snapshot_generated_at')
@@ -1445,6 +1582,10 @@ def _force_action(action_kinds: List[str], question: str, user_id: Any, ctx: Exe
             ]
             to = ', '.join(_hit_emails)
             to_label = '、'.join(_to_resolved)
+            _cc_emails, _cc_resolved, _cc_err = _resolve_cc_from_question(question or '', _hit_emails)
+            if _cc_err:
+                yield {'type': '_forced_final', 'answer': _cc_err}
+                return
             # v13.4.7：内容生成型邮件（「发个邮件给我，告诉我要完成 iOS 的上架工作」）→ 检索知识库 + 起草正文，不反问项目
             if _is_content_email(question, hint):
                 for ev in _content_email_flow(question, user_id, _hit, doc_filter=doc_filter, pname=pname):
@@ -1509,6 +1650,9 @@ def _force_action(action_kinds: List[str], question: str, user_id: Any, ctx: Exe
             else:
                 subject = '%s%s - %s' % (where, _topic_for(question), today)
             args = {'to': to, 'subject': subject, 'body': body, 'to_resolved': _to_resolved}
+            if _cc_emails:
+                args['cc'] = ', '.join(_cc_emails)
+                args['cc_resolved'] = _cc_resolved
             label = TOOL_LABELS['send_email']
             ctx.data['project_key'] = key
             approved = yield from _await_confirm('send_email', args, user_id, label)
@@ -1524,8 +1668,12 @@ def _force_action(action_kinds: List[str], question: str, user_id: Any, ctx: Exe
             if ok:
                 ch = '本机 Outlook'
                 ans = '已把《%s》发送到 %s（渠道：%s）。' % (subject, to_label, ch)
-                _cc_sent = (res.get('cc') if isinstance(res, dict) else '') or ''
-                if _cc_sent:
+                _cc_sent = (res.get('cc_all') if isinstance(res, dict) else '') or ''
+                if _cc_emails:
+                    ans += '\n抄送：%s（共 %d 人%s）' % (
+                        '；'.join(_cc_resolved) if _cc_resolved else ', '.join(_cc_emails), len(_cc_emails),
+                        '，已自动抄送你本人' if _cc_sent else '')
+                elif _cc_sent:
                     ans += '\n抄送：%s（已自动抄送你自己）' % _cc_sent
                 if res.get('message'):
                     ans += '\n' + str(res.get('message'))

@@ -273,3 +273,108 @@ def test_settings_page_has_contacts_section():
         html = fh.read()
     assert 'id="sec-contacts"' in html and 'email_contacts.js' in html
     assert 'ecSave' in html and 'ecImportOutlook' in html
+
+
+# ==================== v13.12.2：抄送通讯录所有人 / 指定抄送人 ====================
+def test_cc_from_text_all_contacts_and_specific_names(store):
+    store.add_contact('杨丰华', 'yangfh@corp.com')
+    store.add_contact('李娜', 'lina@corp.com')
+    store.add_contact('王五', 'wangwu@corp.com')
+    store.add_contact('王永硕', 'me@corp.com', is_self=True)
+
+    hit = store.cc_from_text('将Santos的日报发送给丰华，抄送通讯录中的所有人')
+    assert hit['status'] == 'ok' and hit['scope'] == 'all'
+    assert set(hit['emails']) == {'yangfh@corp.com', 'lina@corp.com', 'wangwu@corp.com', 'me@corp.com'}
+    assert len(hit['recipients']) == 4
+
+    hit2 = store.cc_from_text('把报告发给丰华，抄送李娜、王五')
+    assert hit2['status'] == 'ok' and hit2['scope'] == 'specific'
+    assert set(hit2['emails']) == {'lina@corp.com', 'wangwu@corp.com'}
+
+    hit3 = store.cc_from_text('把报告发给丰华，抄送我')
+    assert hit3['status'] == 'none'
+    emails, _, err = store.resolve_cc_emails('所有人')
+    assert not err and len(emails) == 4
+    assert store.cc_from_text('把报告发给丰华')['status'] == 'none'
+
+
+def test_agent_send_email_cc_all_sets_cc_header_and_reports_count(store, monkeypatch):
+    store.add_contact('张伟', 'zhangwei@corp.com')
+    store.add_contact('李娜', 'lina@corp.com')
+    store.add_contact('王五', 'wangwu@corp.com')
+    from services import mail_transport
+    from services.agent_engine import ExecutionContext, tool_registry
+    from services.agent_tools import register_builtin_tools
+    monkeypatch.setattr(mail_transport, 'outlook_ready', lambda: True)
+    monkeypatch.setattr(mail_transport, 'smtp_ready', lambda cfg: False)
+    sent = {}
+
+    def fake_send(msg, recipients=None, cfg=None, timeout=25):
+        sent['to'] = msg['To']
+        sent['cc'] = msg.get('Cc')
+        sent['recipients'] = recipients
+        return {'ok': True, 'channel': 'outlook', 'message': 'ok', 'cc': 'me@corp.com'}
+
+    monkeypatch.setattr(mail_transport, 'send_mail', fake_send)
+    register_builtin_tools()
+    ctx = ExecutionContext(agent_id='agent_cc', task='test')
+    ctx.data['user_id'] = 1
+    res = tool_registry.get('send_email').handler(
+        {'to': '张伟', 'cc': '通讯录中的所有人', 'subject': 'S', 'body': 'B'}, ctx)
+    assert res.get('sent') is True
+    assert sent['to'] == 'zhangwei@corp.com'
+    assert set(sent['cc'].split(', ')) == {'lina@corp.com', 'wangwu@corp.com'}
+    assert res['cc_count'] == 2
+    assert 'lina@corp.com' in res['cc_resolved'][0]
+
+
+def test_confirm_details_shows_explicit_cc_and_self_cc(store, monkeypatch):
+    from services import mail_transport, unified_agent as ua
+    monkeypatch.setattr(mail_transport, 'self_cc_address', lambda: 'me@corp.com')
+    text = ua._format_confirm_details('send_email', {
+        'source_note': '按定时任务生成',
+        'to': 'yangfh@corp.com', 'to_resolved': ['杨丰华（yangfh@corp.com）'],
+        'cc': 'lina@corp.com, wangwu@corp.com',
+        'cc_resolved': ['李娜（lina@corp.com）', '王五（wangwu@corp.com）'],
+        'subject': 'S', 'body': 'B'})
+    assert '收件人：杨丰华（yangfh@corp.com）' in text
+    assert '抄送：李娜（lina@corp.com）；王五（wangwu@corp.com）；me@corp.com（自动抄送你本人）' in text
+
+    text2 = ua._format_confirm_details('send_email', {
+        'to': 'a@x.com', 'to_resolved': ['a@x.com'],
+        'cc': 'me@corp.com', 'cc_resolved': ['我（me@corp.com）'],
+        'subject': 'S', 'body': 'B'})
+    assert text2.count('me@corp.com') == 1 and '自动抄送你本人' not in text2
+
+
+def test_normalize_action_args_adds_cc_from_user_task(store):
+    store.add_contact('张伟', 'zhangwei@corp.com')
+    store.add_contact('李娜', 'lina@corp.com')
+    store.add_contact('王五', 'wangwu@corp.com')
+    from services import unified_agent as ua
+    from services.agent_engine import ExecutionContext
+    ctx = ExecutionContext(agent_id='norm', task='把报告发给张伟，抄送通讯录中的所有人')
+    ctx.data['user_id'] = 1
+    out = ua._normalize_action_args('send_email', {'to': '张伟', 'subject': 'S', 'body': 'B'}, ctx, '')
+    assert out['to'] == 'zhangwei@corp.com'
+    # 收件人张伟不重复进抄送，其余联系人都进
+    assert set(x.strip() for x in out['cc'].split(',')) == {'lina@corp.com', 'wangwu@corp.com'}
+    assert len(out['cc_resolved']) == 2
+
+
+def test_scheduler_email_sets_cc_header(monkeypatch):
+    from services import scheduler as sch, mail_transport
+    monkeypatch.setattr(mail_transport, 'outlook_ready', lambda: True)
+    captured = {}
+
+    def fake_outlook(msg, cfg=None):
+        captured['to'] = msg.get('To')
+        captured['cc'] = msg.get('Cc')
+        return True, '已通过本机 Outlook 发送'
+
+    monkeypatch.setattr(mail_transport, 'send_via_outlook', fake_outlook)
+    ok, msg = sch._send_scheduler_email(
+        ['yangfh@corp.com'], 'S', '<p>x</p>', cc_emails=['lina@corp.com', 'wangwu@corp.com'])
+    assert ok is True
+    assert captured['to'] == 'yangfh@corp.com'
+    assert captured['cc'] == 'lina@corp.com, wangwu@corp.com'

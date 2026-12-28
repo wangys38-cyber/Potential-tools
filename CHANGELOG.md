@@ -1,5 +1,16 @@
 # Potential-tools 更新日志
 
+## v13.12.2 (2026-12-29)
+
+### 发信抄送修复：支持「抄送通讯录中的所有人」/ 指定抄送人
+
+- **问题**：用户说「将 Santos 的日报发送给丰华，抄送通讯录中的所有人」，确认卡片只显示自动抄送本人，没有把通讯录联系人加入抄送；根因是 `send_email` 工具无 cc 参数、日报发信流程只解析收件人。
+- **通讯录抄送解析（`services/email_contacts.py`）**：新增 `cc_from_text()` / `resolve_cc_emails()`，支持「抄送通讯录中的所有人 / 所有人 / 全部联系人 / cc all contacts」展开全部通讯录联系人（去重、过滤无效邮箱、排除已在收件人中的地址），也支持「抄送李娜、王五」按姓名/同音字解析；找不到或歧义会明确提示，不瞎发
+- **确认卡片（`services/unified_agent.py`）**：`_format_confirm_details` 展示显式抄送名单 + 自动抄送本人；通讯录全部联系人超过 12 人时折叠显示「… 共 N 人」
+- **日报临时发信流程**：`_send_report_email_flow`、`_content_email_flow`、`_force_action` 邮件分支都会从用户原话解析抄送；`_normalize_action_args` 在模型漏传 `cc` 时从任务原话自动补全
+- **实际发信**：`agent_tools.send_email` 新增 `cc` 参数并写入 `Cc` 头；`_send_scheduler_email(..., cc_emails=)` 写入 `Cc` 头，自动抄送本人规则保留；`POST /api/email/send` 同步支持 `cc`
+- **测试**：`tests/test_email_contacts.py` 新增 5 条（全部联系人/指定抄送、工具 Cc 头、确认卡片展示、原话自动补 cc、调度邮件 Cc 头），邮件/统一智能体/抄送/Outlook 测试共 159 条全部通过
+
 ## v13.12.1 (2026-12-29)
 
 ### 日报自动并入「邮件同步的项目进展」（不再依赖人工去问 Copilot）
