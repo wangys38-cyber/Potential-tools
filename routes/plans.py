@@ -127,13 +127,20 @@ def save_plan(user_id, payload, plan_id=None):
         nodes = _fill_dates(nodes, start_date)
 
     now = _now()
+    old_nodes = None
+    old_updated_at = None
     with engine.begin() as conn:
         existed = conn.execute(
-            text("SELECT created_at FROM plans WHERE id = :pid AND user_id = :uid"),
+            text("SELECT created_at, nodes, updated_at FROM plans WHERE id = :pid AND user_id = :uid"),
             {'pid': pid, 'uid': user_id}
         ).fetchone()
         created = existed._mapping['created_at'] if existed else now
         if existed:
+            old_updated_at = existed._mapping['updated_at']
+            try:
+                old_nodes = json.loads(existed._mapping['nodes'] or '[]')
+            except (json.JSONDecodeError, TypeError):
+                old_nodes = []
             conn.execute(
                 text("""UPDATE plans SET name=:name, project_type=:pt, start_date=:sd, source=:src,
                         nodes=:nodes, meta=:meta, updated_at=:up WHERE id=:pid AND user_id=:uid"""),
@@ -155,6 +162,12 @@ def save_plan(user_id, payload, plan_id=None):
         invalidate_plan_cache(user_id)
     except Exception as e:
         logger.debug('忽略异常: %s', e)
+    # v13.8.0 计划变更 Diff：首次跟踪时补旧版快照，有变化再记新版
+    try:
+        from services import plan_diff
+        plan_diff.record_save(user_id, pid, old_nodes, old_updated_at, nodes, now)
+    except Exception as e:
+        logger.debug('记录计划历史失败: %s', e)
     return get_plan(user_id, pid)
 
 
@@ -1300,5 +1313,47 @@ def create_plans_blueprint():
             'sheet': info,
             'meta': meta,
         })
+
+    @bp.route('/api/plans/<plan_id>/history', methods=['GET'])
+    def api_plan_history(plan_id):
+        user = _user()
+        if not user:
+            return jsonify({'status': 'error', 'error': '请先登录'}), 401
+        if not get_plan(user['id'], plan_id):
+            return jsonify({'status': 'error', 'error': '计划不存在'}), 404
+        from services import plan_diff
+        hist = plan_diff.list_history(plan_id, user['id'], limit=30)
+        return jsonify({'status': 'success', 'history': [
+            {'id': h['id'], 'saved_at': h['saved_at'], 'saved_at_str': h['saved_at_str'],
+             'node_count': h['node_count']} for h in hist]})
+
+    @bp.route('/api/plans/<plan_id>/diff', methods=['GET'])
+    def api_plan_diff(plan_id):
+        """v13.8.0 计划变更 Diff：最新一版 vs 上一版。"""
+        user = _user()
+        if not user:
+            return jsonify({'status': 'error', 'error': '请先登录'}), 401
+        plan = get_plan(user['id'], plan_id)
+        if not plan:
+            return jsonify({'status': 'error', 'error': '计划不存在'}), 404
+        from services import plan_diff
+        d = plan_diff.latest_diff(plan_id, user['id'], plan_name=plan.get('projectName') or '')
+        return jsonify({'status': 'success', 'diff': d})
+
+    @bp.route('/api/plan-changes', methods=['GET'])
+    def api_plan_changes():
+        """最近 N 天计划库变更汇总（早报 / 页面共用）。"""
+        user = _user()
+        uid = user['id'] if user else 1
+        try:
+            days = int(request.args.get('days') or 7)
+        except ValueError:
+            days = 7
+        scope = (request.args.get('scope') or '').strip()
+        from services import plan_diff
+        changes = plan_diff.recent_changes(uid, days=days, scope=scope)
+        return jsonify({'status': 'success', 'days': days, 'count': len(changes),
+                        'changes': changes,
+                        'markdown': plan_diff.format_changes_markdown(changes)})
 
     return bp

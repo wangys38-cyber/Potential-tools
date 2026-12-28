@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>一页纸高管汇报 - {{ APP_VERSION }}</title>
+    {% include '_navbar.html' %}
+    <style>
+        :root {
+            --bg-page: var(--pt-bg-page, #0b0d14);
+            --bg-card: var(--pt-bg-card, #11141c);
+            --bg-raised: var(--pt-bg-raised, #1a1e28);
+            --text-1: var(--pt-text-1, #eef0f5);
+            --text-2: var(--pt-text-2, #a3a9b8);
+            --text-3: var(--pt-text-3, #7a8296);
+            --hair: var(--pt-hairline, rgba(238, 240, 245, 0.08));
+            --accent: #8b6cff;
+            --positive: #5bd6a0;
+            --negative: #ff6b81;
+            --warning: #f2b55e;
+            --radius: 14px;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0; background: var(--bg-page); color: var(--text-1);
+            font-family: var(--pt-font-ui, 'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif);
+            font-size: 14px; line-height: 1.55; -webkit-font-smoothing: antialiased;
+        }
+        .wrap { max-width: 1180px; margin: 0 auto; padding: 26px 28px 64px; }
+        header.top { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap;
+            padding-bottom: 16px; border-bottom: 1px solid var(--hair); }
+        header.top h1 { margin: 0; font-size: 23px; font-weight: 600; letter-spacing: -0.3px; }
+        header.top .sub { margin: 6px 0 0; color: var(--text-2); font-size: 13px; }
+        .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 16px; }
+        input[type=text] {
+            background: var(--bg-raised); border: 1px solid var(--hair); border-radius: 9px;
+            color: var(--text-1); padding: 8px 11px; font-size: 13px; outline: none; font-family: inherit; min-width: 240px;
+        }
+        input[type=text]:focus { border-color: var(--accent); }
+        button.b, a.b {
+            background: var(--bg-raised); color: var(--text-1); border: 1px solid var(--hair);
+            border-radius: 9px; padding: 7px 14px; font-size: 13px; cursor: pointer; font-family: inherit;
+            text-decoration: none; display: inline-flex; align-items: center; transition: .16s;
+        }
+        button.b:hover, a.b:hover { border-color: rgba(139,108,255,.6); background: #1f2432; }
+        button.b.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+        button.b.primary:hover { filter: brightness(1.1); }
+        button.b:disabled { opacity: .5; cursor: default; }
+        a.b[hidden] { display: none; }
+        .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 18px; }
+        .kpi { background: var(--bg-card); border: 1px solid var(--hair); border-left: 3px solid var(--accent); border-radius: 12px; padding: 12px 15px; }
+        .kpi .lab { color: var(--text-2); font-size: 12px; }
+        .kpi .val { font-size: 25px; font-weight: 700; margin: 2px 0; font-family: Consolas, monospace; }
+        .kpi .hint { color: var(--text-3); font-size: 11.5px; }
+        .kpi.bad .val { color: var(--negative); } .kpi.good .val { color: var(--positive); } .kpi.warn .val { color: var(--warning); }
+        .cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 14px; }
+        .col { background: var(--bg-card); border: 1px solid var(--hair); border-radius: var(--radius); padding: 14px 16px; }
+        .col h2 { margin: 0 0 10px; font-size: 13.5px; font-weight: 600; }
+        .col.good h2 { color: var(--positive); } .col.bad h2 { color: var(--negative); } .col.warn h2 { color: var(--warning); }
+        .col ul { margin: 0; padding-left: 18px; font-size: 13px; color: var(--text-1); line-height: 1.8; }
+        .col li::marker { color: var(--accent); }
+        .changes { margin-top: 14px; background: #221a3e; border: 1px solid rgba(139,108,255,.35); border-radius: var(--radius); padding: 12px 16px; font-size: 13px; }
+        .changes b { color: #c2b0ff; margin-right: 8px; }
+        .meta-line { color: var(--text-3); font-size: 12px; margin-top: 12px; }
+        .toast { position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%) translateY(20px);
+            background: #222838; color: #eef0f5; border: 1px solid rgba(139,108,255,.4); border-radius: 10px;
+            padding: 9px 16px; font-size: 13px; opacity: 0; transition: .25s; z-index: 1200; pointer-events: none; }
+        .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+        @media (max-width: 900px) { .kpis { grid-template-columns: repeat(2, 1fr); } .cols { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <header class="top">
+        <div>
+            <h1>一页纸高管汇报</h1>
+            <p class="sub">项目快照 + 计划库 + 行动项 + 计划变更 → 1 页 16:9 紫色汇报（PPTX 可下载 / 发邮件）</p>
+        </div>
+        <div class="bar" style="margin-top:0">
+            <a href="/cr-approval" style="color:var(--text-2);font-size:13px;text-decoration:none">CR 审批助手</a>
+            <a href="/action-items" style="color:var(--text-2);font-size:13px;text-decoration:none">行动项看板</a>
+            <a href="/bilingual-mail" style="color:var(--text-2);font-size:13px;text-decoration:none">双语邮件</a>
+        </div>
+    </header>
+
+    <div class="bar">
+        <input type="text" id="projectInput" placeholder="项目名（留空 = 自动选 BC 最多的项目），如 Santos" value="{{ project }}">
+        <button class="b primary" id="btnGen">生成汇报</button>
+        <a class="b" id="btnDownload" hidden download>下载 PPTX</a>
+        <span style="color:var(--text-3);font-size:12px">也可直接问智能体：「生成 Santos 一页纸汇报」「高管汇报」</span>
+    </div>
+
+    <div class="kpis" id="kpis" style="display:none"></div>
+    <div class="cols" id="cols" style="display:none">
+        <div class="col good"><h2>本周进展 / 关键指标</h2><ul id="colProgress"></ul></div>
+        <div class="col bad"><h2>TOP 风险</h2><ul id="colRisks"></ul></div>
+        <div class="col warn"><h2>需决策 / 待跟进</h2><ul id="colDecisions"></ul></div>
+    </div>
+    <div class="changes" id="changesBox" style="display:none"></div>
+    <div class="meta-line" id="metaLine"></div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function toast(m){var t=document.getElementById('toast');t.textContent=m;t.classList.add('show');setTimeout(function(){t.classList.remove('show');},1800);}
+function li(arr){return (arr||[]).map(function(x){return '<li>'+esc(x)+'</li>';}).join('')||'<li>—</li>';}
+function gen(){
+    var project=document.getElementById('projectInput').value.trim();
+    var btn=document.getElementById('btnGen');var old=btn.textContent;btn.disabled=true;btn.textContent='生成中…';
+    fetch('/api/one-pager',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({project:project,pptx:true})})
+        .then(function(r){return r.json();})
+        .then(function(d){
+            if(d.status!=='success'){toast(d.error||'生成失败');return;}
+            var p=d.project||{};
+            var hc=(p.health_score!=null&&p.health_score<40)?'bad':((p.health_score!=null&&p.health_score>=70)?'good':(p.health_score!=null?'warn':''));
+            document.getElementById('kpis').style.display='grid';
+            document.getElementById('kpis').innerHTML=
+                '<div class="kpi '+hc+'"><div class="lab">健康分</div><div class="val">'+(p.health_score!=null?p.health_score:'—')+'</div><div class="hint">状态 '+(p.health_status||'—')+'</div></div>'+
+                '<div class="kpi"><div class="lab">未解决 CR</div><div class="val">'+(p.unresolved!=null?p.unresolved:'—')+'</div><div class="hint">解决率 '+(p.resolve_rate!=null?p.resolve_rate+'%':'—')+'</div></div>'+
+                '<div class="kpi '+((p.bc_unresolved>0)?'bad':'good')+'"><div class="lab">Blocker / Critical</div><div class="val">'+(p.bc_unresolved!=null?p.bc_unresolved:'—')+'</div><div class="hint">'+((p.bc_unresolved>0)?'需优先清零':'当前可控')+'</div></div>'+
+                '<div class="kpi '+((p.fail_modules>0)?'warn':'good')+'"><div class="lab">FAIL 模块</div><div class="val">'+(p.fail_modules!=null?p.fail_modules+'/'+(p.modules||0):'—')+'</div><div class="hint">通过率 '+(p.pass_rate!=null?p.pass_rate+'%':'—')+'</div></div>';
+            document.getElementById('cols').style.display='grid';
+            document.getElementById('colProgress').innerHTML=li(d.progress);
+            document.getElementById('colRisks').innerHTML=li(d.risks);
+            document.getElementById('colDecisions').innerHTML=li(d.decisions);
+            var cb=document.getElementById('changesBox');cb.style.display='block';
+            var ch=d.plan_changes||[];
+            cb.innerHTML='<b>计划变更（近 7 天）</b>'+(ch.length?ch.slice(0,3).map(function(c){return '<div>· '+esc(c.plan_name||'')+'：'+esc(c.summary||'')+(c.impact?' <span style="color:#ff6b81">⚠ '+esc(c.impact)+'</span>':'')+'</div>';}).join(''):'近 7 天计划库无变更');
+            var dl=document.getElementById('btnDownload');
+            if(d.pptx_url){dl.hidden=false;dl.href=d.pptx_url;dl.setAttribute('download',d.pptx_name||'one_pager.pptx');}
+            document.getElementById('metaLine').textContent='汇报日期 '+d.date+' · 数据快照 '+(p.generated_at||'—')+' · 已生成 PPTX，可下载后发邮件';
+            toast('已生成一页纸汇报');
+        })
+        .catch(function(e){toast('请求失败: '+e.message);})
+        .finally(function(){btn.disabled=false;btn.textContent=old;});
+}
+document.getElementById('btnGen').onclick=gen;
+document.getElementById('projectInput').addEventListener('keydown',function(e){if(e.key==='Enter')gen();});
+if(document.getElementById('projectInput').value.trim()){gen();}
+</script>
+</body>
+</html>

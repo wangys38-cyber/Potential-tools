@@ -167,6 +167,15 @@ def _project_line(p: Dict[str, Any]) -> str:
             f"{p.get('health_score', '—')} | {age_txt}{stale} |")
 
 
+def plan_diff_markdown(changes: List[Dict[str, Any]], limit: int = 8) -> str:
+    try:
+        from services import plan_diff
+        return plan_diff.format_changes_markdown(changes, limit=limit)
+    except Exception as exc:
+        logger.debug('格式化计划变更失败: %s', exc)
+        return ''
+
+
 def _pick_projects_by_scope(projects: List[Dict[str, Any]], scope: str) -> List[Dict[str, Any]]:
     if not scope:
         return projects
@@ -187,6 +196,15 @@ def build_brief(user_id: int = 1, today: Any = None, ahead_days: int = 7,
 
     milestones = collect_milestones(plans_scope, t, past_days=7, ahead_days=ahead_days)
     act_summary = ai_svc.summary(user_id, days=3, today=t)
+    plan_changes: List[Dict[str, Any]] = []
+    try:
+        from services import plan_diff
+        name_map = {str(p.get('id')): str(p.get('name') or p.get('projectName') or '')
+                    for p in all_plans if p.get('id')}
+        plan_changes = plan_diff.recent_changes(
+            user_id, days=7, scope=scope, today=t, plan_names=name_map)
+    except Exception as exc:
+        logger.debug('早报读取计划变更失败: %s', exc)
 
     title = '会前简报' if meeting else '每日早报'
     head = f"# {title} · {t.strftime('%Y-%m-%d')}（{_WEEKDAYS[t.weekday()]}）"
@@ -217,8 +235,16 @@ def build_brief(user_id: int = 1, today: Any = None, ahead_days: int = 7,
         lines.append(f"- 另有 {act_summary['open_no_due']} 项未闭环行动项未设截止日期")
     lines.append('')
 
-    # 三、项目快照
-    lines.append('## 三、项目快照')
+    # 三、计划变更（v13.8.0）
+    lines.append('## 三、计划变更（近 7 天）')
+    if plan_changes:
+        lines += [ln for ln in plan_diff_markdown(plan_changes, limit=8).splitlines() if ln.strip()]
+    else:
+        lines.append('- 近 7 天计划库没有记录到变更')
+    lines.append('')
+
+    # 四、项目快照
+    lines.append('## 四、项目快照')
     if projects_scope:
         lines.append('| 项目 | 未解决 CR | Blocker/Critical | FAIL 模块 | 健康分 | 数据距现在 |')
         lines.append('|---|---|---|---|---|---|')
@@ -240,11 +266,13 @@ def build_brief(user_id: int = 1, today: Any = None, ahead_days: int = 7,
             'open_no_due': act_summary['open_no_due'], 'open': act_summary['open'],
         },
         'projects': projects_scope,
+        'plan_changes': plan_changes,
         'counts': {
             'milestones': len(milestones),
             'milestones_overdue': sum(1 for m in milestones if m['state'] == 'overdue'),
             'actions_overdue': len(overdue),
             'actions_due_soon': len(due_soon),
+            'plan_changes': len(plan_changes),
         },
         'markdown': markdown,
     }

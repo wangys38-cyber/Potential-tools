@@ -1501,6 +1501,10 @@ app.register_blueprint(create_plans_blueprint())
 from routes.actions import actions_bp  # noqa: E402
 app.register_blueprint(actions_bp)
 
+# CR 审批助手 / 一页纸高管汇报 / 中英双语邮件（v13.8.0）
+from routes.productivity import productivity_bp  # noqa: E402
+app.register_blueprint(productivity_bp)
+
 # 手机控制入口（v13.4.1）：/m 手机极简页、/mobile 控制台（二维码 + HTTPS 隧道）
 from routes.mobile import create_mobile_blueprint  # noqa: E402
 app.register_blueprint(create_mobile_blueprint(cached_render))

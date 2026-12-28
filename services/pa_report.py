@@ -881,7 +881,18 @@ def generate_daily_report(project_key, reporter="", chart_format="svg", snap=Non
     ctx, err = _daily_prepare(project_key, reporter, chart_format, snap)
     if err:
         return None, err
-    return _render_daily(ctx), None
+    md = _render_daily(ctx)
+    # v13.8.0：近 7 天计划库节点改期 / 增删作为附录附在日报末尾（不改变既有章节编号）
+    try:
+        from services import plan_diff
+        project_name = str((snap or {}).get("project_name") or project_key or "").strip()
+        changes = plan_diff.recent_changes(1, days=7, scope=project_name) if project_name else []
+        if changes:
+            md = (md.rstrip() + "\n\n### 附：计划变更（近 7 天）\n\n"
+                  + plan_diff.format_changes_markdown(changes, limit=6) + "\n")
+    except Exception as _exc:
+        logger.debug('日报追加计划变更失败: %s', _exc)
+    return md, None
 
 
 def _daily_prepare(project_key, reporter="", chart_format="svg", snap=None):

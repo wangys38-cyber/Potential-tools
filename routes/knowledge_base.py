@@ -576,7 +576,73 @@ def _route_action_items(ctx):
     return {'answer': '\n'.join(lines), 'contexts': []}
 
 
+def _route_one_pager(ctx):
+    """v13.8.0 一页纸高管汇报：规则拼装，直接返回 Markdown。"""
+    if ctx['doc_filter']:
+        return None
+    q = ctx['question'] or ''
+    if not any(k in q for k in ('一页纸', '高管汇报', '一页汇报', 'executive one')):
+        return None
+    from services import one_pager
+    scope = ''
+    low = q.lower()
+    for kw in ('santos', 'arceau', 'pasha', 'atlas', 'harmony', 'andes'):
+        if kw in low:
+            scope = kw
+            break
+    data = one_pager.build_one_pager(project=scope, user_id=ctx['user_id'])
+    ans = data['markdown'] + '\n（页面 /one-pager 可一键导出 PPTX 并发邮件）'
+    return {'answer': ans, 'contexts': []}
+
+
+def _route_cr_approval(ctx):
+    """v13.8.0 CR 审批助手：输入 CR 单号 → 审批表 + 中英意见草稿。"""
+    if ctx['doc_filter']:
+        return None
+    q = ctx['question'] or ''
+    from services import cr_approval
+    ids = cr_approval.extract_ids(q)
+    wants = any(k in q for k in ('审批', '合入', '意见', 'review', 'approve'))
+    if not ids and not any(k in q for k in ('CR审批', 'CR 审批', '审批助手')):
+        return None
+    if ids and not wants:
+        return None
+    result = cr_approval.build_approval(ids)
+    ans = result['markdown']
+    if ids:
+        ans += '\n（页面 /cr-approval 可批量输入并一键复制中英文审批意见）'
+    return {'answer': ans, 'contexts': []}
+
+
+def _route_plan_diff(ctx):
+    """v13.8.0 计划变更 Diff：最近 N 天计划库节点改动。"""
+    if ctx['doc_filter']:
+        return None
+    q = ctx['question'] or ''
+    if not any(k in q for k in ('计划变更', '计划diff', '计划 diff', '计划改了什么', '计划变动',
+                                '节点变更', '计划历史')):
+        return None
+    from services import plan_diff
+    scope = ''
+    low = q.lower()
+    for kw in ('santos', 'arceau', 'pasha', 'atlas', 'harmony', 'andes'):
+        if kw in low:
+            scope = kw
+            break
+    changes = plan_diff.recent_changes(ctx['user_id'], days=14, scope=scope)
+    if not changes:
+        return {'answer': ('最近 14 天计划库没有记录到节点变更。\n'
+                           '说明：计划库每次保存都会自动记录快照，下一次修改并保存计划后即可在这里看到 Diff。'),
+                'contexts': []}
+    lines = [f"## 计划变更（近 14 天，共 {len(changes)} 次）", '']
+    lines += plan_diff.format_changes_markdown(changes, limit=12).splitlines()
+    return {'answer': '\n'.join(lines), 'contexts': []}
+
+
 _DETERMINISTIC_ROUTES = (
+    ('one_pager', _route_one_pager),
+    ('cr_approval', _route_cr_approval),
+    ('plan_diff', _route_plan_diff),
     ('brief', _route_brief),
     ('action_items', _route_action_items),
     ('all_projects', _route_all_projects),

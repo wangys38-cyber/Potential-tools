@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CR 审批助手 - {{ APP_VERSION }}</title>
+    {% include '_navbar.html' %}
+    <style>
+        :root {
+            --bg-page: var(--pt-bg-page, #0b0d14);
+            --bg-card: var(--pt-bg-card, #11141c);
+            --bg-raised: var(--pt-bg-raised, #1a1e28);
+            --text-1: var(--pt-text-1, #eef0f5);
+            --text-2: var(--pt-text-2, #a3a9b8);
+            --text-3: var(--pt-text-3, #7a8296);
+            --hair: var(--pt-hairline, rgba(238, 240, 245, 0.08));
+            --accent: #7c8cff;
+            --positive: #4cc38a;
+            --negative: #e5484d;
+            --warning: #d9a05b;
+            --radius: 14px;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0; background: var(--bg-page); color: var(--text-1);
+            font-family: var(--pt-font-ui, 'Inter', -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif);
+            font-size: 14px; line-height: 1.55; -webkit-font-smoothing: antialiased;
+        }
+        .wrap { max-width: 1120px; margin: 0 auto; padding: 26px 28px 64px; }
+        header.top { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap;
+            padding-bottom: 16px; border-bottom: 1px solid var(--hair); }
+        header.top h1 { margin: 0; font-size: 23px; font-weight: 600; letter-spacing: -0.3px; }
+        header.top .sub { margin: 6px 0 0; color: var(--text-2); font-size: 13px; }
+        .panel { background: var(--bg-card); border: 1px solid var(--hair); border-radius: var(--radius); padding: 16px 18px; margin-top: 16px; }
+        .panel h2 { margin: 0 0 10px; font-size: 14px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+        textarea, input[type=text] {
+            width: 100%; background: var(--bg-raised); border: 1px solid var(--hair); border-radius: 9px;
+            color: var(--text-1); padding: 9px 11px; font-size: 13px; outline: none; font-family: inherit;
+        }
+        textarea { min-height: 84px; resize: vertical; }
+        textarea:focus, input[type=text]:focus { border-color: var(--accent); }
+        .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+        button.b {
+            background: var(--bg-raised); color: var(--text-1); border: 1px solid var(--hair);
+            border-radius: 9px; padding: 7px 14px; font-size: 13px; cursor: pointer; font-family: inherit; transition: .16s;
+        }
+        button.b:hover { border-color: rgba(124,140,255,.55); background: #1f2432; }
+        button.b.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+        button.b.primary:hover { filter: brightness(1.08); }
+        button.b:disabled { opacity: .5; cursor: default; }
+        .hint { color: var(--text-3); font-size: 12px; margin-top: 6px; }
+        .chips { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0 2px; }
+        .chip { background: var(--bg-card); border: 1px solid var(--hair); border-radius: 999px; padding: 5px 13px; font-size: 12.5px; color: var(--text-2); }
+        .chip b { color: var(--text-1); margin-left: 4px; }
+        .chip.red b { color: var(--negative); }
+        .chip.amber b { color: var(--warning); }
+        .chip.green b { color: var(--positive); }
+        .cards { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+        .card { background: var(--bg-card); border: 1px solid var(--hair); border-left: 3px solid var(--accent); border-radius: 12px; padding: 13px 15px; }
+        .card.block { border-left-color: var(--negative); }
+        .card.hold { border-left-color: var(--warning); }
+        .card.ok { border-left-color: var(--positive); }
+        .card h3 { margin: 0 0 6px; font-size: 14.5px; font-weight: 600; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .card h3 .rec { font-weight: 500; color: var(--text-2); font-size: 12.5px; }
+        .badge { border-radius: 999px; padding: 1px 8px; font-size: 11.5px; border: 1px solid var(--hair); white-space: nowrap; }
+        .badge.red { color: var(--negative); border-color: rgba(229,72,77,.4); }
+        .badge.amber { color: var(--warning); border-color: rgba(217,160,91,.4); }
+        .badge.blue { color: var(--accent); border-color: rgba(124,140,255,.4); }
+        .badge.green { color: var(--positive); border-color: rgba(76,195,138,.4); }
+        .meta { font-size: 12.5px; color: var(--text-2); margin: 4px 0; }
+        .comment { background: var(--bg-raised); border-radius: 9px; padding: 9px 11px; font-size: 12.8px; margin-top: 8px; line-height: 1.65; word-break: break-word; }
+        .comment .lab { color: var(--text-3); font-size: 11.5px; margin-right: 6px; }
+        .copy { float: right; background: transparent; color: var(--text-2); border: 1px solid var(--hair); border-radius: 6px; font-size: 11.5px; padding: 2px 8px; cursor: pointer; margin-left: 8px; }
+        .copy:hover { color: var(--text-1); border-color: var(--accent); }
+        .toast { position: fixed; bottom: 26px; left: 50%; transform: translateX(-50%) translateY(20px);
+            background: #222838; color: #eef0f5; border: 1px solid rgba(124,140,255,.4); border-radius: 10px;
+            padding: 9px 16px; font-size: 13px; opacity: 0; transition: .25s; z-index: 1200; pointer-events: none; }
+        .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+        .empty { color: var(--text-3); font-size: 13px; padding: 18px 0; text-align: center; }
+        .md { white-space: pre-wrap; font-size: 13px; color: var(--text-2); background: var(--bg-raised); border-radius: 10px; padding: 12px 14px; margin-top: 10px; }
+    </style>
+</head>
+<body>
+<div class="wrap">
+    <header class="top">
+        <div>
+            <h1>CR 审批助手</h1>
+            <p class="sub">输入 CR 单号 → 自动给出「新增/既有 · 是否阻塞 MR · 是否影响本地化/安全/OTA · 审批意见中英草稿」</p>
+        </div>
+        <div class="row" style="margin-top:0">
+            <a href="/action-items" style="color:var(--text-2);font-size:13px;text-decoration:none">行动项看板</a>
+            <a href="/one-pager" style="color:var(--text-2);font-size:13px;text-decoration:none">一页纸汇报</a>
+            <a href="/bilingual-mail" style="color:var(--text-2);font-size:13px;text-decoration:none">双语邮件</a>
+        </div>
+    </header>
+
+    <section class="panel">
+        <h2>输入 CR 单号（可一次多个，空格/逗号/换行分隔）</h2>
+        <textarea id="idsInput" placeholder="例如：EKSANTOS-10291 EKSANTOS-10425"></textarea>
+        <div class="row">
+            <button class="b primary" id="btnRun">生成审批建议</button>
+            <button class="b" id="btnClear">清空</button>
+            <span class="hint" style="margin-top:0">数据来自各项目最新快照（eDart 拉取），不调用大模型，毫秒级返回。</span>
+        </div>
+        <div class="hint">也可以直接问智能体：「EKSANTOS-10291 审批意见」「CR 审批 EKSANTOS-10291、EKSANTOS-10425」。</div>
+    </section>
+
+    <div class="chips" id="chips" style="display:none">
+        <span class="chip">共<b id="cTotal">0</b></span>
+        <span class="chip">找到<b id="cFound">0</b></span>
+        <span class="chip red">阻塞 MR<b id="cBlock">0</b></span>
+        <span class="chip amber">新增<b id="cNew">0</b></span>
+        <span class="chip">既有<b id="cOld">0</b></span>
+    </div>
+
+    <section class="panel" id="resultPanel" style="display:none">
+        <h2>
+            <span>审批建议</span>
+            <span class="row" style="margin-top:0">
+                <button class="b" id="btnCopyMd">复制完整 Markdown</button>
+            </span>
+        </h2>
+        <div class="cards" id="cards"></div>
+        <details style="margin-top:12px">
+            <summary style="cursor:pointer;color:var(--text-2);font-size:12.5px">查看 Markdown 原文（可直接贴邮件 / 审批单）</summary>
+            <div class="md" id="mdBox"></div>
+        </details>
+    </section>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function toast(msg){var t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(function(){t.classList.remove('show');},1800);}
+function copyText(txt){
+    if(navigator.clipboard && navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(function(){toast('已复制');});}
+    else{var ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();toast('已复制');}
+}
+var lastMd='';
+function render(data){
+    lastMd=data.markdown||'';
+    document.getElementById('chips').style.display='flex';
+    var c=data.counts||{};
+    document.getElementById('cTotal').textContent=c.total||0;
+    document.getElementById('cFound').textContent=c.found||0;
+    document.getElementById('cBlock').textContent=c.blocking||0;
+    document.getElementById('cNew').textContent=c.new||0;
+    document.getElementById('cOld').textContent=c.existing||0;
+    document.getElementById('resultPanel').style.display='block';
+    document.getElementById('mdBox').textContent=lastMd;
+    var box=document.getElementById('cards');
+    var items=data.items||[];
+    if(!items.length){box.innerHTML='<div class="empty">没有识别到 CR 单号，请检查输入格式（如 EKSANTOS-10291）。</div>';return;}
+    box.innerHTML=items.map(function(it){
+        if(!it.found){
+            return '<div class="card hold"><h3>'+esc(it.id)+' <span class="badge amber">未找到</span></h3><div class="meta">'+esc(it.reason||'')+'</div></div>';
+        }
+        var cls=it.mr_block==='阻塞'?'block':(it.resolved?'ok':(it.recommendation.indexOf('暂缓')>=0||it.recommendation.indexOf('需补充')>=0?'hold':''));
+        var sevCls=({blocker:'red',critical:'red',major:'amber',minor:'blue',trivial:'green'})[it.severity]||'';
+        var imp=(it.impacts||[]).map(function(x){return '<span class="badge amber">'+esc(x)+'</span>';}).join(' ');
+        return '<div class="card '+cls+'">'
+            +'<h3>'+esc(it.id)+' <span class="badge '+(it.is_new?'amber':'blue')+'">'+esc(it.kind)+'</span>'
+            +'<span class="badge '+sevCls+'">'+esc(it.severity_raw||it.severity)+'</span>'
+            +'<span class="badge '+(it.mr_block==='阻塞'?'red':(it.resolved?'green':''))+'">'+esc(it.mr_block)+'</span>'
+            +'<span class="rec">'+esc(it.recommendation)+'</span></h3>'
+            +'<div class="meta">'+esc(it.title||'')+'</div>'
+            +'<div class="meta">项目 '+esc(it.project_name||it.project_key)+' · 模块 '+esc(it.module||'未分类')+' · 状态 '+esc(it.status||'—')
+            +' · 负责人 '+esc(it.assignee||'未指派')+' · 创建 '+esc(it.created||'未知')+(it.age_days!=null?'（'+it.age_days+' 天前）':'')+'</div>'
+            +'<div class="meta">影响面：'+(imp||'未识别到本地化/安全/OTA 直接影响')+'</div>'
+            +'<div class="comment"><button class="copy" onclick="copyText('+JSON.stringify(it.comment_zh).replace(/"/g,'&quot;')+')">复制</button>'
+            +'<span class="lab">中文审批意见</span><br>'+esc(it.comment_zh)+'</div>'
+            +'<div class="comment"><button class="copy" onclick="copyText('+JSON.stringify(it.comment_en).replace(/"/g,'&quot;')+')">Copy</button>'
+            +'<span class="lab">English comment</span><br>'+esc(it.comment_en)+'</div>'
+            +'</div>';
+    }).join('');
+}
+function run(){
+    var raw=document.getElementById('idsInput').value.trim();
+    if(!raw){toast('请先输入 CR 单号');return;}
+    var btn=document.getElementById('btnRun');var old=btn.textContent;btn.disabled=true;btn.textContent='生成中…';
+    fetch('/api/cr-approval',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:raw})})
+        .then(function(r){return r.json();})
+        .then(function(d){if(d.status!=='success'){toast(d.error||'生成失败');}else{render(d);}})
+        .catch(function(e){toast('请求失败: '+e.message);})
+        .finally(function(){btn.disabled=false;btn.textContent=old;});
+}
+document.getElementById('btnRun').onclick=run;
+document.getElementById('btnClear').onclick=function(){document.getElementById('idsInput').value='';document.getElementById('resultPanel').style.display='none';document.getElementById('chips').style.display='none';};
+document.getElementById('btnCopyMd').onclick=function(){if(lastMd)copyText(lastMd);};
+document.getElementById('idsInput').addEventListener('keydown',function(e){if(e.key==='Enter'&&(e.ctrlKey||e.metaKey))run();});
+</script>
+</body>
+</html>

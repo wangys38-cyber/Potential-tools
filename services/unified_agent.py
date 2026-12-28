@@ -888,6 +888,12 @@ def _resolve_email_hit(question: str, user_id: Any) -> Dict[str, Any]:
                                    self_email=_ec.self_email_hint())
 
 
+def _wants_english_email(question: str) -> bool:
+    """v13.8.0：用户明确要英文/双语邮件时走英文正式稿（含术语表）。"""
+    q = str(question or '').lower()
+    return any(k in q for k in ('英文', '英语', 'english', '双语'))
+
+
 def _content_topic(question: str) -> str:
     """把「发个邮件给我，告诉我要完成ios的上架工作」压成邮件主题用的短标题「iOS 上架工作」。"""
     s = str(question or '').strip()
@@ -1011,16 +1017,26 @@ def _content_email_flow(question: str, user_id: Any, hit: Dict[str, Any],
     # 2) 模型起草邮件正文
     yield {'type': 'status', 'stage': 'generate', 'text': '正在起草邮件正文…'}
     body = ''
+    subject_override = ''
     try:
-        from services.ai.knowledge_base import get_llm_response, _is_llm_error_text
-        ref = ''
-        if snips:
-            ref = '\n\n参考资料（知识库片段，可能无关，仅相关时参考）：\n' + '\n'.join(
-                '[%d] %s：%s' % (i + 1, s['title'], s['snippet']) for i, s in enumerate(snips))
-        prompt = '今天是 %s。\n用户要求：%s\n%s\n\n请起草邮件正文（只输出正文 Markdown）。' % (today, question, ref)
-        raw = get_llm_response(prompt, system=_CONTENT_EMAIL_SYSTEM, temperature=0.3, max_tokens=1400)
-        if raw and not _is_llm_error_text(raw):
-            body = str(raw).strip()
+        if _wants_english_email(question):
+            # v13.8.0 英文正式稿：按语气 + 固定术语表生成，中文要点保留供核对
+            from services import mail_bilingual
+            tone = mail_bilingual.detect_tone(question)
+            bi = mail_bilingual.generate_bilingual_mail(
+                question, tone=tone, recipient=to_label, subject='', sender='')
+            body = str(bi.get('body_en') or '').strip()
+            subject_override = str(bi.get('subject_en') or '').strip()
+        else:
+            from services.ai.knowledge_base import get_llm_response, _is_llm_error_text
+            ref = ''
+            if snips:
+                ref = '\n\n参考资料（知识库片段，可能无关，仅相关时参考）：\n' + '\n'.join(
+                    '[%d] %s：%s' % (i + 1, s['title'], s['snippet']) for i, s in enumerate(snips))
+            prompt = '今天是 %s。\n用户要求：%s\n%s\n\n请起草邮件正文（只输出正文 Markdown）。' % (today, question, ref)
+            raw = get_llm_response(prompt, system=_CONTENT_EMAIL_SYSTEM, temperature=0.3, max_tokens=1400)
+            if raw and not _is_llm_error_text(raw):
+                body = str(raw).strip()
     except Exception as exc:
         logger.warning('内容邮件起草正文失败: %s', exc, exc_info=True)
     body = re.sub(r'^```[a-zA-Z]*\s*', '', body or '').strip()
@@ -1033,7 +1049,7 @@ def _content_email_flow(question: str, user_id: Any, hit: Dict[str, Any],
         body = body[:6000] + '…（正文过长已截断）'
 
     # 3) 确认 → 本机 Outlook 发送（自动抄送本人）
-    subject = '%s%s - %s' % ((pname + ' ') if pname else '', topic, today)
+    subject = subject_override or ('%s%s - %s' % ((pname + ' ') if pname else '', topic, today))
     args = {'to': to, 'subject': subject, 'body': body, 'to_resolved': to_resolved}
     label = TOOL_LABELS['send_email']
     approved = yield from _await_confirm('send_email', args, user_id, label)

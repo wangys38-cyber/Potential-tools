@@ -1,5 +1,17 @@
 # Potential-tools 更新日志
 
+## v13.8.0 (2026-12-28)
+
+### 个人效率第二批：计划变更 Diff + CR 审批助手（中英） + 一页纸高管汇报 + 中英双语邮件
+
+- **计划变更 Diff（`services/plan_diff.py` + `routes/plans.py`）**：新增 `plan_history` 表（同 `users.db`，`DB_DIR` 优先），计划库每次保存自动记快照（首次跟踪补旧版，内容未变不重复记）；`diff_nodes` 输出节点日期改动（含 ±N 天）/ 新增 / 删除 / 状态变化、里程碑是否移动（CF / FC / Launch / RRR）、下游未同步节点提示；API：`GET /api/plans/<id>/history`、`GET /api/plans/<id>/diff`、`GET /api/plan-changes?days=&scope=`；早报新增「三、计划变更（近 7 天）」小节（原项目快照顺延为四），日报末尾追加「附：计划变更（近 7 天）」不改变原有章节编号；智能体新增确定性路由「计划变更 / 计划 diff / 计划改了什么」；已为现有 4 条计划种入基线快照
+- **CR 审批助手（`services/cr_approval.py` + `routes/productivity.py` + `templates/cr_approval.html` `/cr-approval`）**：输入一个或多个 CR 单号（正则提取、去重、保持顺序），直接读各项目快照指向的 CSV（不调模型、毫秒级），输出审批表：新增（近 7 天创建）/ 既有、严重度、状态、是否阻塞当前 MR（Blocker/Critical 未解决→阻塞；Major 未解决→可能阻塞）、是否影响本地化 / 安全 / OTA / 稳定性 / NFC / 蓝牙 / iOS 上架（按标题+模块关键词）、建议结论、可直接复制的中文审批意见与英文 comment；API `GET/POST /api/cr-approval`；智能体路由「EKSANTOS-10291 的审批意见 / CR 审批…」（只问状态不会误触发）；首页命令面板新增入口
+- **一页纸高管汇报（`services/one_pager.py` + `templates/one_pager.html` `/one-pager`）**：汇总项目快照（健康分、未解决 CR、Blocker/Critical、FAIL 模块、解决率/通过率、数据新鲜度）、计划里程碑（逾期/7 天内到期）、行动项（逾期催办/跟进）、计划变更，规则拼装（不调模型）；输出 Markdown 预览 + 单页 16:9 紫色主调 PPTX（python-pptx，深紫底 + 紫色 accent + 4 KPI 卡 + 三栏「本周进展 / TOP 风险 / 需决策待跟进」+ 底部计划变更条）；`GET/POST /api/one-pager`（`pptx:true` 返回 `/static/generated/one_pager_*.pptx` 下载地址）；智能体路由「一页纸汇报 / 高管汇报 / 生成 Santos 一页纸汇报」
+- **中英双语邮件 + 术语表（`services/mail_bilingual.py` + `templates/bilingual_mail.html` `/bilingual-mail`）**：中文要点 → 英文正式邮件（含英文主题与正文）；三套语气 `odm`（ODM 管理层：明确要求 + 截止时间）、`customer`（客户：礼貌安抚 + 承诺时间点）、`internal`（内部老板：结论先行 + 需决策事项），支持按关键词自动识别语气；内置 22 条术语表（CF / RRR / Quality Recovery Plan / bring-up / ODM / SOW / CR / HLD / PRD / DDS / OTA / L10n / SQR / CWV / MTTF / TestFlight / Bundle ID / eDART / MR / SPM / DRI / ETA），提示词强制统一译法并在页面列出「命中术语」；模型不可用时降级为「英文骨架 + 中文要点」不整封失败；页面可直接调 `/api/email/send`（本机 Outlook，自动抄送自己）发送；统一智能体在「发英文/双语邮件」请求中自动产出英文主题与正文
+- **上下文守卫（`services/conversation.py`）**：早报/行动项守卫扩展「一页纸 / 高管汇报 / 计划变更 / 计划 diff / CR 审批 / 审批意见 / 审批助手」，短问不再被上一轮项目名劫持
+- **实测（v13.8.0 服务）**：`/health` version 13.8.0、status ok，冷启动 4.6s、内存 46.7MB；`/cr-approval`、`/one-pager`、`/bilingual-mail` 页面 200；`GET /api/cr-approval?ids=EKSANTOS-10291 EKSANTOS-10425` 0.10s（真实数据：10291 既有 Major Closed→同意合入/可关闭；10425 新增→有条件同意）；`GET /api/one-pager?project=Santos` 0.35s（真实快照 健康分 44 / 未解决 314 / BC 55 / FAIL 21/96），`POST /api/one-pager` 生成 PPTX 0.076s（约 30KB，下载 0.005s）；`/api/mail-bilingual` 降级 0.015s，真实模型 ODM 语气 9.0s（英文主题 + 正文，命中 CF / Quality Recovery Plan / ODM / L10n / MR）；`ask-stream` 确定性路由：「生成 Santos 一页纸汇报」首字 0.063s / 总 0.068s（408 字），「EKSANTOS-10291 的审批意见」0.037s / 0.042s（941 字），「Santos 计划变更有哪些」0.015s / 0.019s（当前无变更，基线已种入）；英文邮件智能体流程实测 11.06s 生成英文主题与正文并弹确认卡片，取消后返回「已取消：发送邮件没有执行」（未真实发信）
+- **测试**：新增 `tests/test_v138.py`（14 条：Diff 计算 / 历史回填去重 / 最近变更过滤 / 早报计划变更小节 / CR 单号提取 / 新增·既有·已解决判定 / 审批表与 Markdown / 空单号提示 / 一页纸构建与 PPTX 单页 / 语气识别与术语表 / 双语降级稿 / 模型输出解析 / 确定性路由 / 上下文守卫）；回归 `test_v137.py`、`test_silent_except_guard.py`、`test_unified_agent.py`、`test_agent_stream.py`、`test_conversation_v135.py`、`test_multiturn_context.py`、`test_report_render.py`、`test_daily_report_quality.py`、`test_report_actions.py`、`test_report_metrics.py` 全部通过
+
 ## v13.7.0 (2026-12-28)
 
 ### 个人效率第一批：每日早报 / 会前简报 + 行动项·承诺追踪看板 + 邮件即指令（手机输入口）
