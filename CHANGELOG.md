@@ -1,5 +1,15 @@
 # Potential-tools 更新日志
 
+## v13.11.1 (2026-12-29)
+
+### Santos 日报：结论全部带数据依据 + 修复日报生成失败
+
+- **修复日报结构契约校验失败（`services/pa_report.py`）**：第 5 节标题无条件输出（此前仅在 bring-up/EBL/阶段块存在时输出，Santos 缺段直接抛 ContractError）；`elif plan_schedule` 里程碑表补全表头与分隔行
+- **排期影响 / Gate 燃尽可用（`services/pa_report.py`）**：`_ms_rows` 为空（如 Santos 只有主计划节点）时用 `plan_schedule['primary']` 回填 `_next_gate`，排期影响与待决策可给出「距 MR1 FC（2027-01-07）还有 7 个工作日，按当前存量需每工作日净关 1.0 个 Blocker」；无上期基线时 Gate 燃尽方向改为「暂无上期基线，无法判断方向」不再误写「方向改善」
+- **判断规则去空话、给真实数字（`services/report_judgement.py`）**：`_rule_blocker_mass` 输出 Blocker 模块分布 / 功能性数量 / 最久挂账天数，挂账天数与快照口径一致（修正同文 68/69 天打架）；`_rule_module_fail` 修正把「未解决 BC」误写成 Blocker、缺失 `fail_count` 写成 0 的问题，改为 `未解决 BC x 条 / Blocker y / Critical z / 未解决 n 条` 并给出占全部 BC 比例与模块通过率；`_rule_stale_bc` 删除主观归因句，改为超期条数、Blocker/Critical 拆分、最长天数与超 60 天数量；headline 带上高风险/中风险条数与 Blocker/Critical/BC/模块 FAIL/健康分
+- **摘要与第 3 节全面数据化（`services/pa_report.py`）**：`assessment`（健康分/未解决/Blocker 分布/Critical/BC/超期 BC/模块通过率/近 7 天净变化/距 Gate 净关闭节奏）、`schedule_impact`、`quality_impact`（补未解决 BC Top3 FAIL 模块与合计占比）、`mgmt_actions`、待决策 `why`、`第一优先关闭缺陷`（模块 BC 条数与 Blocker 数）、质量表「重开 / 超期 BC（>30 天）」gap 与 trend、风险趋势（补同期新增/解决与倍数）全部由快照字段计算
+- **测试**：`tests/test_report_metrics.py` 对齐质量表标签；全量 `pytest tests` 除 2 条与日期硬编码相关的既有用例（test_v137）外通过；快评测 5/5 通过
+
 ## v13.11.0 (2026-12-28)
 
 ### 个人效率第五批：缓存提速 + 今日汇报定时推送 + 沟通画像 + 风险趋势与周度复盘

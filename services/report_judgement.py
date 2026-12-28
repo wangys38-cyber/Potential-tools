@@ -94,21 +94,34 @@ def _rule_blocker_mass(f):
     items = f.get("blocker_items") or []
     keys = _keys(items, 4)
     oldest = ""
-    today = _parse_day(f.get("today"))
+    # 挂账天数统一按快照时间算，与「优先关注」里的「N 天未解决」同口径
+    ref_day = _parse_day(f.get("snap_time")) or _parse_day(f.get("today"))
     ages = []
+    mod_count = {}
     for it in items:
         d = _parse_day(it.get("created"))
-        if d and today:
-            ages.append((today - d).days)
+        if d and ref_day:
+            ages.append((ref_day - d).days)
+        mod = str(it.get("module") or "").strip()
+        if mod:
+            mod_count[mod] = mod_count.get(mod, 0) + 1
     if ages and max(ages) >= BLOCKER_AGE_WARN_DAYS:
         oldest = f"，最久一条已挂 {max(ages)} 天"
+    mod_total = len(mod_count) or f.get("blocker_modules") or 0
+    top_mods = "、".join(f"{m} {c}" for m, c in sorted(
+        mod_count.items(), key=lambda kv: (-kv[1], kv[0]))[:3])
+    dist = f"，分布在 {mod_total} 个模块" + (f"（{top_mods}）" if top_mods else "")
+    fb = int(f.get("functional_blockers") or 0)
+    fb_txt = f"，其中功能性 Blocker {fb} 个" if fb else ""
     ev = "、".join(keys) if keys else f"{n} 条未关闭"
     return _risk(
         "blocker_mass", sev,
         f"{n} 个 Blocker 未关闭",
-        f"Blocker 是唯一会直接卡 Gate 的类型，存量 {n} 个{oldest}。",
+        f"Blocker 是唯一会直接卡 Gate 的类型，存量 {n} 个{dist}{fb_txt}{oldest}。",
         ev,
-        {"text": f"按「能否在 Gate 前修完」给 {n} 个 Blocker 分级，修不完的走降级评审",
+        {"text": f"按「能否在 Gate 前修完」给 {n} 个 Blocker 分级"
+                 + (f"（分布在 {mod_total} 个模块）" if mod_total else "")
+                 + "，修不完的走降级评审",
          "owner": "模块负责人 + 项目组", "due_key": "mid"},
     )
 
@@ -172,17 +185,30 @@ def _rule_module_fail(f):
                  "owner": "测试负责人", "due_key": "mid"},
             )
         return None
-    top = max(mods, key=lambda m: (m.get("bc") or 0, m.get("fail_total") or 0))
+    # bc = 未解决 Blocker+Critical（BC）；blocker/critical 是其中拆分。字段缺省时兼容旧键。
+    top = max(mods, key=lambda m: (m.get("bc") or 0, m.get("blocker") or m.get("b") or 0,
+                                   m.get("unresolved") or 0, m.get("fail_total") or 0))
+    mod = top.get("module") or "未知模块"
     bc = top.get("bc") or 0
+    blocker = top.get("blocker") if top.get("blocker") is not None else (top.get("b") or 0)
+    critical = top.get("critical") if top.get("critical") is not None else (top.get("c") or 0)
+    unresolved = top.get("unresolved") or 0
+    total = top.get("total") or 0
     fail_total = top.get("fail_total") or 0
-    if bc < MODULE_BC_MED and fail_total < 3:
+    if bc < MODULE_BC_MED and not blocker and fail_total < 3:
         return None
+    bc_all = f.get("bc_unresolved") or 0
+    share = f"，占全部未解决 BC {bc_all} 条的 {round(bc / bc_all * 100)}%" if bc_all else ""
+    scope = f"共 {total} 条中未解决 {unresolved} 条（Blocker {blocker} / Critical {critical}）" \
+        if total else f"未解决 {unresolved} 条（Blocker {blocker} / Critical {critical}）"
     return _risk(
         "module_fail", "medium",
-        f"{top.get('module')} 模块 FAIL 集中",
-        f"该模块 {fail_total} 项失败、{bc} 个 Blocker，是最可能拖累 Gate 的单点。",
-        f"{top.get('module')}（{fail_total} 项失败 / {bc} 个 Blocker）",
-        {"text": f"对 {top.get('module')} 的失败项逐条过一遍，先清 Blocker",
+        f"{mod} 未解决 BC {bc} 条，居 FAIL 模块首位",
+        f"该模块{scope}，未解决 BC {bc} 条{share}；全项目 "
+        f"{f.get('module_fail') or 0}/{f.get('module_total') or 0} 个模块 FAIL"
+        f"（通过率 {f.get('pass_rate', round((1 - (f.get('fail_rate') or 0)) * 100, 1))}%）。",
+        f"{mod}：未解决 BC {bc} 条 / Blocker {blocker} / Critical {critical} / 未解决 {unresolved} 条",
+        {"text": f"对 {mod} 的 {bc} 条未解决 BC 逐条确认 owner 与关闭日期，优先清 {blocker} 个 Blocker",
          "owner": "模块负责人", "due_key": "mid"},
     )
 
@@ -191,12 +217,28 @@ def _rule_stale_bc(f):
     n = f.get("stale_bc") or 0
     if n < STALE_BC_MED:
         return None
+    items = [x for x in (f.get("stale_bc_items") or []) if isinstance(x, dict)]
+    ages = [int(x.get("days") or 0) for x in items if x.get("days") is not None]
+    oldest = max(ages) if ages else None
+    oldest_ids = [str(x.get("id") or "") for x in sorted(
+        items, key=lambda x: -(int(x.get("days") or 0)))[:3] if x.get("id")]
+    blk = sum(1 for x in items if str(x.get("sev") or "").lower() == "blocker")
+    crit = sum(1 for x in items if str(x.get("sev") or "").lower() == "critical")
+    sev_txt = (f"，其中 Blocker {blk} 条 / Critical {crit} 条" if (blk or crit) else "")
+    age_txt = f"，最长 {oldest} 天" + (f"（{'、'.join(oldest_ids)}）" if oldest_ids else "") \
+        if oldest is not None else ""
+    over60 = sum(1 for d in ages if d >= 60)
+    ev = f"超期 BC {n} 条" + (f"：{'、'.join(oldest_ids)}" if oldest_ids else "") + \
+         (f"（最长 {oldest} 天）" if oldest is not None else "")
     return _risk(
         "stale_bc", "medium",
-        f"{n} 条 BC 超期未处理",
-        "超期说明不是修不完，而是没人认领或流程卡住。",
-        f"超期 BC {n} 条",
-        {"text": f"把 {n} 条超期 BC 重新指派，明确处理或关闭",
+        f"{n} 条 BC 已超 30 天未关闭",
+        f"未解决 BC 超过 30 天仍未关闭{sev_txt}{age_txt}"
+        + (f"，其中 {over60} 条已超 60 天" if over60 else "") + "。",
+        ev,
+        {"text": f"把 {n} 条超期 BC 重新指派"
+                 + (f"（先处理 {blk} 条 Blocker）" if blk else "")
+                 + "，逐条明确处理计划或关闭理由",
          "owner": "项目组", "due_key": "soon"},
     )
 
@@ -409,11 +451,20 @@ def assess(facts: dict) -> dict:
         headline = (f"Bug 样本仅 {f.get('valid_total') or 0} 条，不给质量结论；"
                     f"按进度信号看，最紧的是「{risks[0]['title']}」。")
     elif verdict == "Red":
-        headline = f"{len(high)} 个高优风险，最紧的是「{high[0]['title']}」。"
+        headline = (f"{len(high)} 个高优 / {len(med)} 个中优风险，最紧的是「{high[0]['title']}」"
+                    f"；当前 Blocker {f.get('blocker', 0)} / Critical {f.get('critical', 0)} / "
+                    f"未解决 BC {f.get('bc_unresolved', 0)} / 模块 FAIL {f.get('module_fail', 0)}/{f.get('module_total', 0)}"
+                    + (f" / 健康分 {f.get('score')}/100" if f.get("score") is not None else "") + "。")
     elif verdict == "Yellow":
-        headline = f"无阻断级问题，但「{med[0]['title']}」需要本周处理。"
+        headline = (f"无高优风险、{len(med)} 个中优风险，最紧的是「{med[0]['title']}」"
+                    f"；当前 Blocker {f.get('blocker', 0)} / Critical {f.get('critical', 0)} / "
+                    f"未解决 BC {f.get('bc_unresolved', 0)} / 模块 FAIL {f.get('module_fail', 0)}/{f.get('module_total', 0)}"
+                    + (f" / 健康分 {f.get('score')}/100" if f.get("score") is not None else "") + "。")
     else:
-        headline = "本期无高优风险，维持现有节奏即可。"
+        headline = (f"本期无高优风险，维持现有节奏即可；当前 Blocker {f.get('blocker', 0)} / "
+                    f"Critical {f.get('critical', 0)} / 未解决 BC {f.get('bc_unresolved', 0)} / "
+                    f"模块 FAIL {f.get('module_fail', 0)}/{f.get('module_total', 0)}"
+                    + (f" / 健康分 {f.get('score')}/100" if f.get("score") is not None else "") + "。")
 
     actions = []
     for r in top:

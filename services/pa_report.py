@@ -1152,6 +1152,16 @@ def _daily_prepare(project_key, reporter="", chart_format="svg", snap=None):
     _next_gate = next((r for r in _ms_rows
                        if r["date"] and r["date"] >= _today_day
                        and r["status"] not in ("done", "completed", "closed")), None)
+    if _next_gate is None and plan_schedule:
+        # _ms_rows 为空（如 Santos 计划只有主计划节点）时，用计划库主里程碑兜底，
+        # 否则「排期影响」拿不到 Gate 日期与剩余工作日，结论只能写空话（v13.11.1）
+        _ps_primary = plan_schedule.get("primary") or {}
+        _ps_date = _ps_primary.get("date")
+        if isinstance(_ps_date, datetime.date) and _ps_date >= _today_day:
+            _next_gate = {"name": _ps_primary.get("name") or "下一个 Gate",
+                          "date": _ps_date,
+                          "plan": plan_schedule.get("plan_name") or "",
+                          "status": "in-progress"}
     if _next_gate is None:
         _late_open = [r for r in _ms_rows
                       if r["date"] and r["date"] < _today_day
@@ -1308,6 +1318,31 @@ def _daily_prepare(project_key, reporter="", chart_format="svg", snap=None):
     if not attention:
         attention.append("本期范围内无未关闭 Blocker 或功能性阻塞。")
 
+    # 结论文案的数字依据统一在这里取，避免摘要 / 质量 / 决策各处口径不一（v13.11.1）
+    _stale_items_m = metrics.get("stale_items") or []
+    _oldest_stale_days = max((int(x.get("days") or 0) for x in _stale_items_m), default=None)
+    _oldest_stale_txt = ""
+    if _stale_items_m and _oldest_stale_days:
+        _oldest_stale_item = next((x for x in _stale_items_m if int(x.get("days") or 0) == _oldest_stale_days), {})
+        _oldest_stale_txt = f"最长 {_oldest_stale_item.get('id') or '—'} {_oldest_stale_days} 天"
+    _blk_mod_dist = {}
+    for _it in blocker_list:
+        _mname = str(_it.get("module") or "未分模块")
+        _blk_mod_dist[_mname] = _blk_mod_dist.get(_mname, 0) + 1
+    _blk_top_mods = "、".join(
+        f"{k} {v}" for k, v in sorted(_blk_mod_dist.items(), key=lambda kv: (-kv[1], kv[0]))[:3])
+    _blk_ages = [_age_days(it.get("created"), snap_data_time) for it in blocker_list]
+    _oldest_blk_days = max((a for a in _blk_ages if a is not None), default=None)
+    _gate_wd = None
+    _gate_pace = None
+    _gate_date_txt = ""
+    if _next_gate and _next_gate.get("date"):
+        _gdate = _next_gate["date"]
+        _gate_date_txt = _gdate.isoformat() if hasattr(_gdate, "isoformat") else str(_gdate)
+        _gate_wd = _business_days_between(today, _gate_date_txt)
+        if _gate_wd and _gate_wd > 0:
+            _gate_pace = round(blocker_count / _gate_wd, 1)
+
     # 排期 / 质量 / SLT 影响
     if _phase_risk_txt:
         _next_gate_name = (_next_gate or {}).get("name") or dev_milestone
@@ -1321,12 +1356,23 @@ def _daily_prepare(project_key, reporter="", chart_format="svg", snap=None):
                            f"{_bringup_finish_txt or 'Bring up finish 日期未配置'}，"
                            f"任何一个节点滑移都会压缩 CP0/UI lock 的缓冲，严重时顺延。")
     elif blocker_count > 0 or functional_blockers:
-        schedule_impact = (f"{blocker_count} 个未关闭 Blocker 分布在 {mods_with_blockers} 个模块，"
-                           f"正在压缩 {dev_milestone} 的集成缓冲；推进取决于优先级关闭。")
+        _sched_bits = [f"{blocker_count} 个未关闭 Blocker 分布在 {mods_with_blockers} 个模块"
+                       + (f"（{_blk_top_mods}）" if _blk_top_mods else "")
+                       + (f"，功能性 {len(functional_blockers)} 个" if functional_blockers else "")]
+        if metrics.get("stale"):
+            _sched_bits.append(f"{metrics['stale']} 条未解决 BC 已超 {STALE_DAYS} 天"
+                               + (f"（{_oldest_stale_txt}）" if _oldest_stale_txt else ""))
+        if _gate_wd and _gate_wd > 0 and _gate_pace is not None and _next_gate:
+            _sched_bits.append(
+                f"距 {_next_gate.get('name') or dev_milestone}（{_gate_date_txt}）还有 {_gate_wd} 个工作日，"
+                f"按当前存量需每工作日净关 {_gate_pace} 个 Blocker 才能清零")
+        schedule_impact = "；".join(_sched_bits) + "。"
     elif fail_rate > 0.3:
-        schedule_impact = f"{fail_modules} 个模块处于 FAIL，压缩 {dev_milestone} 的就绪窗口。"
+        schedule_impact = (f"{fail_modules}/{total_modules} 个模块处于 FAIL（通过率 {pass_rate}%），"
+                           f"压缩 {dev_milestone} 的就绪窗口。")
     else:
-        schedule_impact = f"相对 {dev_milestone} 基线按计划推进，未发现排期缓冲被压缩。"
+        schedule_impact = (f"相对 {dev_milestone} 基线按计划推进：未解决 {unresolved} 条（{open_rate}%）、"
+                           f"Blocker {blocker_count} 个、模块通过率 {pass_rate}%（{fail_modules}/{total_modules} FAIL）。")
 
     if small_sample:
         _b = sample_bugs[0] if sample_bugs else {}
@@ -1344,16 +1390,25 @@ def _daily_prepare(project_key, reporter="", chart_format="svg", snap=None):
                           f"模块通过率 {pass_rate}%（{pass_modules}/{total_modules}）；"
                           f"{fail_modules} 个模块处于 FAIL。")
     if fail_by_bc:
-        quality_impact += (" 未解决 BC 最多的 FAIL 模块："
-                           + "、".join(m.get('module', '') for m in fail_by_bc[:3]) + "。")
+        _tf_items = fail_by_bc[:3]
+        _tf_sum = sum(int(m.get('bc') or 0) for m in _tf_items)
+        _tf_txt = "、".join(f"{m.get('module', '')} {int(m.get('bc') or 0)} 条" for m in _tf_items)
+        _tf_share = f"，占全部未解决 BC 的 {int(round(_tf_sum / max(bc_count, 1) * 100))}%" if bc_count else ""
+        quality_impact += f" 未解决 BC 最多的 FAIL 模块：{_tf_txt}（合计 {_tf_sum} 条{_tf_share}）。"
 
     mgmt_actions = []
     if blocker_count > 5:
-        mgmt_actions.append(f"升级资源，清空 {blocker_count} 个积压 Blocker。")
+        _seg = f"升级资源，清空 {blocker_count} 个积压 Blocker（分布在 {mods_with_blockers} 个模块"
+        if _oldest_blk_days is not None:
+            _seg += f"，最久一条已 {_oldest_blk_days} 天"
+        _seg += "）"
+        mgmt_actions.append(_seg + "。")
     if fail_rate > 0.4:
-        mgmt_actions.append(f"批准专项质量冲刺，提升模块通过率（{fail_modules} 个模块 FAIL）。")
+        mgmt_actions.append(f"批准专项质量冲刺，提升模块通过率（{fail_modules}/{total_modules} 个模块 FAIL，当前 {pass_rate}%）。")
     if functional_blockers and len(functional_blockers) > 3:
-        mgmt_actions.append("上调功能性问题的优先级，保护核心体验。")
+        _fb_share = round(len(functional_blockers) / max(blocker_count, 1) * 100)
+        mgmt_actions.append(f"上调功能性问题的优先级，保护核心体验（{len(functional_blockers)} 个功能性 Blocker，"
+                            f"占全部 Blocker 的 {_fb_share}%）。")
     if _phase_risk:
         _ph0, _r0 = next(iter(_phase_risk.items()))
         mgmt_actions.append(f"决定 {_ph0} 是带项过 Gate 还是顺延阶段节点："
@@ -1382,8 +1437,10 @@ def _daily_prepare(project_key, reporter="", chart_format="svg", snap=None):
                 _verdict = "已达到 gate 的 Blocker 准入条件"
             elif _net_b is not None and _net_b >= 0:
                 _verdict = f"未达节奏（较上一版 Blocker {_net_b:+g}）"
-            else:
+            elif _net_b is not None:
                 _verdict = "方向改善"
+            else:
+                _verdict = "暂无上期基线，无法判断方向"
             gate_burndown = (f"{blocker_count} 个 Blocker（其中 {len(functional_blockers)} 个功能性）"
                              f"对 {_wd} 个工作日后的 {_gate_name}：需要 {_pace} 条/工作日关闭；{_verdict}。")
 
@@ -1415,13 +1472,35 @@ def _daily_prepare(project_key, reporter="", chart_format="svg", snap=None):
         assessment = (f"{project_name} 的 CR 有效样本仅 {_valid_total} 条（{_sample_note}），"
                       f"质量比率不具统计意义{_plan_note}。{_bring_note}{_phase_note}")
     elif health == "Red":
-        assessment = (f"{project_name} 的就绪度受 {blocker_count} 个未关闭 Blocker 和 "
-                      f"{critical_count} 个 Critical 问题直接威胁，需要在 {dev_milestone} 前立即升级处理并收敛范围。")
+        _ev_parts = [
+            f"健康分 {score}/100（{health_status}）",
+            f"未解决 {unresolved} 条（{open_rate}%）",
+            f"其中 Blocker {blocker_count} 个（分布在 {mods_with_blockers} 个模块"
+            + (f"，{_blk_top_mods}" if _blk_top_mods else "")
+            + (f"，功能性 {len(functional_blockers)} 个" if functional_blockers else "") + "）"
+            + f"、Critical {critical_count} 个、未解决 BC {bc_count} 条",
+        ]
+        if metrics.get("stale"):
+            _ev_parts.append(f"{metrics['stale']} 条 BC 已超 {STALE_DAYS} 天"
+                             + (f"（{_oldest_stale_txt}）" if _oldest_stale_txt else ""))
+        _ev_parts.append(f"{fail_modules}/{total_modules} 个模块 FAIL（通过率 {pass_rate}%）")
+        if _net7 is not None:
+            _ev_parts.append(f"近 7 天新增 {_added7} / 解决 {_resolved7}（未解决净变化 {_net7:+d}）")
+        if _gate_wd and _gate_wd > 0 and _next_gate:
+            _ev_parts.append(f"距 {_next_gate.get('name')}（{_gate_date_txt}）{_gate_wd} 个工作日、"
+                             f"需每工作日净关 {_gate_pace} 个 Blocker")
+        assessment = (f"{project_name} " + "；".join(_ev_parts)
+                      + f"。需在 {dev_milestone} 前立即升级处理并收敛范围。")
     elif health == "Yellow":
-        assessment = (f"{project_name} 存在风险，{blocker_count} 个 Blocker 和 "
-                      f"{critical_count} 个 Critical 必须优先关闭，才能保住 {dev_milestone} 窗口。")
+        assessment = (f"{project_name} 健康分 {score}/100（{health_status}）：未解决 {unresolved} 条（{open_rate}%）中有 "
+                      f"{blocker_count} 个 Blocker / {critical_count} 个 Critical / {bc_count} 条未解决 BC，"
+                      f"{fail_modules}/{total_modules} 个模块 FAIL（通过率 {pass_rate}%）"
+                      + (f"，{metrics['stale']} 条 BC 已超 {STALE_DAYS} 天" if metrics.get("stale") else "")
+                      + f"。必须优先关闭这些项，才能保住 {dev_milestone} 窗口。")
     else:
-        assessment = (f"{project_name} 状态正常，剩余 {blocker_count} 个 Blocker "
+        assessment = (f"{project_name} 健康分 {score}/100（{health_status}）：未解决 {unresolved} 条（{open_rate}%），"
+                      f"其中 {blocker_count} 个 Blocker / {critical_count} 个 Critical / {bc_count} 条未解决 BC，"
+                      f"{fail_modules}/{total_modules} 个模块 FAIL（通过率 {pass_rate}%），"
                       f"处于 {dev_milestone} 的正常关闭节奏内。")
     # 承诺闭环：台账回答“还挂着没有”，这里补“兑现了多少 + 哪些该升级”
     try:
@@ -1485,16 +1564,27 @@ def _daily_prepare(project_key, reporter="", chart_format="svg", snap=None):
                                "module": it.get("module"),
                                "created": str(it.get("created") or "")[:10]}
                               for it in blocker_list],
+            "blocker_modules": mods_with_blockers,
+            "functional_blockers": len(functional_blockers),
+            "score": score,
             "next_gate": _jg_gate,
             "phase_risk": _jg_phase,
             "fail_modules": [{"module": m.get("module"),
                               "bc": m.get("bc") or 0,
+                              "blocker": m.get("b") or 0,
+                              "critical": m.get("c") or 0,
+                              "unresolved": m.get("unresolved") or 0,
+                              "total": m.get("total") or 0,
                               "fail_total": m.get("fail_count") or 0}
                              for m in fail_by_bc],
             "module_total": total_modules,
             "module_fail": fail_modules,
             "fail_rate": (fail_modules / total_modules) if total_modules else 0,
+            "pass_rate": pass_rate,
             "stale_bc": (metrics or {}).get("stale") or 0,
+            "stale_bc_items": [{"id": x.get("id"), "days": x.get("days"),
+                                "sev": x.get("sev"), "module": x.get("module")}
+                               for x in ((metrics or {}).get("stale_items") or [])],
             "commitment": _commitment,
             "gate_forecast": _gate_forecast,
             "dependencies": _deps,
@@ -1705,6 +1795,13 @@ def _render_daily(ctx):
     _gate_forecast = ctx.get("_gate_forecast")
     _deps = ctx.get("_deps")
     health_status = ctx["health_status"]
+    _oldest_stale_days = ctx.get("_oldest_stale_days")
+    _oldest_blk_days = ctx.get("_oldest_blk_days")
+    _oldest_stale_txt = ctx.get("_oldest_stale_txt") or ""
+    _blk_top_mods = ctx.get("_blk_top_mods") or ""
+    _gate_wd = ctx.get("_gate_wd")
+    _gate_pace = ctx.get("_gate_pace")
+    _gate_date_txt = ctx.get("_gate_date_txt") or ""
     metrics = ctx["metrics"]
     mgmt_actions = ctx["mgmt_actions"]
     mods_with_blockers = ctx["mods_with_blockers"]
@@ -1823,7 +1920,8 @@ def _render_daily(ctx):
             _risk_extra += "；恶化项：" + "、".join(_worse[:2])
         if _better:
             _risk_extra += "；改善项：" + "、".join(_better[:2])
-        _net_txt = (f"近 7 天未解决净变化 {_net7:+d}（同期新增 {_added7}、解决 {_resolved7}）")
+        _ratio_txt = (f"，解决/新增 {_resolved7 / _added7:.1f} 倍" if _added7 else "")
+        _net_txt = (f"近 7 天未解决净变化 {_net7:+d}（同期新增 {_added7}、解决 {_resolved7}{_ratio_txt}）")
         # 主判定与「整体质量趋势」保持同一口径，结构性说明放括号里作补充
         _trend_head = _trend_cn.get(overall_trend, overall_trend)
         if overall_trend == "Worsening" and _net7 < 0:
@@ -2271,18 +2369,27 @@ def _render_daily(ctx):
             owner="项目经理 / 研发负责人", by=_capped_due(1), gate=_ph0,
             impact="继续挂起会让后续阶段与 SQR 节点整体后移。"))
     if blocker_count > 5:
-        dec_rows.append(dict(dec="升级资源，清空 Blocker 积压。",
-                             why=f"{blocker_count} 个未关闭 Blocker 分布在 {mods_with_blockers} 个模块，超过当前关闭能力。",
+        _whys = [f"{blocker_count} 个未关闭 Blocker 分布在 {mods_with_blockers} 个模块"
+                 + (f"（{_blk_top_mods}）" if _blk_top_mods else "")]
+        if _oldest_blk_days is not None:
+            _whys.append(f"最久一条已 {_oldest_blk_days} 天")
+        if _gate_wd and _gate_wd > 0 and _gate_pace is not None and _next_gate:
+            _whys.append(f"距 {_next_gate.get('name')}（{_gate_date_txt}）仅 {_gate_wd} 个工作日，"
+                         f"需每工作日净关 {_gate_pace} 个 Blocker")
+        dec_rows.append(dict(dec="升级资源，清空 Blocker 积压。", why="；".join(_whys) + "。",
                              owner="项目经理 + 固件负责人", by=_dec_due, gate=dev_milestone,
-                             impact="里程碑准入条件受阻断。"))
+                             impact=f"MR1 准入条件 Blocker=0 受阻断（当前 {blocker_count} 个）。"))
     if fail_rate > 0.4:
         dec_rows.append(dict(dec="批准针对 FAIL 模块的专项质量冲刺。",
-                             why=f"模块通过率 {pass_rate}%（{fail_modules} 个模块 FAIL）低于容忍线。",
+                             why=f"模块通过率 {pass_rate}%（{fail_modules}/{total_modules} 个模块 FAIL）低于 80% 容忍线。",
                              owner="质量负责人", by=_dec_due, gate=dev_milestone,
                              impact="就绪度下降，存在排期滑移风险。"))
     if functional_blockers and len(functional_blockers) > 3:
+        _fb_mods = len({str(it.get('module') or '') for it in functional_blockers if it.get('module')})
+        _fb_share = round(len(functional_blockers) / max(blocker_count, 1) * 100)
         dec_rows.append(dict(dec="批准上调功能性 Blocker 优先级。",
-                             why="核心体验受威胁，功能流程被阻断。",
+                             why=f"{len(functional_blockers)} 个功能性 Blocker（占全部 Blocker 的 {_fb_share}%），"
+                                 f"分布在 {_fb_mods} 个模块，功能流程被阻断。",
                              owner="项目经理", by=_dec_due, gate=dev_milestone,
                              impact="发布 gate 被阻断。"))
     if score < 60:
@@ -2413,6 +2520,8 @@ def _render_daily(ctx):
             lines.append("")
             lines.append(_fc_line)
     elif plan_schedule:
+        lines.append("| 里程碑 | 计划日期 | 状态 | 距 Gate | 风险说明 |")
+        lines.append("|---|---|---|---|---|")
         for _m in plan_schedule["milestones"]:
             _status = _m["status"] or "pending"
             _name = _m["name"]
@@ -2524,9 +2633,10 @@ def _render_daily(ctx):
     lines.append("")
 
     # 5. 项目进展（EBL / bring up / 阶段特性作为 5.x 子节，跨项目章节号保持一致）
+    # 章节骨架固定输出，避免无专项数据的项目（如 Santos）缺少 5 被结构契约判失败
+    lines.append("### 5. 项目进展")
+    lines.append("")
     if _bringup_enabled or _ebl_enabled or _ebl_missing or _phase_blocks:
-        lines.append("### 5. 项目进展")
-        lines.append("")
         # 阶段总览：老板先看这张表，再决定要不要往下翻 5.x
         if _phase_blocks:
             _ov = []
@@ -2878,7 +2988,8 @@ def _render_daily(ctx):
                                   f"当前 {critical_count} 个未解决", False))
             qrows.append(_fmt_row("未解决 BC", p.get("bc"), bc_count,
                                   _delta(bc_count, p.get("bc")), "持续下降",
-                                  "近 7 天未解决 BC 净变化", False))
+                                  (f"近 7 天未解决整体净变化 {_net7:+d}" if _net7 is not None
+                                   else "按近 7 天新增 / 解决对比"), False))
             qrows.append(_fmt_row("累计关闭率 %", p.get("resolve_rate"), resolve_rate,
                                   _delta(resolve_rate, p.get("resolve_rate")), "≥80（全周期）",
                                   f"{'低于' if resolve_rate < 80 else '达到/高于'}目标", True, pct=True))
@@ -2903,12 +3014,17 @@ def _render_daily(ctx):
             qrows.append(_fmt_row("近 7 天新增 / 解决", f"{p.get('added7', 0)} / {p.get('resolved7', 0)}",
                                   f"{_added7} / {_resolved7}", _cur7_net - _prev7_net,
                                   "净增 ≤ 0", f"未解决存量净变化 {_cur7_net:+d}", False))
+            _reopen_share = round(metrics["reopen"] / max(unresolved, 1) * 100)
             qrows.append(_fmt_row("重开", p.get("reopen"), metrics["reopen"],
                                   _delta(metrics["reopen"], p.get("reopen")),
-                                  "0", "当前仍为 Reopened 状态", False))
-            qrows.append(_fmt_row("超期 Critical", p.get("stale"), metrics["stale"],
+                                  "0", f"当前 {metrics['reopen']} 条为 Reopened 状态（占未解决 {_reopen_share}%）",
+                                  False))
+            _stale_gap = (f"{metrics['stale']} 条未解决 BC 已超 {STALE_DAYS} 天"
+                          + (f"，最长 {_oldest_stale_days} 天" if _oldest_stale_days else "")
+                          + (f"（{_oldest_stale_txt.lstrip('最长 ')}）" if _oldest_stale_txt else ""))
+            qrows.append(_fmt_row("超期 BC（>30 天）", p.get("stale"), metrics["stale"],
                                   _delta(metrics["stale"], p.get("stale")),
-                                  "0", f"未解决 BC 超过 {STALE_DAYS} 天", False))
+                                  "0", _stale_gap, False))
         else:
             qrows = [
                 ("Blocker（未解决）", NA, blocker_count, NA, "0",
@@ -2916,7 +3032,8 @@ def _render_daily(ctx):
                 ("Critical（未解决）", NA, critical_count, NA, "Gate 前为 0",
                  f"当前 {critical_count} 个未解决", NA),
                 ("未解决 BC", NA, bc_count, NA, "持续下降",
-                 "近 7 天未解决 BC 净变化", _trend_cn.get(risk_trend, risk_trend)),
+                 (f"近 7 天未解决整体净变化 {_net7:+d}" if _net7 is not None
+                  else "按近 7 天新增 / 解决对比"), _trend_cn.get(risk_trend, risk_trend)),
                 ("累计关闭率 %", NA, resolve_rate, NA, "≥80（全周期）",
                  f"{'低于' if resolve_rate < 80 else '达到/高于'}目标", NA),
                 ("未解决率 %", NA, open_rate, NA, "≤10",
@@ -2928,9 +3045,13 @@ def _render_daily(ctx):
                 ("近 7 天新增 / 解决", NA, f"{_added7} / {_resolved7}", NA,
                  "净增 ≤ 0", "新增流入与关闭的对比", _trend_cn.get(risk_trend, risk_trend)),
                 ("重开", NA, metrics["reopen"], NA, "0",
-                 f"暂不可用（{baseline['reason']}）", NA),
-                ("超期 Critical", NA, metrics["stale"], NA, "0",
-                 f"暂不可用（{baseline['reason']}）", NA),
+                 f"当前 {metrics['reopen']} 条为 Reopened 状态（占未解决 "
+                 f"{round(metrics['reopen'] / max(unresolved, 1) * 100)}%）",
+                 f"暂不可用（{baseline['reason']}）"),
+                ("超期 BC（>30 天）", NA, metrics["stale"], NA, "0",
+                 f"{metrics['stale']} 条未解决 BC 已超 {STALE_DAYS} 天"
+                 + (f"（{_oldest_stale_txt}）" if _oldest_stale_txt else ""),
+                 f"暂不可用（{baseline['reason']}）"),
             ]
         if small_sample:
             # 样本不足时只留两行：有效计数 + 一句「比率不计算」，不再摆三行「暂不可用」。
@@ -2982,7 +3103,21 @@ def _render_daily(ctx):
         lines.append(f"**整体质量趋势：** {_trend_cn.get(overall_trend, overall_trend)}")
         lines.append("")
         if most_gap:
-            lines.append(f"**第一优先关闭缺陷：** {_cell(most_gap)}（{_top_owner}，建议截止 {_top_due}）")
+            _top_blk = blocker_list[0] if blocker_list else {}
+            _top_bits = []
+            if _top_blk.get("sev"):
+                _top_bits.append(str(_top_blk.get("sev") or "").upper())
+            if _top_blk.get("module"):
+                _top_bits.append(_top_blk.get("module"))
+            _top_age = _age_days(_top_blk.get("created"), snap_data_time) if _top_blk else None
+            if _top_age is not None:
+                _top_bits.append(f"已 {_top_age} 天未解决")
+            if _top_blk.get("module"):
+                _top_mod = next((m for m in modules if m.get("module") == _top_blk.get("module")), None)
+                if _top_mod:
+                    _top_bits.append(f"该模块未解决 BC {_top_mod.get('bc', 0)} 条 / Blocker {_top_mod.get('b', 0)} 个")
+            _top_why = f"{'，'.join(_top_bits)}；" if _top_bits else ""
+            lines.append(f"**第一优先关闭缺陷：** {_cell(most_gap)}（{_top_why}{_top_owner}，建议截止 {_top_due}）")
         else:
             lines.append("**第一优先关闭缺陷：** 本期无可分析的有效 Bug"
                          + ("（在册问题均为测试/占位单，已过滤）。" if _noise_count else "。"))

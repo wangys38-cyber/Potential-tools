@@ -74,12 +74,12 @@ def test_previous_stale_reopen_are_populated(monkeypatch):
 
     # 每行都有上期值，不再是整列暂不可用
     for label in ("Blocker（未解决）", "Critical（未解决）", "未解决 BC", "累计关闭率 %",
-                  "未解决率 %", "模块通过率 %", "重开", "超期 Critical"):
+                  "未解决率 %", "模块通过率 %", "重开", "超期 BC（>30 天）"):
         assert rows[label][1] != "暂不可用", label
         assert rows[label][3] != "暂不可用", label
 
     assert rows["Blocker（未解决）"][1:4] == ["5", "3", "-2"]
-    assert rows["超期 Critical"][1:4] == ["9", "5", "-4"]
+    assert rows["超期 BC（>30 天）"][1:4] == ["9", "5", "-4"]
     assert rows["重开"][1:4] == ["1", "2", "+1"]
     assert "基线 2026-11-10" in md
     assert "历史覆盖 5 天" in md
