@@ -1,0 +1,1064 @@
+/* ==========================================================================
+   Potential Tools — Apple Design System (macOS dark appearance)
+   --------------------------------------------------------------------------
+   A single late-loaded visual layer applied to every page. It follows the
+   Apple Human Interface Guidelines (references: accessibility.md, layout.md,
+   color.md, typography.md, materials.md, liquid-glass.md, buttons.md,
+   sidebars.md, windows.md, text-fields.md, motion.md, dark-mode.md):
+     · content layer = opaque elevated surfaces, never glass
+     · functional layer (toolbar, overlays, composer) = translucent glass
+     · one accent (system blue) for primary actions, focus and selection
+     · system type stack (SF Pro / PingFang), 4px spacing grid
+     · reduced motion / reduced transparency / increased contrast honored
+   Scope excludes the standalone floating mini-window (html.pt-floating),
+   which keeps its own macOS light glass theme.
+   ========================================================================== */
+
+:root {
+  /* Apple macOS dark palette */
+  --ab-bg: #08080a;
+  --ab-surface: #141416;
+  --ab-surface-2: #1c1c1e;
+  --ab-surface-3: #2c2c2e;
+  --ab-surface-hover: #242427;
+  --ab-fill: rgba(120, 120, 128, 0.24);
+  --ab-fill-2: rgba(120, 120, 128, 0.14);
+  --ab-fill-3: rgba(120, 120, 128, 0.08);
+  --ab-label: #f5f5f7;
+  --ab-label-2: rgba(235, 235, 245, 0.68);
+  --ab-label-3: #98989f;
+  --ab-separator: rgba(255, 255, 255, 0.09);
+  --ab-separator-strong: rgba(255, 255, 255, 0.16);
+  --ab-blue: #0a84ff;
+  --ab-blue-text: #64b5ff;
+  --ab-blue-fill: #0974df;
+  --ab-blue-fill-hover: #0a80f2;
+  --ab-blue-soft: rgba(10, 132, 255, 0.16);
+  --ab-green: #30d158;
+  --ab-orange: #ff9f0a;
+  --ab-red: #ff453a;
+  --ab-red-fill: #d83b31;
+  --ab-yellow: #ffd60a;
+  --ab-purple: #bf5af2;
+  --ab-glass: rgba(28, 28, 30, 0.72);
+  --ab-glass-strong: rgba(28, 28, 30, 0.86);
+  --ab-glass-border: rgba(255, 255, 255, 0.12);
+  --ab-glass-highlight: rgba(255, 255, 255, 0.08);
+  --ab-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+    "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei",
+    Roboto, "Helvetica Neue", Arial, sans-serif;
+  --ab-mono: "SF Mono", ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+  --ab-radius-tag: 6px;
+  --ab-radius-control: 10px;
+  --ab-radius-card: 16px;
+  --ab-radius-panel: 20px;
+  --ab-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28), 0 6px 18px rgba(0, 0, 0, 0.16);
+  --ab-shadow-pop: 0 20px 60px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.06) inset;
+  --ab-ease: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* Retune the legacy token system to the Apple palette */
+  --pt-bg-deepest: #050506;
+  --pt-bg-page: var(--ab-bg);
+  --pt-bg-card: var(--ab-surface);
+  --pt-bg-raised: var(--ab-surface-2);
+  --pt-bg-hover: var(--ab-surface-hover);
+  --pt-text-1: var(--ab-label);
+  --pt-text-2: var(--ab-label-2);
+  --pt-text-3: var(--ab-label-3);
+  --pt-hairline: var(--ab-separator);
+  --pt-accent: var(--ab-blue);
+  --pt-accent-text: var(--ab-blue-text);
+  --pt-accent-focus: rgba(10, 132, 255, 0.32);
+  --pt-positive: var(--ab-green);
+  --pt-negative: var(--ab-red);
+  --pt-positive-soft: rgba(48, 209, 88, 0.14);
+  --pt-negative-soft: rgba(255, 69, 58, 0.14);
+  --pt-radius-tag: var(--ab-radius-tag);
+  --pt-radius-control: var(--ab-radius-control);
+  --pt-radius-card: var(--ab-radius-card);
+  --pt-radius-panel: var(--ab-radius-panel);
+  --pt-font-ui: var(--ab-font);
+  --pt-font-mono: var(--ab-mono);
+  --pt-shadow-pop: var(--ab-shadow-pop);
+  --pt-shadow-float: 0 12px 32px rgba(0, 0, 0, 0.4);
+  --pt-nav-h: 62px;
+  --pt-nav-btn: 36px;
+  --pt-nav-radius: 10px;
+  --pt-nav-bg: var(--ab-glass);
+  --pt-nav-ink: var(--ab-label);
+  --pt-nav-sec: var(--ab-label-2);
+  --pt-nav-mute: var(--ab-label-3);
+  --pt-nav-hair: var(--ab-separator);
+  --pt-nav-hover: rgba(255, 255, 255, 0.08);
+  --pt-nav-press: rgba(255, 255, 255, 0.12);
+  --pt-nav-surface: var(--ab-surface-2);
+  --pt-nav-raised: var(--ab-surface-3);
+  --pt-ease: var(--ab-ease);
+  --pt-t-fast: 150ms;
+  --pt-t-med: 260ms;
+}
+
+/* ---------- Base & typography ---------- */
+html:not(.pt-floating) {
+  color-scheme: dark;
+  background: #050506 !important;
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+html:not(.pt-floating) body {
+  background:
+    radial-gradient(1100px 520px at 12% -8%, rgba(10, 132, 255, 0.11), transparent 62%),
+    radial-gradient(900px 480px at 96% -4%, rgba(191, 90, 242, 0.07), transparent 58%),
+    radial-gradient(900px 600px at 50% 110%, rgba(48, 209, 88, 0.035), transparent 62%),
+    var(--ab-bg) !important;
+  background-attachment: fixed !important;
+  color: var(--ab-label) !important;
+  font-family: var(--ab-font) !important;
+  font-size: 14px;
+  line-height: 1.5;
+  letter-spacing: -0.005em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+html:not(.pt-floating) body ::selection {
+  background: rgba(10, 132, 255, 0.42) !important;
+  color: #fff !important;
+}
+
+html:not(.pt-floating) body h1,
+html:not(.pt-floating) body h2,
+html:not(.pt-floating) body h3,
+html:not(.pt-floating) body h4,
+html:not(.pt-floating) body h5,
+html:not(.pt-floating) body h6 {
+  font-family: var(--ab-font) !important;
+  color: var(--ab-label) !important;
+  letter-spacing: -0.02em !important;
+  text-transform: none !important;
+  background-image: none !important;
+  -webkit-text-fill-color: currentColor !important;
+  text-shadow: none !important;
+}
+html:not(.pt-floating) body h1 { font-size: 28px !important; font-weight: 700 !important; line-height: 1.2 !important; }
+html:not(.pt-floating) body h2 { font-size: 20px !important; font-weight: 600 !important; line-height: 1.3 !important; }
+html:not(.pt-floating) body h3 { font-size: 16px !important; font-weight: 600 !important; line-height: 1.35 !important; }
+
+html:not(.pt-floating) body a {
+  text-underline-offset: 2px;
+}
+
+html:not(.pt-floating) body code,
+html:not(.pt-floating) body pre,
+html:not(.pt-floating) body kbd,
+html:not(.pt-floating) body samp {
+  font-family: var(--ab-mono) !important;
+}
+
+/* Keyboard focus: 3px system-blue ring (accessibility.md › Vision / keyboard) */
+html:not(.pt-floating) body :focus-visible {
+  outline: 2px solid var(--ab-blue) !important;
+  outline-offset: 2px !important;
+}
+
+/* Scrollbars */
+html:not(.pt-floating) body * {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(235, 235, 245, 0.18) transparent;
+}
+html:not(.pt-floating) body ::-webkit-scrollbar { width: 10px; height: 10px; }
+html:not(.pt-floating) body ::-webkit-scrollbar-track { background: transparent; }
+html:not(.pt-floating) body ::-webkit-scrollbar-thumb {
+  background: rgba(235, 235, 245, 0.16);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: 999px;
+}
+html:not(.pt-floating) body ::-webkit-scrollbar-thumb:hover { background-color: rgba(235, 235, 245, 0.28); }
+
+/* ==========================================================================
+   Functional layer 1: floating Liquid Glass toolbar
+   ========================================================================== */
+#ptNavBar.pt-nav-bar {
+  position: sticky !important;
+  top: 8px !important;
+  z-index: 1000 !important;
+  height: 54px !important;
+  min-height: 54px !important;
+  width: calc(100% - 24px) !important;
+  max-width: 1680px !important;
+  margin: 8px auto 0 !important;
+  padding: 0 12px 0 14px !important;
+  box-sizing: border-box !important;
+  border-radius: 16px !important;
+  background: var(--ab-glass) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
+  backdrop-filter: blur(24px) saturate(180%) !important;
+  border: 1px solid var(--ab-glass-border) !important;
+  box-shadow: inset 0 1px 0 var(--ab-glass-highlight), 0 10px 30px rgba(0, 0, 0, 0.28) !important;
+  font-family: var(--ab-font) !important;
+  transition: background-color 200ms var(--ab-ease), box-shadow 200ms var(--ab-ease) !important;
+}
+#ptNavBar.pt-nav-bar.pt-nav-scrolled {
+  background: var(--ab-glass-strong) !important;
+  box-shadow: inset 0 1px 0 var(--ab-glass-highlight), 0 14px 38px rgba(0, 0, 0, 0.42) !important;
+}
+#ptNavBar .pt-nav-home,
+#ptNavBar .pt-nav-icon-btn {
+  width: 36px !important;
+  height: 36px !important;
+  border-radius: 10px !important;
+  color: var(--ab-label-2) !important;
+  transition: background-color 150ms var(--ab-ease), color 150ms var(--ab-ease), transform 150ms var(--ab-ease) !important;
+}
+#ptNavBar .pt-nav-icon-btn svg,
+#ptNavBar .pt-nav-home svg { width: 18px !important; height: 18px !important; stroke-width: 1.8 !important; }
+#ptNavBar .pt-nav-home:hover,
+#ptNavBar .pt-nav-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.09) !important;
+  color: var(--ab-label) !important;
+}
+#ptNavBar .pt-nav-home:active,
+#ptNavBar .pt-nav-icon-btn:active { background: rgba(255, 255, 255, 0.14) !important; transform: scale(0.96) !important; }
+#ptNavBar .pt-nav-title {
+  font-family: var(--ab-font) !important;
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.015em !important;
+  color: var(--ab-label) !important;
+  max-width: 380px !important;
+}
+#ptNavBar .pt-nav-sep { background: var(--ab-separator-strong) !important; height: 18px !important; margin: 0 4px 0 6px !important; }
+#ptNavBar .pt-nav-divider { background: var(--ab-separator) !important; margin: 0 4px !important; }
+#ptNavBar .pt-nav-login,
+#ptNavBar .pt-nav-user {
+  height: 34px !important;
+  border-radius: 999px !important;
+  font-family: var(--ab-font) !important;
+  font-size: 13px !important;
+}
+#ptNavBar .pt-nav-login {
+  display: inline-flex !important;
+  align-items: center !important;
+  padding: 0 16px !important;
+  background: var(--ab-blue-fill) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  color: #fff !important;
+  font-weight: 600 !important;
+  text-decoration: none !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+}
+#ptNavBar .pt-nav-login:hover { background: var(--ab-blue-fill-hover) !important; }
+#ptNavBar .pt-nav-logout { color: var(--ab-label-3) !important; }
+#ptNavBar .pt-nav-logout:hover { color: var(--ab-red) !important; }
+#ptNavBar .pt-nav-avatar {
+  border-radius: 50% !important;
+  background: linear-gradient(180deg, #3a3a3c, #2c2c2e) !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+}
+
+/* Glass overlays, popovers, search & account sheet */
+#ptSyncPanel.pt-nav-panel,
+#ptSearchOverlay .pt-nav-search,
+#ptUserModal .pt-nav-dialog,
+.pt-nav-panel,
+.pt-nav-dialog {
+  background: var(--ab-glass-strong) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(180%) !important;
+  backdrop-filter: blur(28px) saturate(180%) !important;
+  border: 1px solid var(--ab-glass-border) !important;
+  border-radius: 18px !important;
+  box-shadow: var(--ab-shadow-pop) !important;
+  color: var(--ab-label) !important;
+  font-family: var(--ab-font) !important;
+}
+#ptSearchOverlay { background: rgba(0, 0, 0, 0.48) !important; -webkit-backdrop-filter: blur(10px) !important; backdrop-filter: blur(10px) !important; }
+#ptSearchInput { font-size: 16px !important; color: var(--ab-label) !important; }
+#ptSearchInput::placeholder { color: var(--ab-label-3) !important; }
+.pt-nav-keycap { background: var(--ab-fill) !important; border-radius: 6px !important; color: var(--ab-label-2) !important; }
+.pt-nav-btn-primary {
+  background: var(--ab-blue-fill) !important;
+  border-color: transparent !important;
+  border-radius: 10px !important;
+  color: #fff !important;
+  font-weight: 600 !important;
+}
+.pt-nav-btn-secondary {
+  background: var(--ab-fill) !important;
+  border-color: transparent !important;
+  border-radius: 10px !important;
+  color: var(--ab-label) !important;
+}
+
+/* ==========================================================================
+   Controls: fields, buttons, pills, tables
+   ========================================================================== */
+html:not(.pt-floating) body input[type="text"],
+html:not(.pt-floating) body input[type="search"],
+html:not(.pt-floating) body input[type="email"],
+html:not(.pt-floating) body input[type="url"],
+html:not(.pt-floating) body input[type="number"],
+html:not(.pt-floating) body input[type="password"],
+html:not(.pt-floating) body input:not([type]),
+html:not(.pt-floating) body select,
+html:not(.pt-floating) body textarea {
+  font-family: var(--ab-font) !important;
+  font-size: 14px !important;
+  color: var(--ab-label) !important;
+  background-color: var(--ab-fill-2) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: var(--ab-radius-control) !important;
+  box-shadow: none !important;
+  min-height: 36px;
+  padding: 7px 12px;
+  transition: border-color 150ms var(--ab-ease), box-shadow 150ms var(--ab-ease), background-color 150ms var(--ab-ease) !important;
+}
+html:not(.pt-floating) body input:hover,
+html:not(.pt-floating) body select:hover,
+html:not(.pt-floating) body textarea:hover { border-color: rgba(255, 255, 255, 0.14) !important; }
+html:not(.pt-floating) body input:focus,
+html:not(.pt-floating) body select:focus,
+html:not(.pt-floating) body textarea:focus {
+  outline: none !important;
+  background-color: rgba(120, 120, 128, 0.18) !important;
+  border-color: var(--ab-blue) !important;
+  box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.28) !important;
+}
+html:not(.pt-floating) body input::placeholder,
+html:not(.pt-floating) body textarea::placeholder { color: var(--ab-label-3) !important; opacity: 1; }
+html:not(.pt-floating) body input[type="checkbox"],
+html:not(.pt-floating) body input[type="radio"] { accent-color: var(--ab-blue); }
+
+/* Primary actions: one blue fill per view (buttons.md › Style). */
+html:not(.pt-floating) body .btn-primary,
+html:not(.pt-floating) body .tool-btn.primary,
+html:not(.pt-floating) body .hero-btn-primary,
+html:not(.pt-floating) body .kb-send,
+html:not(.pt-floating) body .kb-btn-primary,
+html:not(.pt-floating) body button.b.primary,
+html:not(.pt-floating) body .pa-btn-primary,
+html:not(.pt-floating) body button.primary,
+html:not(.pt-floating) body .btn.primary,
+html:not(.pt-floating) body .primary-btn,
+html:not(.pt-floating) body .send-btn,
+html:not(.pt-floating) body button[type="submit"] {
+  background: var(--ab-blue-fill) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  color: #fff !important;
+  border-radius: var(--ab-radius-control) !important;
+  font-family: var(--ab-font) !important;
+  font-weight: 600 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 2px 8px rgba(0, 92, 196, 0.28) !important;
+  text-shadow: none !important;
+  transition: background-color 150ms var(--ab-ease), transform 150ms var(--ab-ease), filter 150ms var(--ab-ease) !important;
+}
+html:not(.pt-floating) body .btn-primary:hover,
+html:not(.pt-floating) body .tool-btn.primary:hover,
+html:not(.pt-floating) body .hero-btn-primary:hover,
+html:not(.pt-floating) body .kb-send:hover,
+html:not(.pt-floating) body .kb-btn-primary:hover,
+html:not(.pt-floating) body button.b.primary:hover,
+html:not(.pt-floating) body .pa-btn-primary:hover,
+html:not(.pt-floating) body button.primary:hover,
+html:not(.pt-floating) body .btn.primary:hover,
+html:not(.pt-floating) body .primary-btn:hover,
+html:not(.pt-floating) body .send-btn:hover,
+html:not(.pt-floating) body button[type="submit"]:hover {
+  background: var(--ab-blue-fill-hover) !important;
+  color: #fff !important;
+  filter: brightness(1.04);
+}
+html:not(.pt-floating) body .btn-primary:active,
+html:not(.pt-floating) body .hero-btn-primary:active,
+html:not(.pt-floating) body .kb-send:active,
+html:not(.pt-floating) body button.b.primary:active,
+html:not(.pt-floating) body .pa-btn-primary:active { transform: scale(0.98) !important; }
+
+/* Secondary actions stay quiet: neutral translucent fill, no colour. */
+html:not(.pt-floating) body .btn-secondary,
+html:not(.pt-floating) body .hero-btn-secondary,
+html:not(.pt-floating) body .tool-btn.info,
+html:not(.pt-floating) body .tool-btn.warning,
+html:not(.pt-floating) body .tool-btn.success,
+html:not(.pt-floating) body .pa-btn-secondary,
+html:not(.pt-floating) body button.b:not(.primary),
+html:not(.pt-floating) body .btn:not(.primary):not(.danger),
+html:not(.pt-floating) body .secondary-btn {
+  background: var(--ab-fill) !important;
+  border: 1px solid rgba(255, 255, 255, 0.06) !important;
+  color: var(--ab-label) !important;
+  border-radius: var(--ab-radius-control) !important;
+  font-family: var(--ab-font) !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+  transition: background-color 150ms var(--ab-ease), transform 150ms var(--ab-ease) !important;
+}
+html:not(.pt-floating) body .btn-secondary:hover,
+html:not(.pt-floating) body .hero-btn-secondary:hover,
+html:not(.pt-floating) body button.b:not(.primary):hover,
+html:not(.pt-floating) body .btn:not(.primary):not(.danger):hover {
+  background: rgba(120, 120, 128, 0.32) !important;
+  color: var(--ab-label) !important;
+}
+html:not(.pt-floating) body .btn-danger,
+html:not(.pt-floating) body .tool-btn.danger,
+html:not(.pt-floating) body button.danger {
+  background: var(--ab-red-fill) !important;
+  border-color: transparent !important;
+  color: #fff !important;
+  border-radius: var(--ab-radius-control) !important;
+  font-weight: 600 !important;
+}
+
+/* Pills & status badges */
+html:not(.pt-floating) body .pill,
+html:not(.pt-floating) body .status-badge,
+html:not(.pt-floating) body .tag,
+html:not(.pt-floating) body .badge,
+html:not(.pt-floating) body .pa-chip,
+html:not(.pt-floating) body .pa-rca-chip {
+  border-radius: 999px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0 !important;
+}
+
+/* Tables */
+html:not(.pt-floating) body table {
+  font-variant-numeric: tabular-nums;
+}
+html:not(.pt-floating) body th {
+  color: var(--ab-label-2) !important;
+  font-weight: 500 !important;
+  font-size: 12px !important;
+  letter-spacing: 0.01em !important;
+  border-color: var(--ab-separator) !important;
+}
+html:not(.pt-floating) body td {
+  border-color: var(--ab-separator) !important;
+}
+html:not(.pt-floating) body tr:hover td { background: rgba(255, 255, 255, 0.025) !important; }
+
+/* ==========================================================================
+   Content layer: standard elevated surfaces (never glass)
+   ========================================================================== */
+html:not(.pt-floating) body .card,
+html:not(.pt-floating) body .panel,
+html:not(.pt-floating) body .pt-card,
+html:not(.pt-floating) body .stat-card,
+html:not(.pt-floating) body .summary-card,
+html:not(.pt-floating) body .chart-card,
+html:not(.pt-floating) body .result-card,
+html:not(.pt-floating) body .pw-card,
+html:not(.pt-floating) body .perf-card,
+html:not(.pt-floating) body .status-card,
+html:not(.pt-floating) body .field-card,
+html:not(.pt-floating) body .panel-card,
+html:not(.pt-floating) body .ebl-card,
+html:not(.pt-floating) body .trend-stat-card,
+html:not(.pt-floating) body .agent-panel,
+html:not(.pt-floating) body .hero-card {
+  background: var(--ab-surface) !important;
+  border: 1px solid var(--ab-separator) !important;
+  border-radius: var(--ab-radius-card) !important;
+  box-shadow: var(--ab-shadow-sm) !important;
+  color: var(--ab-label) !important;
+}
+html:not(.pt-floating) body .panel-title,
+html:not(.pt-floating) body .card-title,
+html:not(.pt-floating) body .result-card-title {
+  font-family: var(--ab-font) !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.01em !important;
+  color: var(--ab-label) !important;
+}
+html:not(.pt-floating) body .panel-header { border-color: var(--ab-separator) !important; }
+html:not(.pt-floating) body .stat-label { color: var(--ab-label-2) !important; }
+html:not(.pt-floating) body .stat-value,
+html:not(.pt-floating) body .mmp-kpi-value,
+html:not(.pt-floating) body .crr-kpi-value { font-variant-numeric: tabular-nums; font-weight: 600 !important; }
+
+/* Empty states: calm surface, helpful copy */
+html:not(.pt-floating) body .empty-state {
+  background: transparent !important;
+  border: 1px dashed var(--ab-separator-strong) !important;
+  border-radius: var(--ab-radius-card) !important;
+}
+html:not(.pt-floating) body .empty-state h3,
+html:not(.pt-floating) body .empty-state .empty-title { color: var(--ab-label) !important; font-weight: 600 !important; }
+html:not(.pt-floating) body .empty-state p { color: var(--ab-label-3) !important; }
+
+/* ==========================================================================
+   Home: macOS-style command center
+   ========================================================================== */
+html:not(.pt-floating) body:has(#hero-section) {
+  background-attachment: fixed !important;
+}
+
+/* Home's own toolbar: same floating glass geometry as the shared navbar */
+html:not(.pt-floating) body:has(#hero-section) > nav.glass {
+  position: fixed !important;
+  top: 8px !important;
+  left: 12px !important;
+  right: 12px !important;
+  height: 54px !important;
+  max-width: 1680px !important;
+  margin: 0 auto !important;
+  padding: 0 14px !important;
+  border-radius: 16px !important;
+  background: var(--ab-glass) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
+  backdrop-filter: blur(24px) saturate(180%) !important;
+  border: 1px solid var(--ab-glass-border) !important;
+  box-shadow: inset 0 1px 0 var(--ab-glass-highlight), 0 10px 30px rgba(0, 0, 0, 0.28) !important;
+  z-index: 1000 !important;
+}
+html:not(.pt-floating) body:has(#hero-section) > nav.glass .text-lg {
+  font-family: var(--ab-font) !important;
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.015em !important;
+  color: var(--ab-label) !important;
+}
+html:not(.pt-floating) body:has(#hero-section) > nav.glass button {
+  height: 34px !important;
+  border-radius: 999px !important;
+  font-family: var(--ab-font) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  color: var(--ab-label-2) !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+html:not(.pt-floating) body:has(#hero-section) > nav.glass button:hover { background: rgba(255, 255, 255, 0.08) !important; color: var(--ab-label) !important; }
+html:not(.pt-floating) body:has(#hero-section) > nav.glass button.nav-tab-active {
+  background: rgba(255, 255, 255, 0.12) !important;
+  color: var(--ab-label) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+html:not(.pt-floating) body:has(#hero-section) > nav.glass > div:last-child > button:last-child {
+  background: var(--ab-blue-fill) !important;
+  color: #fff !important;
+  padding: 0 16px !important;
+  border-radius: 999px !important;
+  font-weight: 600 !important;
+}
+html:not(.pt-floating) body:has(#hero-section) > nav.glass > div:last-child > button:first-child {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 50% !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: var(--ab-label-2) !important;
+  padding: 0 !important;
+}
+
+#hero-section {
+  padding-top: 56px !important;
+}
+body:has(#hero-section) .hero-wrap {
+  max-width: 1040px !important;
+  padding: 48px 20px 0 !important;
+}
+body:has(#hero-section) .hero-split {
+  grid-template-columns: minmax(0, 1fr) 400px !important;
+  gap: 48px !important;
+  align-items: center !important;
+}
+body:has(#hero-section) .hero-eyebrow {
+  display: inline-flex !important;
+  align-items: center !important;
+  padding: 5px 12px !important;
+  border-radius: 999px !important;
+  background: var(--ab-blue-soft) !important;
+  border: 1px solid rgba(10, 132, 255, 0.24) !important;
+  color: var(--ab-blue-text) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.02em !important;
+}
+body:has(#hero-section) .hero-headline {
+  margin: 18px 0 0 !important;
+  font-family: var(--ab-font) !important;
+  font-size: clamp(32px, 3.4vw, 44px) !important;
+  font-weight: 700 !important;
+  line-height: 1.12 !important;
+  letter-spacing: -0.032em !important;
+  color: var(--ab-label) !important;
+  background: none !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+body:has(#hero-section) .hero-sub {
+  margin: 14px 0 0 !important;
+  max-width: 460px !important;
+  color: var(--ab-label-2) !important;
+  font-size: 16px !important;
+  line-height: 1.55 !important;
+}
+body:has(#hero-section) .hero-actions { margin-top: 28px !important; gap: 10px !important; }
+body:has(#hero-section) .hero-btn-primary,
+body:has(#hero-section) .hero-btn-secondary {
+  height: 42px !important;
+  padding: 0 20px !important;
+  border-radius: 999px !important;
+  font-family: var(--ab-font) !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.01em !important;
+}
+body:has(#hero-section) .hero-live {
+  background: var(--ab-surface) !important;
+  border: 1px solid var(--ab-separator) !important;
+  border-radius: var(--ab-radius-panel) !important;
+  box-shadow: var(--ab-shadow-sm) !important;
+  padding: 20px 22px 0 !important;
+  min-height: 292px !important;
+}
+body:has(#hero-section) .live-head { border-bottom-color: var(--ab-separator) !important; }
+body:has(#hero-section) .live-title { font-size: 13px !important; font-weight: 600 !important; color: var(--ab-label) !important; }
+body:has(#hero-section) .live-meta { color: var(--ab-label-3) !important; font-family: var(--ab-font) !important; }
+body:has(#hero-section) .live-row,
+body:has(#hero-section) .live-quick-row { border-bottom-color: var(--ab-separator) !important; }
+body:has(#hero-section) .live-name,
+body:has(#hero-section) .live-quick-row { color: var(--ab-label) !important; font-size: 14px !important; }
+body:has(#hero-section) .live-quick-row { min-height: 44px !important; }
+body:has(#hero-section) .live-quick-row:hover { color: var(--ab-blue-text) !important; }
+body:has(#hero-section) .live-stat { color: var(--ab-label-3) !important; font-family: var(--ab-font) !important; }
+body:has(#hero-section) .live-pip { width: 6px !important; height: 6px !important; border-radius: 50% !important; background: var(--ab-green) !important; }
+body:has(#hero-section) .live-foot { border-top-color: var(--ab-separator) !important; }
+body:has(#hero-section) .live-foot a { color: var(--ab-blue-text) !important; font-size: 13px !important; font-weight: 500 !important; }
+
+/* Tool directory: grouped macOS Settings-style cards */
+body:has(#hero-section) #heroMoreTools {
+  max-width: 1040px !important;
+  padding: 44px 20px 56px !important;
+}
+body:has(#hero-section) .tool-head { margin-bottom: 18px !important; align-items: center !important; }
+body:has(#hero-section) .tool-head-title {
+  font-family: var(--ab-font) !important;
+  font-size: 22px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.022em !important;
+  color: var(--ab-label) !important;
+}
+body:has(#hero-section) .tool-search {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  width: 280px !important;
+  max-width: 100% !important;
+  height: 38px !important;
+  padding: 0 12px !important;
+  border-radius: 10px !important;
+  background: var(--ab-fill-2) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  transition: border-color 150ms var(--ab-ease), box-shadow 150ms var(--ab-ease), background-color 150ms var(--ab-ease) !important;
+}
+body:has(#hero-section) .tool-search:focus-within {
+  background: rgba(120, 120, 128, 0.18) !important;
+  border-color: var(--ab-blue) !important;
+  box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.28) !important;
+}
+body:has(#hero-section) .tool-search svg { width: 15px !important; height: 15px !important; stroke: var(--ab-label-3) !important; }
+body:has(#hero-section) .tool-search input {
+  flex: 1 !important; width: 100% !important; min-height: 0 !important;
+  font-size: 14px !important; color: var(--ab-label) !important;
+}
+body:has(#hero-section) .tool-search input::placeholder { color: var(--ab-label-3) !important; }
+body:has(#hero-section) .tool-count { color: var(--ab-label-3) !important; font-family: var(--ab-font) !important; font-size: 13px !important; }
+body:has(#hero-section) .tool-index {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 16px !important;
+  align-items: stretch !important;
+}
+body:has(#hero-section) .tool-index .tool-col { gap: 16px !important; }
+body:has(#hero-section) .tool-index .tool-group {
+  margin: 0 !important;
+  padding: 16px 18px !important;
+  background: var(--ab-surface) !important;
+  border: 1px solid var(--ab-separator) !important;
+  border-radius: var(--ab-radius-card) !important;
+  box-shadow: var(--ab-shadow-sm) !important;
+  break-inside: auto !important;
+}
+body:has(#hero-section) .tool-index .tool-group-title {
+  margin: 0 0 8px !important;
+  padding: 0 4px !important;
+  font-family: var(--ab-font) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  color: var(--ab-label-3) !important;
+}
+body:has(#hero-section) .tool-index .tool-group-list { gap: 2px !important; }
+body:has(#hero-section) .tool-index .tool-link {
+  display: flex !important;
+  align-items: center !important;
+  min-height: 38px !important;
+  padding: 6px 10px !important;
+  margin: 0 !important;
+  border-radius: 9px !important;
+  font-family: var(--ab-font) !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  color: var(--ab-label) !important;
+  line-height: 1.35 !important;
+  transition: background-color 140ms var(--ab-ease), color 140ms var(--ab-ease) !important;
+}
+body:has(#hero-section) .tool-index .tool-link:hover {
+  background: rgba(255, 255, 255, 0.07) !important;
+  color: var(--ab-blue-text) !important;
+}
+body:has(#hero-section) .tool-empty { color: var(--ab-label-3) !important; }
+
+body:has(#hero-section) #aboutSection { max-width: 1040px !important; padding: 0 20px 64px !important; }
+body:has(#hero-section) .about-inner { border-top: 1px solid var(--ab-separator) !important; padding-top: 36px !important; gap: 48px !important; }
+body:has(#hero-section) .about-eyebrow { color: var(--ab-label-3) !important; font-size: 12px !important; font-weight: 600 !important; letter-spacing: 0.08em !important; text-transform: uppercase !important; }
+body:has(#hero-section) .about-title { font-size: 24px !important; font-weight: 700 !important; letter-spacing: -0.02em !important; color: var(--ab-label) !important; }
+body:has(#hero-section) .about-desc { color: var(--ab-label-2) !important; font-size: 14px !important; line-height: 1.65 !important; }
+body:has(#hero-section) .about-fact { border-bottom-color: var(--ab-separator) !important; padding: 14px 0 !important; }
+body:has(#hero-section) .about-fact-k { color: var(--ab-label-3) !important; font-size: 12px !important; }
+body:has(#hero-section) .about-fact-v { color: var(--ab-label) !important; font-size: 14px !important; }
+body:has(#hero-section) .footer {
+  background: transparent !important;
+  border-top: 1px solid var(--ab-separator) !important;
+  color: var(--ab-label-3) !important;
+}
+body:has(#hero-section) .footer p { color: var(--ab-label-3) !important; }
+body:has(#hero-section) .footer a { color: var(--ab-label-2) !important; border-bottom-color: var(--ab-separator-strong) !important; }
+body:has(#hero-section) .footer a:hover { color: var(--ab-label) !important; }
+
+/* ==========================================================================
+   Unified agent (/knowledge-base): calm conversation + glass composer
+   ========================================================================== */
+html:not(.pt-floating) body:has(.kb-shell) .kb-chat {
+  padding: 28px 0 12px !important;
+  scrollbar-color: rgba(235, 235, 245, 0.14) transparent;
+}
+html:not(.pt-floating) body:has(.kb-shell) .kb-chat > .kb-msg { max-width: 800px !important; margin-bottom: 24px !important; gap: 12px !important; }
+html:not(.pt-floating) body:has(.kb-shell) .kb-avatar {
+  width: 32px !important; height: 32px !important;
+  border-radius: 50% !important;
+  background: rgba(10, 132, 255, 0.16) !important;
+  border: 1px solid rgba(10, 132, 255, 0.28) !important;
+  color: var(--ab-blue-text) !important;
+}
+html:not(.pt-floating) body:has(.kb-shell) .kb-bubble {
+  padding: 13px 17px !important;
+  border-radius: 20px !important;
+  font-family: var(--ab-font) !important;
+  font-size: 14px !important;
+  line-height: 1.68 !important;
+}
+html:not(.pt-floating) body:has(.kb-shell) .kb-msg.ai .kb-bubble {
+  background: var(--ab-surface) !important;
+  border: 1px solid var(--ab-separator) !important;
+  color: var(--ab-label) !important;
+  border-bottom-left-radius: 6px !important;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2) !important;
+}
+html:not(.pt-floating) body:has(.kb-shell) .kb-msg.user .kb-bubble {
+  background: var(--ab-blue-fill) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  color: #fff !important;
+  border-bottom-right-radius: 6px !important;
+  box-shadow: 0 4px 14px rgba(0, 84, 180, 0.24) !important;
+}
+html:not(.pt-floating) body:has(.kb-shell) .kb-msg.ai .kb-bubble a { color: var(--ab-blue-text) !important; text-decoration-color: rgba(100, 181, 255, 0.5) !important; }
+html:not(.pt-floating) body:has(.kb-shell) .kb-bubble h2 { font-size: 16px !important; font-weight: 600 !important; margin: 14px 0 6px !important; }
+html:not(.pt-floating) body:has(.kb-shell) .kb-bubble h3 { font-size: 15px !important; font-weight: 600 !important; margin: 12px 0 4px !important; }
+html:not(.pt-floating) body:has(.kb-shell) .kb-bubble hr { border-top-color: var(--ab-separator) !important; }
+html:not(.pt-floating) body:has(.kb-shell) .kb-bubble code { background: rgba(255, 255, 255, 0.09) !important; border-radius: 6px !important; font-family: var(--ab-mono) !important; }
+html:not(.pt-floating) body:has(.kb-shell) .kb-bubble table.kb-table th { color: var(--ab-label-2) !important; border-bottom-color: var(--ab-separator-strong) !important; }
+html:not(.pt-floating) body:has(.kb-shell) .kb-bubble table.kb-table td { color: var(--ab-label) !important; border-bottom-color: var(--ab-separator) !important; }
+html:not(.pt-floating) body:has(.kb-shell) .kb-bubble table.kb-table tr:hover td { background: rgba(255, 255, 255, 0.03) !important; }
+html:not(.pt-floating) body:has(.kb-shell) .kb-context { background: rgba(255, 255, 255, 0.04) !important; border-left-color: var(--ab-blue) !important; border-radius: 0 10px 10px 0 !important; color: var(--ab-label-3) !important; }
+html:not(.pt-floating) body:has(.kb-shell) .kb-context-title { color: var(--ab-label-2) !important; }
+html:not(.pt-floating) body:has(.kb-shell) .kb-loading-status { color: var(--ab-label-2) !important; }
+html:not(.pt-floating) body:has(.kb-shell) .kb-loading-spinner { background: var(--ab-blue) !important; }
+html:not(.pt-floating) body:has(.kb-shell) .kb-sample,
+html:not(.pt-floating) body:has(.kb-shell) .kb-sugg-btn,
+html:not(.pt-floating) body:has(.kb-shell) .kb-fb-btn,
+html:not(.pt-floating) body:has(.kb-shell) .kb-agent-toggle {
+  border-radius: 999px !important;
+  border: 1px solid rgba(255, 255, 255, 0.09) !important;
+  background: var(--ab-fill-2) !important;
+  color: var(--ab-label-2) !important;
+  font-family: var(--ab-font) !important;
+}
+html:not(.pt-floating) body:has(.kb-shell) .kb-sample:hover,
+html:not(.pt-floating) body:has(.kb-shell) .kb-sugg-btn:hover,
+html:not(.pt-floating) body:has(.kb-shell) .kb-fb-btn:hover,
+html:not(.pt-floating) body:has(.kb-shell) .kb-agent-toggle:hover {
+  background: var(--ab-fill) !important;
+  color: var(--ab-label) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+html:not(.pt-floating) body:has(.kb-shell) .kb-agent-toggle.on {
+  background: rgba(10, 132, 255, 0.2) !important;
+  border-color: rgba(10, 132, 255, 0.45) !important;
+  color: var(--ab-blue-text) !important;
+}
+
+/* Functional layer: glass composer */
+html:not(.pt-floating) body:has(.kb-shell) .kb-inputbar {
+  padding: 10px 24px 22px !important;
+  background: linear-gradient(to top, rgba(8, 8, 10, 0.92) 0%, rgba(8, 8, 10, 0.6) 55%, transparent 100%) !important;
+}
+html:not(.pt-floating) body:has(.kb-shell) .kb-composer {
+  max-width: 800px !important;
+  margin: 0 auto !important;
+  padding: 8px 10px 10px !important;
+  border-radius: 22px !important;
+  background: var(--ab-glass-strong) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(180%) !important;
+  backdrop-filter: blur(26px) saturate(180%) !important;
+  border: 1px solid var(--ab-glass-border) !important;
+  box-shadow: inset 0 1px 0 var(--ab-glass-highlight), 0 14px 40px rgba(0, 0, 0, 0.42) !important;
+  transition: border-color 160ms var(--ab-ease), box-shadow 160ms var(--ab-ease) !important;
+}
+html:not(.pt-floating) body:has(.kb-shell) .kb-composer:focus-within {
+  border-color: rgba(10, 132, 255, 0.65) !important;
+  box-shadow: inset 0 1px 0 var(--ab-glass-highlight), 0 0 0 3px rgba(10, 132, 255, 0.22), 0 14px 40px rgba(0, 0, 0, 0.42) !important;
+}
+html:not(.pt-floating) body:has(.kb-shell) .kb-agent-row { padding: 0 2px 4px !important; gap: 6px !important; }
+html:not(.pt-floating) body:has(.kb-shell) .kb-input-wrap { gap: 6px !important; max-width: none !important; }
+html:not(.pt-floating) body:has(.kb-shell) .kb-input,
+html:not(.pt-floating) body:has(.kb-shell) .kb-input:focus {
+  height: 40px !important;
+  min-height: 40px !important;
+  padding: 0 8px !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  border-radius: 12px !important;
+  font-size: 15px !important;
+  color: var(--ab-label) !important;
+}
+html:not(.pt-floating) body:has(.kb-shell) .kb-input::placeholder { color: var(--ab-label-3) !important; }
+html:not(.pt-floating) body:has(.kb-shell) .kb-mic {
+  width: 38px !important; height: 38px !important;
+  border-radius: 50% !important;
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--ab-label-2) !important;
+}
+html:not(.pt-floating) body:has(.kb-shell) .kb-mic:hover { background: rgba(255, 255, 255, 0.09) !important; color: var(--ab-label) !important; }
+html:not(.pt-floating) body:has(.kb-shell) .kb-mic.recording { background: rgba(255, 69, 58, 0.16) !important; color: var(--ab-red) !important; }
+html:not(.pt-floating) body:has(.kb-shell) .kb-send {
+  height: 38px !important;
+  padding: 0 18px !important;
+  border-radius: 999px !important;
+  font-size: 14px !important;
+}
+html:not(.pt-floating) body:has(.kb-shell) .kb-more { border-radius: 10px !important; color: var(--ab-label-2) !important; }
+html:not(.pt-floating) body:has(.kb-shell) .kb-more:hover { background: var(--ab-fill) !important; color: var(--ab-label) !important; }
+html:not(.pt-floating) body:has(.kb-shell) .kb-more-menu,
+html:not(.pt-floating) body:has(.kb-shell) .kb-at-pop {
+  background: var(--ab-glass-strong) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
+  backdrop-filter: blur(24px) saturate(180%) !important;
+  border: 1px solid var(--ab-glass-border) !important;
+  border-radius: 14px !important;
+  box-shadow: var(--ab-shadow-pop) !important;
+}
+html:not(.pt-floating) body:has(.kb-shell) .kb-more-item,
+html:not(.pt-floating) body:has(.kb-shell) .kb-at-item { border-radius: 8px !important; color: var(--ab-label-2) !important; }
+html:not(.pt-floating) body:has(.kb-shell) .kb-more-item:hover,
+html:not(.pt-floating) body:has(.kb-shell) .kb-at-item:hover { background: rgba(255, 255, 255, 0.08) !important; color: var(--ab-label) !important; }
+html:not(.pt-floating) body:has(.kb-shell) .kb-empty .title { font-weight: 700 !important; letter-spacing: -0.02em !important; color: var(--ab-label) !important; }
+html:not(.pt-floating) body:has(.kb-shell) .kb-empty .desc { color: var(--ab-label-2) !important; }
+
+/* ==========================================================================
+   Today (/today): clean grouped panels
+   ========================================================================== */
+body:has(#btnRefresh) .wrap { max-width: 1240px !important; padding: 30px 28px 72px !important; }
+body:has(#btnRefresh) header.top { border-bottom: 0 !important; padding-bottom: 6px !important; }
+body:has(#btnRefresh) header.top h1 { font-size: 30px !important; font-weight: 700 !important; letter-spacing: -0.028em !important; }
+body:has(#btnRefresh) header.top .sub { color: var(--ab-label-2) !important; font-size: 14px !important; }
+body:has(#btnRefresh) .bar a { color: var(--ab-blue-text) !important; font-weight: 500 !important; }
+body:has(#btnRefresh) #hero,
+body:has(#btnRefresh) .hero {
+  margin-top: 20px !important;
+  background: var(--ab-surface) !important;
+  border: 1px solid var(--ab-separator) !important;
+  border-radius: var(--ab-radius-panel) !important;
+  box-shadow: var(--ab-shadow-sm) !important;
+  padding: 20px 24px !important;
+}
+body:has(#btnRefresh) .hero .count { font-family: var(--ab-font) !important; font-size: 44px !important; font-weight: 700 !important; letter-spacing: -0.03em !important; }
+body:has(#btnRefresh) .hero .title { font-size: 20px !important; font-weight: 600 !important; letter-spacing: -0.015em !important; }
+body:has(#btnRefresh) .hero .meta { color: var(--ab-label-2) !important; font-size: 13px !important; }
+body:has(#btnRefresh) .chips { gap: 12px !important; margin-top: 16px !important; }
+body:has(#btnRefresh) .chip {
+  background: var(--ab-surface) !important;
+  border: 1px solid var(--ab-separator) !important;
+  border-radius: var(--ab-radius-card) !important;
+  padding: 14px 16px !important;
+  box-shadow: var(--ab-shadow-sm) !important;
+}
+body:has(#btnRefresh) .chip .lab { color: var(--ab-label-2) !important; font-size: 12px !important; }
+body:has(#btnRefresh) .chip .val { font-family: var(--ab-font) !important; font-size: 26px !important; font-weight: 600 !important; letter-spacing: -0.02em !important; }
+body:has(#btnRefresh) .grid { gap: 16px !important; margin-top: 16px !important; }
+body:has(#btnRefresh) .panel,
+body:has(#btnRefresh) .email-box {
+  background: var(--ab-surface) !important;
+  border: 1px solid var(--ab-separator) !important;
+  border-radius: var(--ab-radius-panel) !important;
+  padding: 18px 20px !important;
+  box-shadow: var(--ab-shadow-sm) !important;
+}
+body:has(#btnRefresh) .panel h2 { font-size: 15px !important; font-weight: 600 !important; margin-bottom: 12px !important; }
+body:has(#btnRefresh) .panel h2 a { color: var(--ab-blue-text) !important; font-size: 13px !important; font-weight: 500 !important; }
+body:has(#btnRefresh) .panel ul { line-height: 1.75 !important; font-size: 13.5px !important; }
+body:has(#btnRefresh) .muted { color: var(--ab-label-3) !important; }
+
+/* ==========================================================================
+   Project assistant (/project-assistant): refine existing Apple-glass base
+   ========================================================================== */
+.pa-page {
+  --pa-bg: transparent !important;
+  --pa-text: var(--ab-label) !important;
+  --pa-text-2: var(--ab-label-2) !important;
+  --pa-text-3: var(--ab-label-3) !important;
+  --pa-glass: var(--ab-glass) !important;
+  --pa-glass-strong: var(--ab-glass-strong) !important;
+  --pa-stroke: var(--ab-glass-border) !important;
+  --pa-shadow: 0 14px 40px rgba(0, 0, 0, 0.36) !important;
+  --pa-shadow-sm: var(--ab-shadow-sm) !important;
+  --pa-accent: var(--ab-blue) !important;
+  --pa-red: var(--ab-red) !important;
+  --pa-orange: var(--ab-orange) !important;
+  --pa-green: var(--ab-green) !important;
+  --pa-yellow: var(--ab-yellow) !important;
+  --pa-radius: 20px !important;
+  background: transparent !important;
+  font-family: var(--ab-font) !important;
+  min-height: calc(100vh - var(--pt-nav-h)) !important;
+}
+.pa-page .pa-left-nav {
+  background: var(--ab-surface) !important;
+  border: 1px solid var(--ab-separator) !important;
+  border-radius: var(--ab-radius-panel) !important;
+  box-shadow: var(--ab-shadow-sm) !important;
+}
+.pa-page .pa-left-nav .active,
+.pa-page .pa-left-nav [aria-current="true"] {
+  background: var(--ab-blue-soft) !important;
+  color: var(--ab-blue-text) !important;
+  border-radius: 10px !important;
+}
+.pa-page .pa-search { background: var(--ab-fill-2) !important; border: 1px solid var(--ab-separator) !important; border-radius: 14px !important; box-shadow: none !important; }
+.pa-page .pa-search:focus-within { border-color: var(--ab-blue) !important; box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.24) !important; }
+.pa-page .pa-search input { background: transparent !important; border: 0 !important; box-shadow: none !important; }
+.pa-page .pa-glass { -webkit-backdrop-filter: blur(22px) saturate(160%) !important; backdrop-filter: blur(22px) saturate(160%) !important; }
+.pa-page .pa-rca-chip,
+.pa-page .pa-chip { border-radius: 999px !important; }
+
+/* ==========================================================================
+   Scheduler (/scheduler): grouped metrics + glass tabs
+   ========================================================================== */
+body:has(main.sched) main.sched { max-width: 1280px !important; margin: 0 auto !important; padding: 30px 28px 72px !important; }
+body:has(main.sched) .page-head h1 { font-size: 30px !important; font-weight: 700 !important; letter-spacing: -0.028em !important; }
+body:has(main.sched) .metrics { border-top-color: var(--ab-separator) !important; border-bottom-color: var(--ab-separator) !important; }
+body:has(main.sched) .metric { padding: 16px 4px !important; }
+body:has(main.sched) .metric .value,
+body:has(main.sched) .metric .num { font-family: var(--ab-font) !important; font-weight: 600 !important; letter-spacing: -0.02em !important; }
+body:has(main.sched) .views { gap: 4px !important; border-bottom-color: var(--ab-separator) !important; }
+body:has(main.sched) .view-tab {
+  border-radius: 999px !important;
+  padding: 6px 14px !important;
+  color: var(--ab-label-2) !important;
+  font-weight: 500 !important;
+  border: 0 !important;
+}
+body:has(main.sched) .view-tab.on { background: var(--ab-fill) !important; color: var(--ab-label) !important; box-shadow: none !important; }
+
+/* ==========================================================================
+   Login & generic dialogs/panels
+   ========================================================================== */
+body:has(#loginForm) input,
+body:has(form[action*="login"]) input {
+  min-height: 44px !important;
+  border-radius: 12px !important;
+  font-size: 15px !important;
+}
+body:has(#loginForm) button[type="submit"],
+body:has(form[action*="login"]) button[type="submit"] {
+  min-height: 44px !important;
+  border-radius: 12px !important;
+  font-size: 15px !important;
+}
+
+/* ==========================================================================
+   Accessibility adaptations
+   ========================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  html:not(.pt-floating) *,
+  html:not(.pt-floating) *::before,
+  html:not(.pt-floating) *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  #ptNavBar.pt-nav-bar,
+  body:has(#hero-section) > nav.glass,
+  html:not(.pt-floating) body:has(.kb-shell) .kb-composer,
+  #ptSyncPanel.pt-nav-panel,
+  #ptSearchOverlay .pt-nav-search,
+  #ptUserModal .pt-nav-dialog,
+  .pt-nav-panel,
+  .pt-nav-dialog {
+    background: var(--ab-surface-2) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+@media (prefers-contrast: more) {
+  html:not(.pt-floating) {
+    --ab-label-2: rgba(235, 235, 245, 0.82);
+    --ab-label-3: rgba(235, 235, 245, 0.72);
+    --ab-separator: rgba(235, 235, 245, 0.5);
+  }
+  #ptNavBar.pt-nav-bar,
+  body:has(#hero-section) > nav.glass,
+  html:not(.pt-floating) body:has(.kb-shell) .kb-composer {
+    background: var(--ab-surface-2) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
+/* ==========================================================================
+   Responsive: compact width uses iOS-like larger targets & single column
+   ========================================================================== */
+@media (max-width: 900px) {
+  #ptNavBar.pt-nav-bar { width: calc(100% - 16px) !important; margin-top: 6px !important; top: 6px !important; padding: 0 8px 0 10px !important; }
+  html:not(.pt-floating) body:has(#hero-section) > nav.glass { left: 8px !important; right: 8px !important; top: 6px !important; padding: 0 10px !important; }
+  body:has(#hero-section) .hero-split { grid-template-columns: 1fr !important; gap: 28px !important; }
+  body:has(#hero-section) .hero-wrap { padding-top: 32px !important; }
+  body:has(#hero-section) .tool-index { grid-template-columns: 1fr !important; }
+  html:not(.pt-floating) body:has(.kb-shell) .kb-chat > .kb-msg { max-width: 100% !important; }
+  html:not(.pt-floating) body:has(.kb-shell) .kb-inputbar { padding: 8px 12px 14px !important; }
+  body:has(#btnRefresh) .grid { grid-template-columns: 1fr !important; }
+}
+@media (max-width: 560px) {
+  body:has(#hero-section) .tool-head { flex-wrap: wrap !important; }
+  body:has(#hero-section) .tool-head-right { width: 100% !important; }
+  body:has(#hero-section) .tool-search { width: 100% !important; }
+  body:has(#hero-section) .hero-actions { display: flex !important; flex-wrap: wrap !important; }
+  body:has(#hero-section) .hero-btn-primary,
+  body:has(#hero-section) .hero-btn-secondary { flex: 1 1 auto !important; justify-content: center !important; }
+}
+@media (pointer: coarse) {
+  #ptNavBar .pt-nav-home,
+  #ptNavBar .pt-nav-icon-btn { width: 44px !important; height: 44px !important; }
+  html:not(.pt-floating) body button,
+  html:not(.pt-floating) body .btn,
+  html:not(.pt-floating) body .tool-btn { min-height: 44px; }
+}
