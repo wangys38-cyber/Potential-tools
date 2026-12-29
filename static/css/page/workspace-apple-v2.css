@@ -1,0 +1,1891 @@
+/* ==========================================================================
+   Potential Tools — Functional Workspace Redesign (v2, Apple HIG)
+   Applied after apple-pages.css to pages not yet individually redesigned
+   (首页 / 系统设置 / 计划库 / 牛马笔记 are intentionally excluded).
+   Visual-only layer: no DOM ids, classes, handlers or business logic changed.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   0. Scoped aliases
+   -------------------------------------------------------------------------- */
+html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) {
+  --w-canvas: #0b0b0d;
+  --w-surface: #151517;
+  --w-surface-2: #1c1c1f;
+  --w-surface-3: #242428;
+  --w-field: #101012;
+  --w-line: rgba(255, 255, 255, 0.075);
+  --w-line-strong: rgba(255, 255, 255, 0.14);
+  --w-ink: #f5f5f7;
+  --w-ink-2: rgba(235, 235, 245, 0.68);
+  --w-ink-3: #98989f;
+  --w-blue: #0a84ff;
+  --w-blue-soft: rgba(10, 132, 255, 0.14);
+  --w-green: #30d158;
+  --w-orange: #ff9f0a;
+  --w-red: #ff453a;
+  --w-radius-card: 18px;
+  --w-radius-field: 10px;
+  --w-shadow-card: 0 1px 0 rgba(255, 255, 255, 0.035) inset, 0 18px 46px rgba(0, 0, 0, 0.18);
+  background:
+    radial-gradient(1100px 460px at 14% -10%, rgba(10, 132, 255, 0.085), transparent 64%),
+    radial-gradient(900px 420px at 98% 0%, rgba(48, 209, 88, 0.035), transparent 60%),
+    #0b0b0d !important;
+}
+
+/* Page headings: consistent editorial scale, no decorative gradient text */
+html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) :is(.page-header h1, .page-head h1, .page-title, .ds-head h1, .pa-head h1, .ebl-head h1, .crr-head h1, .mmp-head h1, .sd-page h1, .weekly-header h1, .header h1) {
+  font-family: var(--ab-font) !important;
+  font-size: 32px !important;
+  font-weight: 700 !important;
+  line-height: 1.12 !important;
+  letter-spacing: -0.032em !important;
+  color: var(--w-ink) !important;
+  background: none !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) :is(.page-header p, .page-head .sub, .ds-lede, .page-subtitle, .header p, .weekly-header p) {
+  color: var(--w-ink-2) !important;
+  font-size: 13.5px !important;
+  line-height: 1.6 !important;
+}
+
+/* Section headings inside workspaces */
+html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) :is(.panel-header h2, .panel-header h3, .panel-head, .section-title, .card-title, .form-title, .history-header h3, .transcript-panel h3, .minutes-panel h3, .ds-sec-head h2) {
+  font-family: var(--ab-font) !important;
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.012em !important;
+  color: var(--w-ink) !important;
+}
+
+/* Quiet, consistent card material (content layer is opaque — no glass) */
+html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) :is(.form-card, .preview-card, .checklist, .progress-bar, .history-section, .transcript-panel, .minutes-panel, .result-card, .input-card, .panel-card) {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.022), transparent 120px), var(--w-surface) !important;
+  border: 1px solid var(--w-line) !important;
+  border-radius: var(--w-radius-card) !important;
+  box-shadow: var(--w-shadow-card) !important;
+}
+
+/* Inputs / selects / textareas: recessed fields with system-blue focus ring */
+html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) :is(input[type="text"], input[type="email"], input[type="search"], input[type="number"], input[type="url"], input[type="password"], textarea, select) {
+  background-color: var(--w-field) !important;
+  border: 1px solid var(--w-line) !important;
+  border-radius: var(--w-radius-field) !important;
+  color: var(--w-ink) !important;
+  font-family: var(--ab-font) !important;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28) !important;
+  transition: border-color 140ms var(--ab-ease), box-shadow 140ms var(--ab-ease), background-color 140ms var(--ab-ease) !important;
+}
+html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) :is(input[type="text"], input[type="email"], input[type="search"], input[type="number"], input[type="url"], input[type="password"], textarea, select):hover {
+  border-color: rgba(255, 255, 255, 0.13) !important;
+}
+html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) :is(input[type="text"], input[type="email"], input[type="search"], input[type="number"], input[type="url"], input[type="password"], textarea, select):focus {
+  outline: none !important;
+  border-color: rgba(10, 132, 255, 0.72) !important;
+  box-shadow: 0 0 0 3px rgba(10, 132, 255, 0.18), inset 0 1px 2px rgba(0, 0, 0, 0.25) !important;
+  background-color: #121215 !important;
+}
+html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) :is(input, textarea)::placeholder {
+  color: #7b7b84 !important;
+}
+
+/* Buttons: one blue primary, neutral secondary, quiet tertiary */
+html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) :is(.btn, button.btn, .primary, .btn-primary, .btn-secondary, .btn-ghost) {
+  min-height: 34px !important;
+  border-radius: 10px !important;
+  font-family: var(--ab-font) !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.005em !important;
+  transition: background-color 140ms var(--ab-ease), border-color 140ms var(--ab-ease), transform 100ms var(--ab-ease), color 140ms var(--ab-ease) !important;
+}
+html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) :is(.btn, button.btn):active {
+  transform: scale(0.985) !important;
+}
+html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) :is(.btn-primary, button.btn-primary, .btn.primary) {
+  background: #0a78e8 !important;
+  border: 1px solid rgba(255, 255, 255, 0.13) !important;
+  color: #fff !important;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.18) inset, 0 6px 18px rgba(9, 116, 223, 0.22) !important;
+}
+html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) :is(.btn-primary, button.btn-primary, .btn.primary):hover:not(:disabled) {
+  background: #1285f5 !important;
+}
+html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) :is(.btn, button.btn):not(.btn-primary):not(.btn-danger):not(.primary):not(.tone-btn) {
+  background: rgba(255, 255, 255, 0.065) !important;
+  border: 1px solid var(--w-line) !important;
+  color: var(--w-ink) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04) !important;
+}
+html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) :is(.btn, button.btn):not(.btn-primary):not(.btn-danger):not(.primary):not(.tone-btn):hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.105) !important;
+  border-color: var(--w-line-strong) !important;
+}
+html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) :is(.btn-danger, button.btn-danger) {
+  background: rgba(255, 69, 58, 0.12) !important;
+  border: 1px solid rgba(255, 69, 58, 0.28) !important;
+  color: #ff7b73 !important;
+  box-shadow: none !important;
+}
+html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) :is(.btn-danger, button.btn-danger):hover:not(:disabled) {
+  background: rgba(255, 69, 58, 0.2) !important;
+}
+html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) :is(.btn-ghost, button.btn-ghost) {
+  background: transparent !important;
+  border-color: transparent !important;
+  color: var(--ab-blue-text) !important;
+  box-shadow: none !important;
+}
+
+/* Tables: calmer header, comfortable rows */
+html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) table {
+  border-collapse: separate !important;
+  border-spacing: 0 !important;
+  font-family: var(--ab-font) !important;
+}
+html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) table th {
+  font-size: 11.5px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.02em !important;
+  color: var(--w-ink-3) !important;
+  background: rgba(255, 255, 255, 0.02) !important;
+  border-bottom: 1px solid var(--w-line) !important;
+  padding: 10px 12px !important;
+  text-align: left !important;
+  white-space: nowrap !important;
+}
+html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) table td {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.055) !important;
+  padding: 11px 12px !important;
+  font-size: 13px !important;
+  color: var(--w-ink) !important;
+  vertical-align: middle !important;
+}
+html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) table tbody tr {
+  transition: background-color 120ms var(--ab-ease) !important;
+}
+html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) table tbody tr:hover td {
+  background: rgba(255, 255, 255, 0.032) !important;
+}
+html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) table tbody tr:last-child td {
+  border-bottom: 0 !important;
+}
+
+/* Segmented controls & tab bars */
+html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) :is(.mode-tabs, .stage-tabs, .views, .tabs, .seg-tabs) {
+  gap: 3px !important;
+}
+
+/* Utility: custom scrollbars */
+html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) ::-webkit-scrollbar-thumb {
+  background: rgba(235, 235, 245, 0.17) !important;
+  border-radius: 999px !important;
+}
+
+/* --------------------------------------------------------------------------
+   1. 邮件助手 /email-assistant
+   -------------------------------------------------------------------------- */
+html:not(.pt-floating) body.pt-email-assistant > .container {
+  max-width: 1280px !important;
+  padding: 28px 24px 72px !important;
+  grid-template-columns: 238px minmax(0, 1fr) !important;
+  gap: 22px !important;
+  align-items: start !important;
+}
+html:not(.pt-floating) body.pt-email-assistant .sidebar {
+  background: rgba(24, 24, 27, 0.78) !important;
+  border: 1px solid var(--ab-glass-border) !important;
+  border-radius: 18px !important;
+  padding: 14px 10px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 16px 40px rgba(0, 0, 0, 0.26) !important;
+}
+html:not(.pt-floating) body.pt-email-assistant .sidebar-title {
+  padding: 4px 10px 10px !important;
+  font-size: 11.5px !important;
+  letter-spacing: 0.04em !important;
+  color: var(--w-ink-3) !important;
+}
+html:not(.pt-floating) body.pt-email-assistant .template-item {
+  min-height: 38px !important;
+  padding: 0 10px !important;
+  border-radius: 10px !important;
+  font-size: 13.5px !important;
+  color: var(--w-ink-2) !important;
+  gap: 10px !important;
+}
+html:not(.pt-floating) body.pt-email-assistant .template-item.active {
+  background: rgba(10, 132, 255, 0.16) !important;
+  border: 1px solid rgba(10, 132, 255, 0.26) !important;
+  color: #fff !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+}
+html:not(.pt-floating) body.pt-email-assistant .template-icon {
+  width: 26px !important;
+  height: 26px !important;
+  border-radius: 7px !important;
+  background: rgba(255, 255, 255, 0.055) !important;
+}
+html:not(.pt-floating) body.pt-email-assistant .template-item.active .template-icon {
+  background: rgba(10, 132, 255, 0.22) !important;
+  color: #8cc6ff !important;
+}
+html:not(.pt-floating) body.pt-email-assistant .main-panel { gap: 18px !important; }
+html:not(.pt-floating) body.pt-email-assistant .page-header { margin: 2px 0 2px !important; }
+html:not(.pt-floating) body.pt-email-assistant .page-header h1 {
+  font-size: 32px !important;
+  letter-spacing: -0.032em !important;
+}
+html:not(.pt-floating) body.pt-email-assistant .form-card {
+  padding: 24px 26px 26px !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.028), transparent 140px), var(--w-surface) !important;
+  border-radius: 18px !important;
+}
+html:not(.pt-floating) body.pt-email-assistant .form-title {
+  font-size: 16px !important;
+  font-weight: 600 !important;
+  margin-bottom: 18px !important;
+  padding-bottom: 14px !important;
+  border-bottom: 1px solid var(--w-line) !important;
+  color: var(--w-ink) !important;
+}
+html:not(.pt-floating) body.pt-email-assistant .form-group { margin-bottom: 18px !important; }
+html:not(.pt-floating) body.pt-email-assistant .form-group label {
+  font-size: 12.5px !important;
+  color: var(--w-ink-2) !important;
+  margin-bottom: 7px !important;
+}
+html:not(.pt-floating) body.pt-email-assistant .form-group textarea {
+  min-height: 190px !important;
+  padding: 14px 16px !important;
+  line-height: 1.7 !important;
+  border-radius: 12px !important;
+}
+html:not(.pt-floating) body.pt-email-assistant .tone-group {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 3px !important;
+  padding: 3px !important;
+  background: rgba(118, 118, 128, 0.2) !important;
+  border-radius: 12px !important;
+  border: 1px solid var(--w-line) !important;
+}
+html:not(.pt-floating) body.pt-email-assistant .tone-btn {
+  height: 34px !important;
+  border: 0 !important;
+  border-radius: 9px !important;
+  background: transparent !important;
+  color: var(--w-ink-2) !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+}
+html:not(.pt-floating) body.pt-email-assistant .tone-btn:hover { color: var(--w-ink) !important; }
+html:not(.pt-floating) body.pt-email-assistant .tone-btn.active {
+  background: #48484c !important;
+  color: #fff !important;
+  font-weight: 600 !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
+}
+html:not(.pt-floating) body.pt-email-assistant .actions {
+  margin-top: 22px !important;
+  padding-top: 18px !important;
+  border-top: 1px solid var(--w-line) !important;
+  gap: 10px !important;
+}
+html:not(.pt-floating) body.pt-email-assistant .actions .btn { height: 38px !important; padding: 0 20px !important; }
+html:not(.pt-floating) body.pt-email-assistant .preview-card { padding: 22px 24px !important; }
+html:not(.pt-floating) body.pt-email-assistant .preview-body {
+  background: #0e0e10 !important;
+  border: 1px solid var(--w-line) !important;
+  border-radius: 12px !important;
+  padding: 22px 24px !important;
+  font-size: 14px !important;
+  line-height: 1.78 !important;
+}
+
+/* --------------------------------------------------------------------------
+   2. IT 翻译器 /translator
+   -------------------------------------------------------------------------- */
+html:not(.pt-floating) body.pt-translator .translator-container {
+  max-width: 1260px !important;
+  margin: 0 auto !important;
+  padding: 24px 24px 64px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 16px !important;
+}
+html:not(.pt-floating) body.pt-translator .lang-bar {
+  position: sticky !important;
+  top: 74px !important;
+  z-index: 30 !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  height: 58px !important;
+  padding: 8px 12px !important;
+  background: rgba(28, 28, 31, 0.78) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(170%) !important;
+  backdrop-filter: blur(26px) saturate(170%) !important;
+  border: 1px solid var(--ab-glass-border) !important;
+  border-radius: 16px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 12px 30px rgba(0, 0, 0, 0.24) !important;
+}
+html:not(.pt-floating) body.pt-translator .lang-select-group {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  border-radius: 10px !important;
+  padding: 2px 4px !important;
+}
+html:not(.pt-floating) body.pt-translator .lang-select {
+  height: 36px !important;
+  min-width: 102px !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  color: var(--w-ink) !important;
+  padding: 0 26px 0 10px !important;
+}
+html:not(.pt-floating) body.pt-translator .lang-select:hover {
+  background: rgba(255, 255, 255, 0.05) !important;
+}
+html:not(.pt-floating) body.pt-translator .swap-btn {
+  width: 36px !important;
+  height: 36px !important;
+  border-radius: 50% !important;
+  background: rgba(255, 255, 255, 0.07) !important;
+  border: 1px solid var(--w-line) !important;
+  color: var(--w-ink) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  transition: transform 180ms var(--ab-ease), background-color 140ms var(--ab-ease) !important;
+}
+html:not(.pt-floating) body.pt-translator .swap-btn:hover {
+  background: rgba(10, 132, 255, 0.2) !important;
+  transform: rotate(180deg) !important;
+}
+html:not(.pt-floating) body.pt-translator .settings-toggle {
+  width: 36px !important;
+  height: 36px !important;
+  border-radius: 10px !important;
+  background: rgba(255, 255, 255, 0.05) !important;
+  border: 1px solid var(--w-line) !important;
+}
+html:not(.pt-floating) body.pt-translator .translator-panels {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+  gap: 16px !important;
+}
+html:not(.pt-floating) body.pt-translator .panel {
+  display: flex !important;
+  flex-direction: column !important;
+  min-height: 460px !important;
+  padding: 20px 22px !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.022), transparent 120px), var(--w-surface) !important;
+  border: 1px solid var(--w-line) !important;
+  border-radius: 18px !important;
+  box-shadow: var(--w-shadow-card) !important;
+}
+html:not(.pt-floating) body.pt-translator .panel-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding-bottom: 14px !important;
+  margin-bottom: 12px !important;
+  border-bottom: 1px solid var(--w-line) !important;
+}
+html:not(.pt-floating) body.pt-translator .panel-header h2,
+html:not(.pt-floating) body.pt-translator .panel-header h3 {
+  font-size: 15px !important;
+  font-weight: 600 !important;
+  margin: 0 !important;
+}
+html:not(.pt-floating) body.pt-translator .translator-textarea {
+  flex: 1 !important;
+  width: 100% !important;
+  min-height: 320px !important;
+  height: auto !important;
+  padding: 14px 16px !important;
+  font-size: 14px !important;
+  line-height: 1.75 !important;
+  background: var(--w-field) !important;
+  border-radius: 12px !important;
+  resize: vertical !important;
+}
+html:not(.pt-floating) body.pt-translator .translate-btn {
+  align-self: flex-start !important;
+  height: 38px !important;
+  padding: 0 22px !important;
+  margin-top: 14px !important;
+  border-radius: 10px !important;
+  font-size: 13.5px !important;
+}
+html:not(.pt-floating) body.pt-translator .history-section {
+  padding: 18px 22px !important;
+  border-radius: 16px !important;
+  background: var(--w-surface) !important;
+  border: 1px solid var(--w-line) !important;
+}
+html:not(.pt-floating) body.pt-translator .privacy-notice {
+  color: var(--w-ink-3) !important;
+  font-size: 12px !important;
+}
+
+/* --------------------------------------------------------------------------
+   3. 会议纪要 /meeting-minutes
+   -------------------------------------------------------------------------- */
+html:not(.pt-floating) body.pt-meeting-minutes > .page {
+  max-width: 1200px !important;
+  margin: 0 auto !important;
+  padding: 24px 24px 72px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 16px !important;
+}
+html:not(.pt-floating) body.pt-meeting-minutes .mode-selector {
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  box-shadow: none !important;
+}
+html:not(.pt-floating) body.pt-meeting-minutes .mode-title {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.04em !important;
+  color: var(--w-ink-3) !important;
+  margin: 0 0 10px 2px !important;
+  text-transform: none !important;
+}
+html:not(.pt-floating) body.pt-meeting-minutes .mode-tabs {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+  background: transparent !important;
+  border: 0 !important;
+  padding: 0 !important;
+}
+html:not(.pt-floating) body.pt-meeting-minutes .mode-tab {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  min-height: 68px !important;
+  padding: 12px 14px !important;
+  background: var(--w-surface) !important;
+  border: 1px solid var(--w-line) !important;
+  border-radius: 14px !important;
+  color: var(--w-ink-2) !important;
+  text-align: left !important;
+  transition: background-color 150ms var(--ab-ease), border-color 150ms var(--ab-ease), transform 120ms var(--ab-ease) !important;
+}
+html:not(.pt-floating) body.pt-meeting-minutes .mode-tab:hover {
+  background: var(--w-surface-2) !important;
+  border-color: var(--w-line-strong) !important;
+  transform: translateY(-1px) !important;
+}
+html:not(.pt-floating) body.pt-meeting-minutes .mode-tab.active {
+  background: rgba(10, 132, 255, 0.13) !important;
+  border-color: rgba(10, 132, 255, 0.45) !important;
+  color: #fff !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 8px 22px rgba(10, 132, 255, 0.12) !important;
+}
+html:not(.pt-floating) body.pt-meeting-minutes .mode-tab-icon {
+  width: 34px !important;
+  height: 34px !important;
+  border-radius: 9px !important;
+  background: rgba(255, 255, 255, 0.055) !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  flex-shrink: 0 !important;
+}
+html:not(.pt-floating) body.pt-meeting-minutes .mode-tab.active .mode-tab-icon {
+  background: rgba(10, 132, 255, 0.22) !important;
+  color: #8cc6ff !important;
+}
+html:not(.pt-floating) body.pt-meeting-minutes .mode-tab-title,
+html:not(.pt-floating) body.pt-meeting-minutes .mode-tab-name {
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  color: inherit !important;
+}
+html:not(.pt-floating) body.pt-meeting-minutes .mode-tab-desc {
+  font-size: 11.5px !important;
+  color: var(--w-ink-3) !important;
+  margin-top: 2px !important;
+}
+html:not(.pt-floating) body.pt-meeting-minutes .meeting-info {
+  padding: 20px 22px !important;
+  background: var(--w-surface) !important;
+  border: 1px solid var(--w-line) !important;
+  border-radius: 18px !important;
+  box-shadow: var(--w-shadow-card) !important;
+}
+html:not(.pt-floating) body.pt-meeting-minutes .info-grid {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+  gap: 16px !important;
+}
+html:not(.pt-floating) body.pt-meeting-minutes .form-input {
+  height: 38px !important;
+  padding: 0 12px !important;
+  font-size: 13.5px !important;
+}
+html:not(.pt-floating) body.pt-meeting-minutes .recording-bar {
+  display: flex !important;
+  align-items: center !important;
+  gap: 16px !important;
+  padding: 18px 22px !important;
+  background: var(--w-surface) !important;
+  border: 1px solid var(--w-line) !important;
+  border-radius: 18px !important;
+  box-shadow: var(--w-shadow-card) !important;
+}
+html:not(.pt-floating) body.pt-meeting-minutes .recording-bar .timer,
+html:not(.pt-floating) body.pt-meeting-minutes .recording-bar [id*="timer"],
+html:not(.pt-floating) body.pt-meeting-minutes .recording-bar [id*="Timer"] {
+  font-family: var(--ab-mono) !important;
+  font-size: 30px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.02em !important;
+  font-variant-numeric: tabular-nums !important;
+}
+html:not(.pt-floating) body.pt-meeting-minutes .transcript-panel,
+html:not(.pt-floating) body.pt-meeting-minutes .minutes-panel {
+  padding: 20px 22px !important;
+  min-height: 280px !important;
+}
+html:not(.pt-floating) body.pt-meeting-minutes .main-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 16px !important;
+  align-items: start !important;
+}
+html:not(.pt-floating) body.pt-meeting-minutes .footer {
+  color: var(--w-ink-3) !important;
+  font-size: 12px !important;
+}
+
+/* --------------------------------------------------------------------------
+   4. PDF 快转 /md2pdf
+   -------------------------------------------------------------------------- */
+html:not(.pt-floating) body.pt-md2pdf > .container {
+  max-width: 1320px !important;
+  min-height: calc(100vh - 92px) !important;
+  margin: 0 auto !important;
+  padding: 22px 24px 54px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: flex-start !important;
+  gap: 14px !important;
+}
+html:not(.pt-floating) body.pt-md2pdf .watermark-settings {
+  display: flex !important;
+  align-items: center !important;
+  gap: 12px !important;
+  height: 54px !important;
+  padding: 8px 14px !important;
+  background: rgba(28, 28, 31, 0.78) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(170%) !important;
+  backdrop-filter: blur(24px) saturate(170%) !important;
+  border: 1px solid var(--ab-glass-border) !important;
+  border-radius: 14px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 10px 26px rgba(0, 0, 0, 0.2) !important;
+  margin: 0 !important;
+}
+html:not(.pt-floating) body.pt-md2pdf .watermark-settings label {
+  font-size: 12.5px !important;
+  color: var(--w-ink-2) !important;
+  white-space: nowrap !important;
+}
+html:not(.pt-floating) body.pt-md2pdf .watermark-settings input {
+  flex: 1 !important;
+  height: 36px !important;
+  max-width: none !important;
+  font-size: 13px !important;
+}
+html:not(.pt-floating) body.pt-md2pdf .watermark-settings .hint {
+  font-size: 11.5px !important;
+  color: var(--w-ink-3) !important;
+  white-space: nowrap !important;
+}
+html:not(.pt-floating) body.pt-md2pdf .upload-area {
+  min-height: 112px !important;
+  padding: 20px 24px !important;
+  gap: 4px !important;
+  border: 1px dashed rgba(255, 255, 255, 0.14) !important;
+  border-radius: 16px !important;
+  background: rgba(255, 255, 255, 0.016) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  transition: border-color 150ms var(--ab-ease), background-color 150ms var(--ab-ease) !important;
+}
+html:not(.pt-floating) body.pt-md2pdf .upload-area:hover {
+  border-color: rgba(10, 132, 255, 0.55) !important;
+  background: rgba(10, 132, 255, 0.045) !important;
+}
+html:not(.pt-floating) body.pt-md2pdf .upload-icon { width: 30px !important; height: 30px !important; margin-bottom: 4px !important; opacity: .85 !important; }
+html:not(.pt-floating) body.pt-md2pdf .upload-text { font-size: 14px !important; font-weight: 600 !important; color: var(--w-ink) !important; }
+html:not(.pt-floating) body.pt-md2pdf .upload-hint { font-size: 12px !important; color: var(--w-ink-3) !important; }
+html:not(.pt-floating) body.pt-md2pdf .main-content {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+  gap: 14px !important;
+  flex: 1 !important;
+  min-height: 480px !important;
+  align-items: stretch !important;
+}
+html:not(.pt-floating) body.pt-md2pdf .main-content > .panel {
+  display: flex !important;
+  flex-direction: column !important;
+  min-height: 480px !important;
+  height: 100% !important;
+  padding: 0 !important;
+  background: var(--w-surface) !important;
+  border: 1px solid var(--w-line) !important;
+  border-radius: 18px !important;
+  box-shadow: var(--w-shadow-card) !important;
+  overflow: hidden !important;
+}
+html:not(.pt-floating) body.pt-md2pdf .panel-header {
+  display: flex !important;
+  align-items: center !important;
+  height: 48px !important;
+  padding: 0 18px !important;
+  border-bottom: 1px solid var(--w-line) !important;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  color: var(--w-ink) !important;
+  margin: 0 !important;
+}
+html:not(.pt-floating) body.pt-md2pdf .editor-area {
+  flex: 1 !important;
+  padding: 14px !important;
+  display: flex !important;
+}
+html:not(.pt-floating) body.pt-md2pdf .editor-area textarea,
+html:not(.pt-floating) body.pt-md2pdf #markdownInput {
+  flex: 1 !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 380px !important;
+  padding: 16px 18px !important;
+  background: var(--w-field) !important;
+  border-radius: 12px !important;
+  font-family: var(--ab-mono) !important;
+  font-size: 13px !important;
+  line-height: 1.7 !important;
+  resize: none !important;
+}
+html:not(.pt-floating) body.pt-md2pdf .preview-area {
+  flex: 1 !important;
+  min-height: 380px !important;
+  margin: 14px !important;
+  padding: 28px 30px !important;
+  border-radius: 8px !important;
+  background: #ffffff !important;
+  color: #1d1d1f !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2), 0 12px 30px rgba(0, 0, 0, 0.28) !important;
+  overflow-y: auto !important;
+  position: relative !important;
+}
+html:not(.pt-floating) body.pt-md2pdf .preview-area :is(h1, h2, h3, h4, p, li, table, code, blockquote, th, td, strong) {
+  color: #1d1d1f !important;
+}
+html:not(.pt-floating) body.pt-md2pdf .preview-area h1 { font-size: 24px !important; border-bottom: 1px solid #e5e5ea !important; padding-bottom: 8px !important; }
+html:not(.pt-floating) body.pt-md2pdf .preview-area h2 { font-size: 19px !important; }
+html:not(.pt-floating) body.pt-md2pdf .preview-area h3 { font-size: 16px !important; }
+html:not(.pt-floating) body.pt-md2pdf .preview-area p,
+html:not(.pt-floating) body.pt-md2pdf .preview-area li { font-size: 13.5px !important; line-height: 1.75 !important; color: #2c2c2e !important; }
+html:not(.pt-floating) body.pt-md2pdf .preview-area pre { background: #f2f2f7 !important; color: #1d1d1f !important; border-radius: 8px !important; padding: 12px 14px !important; }
+html:not(.pt-floating) body.pt-md2pdf .preview-area code { background: #f2f2f7 !important; color: #c7254e !important; }
+html:not(.pt-floating) body.pt-md2pdf .watermark-preview {
+  color: rgba(29, 29, 31, 0.1) !important;
+  pointer-events: none !important;
+}
+html:not(.pt-floating) body.pt-md2pdf .actions {
+  position: sticky !important;
+  bottom: 16px !important;
+  z-index: 40 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  align-self: center !important;
+  padding: 8px !important;
+  margin: 2px 0 0 !important;
+  background: rgba(28, 28, 31, 0.82) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(170%) !important;
+  backdrop-filter: blur(26px) saturate(170%) !important;
+  border: 1px solid var(--ab-glass-border) !important;
+  border-radius: 16px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 16px 42px rgba(0, 0, 0, 0.42) !important;
+}
+html:not(.pt-floating) body.pt-md2pdf .actions .btn {
+  height: 36px !important;
+  padding: 0 16px !important;
+  margin: 0 !important;
+  border-radius: 10px !important;
+  font-size: 12.5px !important;
+  white-space: nowrap !important;
+}
+html:not(.pt-floating) body.pt-md2pdf .footer {
+  color: var(--w-ink-3) !important;
+  font-size: 12px !important;
+  text-align: center !important;
+  padding: 0 0 6px !important;
+}
+
+/* --------------------------------------------------------------------------
+   5. 发布检查清单 /release-checklist
+   -------------------------------------------------------------------------- */
+html:not(.pt-floating) body.pt-release-checklist > .container {
+  max-width: 1060px !important;
+  padding: 28px 24px 76px !important;
+}
+html:not(.pt-floating) body.pt-release-checklist .version-input {
+  padding: 10px 12px 10px 16px !important;
+  background: var(--w-surface) !important;
+  border: 1px solid var(--w-line) !important;
+  border-radius: 14px !important;
+  gap: 10px !important;
+  margin-bottom: 16px !important;
+  box-shadow: var(--w-shadow-card) !important;
+}
+html:not(.pt-floating) body.pt-release-checklist .version-input label {
+  font-size: 12.5px !important;
+  color: var(--w-ink-2) !important;
+  white-space: nowrap !important;
+}
+html:not(.pt-floating) body.pt-release-checklist .version-input input {
+  height: 36px !important;
+  background: var(--w-field) !important;
+  border-radius: 9px !important;
+  font-size: 13.5px !important;
+}
+html:not(.pt-floating) body.pt-release-checklist .version-input .btn {
+  height: 36px !important;
+  padding: 0 14px !important;
+  white-space: nowrap !important;
+}
+html:not(.pt-floating) body.pt-release-checklist .progress-bar {
+  padding: 19px 22px !important;
+  margin-bottom: 14px !important;
+  border-radius: 16px !important;
+}
+html:not(.pt-floating) body.pt-release-checklist .progress-text {
+  font-size: 13px !important;
+  color: var(--w-ink-2) !important;
+}
+html:not(.pt-floating) body.pt-release-checklist .progress-percent {
+  font-size: 28px !important;
+  font-variant-numeric: tabular-nums !important;
+}
+html:not(.pt-floating) body.pt-release-checklist .progress-track {
+  height: 7px !important;
+  background: rgba(255, 255, 255, 0.08) !important;
+}
+html:not(.pt-floating) body.pt-release-checklist .progress-fill {
+  background: linear-gradient(90deg, #0a84ff, #4fb2ff) !important;
+}
+html:not(.pt-floating) body.pt-release-checklist .stage-tabs {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 3px !important;
+  padding: 3px !important;
+  background: rgba(118, 118, 128, 0.2) !important;
+  border-radius: 12px !important;
+  border: 1px solid var(--w-line) !important;
+  margin-bottom: 14px !important;
+  overflow: visible !important;
+}
+html:not(.pt-floating) body.pt-release-checklist .stage-tab {
+  justify-content: center !important;
+  height: 36px !important;
+  padding: 0 8px !important;
+  border-radius: 9px !important;
+  font-size: 12.5px !important;
+  overflow: hidden !important;
+  white-space: nowrap !important;
+  text-overflow: ellipsis !important;
+}
+html:not(.pt-floating) body.pt-release-checklist .stage-tab.active {
+  background: #48484c !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
+}
+html:not(.pt-floating) body.pt-release-checklist .stage-tab .stage-count {
+  background: rgba(255, 255, 255, 0.09) !important;
+  color: var(--w-ink-2) !important;
+  font-size: 11px !important;
+  padding: 1px 6px !important;
+}
+html:not(.pt-floating) body.pt-release-checklist .stage-tab.active .stage-count {
+  background: rgba(10, 132, 255, 0.32) !important;
+  color: #c7e3ff !important;
+}
+html:not(.pt-floating) body.pt-release-checklist .checklist {
+  padding: 20px 22px !important;
+  border-radius: 18px !important;
+  margin-bottom: 14px !important;
+}
+html:not(.pt-floating) body.pt-release-checklist .checklist-title {
+  font-size: 16px !important;
+  padding-bottom: 14px !important;
+  margin-bottom: 4px !important;
+}
+html:not(.pt-floating) body.pt-release-checklist .check-item {
+  padding: 13px 10px !important;
+  gap: 13px !important;
+  align-items: flex-start !important;
+  border-radius: 10px !important;
+}
+html:not(.pt-floating) body.pt-release-checklist .check-item:hover {
+  background: rgba(255, 255, 255, 0.035) !important;
+}
+html:not(.pt-floating) body.pt-release-checklist .check-item input[type="checkbox"] {
+  width: 19px !important;
+  height: 19px !important;
+  accent-color: #0a84ff !important;
+  margin-top: 1px !important;
+}
+html:not(.pt-floating) body.pt-release-checklist .check-item-title {
+  font-size: 14px !important;
+  font-weight: 500 !important;
+}
+html:not(.pt-floating) body.pt-release-checklist .check-item-desc {
+  font-size: 12.5px !important;
+  color: var(--w-ink-3) !important;
+  margin-top: 3px !important;
+}
+html:not(.pt-floating) body.pt-release-checklist .actions {
+  position: sticky !important;
+  bottom: 16px !important;
+  z-index: 30 !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  width: fit-content !important;
+  margin: 18px auto 0 !important;
+  padding: 7px !important;
+  background: rgba(28, 28, 31, 0.82) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(170%) !important;
+  backdrop-filter: blur(26px) saturate(170%) !important;
+  border: 1px solid var(--ab-glass-border) !important;
+  border-radius: 15px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 14px 36px rgba(0, 0, 0, 0.4) !important;
+}
+html:not(.pt-floating) body.pt-release-checklist .actions .btn {
+  height: 36px !important;
+  padding: 0 16px !important;
+  margin: 0 !important;
+  border-radius: 9px !important;
+  font-size: 12.5px !important;
+}
+
+/* --------------------------------------------------------------------------
+   6. 定时任务 /scheduler
+   -------------------------------------------------------------------------- */
+html:not(.pt-floating) body.pt-scheduler .sched {
+  max-width: 1220px !important;
+  padding: 28px 24px 80px !important;
+}
+html:not(.pt-floating) body.pt-scheduler .page-head {
+  display: flex !important;
+  align-items: flex-start !important;
+  justify-content: space-between !important;
+  gap: 20px !important;
+  margin-bottom: 20px !important;
+}
+html:not(.pt-floating) body.pt-scheduler .page-head h1 { font-size: 32px !important; }
+html:not(.pt-floating) body.pt-scheduler .head-actions {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex-wrap: wrap !important;
+}
+html:not(.pt-floating) body.pt-scheduler .metrics {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 12px !important;
+  border: 0 !important;
+  margin: 0 0 18px !important;
+  padding: 0 !important;
+  background: transparent !important;
+}
+html:not(.pt-floating) body.pt-scheduler .metric {
+  background: var(--w-surface) !important;
+  border: 1px solid var(--w-line) !important;
+  border-radius: 16px !important;
+  padding: 16px 18px !important;
+  box-shadow: var(--w-shadow-card) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+}
+html:not(.pt-floating) body.pt-scheduler .metric .k {
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  color: var(--w-ink-3) !important;
+  margin: 0 !important;
+}
+html:not(.pt-floating) body.pt-scheduler .metric .v {
+  font-size: 30px !important;
+  line-height: 1.1 !important;
+  color: var(--w-ink) !important;
+  margin: 0 !important;
+}
+html:not(.pt-floating) body.pt-scheduler .views {
+  display: inline-flex !important;
+  gap: 3px !important;
+  padding: 3px !important;
+  background: rgba(118, 118, 128, 0.2) !important;
+  border: 1px solid var(--w-line) !important;
+  border-radius: 12px !important;
+  margin: 0 0 14px !important;
+}
+html:not(.pt-floating) body.pt-scheduler .view-tab {
+  height: 32px !important;
+  padding: 0 14px !important;
+  border-radius: 9px !important;
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--w-ink-2) !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+}
+html:not(.pt-floating) body.pt-scheduler .view-tab.on,
+html:not(.pt-floating) body.pt-scheduler .view-tab.active {
+  background: #48484c !important;
+  color: #fff !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35) !important;
+}
+html:not(.pt-floating) body.pt-scheduler .panel {
+  margin-top: 0 !important;
+  border-radius: 18px !important;
+  background: var(--w-surface) !important;
+  border: 1px solid var(--w-line) !important;
+  box-shadow: var(--w-shadow-card) !important;
+}
+html:not(.pt-floating) body.pt-scheduler .empty {
+  padding: 48px 20px !important;
+  color: var(--w-ink-3) !important;
+  text-align: center !important;
+}
+html:not(.pt-floating) body.pt-scheduler .empty .btn,
+html:not(.pt-floating) body.pt-scheduler .empty button {
+  margin-top: 12px !important;
+}
+html:not(.pt-floating) body.pt-scheduler .drawer {
+  background: rgba(28, 28, 32, 0.96) !important;
+  border-left: 1px solid var(--w-line-strong) !important;
+  box-shadow: -24px 0 60px rgba(0, 0, 0, 0.5) !important;
+}
+html:not(.pt-floating) body.pt-scheduler .drawer-head {
+  padding: 18px 20px !important;
+  border-bottom: 1px solid var(--w-line) !important;
+}
+html:not(.pt-floating) body.pt-scheduler .drawer-body { padding: 18px 20px !important; }
+html:not(.pt-floating) body.pt-scheduler .field label,
+html:not(.pt-floating) body.pt-scheduler .section-label {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: var(--w-ink-2) !important;
+}
+
+/* --------------------------------------------------------------------------
+   7. 数据源 /data-sources
+   -------------------------------------------------------------------------- */
+html:not(.pt-floating) body.pt-data-sources { --card: var(--w-surface); --line: var(--w-line); }
+html:not(.pt-floating) body.pt-data-sources .ds-page {
+  max-width: 1360px !important;
+  margin: 0 auto !important;
+  padding: 28px 24px 72px !important;
+}
+html:not(.pt-floating) body.pt-data-sources .ds-head {
+  display: flex !important;
+  align-items: flex-end !important;
+  justify-content: space-between !important;
+  gap: 20px !important;
+  margin-bottom: 18px !important;
+}
+html:not(.pt-floating) body.pt-data-sources .ds-head h1 {
+  font-size: 32px !important;
+  letter-spacing: -0.032em !important;
+  margin: 0 0 6px !important;
+}
+html:not(.pt-floating) body.pt-data-sources .ds-lede { margin: 0 !important; max-width: 720px !important; }
+html:not(.pt-floating) body.pt-data-sources .ds-head-acts { display: flex !important; gap: 8px !important; flex-shrink: 0 !important; }
+html:not(.pt-floating) body.pt-data-sources .ds-flow {
+  padding: 18px 20px !important;
+  background: linear-gradient(120deg, rgba(10, 132, 255, 0.08), rgba(28, 28, 31, 0.5) 42%, var(--w-surface)) !important;
+  border: 1px solid var(--w-line) !important;
+  border-radius: 18px !important;
+  box-shadow: var(--w-shadow-card) !important;
+  margin-bottom: 16px !important;
+  overflow: hidden !important;
+}
+html:not(.pt-floating) body.pt-data-sources .ds-flow-head {
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  margin-bottom: 12px !important;
+}
+html:not(.pt-floating) body.pt-data-sources .ds-flow-body {
+  display: flex !important;
+  align-items: center !important;
+  gap: 24px !important;
+}
+html:not(.pt-floating) body.pt-data-sources .ds-stations {
+  display: flex !important;
+  align-items: center !important;
+  gap: 14px !important;
+  flex: 1 !important;
+}
+html:not(.pt-floating) body.pt-data-sources .ds-station {
+  padding: 0 !important;
+  min-width: 120px !important;
+}
+html:not(.pt-floating) body.pt-data-sources .ds-station b,
+html:not(.pt-floating) body.pt-data-sources .ds-station strong,
+html:not(.pt-floating) body.pt-data-sources .ds-station .n {
+  font-size: 28px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.03em !important;
+  font-variant-numeric: tabular-nums !important;
+  color: var(--w-ink) !important;
+}
+html:not(.pt-floating) body.pt-data-sources .ds-grid {
+  display: grid !important;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr) !important;
+  grid-auto-flow: row !important;
+  gap: 16px !important;
+  align-items: start !important;
+}
+html:not(.pt-floating) body.pt-data-sources .ds-block {
+  grid-column: auto !important;
+  grid-row: auto !important;
+  min-width: 0 !important;
+  background: var(--w-surface) !important;
+  border: 1px solid var(--w-line) !important;
+  border-radius: 18px !important;
+  padding: 18px 20px !important;
+  overflow: visible !important;
+  box-shadow: var(--w-shadow-card) !important;
+}
+html:not(.pt-floating) body.pt-data-sources .ds-sec-head {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  margin: 0 0 14px !important;
+  overflow: visible !important;
+}
+html:not(.pt-floating) body.pt-data-sources .ds-sec-head h2 {
+  font-size: 16px !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.015em !important;
+  margin: 0 !important;
+  white-space: nowrap !important;
+}
+html:not(.pt-floating) body.pt-data-sources .ds-hint {
+  font-size: 12px !important;
+  color: var(--w-ink-3) !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  min-width: 0 !important;
+}
+html:not(.pt-floating) body.pt-data-sources .ds-panel {
+  background: var(--w-field) !important;
+  border: 1px solid var(--w-line) !important;
+  border-radius: 14px !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+html:not(.pt-floating) body.pt-data-sources .ds-panel > * { padding-left: 14px !important; padding-right: 14px !important; }
+html:not(.pt-floating) body.pt-data-sources :is(.ds-btn, .ds-block button, .ds-panel button) {
+  min-height: 30px !important;
+  border-radius: 8px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  padding: 0 10px !important;
+}
+html:not(.pt-floating) body.pt-data-sources :is(.ds-del, .ds-danger, button[onclick*="del"], button[onclick*="删除"]) {
+  background: rgba(255, 69, 58, 0.1) !important;
+  color: #ff837c !important;
+  border: 1px solid rgba(255, 69, 58, 0.22) !important;
+}
+html:not(.pt-floating) body.pt-data-sources :is(.ds-del, .ds-danger, button[onclick*="del"], button[onclick*="删除"]):hover {
+  background: rgba(255, 69, 58, 0.18) !important;
+}
+
+/* --------------------------------------------------------------------------
+   8. 研发健康度看板 /dashboard
+   -------------------------------------------------------------------------- */
+html:not(.pt-floating) body.pt-dashboard .page-wrap {
+  max-width: 1280px !important;
+  margin: 0 auto !important;
+  padding: 28px 24px 72px !important;
+}
+html:not(.pt-floating) body.pt-dashboard .page-header {
+  display: flex !important;
+  align-items: flex-end !important;
+  justify-content: space-between !important;
+  gap: 18px !important;
+  margin-bottom: 20px !important;
+}
+html:not(.pt-floating) body.pt-dashboard .page-header h1 {
+  font-size: 32px !important;
+  letter-spacing: -0.032em !important;
+}
+html:not(.pt-floating) body.pt-dashboard .grid { gap: 16px !important; }
+html:not(.pt-floating) body.pt-dashboard .grid > * {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.022), transparent 130px), var(--w-surface) !important;
+  border: 1px solid var(--w-line) !important;
+  border-radius: 18px !important;
+  box-shadow: var(--w-shadow-card) !important;
+}
+html:not(.pt-floating) body.pt-dashboard .grid h2,
+html:not(.pt-floating) body.pt-dashboard .grid h3 { font-size: 15px !important; font-weight: 600 !important; }
+html:not(.pt-floating) body.pt-dashboard .grid .card,
+html:not(.pt-floating) body.pt-dashboard .grid .tool-card,
+html:not(.pt-floating) body.pt-dashboard .grid > .grid > div {
+  background: rgba(255, 255, 255, 0.025) !important;
+  border-color: var(--w-line) !important;
+}
+
+/* --------------------------------------------------------------------------
+   9. 项目状态助手 /project-assistant
+   -------------------------------------------------------------------------- */
+html:not(.pt-floating) body.pt-project-assistant .pa-new-layout {
+  max-width: 1420px !important;
+  margin: 0 auto !important;
+  padding: 20px 22px 80px !important;
+  gap: 20px !important;
+}
+html:not(.pt-floating) body.pt-project-assistant :is(.pa-side, .pa-sidebar) {
+  background: rgba(24, 24, 27, 0.78) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(160%) !important;
+  backdrop-filter: blur(26px) saturate(160%) !important;
+  border: 1px solid var(--ab-glass-border) !important;
+  border-radius: 18px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 18px 46px rgba(0, 0, 0, 0.24) !important;
+}
+html:not(.pt-floating) body.pt-project-assistant :is(.pa-card, .pa-panel, .pa-risk-card, .pa-summary-card) {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.022), transparent 120px), var(--w-surface) !important;
+  border: 1px solid var(--w-line) !important;
+  border-radius: 18px !important;
+  box-shadow: var(--w-shadow-card) !important;
+}
+html:not(.pt-floating) body.pt-project-assistant .pa-chat-fab {
+  background: rgba(28, 28, 32, 0.86) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(160%) !important;
+  backdrop-filter: blur(22px) saturate(160%) !important;
+  border: 1px solid var(--ab-glass-border) !important;
+  border-radius: 999px !important;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.07) !important;
+  color: var(--w-ink) !important;
+  padding: 0 18px !important;
+  height: 42px !important;
+}
+
+/* --------------------------------------------------------------------------
+   10. AI 对话工作区：/knowledge-base /ai-agent /agent
+   -------------------------------------------------------------------------- */
+html:not(.pt-floating) body:is(.pt-knowledge-base, .pt-agent-chat, .pt-agent) .sb,
+html:not(.pt-floating) body:is(.pt-knowledge-base, .pt-agent-chat, .pt-agent) .sidebar,
+html:not(.pt-floating) body:is(.pt-knowledge-base, .pt-agent-chat, .pt-agent) .app-sidebar {
+  background: rgba(24, 24, 27, 0.8) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(165%) !important;
+  backdrop-filter: blur(28px) saturate(165%) !important;
+  border-color: var(--ab-glass-border) !important;
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.03) !important;
+}
+html:not(.pt-floating) body.pt-knowledge-base .kb-main {
+  max-width: 1120px !important;
+  width: 100% !important;
+  margin: 0 auto !important;
+  padding: 24px 28px 60px !important;
+}
+html:not(.pt-floating) body.pt-knowledge-base .kb-messages,
+html:not(.pt-floating) body.pt-knowledge-base .kb-chat {
+  max-width: 860px !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  gap: 18px !important;
+}
+html:not(.pt-floating) body.pt-knowledge-base .kb-input-area,
+html:not(.pt-floating) body.pt-knowledge-base .kb-composer {
+  max-width: 880px !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+  background: rgba(28, 28, 32, 0.84) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(170%) !important;
+  backdrop-filter: blur(28px) saturate(170%) !important;
+  border: 1px solid var(--ab-glass-border) !important;
+  border-radius: 20px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 18px 44px rgba(0, 0, 0, 0.4) !important;
+  padding: 12px 14px !important;
+}
+html:not(.pt-floating) body.pt-agent-chat .app-container { max-width: 1440px !important; margin: 0 auto !important; }
+html:not(.pt-floating) body.pt-agent-chat .sidebar { width: 248px !important; }
+html:not(.pt-floating) body.pt-agent-chat .main-content { background: transparent !important; }
+html:not(.pt-floating) body.pt-agent-chat .chat-messages { max-width: 900px !important; margin: 0 auto !important; }
+html:not(.pt-floating) body.pt-agent-chat .input-area,
+html:not(.pt-floating) body.pt-agent-chat .composer {
+  max-width: 900px !important;
+  margin: 0 auto 14px !important;
+  background: rgba(28, 28, 32, 0.84) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(170%) !important;
+  backdrop-filter: blur(28px) saturate(170%) !important;
+  border: 1px solid var(--ab-glass-border) !important;
+  border-radius: 20px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 18px 44px rgba(0, 0, 0, 0.4) !important;
+}
+html:not(.pt-floating) body.pt-agent .agent-container,
+html:not(.pt-floating) body.pt-agent > .wrap,
+html:not(.pt-floating) body.pt-agent .container {
+  max-width: 1120px !important;
+  margin: 0 auto !important;
+  padding: 26px 24px 72px !important;
+}
+html:not(.pt-floating) body.pt-agent h1 {
+  font-size: 34px !important;
+  letter-spacing: -0.035em !important;
+  margin-bottom: 8px !important;
+}
+html:not(.pt-floating) body.pt-agent .input-card,
+html:not(.pt-floating) body.pt-agent .composer-card {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent 120px), var(--w-surface) !important;
+  border: 1px solid var(--w-line) !important;
+  border-radius: 18px !important;
+  box-shadow: var(--w-shadow-card) !important;
+  padding: 18px 20px !important;
+  max-width: 940px !important;
+  margin: 0 auto 26px !important;
+}
+html:not(.pt-floating) body.pt-agent .tool-card,
+html:not(.pt-floating) body.pt-agent .capability-card {
+  background: var(--w-surface) !important;
+  border: 1px solid var(--w-line) !important;
+  border-radius: 16px !important;
+  padding: 16px 18px !important;
+  box-shadow: var(--w-shadow-card) !important;
+  transition: transform 140ms var(--ab-ease), border-color 140ms var(--ab-ease) !important;
+}
+html:not(.pt-floating) body.pt-agent .tool-card:hover,
+html:not(.pt-floating) body.pt-agent .capability-card:hover {
+  transform: translateY(-1px) !important;
+  border-color: var(--w-line-strong) !important;
+}
+
+/* --------------------------------------------------------------------------
+   11. 多项目工作区族：CR 催办 / EBL / MTTF / 多项目 / 项目工作区 / 今日总控台
+   -------------------------------------------------------------------------- */
+html:not(.pt-floating) body:is(.pt-cr-reminder, .pt-ebl, .pt-multi-monitor, .pt-project-workspace) :is(.crr-page, .ebl-page, .mmp-page, .pw-page) {
+  max-width: 1360px !important;
+  margin: 0 auto !important;
+  padding: 26px 24px 76px !important;
+}
+html:not(.pt-floating) body:is(.pt-cr-reminder, .pt-ebl, .pt-multi-monitor, .pt-project-workspace) :is(.crr-kpis > *, .ebl-kpis > *, .mmp-kpis > *, .pw-grid > *) {
+  background: var(--w-surface) !important;
+  border: 1px solid var(--w-line) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--w-shadow-card) !important;
+}
+html:not(.pt-floating) body:is(.pt-cr-reminder, .pt-ebl, .pt-multi-monitor, .pt-project-workspace) :is(.crr-card, .ebl-card, .mmp-board, .mmp-ebl, .mmp-compare, .mmp-plans, .mmp-detail, .pw-card) {
+  background: var(--w-surface) !important;
+  border: 1px solid var(--w-line) !important;
+  border-radius: 18px !important;
+  box-shadow: var(--w-shadow-card) !important;
+}
+html:not(.pt-floating) body:is(.pt-cr-reminder, .pt-ebl, .pt-multi-monitor, .pt-project-workspace) :is(.crr-head h1, .ebl-head h1, .mmp-head h1, .pw-head h1) {
+  font-size: 30px !important;
+  letter-spacing: -0.03em !important;
+}
+html:not(.pt-floating) body.pt-mttf-dashboard > .container {
+  max-width: 1180px !important;
+  margin: 0 auto !important;
+  padding: 26px 24px 72px !important;
+}
+html:not(.pt-floating) body.pt-mttf-dashboard .empty-state {
+  padding: 44px 24px !important;
+  background: var(--w-surface) !important;
+  border: 1px dashed var(--w-line-strong) !important;
+  border-radius: 18px !important;
+}
+
+/* 以 .wrap 为容器的效率页（今日总控台 / 行动项 / 风险雷达 / 收件箱简报 / 里程碑等） */
+html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) > .wrap {
+  max-width: 1240px !important;
+  margin: 0 auto !important;
+  padding: 26px 24px 76px !important;
+}
+html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) > .wrap :is(.card, .panel, .section, .item, .row-card) {
+  background: var(--w-surface) !important;
+  border: 1px solid var(--w-line) !important;
+  border-radius: 16px !important;
+  box-shadow: var(--w-shadow-card) !important;
+}
+
+/* --------------------------------------------------------------------------
+   12. 上传分析 / 图表 / 工具类二级页统一
+   -------------------------------------------------------------------------- */
+html:not(.pt-floating) body:is(.pt-cr-analysis, .pt-bug-trend, .pt-log-analyzer, .pt-excel-analysis, .pt-excel-weekly, .pt-label-filter, .pt-hld-generator, .pt-data-viz, .pt-mttf-dashboard, .pt-meeting-minutes, .pt-daily-standup, .pt-weekly-report, .pt-translator, .pt-md2pdf) > .container,
+html:not(.pt-floating) body:is(.pt-daily-standup, .pt-weekly-report) > .page {
+  max-width: 1200px !important;
+  margin: 0 auto !important;
+  padding: 26px 24px 72px !important;
+}
+html:not(.pt-floating) body:is(.pt-cr-analysis, .pt-bug-trend, .pt-log-analyzer, .pt-excel-analysis, .pt-excel-weekly, .pt-label-filter, .pt-hld-generator, .pt-data-viz, .pt-mttf-dashboard) .upload-zone,
+html:not(.pt-floating) body:is(.pt-cr-analysis, .pt-bug-trend, .pt-log-analyzer, .pt-excel-analysis, .pt-excel-weekly, .pt-label-filter, .pt-hld-generator, .pt-data-viz, .pt-mttf-dashboard) .upload-area {
+  background: rgba(255, 255, 255, 0.018) !important;
+  border: 1px dashed rgba(255, 255, 255, 0.16) !important;
+  border-radius: 18px !important;
+  transition: border-color 150ms var(--ab-ease), background-color 150ms var(--ab-ease) !important;
+}
+html:not(.pt-floating) body:is(.pt-cr-analysis, .pt-bug-trend, .pt-log-analyzer, .pt-excel-analysis, .pt-excel-weekly, .pt-label-filter, .pt-hld-generator, .pt-data-viz, .pt-mttf-dashboard) .upload-zone:hover,
+html:not(.pt-floating) body:is(.pt-cr-analysis, .pt-bug-trend, .pt-log-analyzer, .pt-excel-analysis, .pt-excel-weekly, .pt-label-filter, .pt-hld-generator, .pt-data-viz, .pt-mttf-dashboard) .upload-area:hover {
+  border-color: rgba(10, 132, 255, 0.55) !important;
+  background: rgba(10, 132, 255, 0.04) !important;
+}
+html:not(.pt-floating) body:is(.pt-daily-standup, .pt-weekly-report) .panel,
+html:not(.pt-floating) body:is(.pt-daily-standup, .pt-weekly-report) .card {
+  background: var(--w-surface) !important;
+  border: 1px solid var(--w-line) !important;
+  border-radius: 18px !important;
+  box-shadow: var(--w-shadow-card) !important;
+}
+
+/* 插件 / 团队 / 管理页统一卡片 */
+html:not(.pt-floating) body:is(.pt-plugins, .pt-teams, .pt-team-detail, .pt-admin-users, .pt-admin-performance, .pt-workflow-editor, .pt-workspaces, .pt-my-activity) :is(.card, .panel, .team-card, .plugin-card, .stat-card) {
+  background: var(--w-surface) !important;
+  border: 1px solid var(--w-line) !important;
+  border-radius: 18px !important;
+  box-shadow: var(--w-shadow-card) !important;
+}
+
+/* 登录 / 隐私 / 分享页：保持居中与可读行宽 */
+html:not(.pt-floating) body.pt-login :is(.login-card, .card) {
+  background: rgba(24, 24, 27, 0.86) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(170%) !important;
+  backdrop-filter: blur(30px) saturate(170%) !important;
+  border: 1px solid var(--ab-glass-border) !important;
+  border-radius: 20px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 26px 70px rgba(0, 0, 0, 0.5) !important;
+}
+html:not(.pt-floating) body.pt-privacy :is(.content, .privacy-content, .wrap) {
+  max-width: 860px !important;
+  margin: 0 auto !important;
+}
+html:not(.pt-floating) body.pt-privacy :is(p, li) {
+  line-height: 1.85 !important;
+  color: var(--w-ink-2) !important;
+}
+
+/* --------------------------------------------------------------------------
+   13. Overlays, modals, toasts (secondary surfaces stay quiet)
+   -------------------------------------------------------------------------- */
+html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) :is(.modal-content, .modal-card, .confirm-modal, .ds-modal, .crr-modal-card, .ebl-modal-card, .mmp-modal-panel, .pa-chat-modal, .ai-modal) {
+  background: rgba(28, 28, 32, 0.96) !important;
+  border: 1px solid var(--w-line-strong) !important;
+  border-radius: 18px !important;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+}
+html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) :is(.toast, .toasts) {
+  border-radius: 999px !important;
+}
+
+/* --------------------------------------------------------------------------
+   14. Responsive: compact widths
+   -------------------------------------------------------------------------- */
+@media (max-width: 900px) {
+  html:not(.pt-floating) body.pt-email-assistant > .container { grid-template-columns: 1fr !important; padding: 16px 14px 60px !important; }
+  html:not(.pt-floating) body.pt-translator .translator-panels { grid-template-columns: 1fr !important; }
+  html:not(.pt-floating) body.pt-translator .panel { min-height: 320px !important; }
+  html:not(.pt-floating) body.pt-meeting-minutes .mode-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  html:not(.pt-floating) body.pt-meeting-minutes .main-grid { grid-template-columns: 1fr !important; }
+  html:not(.pt-floating) body.pt-meeting-minutes .info-grid { grid-template-columns: 1fr !important; }
+  html:not(.pt-floating) body.pt-md2pdf .main-content { grid-template-columns: 1fr !important; }
+  html:not(.pt-floating) body.pt-data-sources .ds-grid { grid-template-columns: 1fr !important; }
+  html:not(.pt-floating) body.pt-data-sources .ds-flow-body { flex-direction: column !important; align-items: flex-start !important; }
+  html:not(.pt-floating) body.pt-data-sources .ds-head { flex-direction: column !important; align-items: flex-start !important; }
+  html:not(.pt-floating) body.pt-scheduler .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  html:not(.pt-floating) body.pt-release-checklist .stage-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  html:not(.pt-floating) body.pt-md2pdf .watermark-settings { height: auto !important; flex-wrap: wrap !important; }
+  html:not(.pt-floating) body.pt-md2pdf .actions { flex-wrap: wrap !important; width: calc(100% - 8px) !important; border-radius: 16px !important; }
+  html:not(.pt-floating) body.pt-md2pdf .actions .btn { flex: 1 1 40% !important; }
+}
+@media (max-width: 560px) {
+  html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) :is(.page-header h1, .page-head h1, .page-title, .ds-head h1, .header h1) { font-size: 26px !important; }
+  html:not(.pt-floating) body.pt-scheduler .metrics { grid-template-columns: 1fr 1fr !important; }
+  html:not(.pt-floating) body.pt-meeting-minutes .mode-tabs { grid-template-columns: 1fr !important; }
+  html:not(.pt-floating) body.pt-release-checklist .stage-tabs { grid-template-columns: 1fr 1fr !important; }
+  html:not(.pt-floating) body.pt-email-assistant .tone-group { grid-template-columns: 1fr !important; }
+  html:not(.pt-floating) body.pt-md2pdf .preview-area { margin: 10px !important; padding: 18px !important; }
+}
+
+/* Respect accessibility preferences */
+@media (prefers-reduced-motion: reduce) {
+  html:not(.pt-floating) body.pt-page * { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  html:not(.pt-floating) body.pt-page :is(.sidebar, .lang-bar, .actions, .watermark-settings, .pa-chat-fab, .input-area, .composer, .kb-input-area) {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background: #1c1c1f !important;
+  }
+}
+@media (prefers-contrast: more) {
+  html:not(.pt-floating) body.pt-page:not(.pt-index):not(.pt-settings):not(.pt-plan-generator):not(.pt-notes) :is(.card, .panel, .form-card, .ds-block, .checklist) { border-color: rgba(255, 255, 255, 0.3) !important; }
+}
+
+
+/* --------------------------------------------------------------------------
+   15. v2.1 follow-up fixes (verified via live screenshots)
+   -------------------------------------------------------------------------- */
+html:not(.pt-floating) body.pt-email-assistant .tone-group .tone-btn {
+  background: transparent !important;
+  border: 0 !important;
+  color: var(--w-ink-2) !important;
+  box-shadow: none !important;
+  min-height: 34px !important;
+}
+html:not(.pt-floating) body.pt-email-assistant .tone-group .tone-btn.active {
+  background: #48484c !important;
+  color: #fff !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
+}
+
+/* AI Agent 对话 (/ai-agent) — remove the double frame, dock composer */
+html:not(.pt-floating) body.pt-agent-chat #app-container,
+html:not(.pt-floating) body.pt-agent-chat .app-container {
+  max-width: 1440px !important;
+  margin: 0 auto !important;
+  padding: 14px 18px 0 !important;
+  gap: 18px !important;
+  height: calc(100vh - 82px) !important;
+  min-height: 0 !important;
+  box-sizing: border-box !important;
+}
+html:not(.pt-floating) body.pt-agent-chat .main-content {
+  display: flex !important;
+  flex-direction: column !important;
+  min-height: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  overflow: hidden !important;
+}
+html:not(.pt-floating) body.pt-agent-chat .chat-header {
+  flex-shrink: 0 !important;
+  padding: 10px 6px 14px !important;
+  background: transparent !important;
+  border: 0 !important;
+}
+html:not(.pt-floating) body.pt-agent-chat #chatMessages,
+html:not(.pt-floating) body.pt-agent-chat .chat-messages {
+  flex: 1 !important;
+  min-height: 0 !important;
+  max-width: 980px !important;
+  width: 100% !important;
+  margin: 0 auto !important;
+  padding: 18px 10px 16px !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  overflow-y: auto !important;
+}
+html:not(.pt-floating) body.pt-agent-chat .chat-messages .message.agent.ag-welcome,
+html:not(.pt-floating) body.pt-agent-chat .chat-messages .ag-welcome .message-bubble {
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  max-width: 100% !important;
+}
+html:not(.pt-floating) body.pt-agent-chat .input-area {
+  flex-shrink: 0 !important;
+  display: flex !important;
+  align-items: flex-end !important;
+  gap: 10px !important;
+  width: min(920px, 100%) !important;
+  max-width: 920px !important;
+  margin: 8px auto 16px !important;
+  padding: 10px 10px 10px 16px !important;
+  background: rgba(28, 28, 32, 0.86) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(170%) !important;
+  backdrop-filter: blur(28px) saturate(170%) !important;
+  border: 1px solid var(--ab-glass-border) !important;
+  border-radius: 20px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.075), 0 18px 46px rgba(0, 0, 0, 0.42) !important;
+  box-sizing: border-box !important;
+}
+html:not(.pt-floating) body.pt-agent-chat .input-wrapper {
+  flex: 1 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  padding: 0 !important;
+  min-width: 0 !important;
+}
+html:not(.pt-floating) body.pt-agent-chat .input-box {
+  width: 100% !important;
+  min-height: 44px !important;
+  max-height: 140px !important;
+  padding: 10px 4px !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  font-size: 14px !important;
+  line-height: 1.55 !important;
+  resize: none !important;
+}
+html:not(.pt-floating) body.pt-agent-chat .input-box:focus {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+html:not(.pt-floating) body.pt-agent-chat .send-btn {
+  width: 38px !important;
+  height: 38px !important;
+  border-radius: 50% !important;
+  flex-shrink: 0 !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  background: #0a78e8 !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 0 6px 16px rgba(9, 116, 223, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+}
+html:not(.pt-floating) body.pt-agent-chat .sidebar {
+  width: 248px !important;
+  min-width: 248px !important;
+  height: 100% !important;
+  overflow-y: auto !important;
+  background: rgba(24, 24, 27, 0.82) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(165%) !important;
+  backdrop-filter: blur(28px) saturate(165%) !important;
+  border: 1px solid var(--ab-glass-border) !important;
+  border-radius: 18px !important;
+  padding: 14px 10px !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.055), 0 18px 46px rgba(0, 0, 0, 0.24) !important;
+  box-sizing: border-box !important;
+}
+html:not(.pt-floating) body.pt-agent-chat .new-chat-btn {
+  height: 38px !important;
+  border-radius: 10px !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  margin-bottom: 12px !important;
+}
+html:not(.pt-floating) body.pt-agent-chat .multi-agent-panel,
+html:not(.pt-floating) body.pt-agent-chat .tools-panel {
+  border-top: 1px solid var(--w-line) !important;
+  padding-top: 12px !important;
+}
+html:not(.pt-floating) body.pt-agent-chat .agent-status-item {
+  padding: 6px 4px !important;
+  border-radius: 9px !important;
+}
+html:not(.pt-floating) body.pt-agent-chat .agent-status-item:hover {
+  background: rgba(255, 255, 255, 0.045) !important;
+}
+html:not(.pt-floating) body.pt-agent-chat .agent-avatar {
+  width: 26px !important;
+  height: 26px !important;
+  border-radius: 8px !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+  font-size: 11px !important;
+}
+html:not(.pt-floating) body.pt-agent-chat .ag-intro {
+  max-width: 860px !important;
+  margin: 0 auto !important;
+}
+
+/* Agent 工作台 (/agent) — calmer hero, precise composer and tool grid */
+html:not(.pt-floating) body.pt-agent > .container {
+  max-width: 1120px !important;
+  margin: 0 auto !important;
+  padding: 24px 24px 76px !important;
+}
+html:not(.pt-floating) body.pt-agent .header {
+  margin: 4px 0 20px !important;
+  text-align: center !important;
+}
+html:not(.pt-floating) body.pt-agent .header h1 {
+  font-size: 34px !important;
+  font-weight: 700 !important;
+  letter-spacing: -0.035em !important;
+  margin: 0 0 8px !important;
+}
+html:not(.pt-floating) body.pt-agent .header p {
+  color: var(--w-ink-2) !important;
+  font-size: 13.5px !important;
+}
+html:not(.pt-floating) body.pt-agent .input-area {
+  max-width: 960px !important;
+  margin: 0 auto 26px !important;
+  padding: 16px 18px !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.028), transparent 120px), var(--w-surface) !important;
+  border: 1px solid var(--w-line) !important;
+  border-radius: 18px !important;
+  box-shadow: var(--w-shadow-card) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 12px !important;
+}
+html:not(.pt-floating) body.pt-agent .input-area textarea {
+  width: 100% !important;
+  min-height: 96px !important;
+  padding: 4px 2px !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  font-size: 14.5px !important;
+  line-height: 1.65 !important;
+  resize: vertical !important;
+}
+html:not(.pt-floating) body.pt-agent .input-area textarea:focus {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+html:not(.pt-floating) body.pt-agent .input-area .actions {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  flex-wrap: wrap !important;
+  padding-top: 12px !important;
+  border-top: 1px solid var(--w-line) !important;
+}
+html:not(.pt-floating) body.pt-agent .examples {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+}
+html:not(.pt-floating) body.pt-agent .example-tag {
+  padding: 5px 10px !important;
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, 0.055) !important;
+  border: 1px solid var(--w-line) !important;
+  color: var(--w-ink-2) !important;
+  font-size: 11.5px !important;
+}
+html:not(.pt-floating) body.pt-agent .example-tag:hover {
+  background: rgba(10, 132, 255, 0.14) !important;
+  border-color: rgba(10, 132, 255, 0.32) !important;
+  color: #bfe0ff !important;
+}
+html:not(.pt-floating) body.pt-agent #runBtn {
+  height: 38px !important;
+  padding: 0 20px !important;
+  border-radius: 10px !important;
+  font-size: 13px !important;
+}
+html:not(.pt-floating) body.pt-agent .tools-section {
+  max-width: 1040px !important;
+  margin: 0 auto !important;
+}
+html:not(.pt-floating) body.pt-agent .section-title {
+  font-size: 16px !important;
+  font-weight: 600 !important;
+}
+html:not(.pt-floating) body.pt-agent .section-subtitle {
+  color: var(--w-ink-3) !important;
+  font-size: 12.5px !important;
+}
+html:not(.pt-floating) body.pt-agent .tools-list {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 12px !important;
+}
+html:not(.pt-floating) body.pt-agent .tool-card {
+  display: flex !important;
+  flex-direction: column !important;
+  min-height: 170px !important;
+  padding: 15px 16px !important;
+  border-radius: 16px !important;
+  background: var(--w-surface) !important;
+  border: 1px solid var(--w-line) !important;
+  box-shadow: var(--w-shadow-card) !important;
+}
+html:not(.pt-floating) body.pt-agent .tool-name {
+  font-family: var(--ab-mono) !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  color: #9ccaff !important;
+  margin-bottom: 8px !important;
+}
+html:not(.pt-floating) body.pt-agent .tool-desc {
+  font-size: 12px !important;
+  line-height: 1.62 !important;
+  color: var(--w-ink-2) !important;
+  flex: 1 !important;
+}
+html:not(.pt-floating) body.pt-agent .tool-meta {
+  margin-top: 10px !important;
+  display: flex !important;
+  gap: 5px !important;
+  flex-wrap: wrap !important;
+}
+@media (max-width: 1000px) {
+  html:not(.pt-floating) body.pt-agent .tools-list { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  html:not(.pt-floating) body.pt-agent-chat #app-container,
+  html:not(.pt-floating) body.pt-agent-chat .app-container { grid-template-columns: 1fr !important; height: auto !important; }
+  html:not(.pt-floating) body.pt-agent-chat .sidebar { width: 100% !important; min-width: 0 !important; height: auto !important; max-height: 210px !important; }
+  html:not(.pt-floating) body.pt-agent-chat #chatMessages { min-height: 420px !important; }
+}
+@media (max-width: 560px) {
+  html:not(.pt-floating) body.pt-agent .tools-list { grid-template-columns: 1fr !important; }
+}
+
+
+/* Data sources: the documents table lives in a 1/2-width column, give it a fitting grid */
+html:not(.pt-floating) body.pt-data-sources .ds-doc-tr {
+  grid-template-columns: minmax(0, 1fr) 74px 52px 40px 74px 84px !important;
+  column-gap: 8px !important;
+  padding-left: 10px !important;
+  padding-right: 10px !important;
+}
+html:not(.pt-floating) body.pt-data-sources .ds-doc-tr > span,
+html:not(.pt-floating) body.pt-data-sources .ds-doc-tr > div {
+  font-size: 12px !important;
+  min-width: 0 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+html:not(.pt-floating) body.pt-data-sources .ds-doc-tr .btn {
+  height: 26px !important;
+  min-height: 26px !important;
+  padding: 0 8px !important;
+  font-size: 11px !important;
+  border-radius: 7px !important;
+}
+
+
+/* Data source buttons follow the system-blue primary style */
+html:not(.pt-floating) body.pt-data-sources .ds-btn-primary {
+  background: #0a78e8 !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: #fff !important;
+  box-shadow: 0 4px 14px rgba(9, 116, 223, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.18) !important;
+}
+html:not(.pt-floating) body.pt-data-sources .ds-btn-primary:hover {
+  background: #1385f5 !important;
+}
+html:not(.pt-floating) body.pt-data-sources .ds-note {
+  color: var(--w-ink-3) !important;
+  font-size: 12px !important;
+  line-height: 1.55 !important;
+}
+
+/* Mobile: /ai-agent sidebar becomes a compact top strip instead of an off-canvas overlay */
+@media (max-width: 760px) {
+  html:not(.pt-floating) body.pt-agent-chat .app-container {
+    display: flex !important;
+    flex-direction: column !important;
+    height: auto !important;
+    min-height: 0 !important;
+    padding: 10px 12px 0 !important;
+    gap: 12px !important;
+    box-sizing: border-box !important;
+  }
+  html:not(.pt-floating) body.pt-agent-chat .sidebar {
+    position: static !important;
+    left: auto !important;
+    top: auto !important;
+    transform: none !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    flex: 0 0 auto !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 10px !important;
+    padding: 10px 12px !important;
+    overflow: hidden !important;
+    border-radius: 16px !important;
+    z-index: auto !important;
+  }
+  html:not(.pt-floating) body.pt-agent-chat .sidebar .history-list,
+  html:not(.pt-floating) body.pt-agent-chat .sidebar .multi-agent-panel,
+  html:not(.pt-floating) body.pt-agent-chat .sidebar .tools-panel {
+    display: none !important;
+  }
+  html:not(.pt-floating) body.pt-agent-chat .sidebar-header {
+    flex: 0 0 auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+  }
+  html:not(.pt-floating) body.pt-agent-chat .sidebar-header .subtitle,
+  html:not(.pt-floating) body.pt-agent-chat .sidebar-header p {
+    display: none !important;
+  }
+  html:not(.pt-floating) body.pt-agent-chat .sidebar-header h1,
+  html:not(.pt-floating) body.pt-agent-chat .sidebar-header h2,
+  html:not(.pt-floating) body.pt-agent-chat .sidebar-header .brand-title {
+    font-size: 14px !important;
+    margin: 0 !important;
+    white-space: nowrap !important;
+  }
+  html:not(.pt-floating) body.pt-agent-chat .new-chat-btn {
+    flex: 1 1 auto !important;
+    width: auto !important;
+    margin: 0 !important;
+    height: 36px !important;
+    white-space: nowrap !important;
+  }
+  html:not(.pt-floating) body.pt-agent-chat .main-content {
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+  }
+  html:not(.pt-floating) body.pt-agent-chat #chatMessages,
+  html:not(.pt-floating) body.pt-agent-chat .chat-messages {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-height: 400px !important;
+    max-height: 62vh !important;
+    height: auto !important;
+    padding: 8px 2px 12px !important;
+  }
+  html:not(.pt-floating) body.pt-agent-chat .input-area {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 8px 0 12px !important;
+  }
+}
+
+
+@media (max-width: 760px) {
+  html:not(.pt-floating) body.pt-agent-chat .input-area {
+    gap: 6px !important;
+    padding: 8px 8px 8px 12px !important;
+  }
+  html:not(.pt-floating) body.pt-agent-chat .input-area .send-btn {
+    width: 36px !important;
+    height: 36px !important;
+  }
+  html:not(.pt-floating) body.pt-agent-chat .input-area .input-actions {
+    font-size: 11px !important;
+    white-space: nowrap !important;
+  }
+  html:not(.pt-floating) body.pt-agent-chat .input-box {
+    font-size: 13px !important;
+    padding: 12px 2px !important;
+  }
+  html:not(.pt-floating) body.pt-agent-chat .input-box::placeholder {
+    font-size: 12px !important;
+  }
+}

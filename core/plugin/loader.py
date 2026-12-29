@@ -36,6 +36,7 @@ def _apply_apple_plugin_shell(html: str) -> str:
         '<meta name="viewport" content="width=device-width, initial-scale=1.0">'
         '<link rel="stylesheet" href="/static/css/apple-design.css">'
         '<link rel="stylesheet" href="/static/css/apple-pages.css">'
+        '<link rel="stylesheet" href="/static/css/page/workspace-apple-v2.css">'
     )
     if '</head>' in html:
         html = html.replace('</head>', head_links + '</head>', 1)
