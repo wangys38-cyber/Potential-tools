@@ -475,8 +475,11 @@ def build_report_email(project_key, report_type=TASK_TYPE_DAILY_REPORT, generate
             import inspect as _inspect
             _kw = {'snap': snap}
             try:
-                if 'include_mail_intel' in _inspect.signature(pa.generate_daily_report).parameters:
+                _params = _inspect.signature(pa.generate_daily_report).parameters
+                if 'include_mail_intel' in _params:
                     _kw['include_mail_intel'] = True
+                if 'email_view' in _params:
+                    _kw['email_view'] = True
             except Exception:
                 pass
             report_md, err = pa.generate_daily_report(project_key, **_kw)
@@ -489,13 +492,21 @@ def build_report_email(project_key, report_type=TASK_TYPE_DAILY_REPORT, generate
         html_email, inline_images = _render_report_email_html(
             report_md, report_type, project_key, label, generated_at)
         type_cn = _REPORT_TYPE_CN[report_type]
+        subject = f"【{type_cn}】{label} - {generated_at.strftime('%Y-%m-%d')}"
+        if report_type == TASK_TYPE_DAILY_REPORT:
+            try:
+                from services import pa_report as _par
+                subject = _par.extract_daily_email_subject(
+                    report_md, label, generated_at.strftime('%Y-%m-%d'))
+            except Exception as _sub_err:
+                logger.debug('日报邮件主题提炼失败：%s', _sub_err)
         return {
             "ok": True,
             "project_key": project_key,
             "project_label": label,
             "report_type": report_type,
             "report_type_cn": type_cn,
-            "subject": f"【{type_cn}】{label} - {generated_at.strftime('%Y-%m-%d')}",
+            "subject": subject,
             "markdown": report_md,
             "html": html_email,
             "inline_images": inline_images,
@@ -1384,7 +1395,14 @@ def _execute_task_once(task):
                     try:
                         if task["type"] == "daily_report":
                             from services import project_assistant as pa
-                            report, err = pa.generate_daily_report(task["project_key"], include_mail_intel=True)
+                            import inspect as _inspect
+                            _kw = {'include_mail_intel': True}
+                            try:
+                                if 'email_view' in _inspect.signature(pa.generate_daily_report).parameters:
+                                    _kw['email_view'] = True
+                            except Exception:
+                                pass
+                            report, err = pa.generate_daily_report(task["project_key"], **_kw)
                             if report:
                                 report_content = report if isinstance(report, str) else str(report)
                         elif task["type"] == "weekly_report":
@@ -1397,6 +1415,13 @@ def _execute_task_once(task):
                 
                 if not report_content:
                     report_content = f"<h2>{report_type}</h2><p>项目: {project_label}</p><p>生成时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}</p>"
+                if task["type"] == "daily_report":
+                    try:
+                        from services import pa_report as _par
+                        subject = _par.extract_daily_email_subject(
+                            report_content, project_label, datetime.now().strftime('%Y-%m-%d'))
+                    except Exception as _sub_err:
+                        logger.debug('日报邮件主题提炼失败：%s', _sub_err)
                 
                 # 报告 Markdown → 邮件 HTML（含折线图内嵌 PNG）：与智能体发日报共用同一口径
                 report_md = report_content

@@ -10,6 +10,7 @@ import re
 import time
 import logging
 import datetime
+import html as _html
 
 from services.pa_snapshot import load_snapshot, _load_module_rows, UPLOAD_DIR
 from services.pa_common import _is_functional_issue, _is_ios_module
@@ -874,17 +875,20 @@ def generate_bug_trend_png(project_key):
 
 
 def generate_daily_report(project_key, reporter="", chart_format="svg", snap=None,
-                          include_mail_intel=False):
+                          include_mail_intel=False, email_view=False):
     """基于项目状态快照生成项目日报，返回 Markdown 正文与错误信息。
 
     拆成「数据准备 _daily_prepare」+「正文渲染 _render_daily」两段，输出与结构契约保持不变。
     include_mail_intel=True 时在 5.x 追加「邮件同步的项目进展」（v13.12.1，正常保存/定时任务开启，
     默认关闭以保持纯快照单测快速、可复现）。
+    email_view=True 时返回给管理层邮件用的 1 分钟决策简报（不改变牛马笔记里的完整日报）。
     """
     ctx, err = _daily_prepare(project_key, reporter, chart_format, snap,
                               include_mail_intel=include_mail_intel)
     if err:
         return None, err
+    if email_view:
+        return _render_daily_email(ctx), None
     md = _render_daily(ctx)
     # v13.8.0：近 7 天计划库节点改期 / 增删作为附录附在日报末尾（不改变既有章节编号）
     try:
@@ -2464,17 +2468,30 @@ def _render_daily(ctx):
             _status = _r["status"] or "pending"
             _name = _r["name"]
             _cat = _r["category"]
+            # 阶段 Gate（CP0/CP1/CP2）统一以计划库 Feature 计划的阶段节点日期为准，
+            # 避免同一封日报里摘要写 12-19、里程碑表写 12-25 两套日期。
+            _r_date = _r["date"]
+            _src = _r["plan"]
+            _pb = _phase_blocks.get(str(_name or "").strip().upper())
+            if _pb and _pb.get("gate") and str(_name or "").strip().upper() in _phase_risk:
+                _r_date = _pb["gate"]
+                _src = _pb.get("plan_name") or _src
+                if _pb.get("signed") and not _pb.get("open"):
+                    _status = "done"
+                elif _r_date < _today_d:
+                    _status = "delayed"
+                else:
+                    _status = "in-progress"
             # 「计划来源」列已经写明是哪份计划，名称里再带一次「Device SW」前缀只是噪声；
             # 只有分类既不在计划名里、也不在节点名里时才补前缀（如 Bring up 的子系统）。
             if (_cat and _cat.lower() not in _name.lower()
-                    and _cat.lower() not in str(_r["plan"] or "").lower()):
+                    and _cat.lower() not in str(_src or "").lower()):
                 _name = f"{_cat} {_name}"
-            _src = _r["plan"]
-            if not _r["date"]:
+            if not _r_date:
                 lines.append(f"| {_cell(_name)} | — | {_zh_status(_status)} | — | "
                              f"{_cell(_src)} | 计划库未填写日期，待排期。 |")
                 continue
-            _days = (_r["date"] - _today_d).days
+            _days = (_r_date - _today_d).days
             if _status in ("done", "completed", "closed"):
                 _days_txt = "已关闭"
                 _reason = "已完成关闭。"
@@ -2487,7 +2504,7 @@ def _render_daily(ctx):
             else:
                 _days_txt = _gate_gap_text(_days)
                 _reason = "未来 Gate。"
-            lines.append(f"| {_cell(_name)} | {_r['date'].isoformat()} | {_zh_status(_status)} | "
+            lines.append(f"| {_cell(_name)} | {_r_date.isoformat()} | {_zh_status(_status)} | "
                          f"{_days_txt} | {_cell(_src)} | {_cell(_reason)} |")
         lines.append("")
         _overdue = [r for r in _ms_rows
@@ -2671,7 +2688,8 @@ def _render_daily(ctx):
                         _note += f"，最近 {_nxt_d.isoformat()} 到期"
                 _ov.append(f"| {_ph} | {_b['total']} | {len(_b['signed'])} | "
                            f"{_gate_d.isoformat() if _gate_d else NA} | "
-                           f"{_last.isoformat() if _last else '—'} | {_state}（{_note}） |")
+                           f"{(_last.isoformat() if (_last and _state == '已完成') else '—')} | "
+                           f"{_state}（{_note}） |")
             if _ov:
                 lines.append("**阶段总览。**")
                 lines.append("")
@@ -3257,6 +3275,328 @@ def _render_daily(ctx):
     return _md
 
 
+
+
+def _daily_exec_asks(ctx):
+    """从日报上下文提炼「真正需要管理层拍板」的请求（最多 1 条）。
+
+    规则：只收「阶段节点逾期未签收」和「健康分低于 60 的范围/日期调整」两类，
+    每条必须带现状数字、具体对象、A/B 选项与建议、回复截止、不回复默认动作、不决影响。
+    负责人是项目经理 / 模块负责人的日常动作不进入这里，避免「需要高管支持」写成泛化口号。
+    """
+    asks = []
+    today_day = ctx.get("_today_day") or datetime.date.today()
+    today_iso = today_day.isoformat() if hasattr(today_day, "isoformat") else str(today_day)[:10]
+    capped = ctx.get("_capped_due")
+    try:
+        deadline = capped(1) if capped else _business_day_after(today_iso, 1)
+    except Exception:
+        deadline = _business_day_after(today_iso, 1)
+
+    phase_risk = ctx.get("_phase_risk") or {}
+    if phase_risk:
+        ph, info = next(iter(phase_risk.items()))
+        b = info.get("block") or {}
+        late = info.get("late") or 0
+        gate = b.get("gate")
+        gate_txt = gate.isoformat() if hasattr(gate, "isoformat") else str(gate or "未配置")
+        open_items = b.get("open") or []
+        total = int(b.get("total") or 0)
+        signed = len(b.get("signed") or [])
+        pct = b.get("pct")
+        overdue_n = len(b.get("overdue") or [])
+        names = []
+        for n in open_items[:3]:
+            nm = str(n.get("name") or "").strip() or "未命名特性"
+            pd = str(n.get("planDate") or n.get("date") or "")[:10]
+            names.append(f"{nm}（计划 {pd}）" if pd else nm)
+        if len(open_items) > 3:
+            names.append(f"等 {len(open_items)} 项")
+        open_txt = "、".join(names) if names else f"{len(open_items)} 项特性"
+        remedy = _business_day_after(today_iso, 5)
+        question = f"{ph} 是否带 {len(open_items)} 项未签收过 Gate？"
+        asks.append({
+            "kind": "phase_gate",
+            "question": question,
+            "facts": (f"{ph} 阶段节点 {gate_txt} 已过 {late} 天，{total} 个特性签收 {signed} 个"
+                      f"（{pct}%）；未签收：{open_txt}；其中 {overdue_n} 项已逾期。"),
+            "option_a": (f"带项过 Gate：{open_txt} 限 {remedy} 前补签，由特性负责人每日更新进展；"
+                         f"后续阶段按计划推进。"),
+            "option_b": f"顺延 {ph} 节点并重排后续阶段，下一 Gate 存在同步顺延风险。",
+            "deadline": deadline,
+            "default": f"未回复默认按 A 执行，每日跟踪 {open_txt} 的签收进展。",
+            "impact": f"{ph} 继续挂起，后续阶段与 SQR 节点整体后移。",
+            "owner": "管理层 / 项目决策人",
+        })
+
+    if not asks and not ctx.get("small_sample"):
+        try:
+            score_val = int(ctx.get("score") or 0)
+        except (TypeError, ValueError):
+            score_val = 0
+        if 0 < score_val < 60:
+            next_gate = ctx.get("_next_gate") or {}
+            gate_name = str(next_gate.get("name") or ctx.get("dev_milestone") or "下一个 Gate")
+            gate_date = str(ctx.get("_gate_date_txt") or "")
+            gate_wd = ctx.get("_gate_wd")
+            gate_pace = ctx.get("_gate_pace")
+            blocker_n = int(ctx.get("blocker_count") or 0)
+            critical_n = int(ctx.get("critical_count") or 0)
+            bc_n = int(ctx.get("bc_count") or 0)
+            unresolved_n = int(ctx.get("unresolved") or 0)
+            fail_n = int(ctx.get("fail_modules") or 0)
+            total_mod = int(ctx.get("total_modules") or 0)
+            pass_rate = ctx.get("pass_rate")
+            health_cn = {"Red": "阻塞", "Yellow": "预警", "Green": "正常"}.get(
+                str(ctx.get("health") or ""), str(ctx.get("health") or ""))
+            facts_parts = [
+                f"健康分 {score_val}/100（{health_cn}）",
+                f"未解决 {unresolved_n} 条，其中 Blocker {blocker_n} / Critical {critical_n} / 未解决 BC {bc_n}",
+                f"{fail_n}/{total_mod} 个模块 FAIL（通过率 {pass_rate}%）",
+            ]
+            if gate_wd and gate_wd > 0:
+                gate_bit = f"距 {gate_name}（{gate_date}）还有 {int(gate_wd)} 个工作日"
+                if gate_pace is not None:
+                    gate_bit += f"，按当前存量需每工作日净关 {gate_pace} 个 Blocker"
+                facts_parts.append(gate_bit)
+            elif gate_date:
+                facts_parts.append(f"{gate_name} 计划 {gate_date}")
+            asks.append({
+                "kind": "scope_date",
+                "question": f"{gate_name} 是否保日期并砍非核心范围？",
+                "facts": "；".join(facts_parts) + "。",
+                "option_a": (f"保 {gate_name} 日期：冻结非核心需求 / 新特性，集中清理 {blocker_n} 个 Blocker；"
+                             f"RRR 视关闭速度再评估是否顺延。"),
+                "option_b": (f"不调范围，追加资源（固件 / 测试加派）；若资源不到位，"
+                             f"{gate_name} 存在阻断、RRR 顺延风险。"),
+                "deadline": deadline,
+                "default": "未回复默认按 A 执行：本周冻结非核心需求，并每日跟踪 Blocker 关闭数。",
+                "impact": f"{gate_name} 准入条件 Blocker=0 无法满足，{gate_name} 阻断、RRR 顺延。",
+                "owner": "管理层 / 项目决策人",
+            })
+
+    return asks[:1]
+
+
+def _fmt_cn_date(value):
+    s = str(value or "").strip()[:10]
+    try:
+        d = datetime.date.fromisoformat(s)
+        wd = "一二三四五六日"[d.weekday()]
+        return f"{s}（周{wd}）"
+    except Exception:
+        return s
+
+
+def _render_daily_email(ctx):
+    """给管理层看的 1 分钟决策简报（邮件专用，不改牛马笔记里的完整日报）。
+
+    固定四块：邮件目的（要不要你决定）→ 需要你决定（最多 1 条）→ 今天只盯这 3 件事 → Gate / 关键数字。
+    详细表格留在牛马笔记完整日报，避免邮件变成密密麻麻的数据墙。
+    """
+    project_name = str(ctx.get("project_name") or ctx.get("project_key") or "")
+    reporter = str(ctx.get("reporter") or _default_reporter())
+    today = str(ctx.get("today") or datetime.date.today().isoformat())[:10]
+    snap_time = str(ctx.get("snap_data_time") or "")
+    judgement = ctx.get("_judgement") or {}
+    risks = judgement.get("risks") or []
+    actions = judgement.get("actions") or []
+    # 邮件版去掉「承诺过期但对应阶段已完成」的陈旧风险（如 CP0 已全部签收，
+    # 承诺仍写逐条确认 CP0 未签收特性），避免高管看到互相矛盾的信息。
+    phase_blocks = ctx.get("_phase_blocks") or {}
+    done_phases = [str(ph) for ph, b in phase_blocks.items()
+                   if b.get("signed") and not b.get("open")]
+    def _stale_phase_risk(_r):
+        if str(_r.get("id") or "") != "commitment" and "承诺" not in str(_r.get("title") or ""):
+            return False
+        _txt = str(_r.get("detail") or "") + " " + str(_r.get("title") or "")
+        return any(re.search(r"(?<![0-9A-Za-z])" + re.escape(ph) + r"(?![0-9A-Za-z])", _txt)
+                   for ph in done_phases)
+    _all_risks = risks
+    risks = [r for r in risks if not _stale_phase_risk(r)]
+    stale_risk_dropped = len(risks) != len(_all_risks)
+    asks = _daily_exec_asks(ctx)
+    esc = _html.escape
+
+    lines = [f"## AIW Daily Executive Report — {project_name}", ""]
+    meta = f"{today} · 汇报人：{reporter}"
+    if snap_time:
+        meta += f" · 数据截至 {snap_time}（T-1 快照）"
+    lines.append(f'<p style="margin:0 0 18px;font-size:12.5px;color:#86868b;">{esc(meta)}</p>')
+    lines.append("")
+
+    if asks:
+        a0 = asks[0]
+        dl = _fmt_cn_date(a0.get("deadline"))
+        purpose_html = (
+            '<div style="background:#fff7ec;border-left:4px solid #ff9500;border-radius:8px;'
+            'padding:14px 18px;margin:0 0 22px;color:#7a4a00;font-size:16px;line-height:1.65;">'
+            f'今天需要你做一个决定：<strong>{esc(a0["question"])}</strong>'
+            f' · 请在 <strong>{esc(dl)}</strong> 前回复 A 或 B。</div>'
+        )
+    else:
+        purpose_html = (
+            '<div style="background:#eefaf0;border-left:4px solid #34c759;border-radius:8px;'
+            'padding:14px 18px;margin:0 0 22px;color:#1c6b2f;font-size:16px;line-height:1.65;">'
+            '今天不需要你做决策，以下内容仅供知会。</div>'
+        )
+    lines.append(purpose_html)
+    lines.append("")
+
+    headline = str(judgement.get("headline") or "").strip()
+    if stale_risk_dropped:
+        if risks:
+            _lead = f"当前最紧的是「{risks[0].get('title') or ''}」"
+            if ctx.get("small_sample"):
+                _lead += f"；Bug 样本仅 {int(ctx.get('_valid_total') or 0)} 条，不给质量结论"
+            else:
+                _lead += (f"；Blocker {ctx.get('blocker_count')} / Critical {ctx.get('critical_count')}"
+                          f" / 模块 FAIL {ctx.get('fail_modules')}/{ctx.get('total_modules')}"
+                          f" / 健康分 {ctx.get('score')}/100")
+            headline = _lead + "。"
+        else:
+            headline = "进度侧暂无待处理风险；Bug 样本不足，本期不做质量结论。" if ctx.get("small_sample") else ""
+    if headline:
+        lines.append(f"**一句话结论：** {headline}")
+        lines.append("")
+
+    if asks:
+        lines.append("### 需要你决定")
+        lines.append("")
+        for idx, a in enumerate(asks, 1):
+            dl = _fmt_cn_date(a.get("deadline"))
+            card = (
+                '<div style="border:1px solid #e5e5ea;border-radius:12px;padding:18px 20px;'
+                'margin:0 0 22px;background:#fbfbfd;">'
+                f'<div style="font-size:18px;font-weight:700;color:#1d1d1f;margin:0 0 12px;">'
+                f'{idx}. {esc(a["question"])}</div>'
+                f'<p style="margin:0 0 8px;line-height:1.7;"><strong>现状：</strong>{esc(a["facts"])}</p>'
+                f'<p style="margin:0 0 6px;line-height:1.7;"><strong>选项 A（建议）：</strong>{esc(a["option_a"])}</p>'
+                f'<p style="margin:0 0 8px;line-height:1.7;"><strong>选项 B：</strong>{esc(a["option_b"])}</p>'
+                f'<p style="margin:0 0 8px;line-height:1.7;"><strong>回复截止：</strong>{esc(dl)}'
+                f'　<strong>不回复：</strong>{esc(a["default"])}</p>'
+                f'<p style="margin:0;line-height:1.7;"><strong>不决影响：</strong>{esc(a["impact"])}</p>'
+                '</div>'
+            )
+            lines.append(card)
+            lines.append("")
+
+    if risks:
+        lines.append(f"### 今天只盯这 {len(risks)} 件事")
+        lines.append("")
+        sev_cn = {"high": "高", "medium": "中", "low": "低"}
+        for i, r in enumerate(risks, 1):
+            title = str(r.get("title") or "").strip()
+            detail = str(r.get("detail") or "").strip()
+            sev = sev_cn.get(str(r.get("severity") or ""), str(r.get("severity") or ""))
+            line = f"{i}. **[{sev}] {title}** — {detail}"
+            act = next((x for x in actions if x.get("from") == r.get("id")), None)
+            if act and act.get("text"):
+                due = f"，截止 {act['due']}" if act.get("due") else ""
+                line += f" → **下一步：** {act['text']}（{act.get('owner') or '项目组'}{due}）"
+            lines.append(line)
+        lines.append("")
+    else:
+        fallback = str(ctx.get("assessment") or "").strip()
+        if fallback:
+            lines.append("### 一句话状态")
+            lines.append("")
+            lines.append(fallback)
+            lines.append("")
+
+    # 接下来 Gate：逾期阶段风险 + 计划库里最近的未关闭里程碑（统一用阶段特性计划日期）
+    gates = []
+    today_day = ctx.get("_today_day") or datetime.date.today()
+    for ph, info in (ctx.get("_phase_risk") or {}).items():
+        b = info.get("block") or {}
+        gate_day = b.get("gate")
+        if gate_day:
+            gates.append((
+                f"{ph}（特性签收）",
+                gate_day.isoformat() if hasattr(gate_day, "isoformat") else str(gate_day),
+                f"已逾期 {info.get('late') or 0} 天 · 已签收 {len(b.get('signed') or [])}/{b.get('total') or 0}"
+                f"（{b.get('pct')}%）",
+                gate_day,
+            ))
+    seen_names = {g[0].split("（")[0].upper() for g in gates}
+    future = []
+    for r in (ctx.get("_ms_rows") or []):
+        nm = str(r.get("name") or "").strip()
+        if not nm or (r.get("status") or "") in ("done", "completed", "closed"):
+            continue
+        if nm.upper() in seen_names:
+            continue
+        d = r.get("date")
+        if not d or d < today_day:
+            continue
+        days_left = (d - today_day).days
+        if days_left > 45:
+            continue
+        future.append((days_left, nm, d))
+    future.sort(key=lambda x: x[0])
+    for days_left, nm, d in future[:3]:
+        gates.append((nm, d.isoformat(), f"剩 {days_left} 天", d))
+    if gates:
+        lines.append("### 接下来的 Gate")
+        lines.append("")
+        lines.append("| Gate | 日期 | 状态 / 差距 |")
+        lines.append("|---|---|---|")
+        for nm, d_iso, status, _ in gates:
+            lines.append(f"| {nm} | {d_iso} | {status} |")
+        lines.append("")
+
+    # 关键数字：小样本不堆无意义的质量表
+    if ctx.get("small_sample"):
+        valid_total = int(ctx.get("_valid_total") or 0)
+        total_n = int(ctx.get("total") or 0)
+        noise_n = int(ctx.get("_noise_count") or 0)
+        sample_txt = f"CR 有效样本 {valid_total} 条"
+        if total_n:
+            sample_txt += f"（在册 {total_n} 条"
+            if noise_n:
+                sample_txt += f"中 {noise_n} 条为测试/占位单已过滤"
+            sample_txt += "），本期不做质量结论"
+        lines.append("### 关键数字")
+        lines.append("")
+        lines.append(f"- **质量口径：** {sample_txt}。")
+    else:
+        lines.append("### 关键数字")
+        lines.append("")
+        lines.append("| 健康分 | Blocker | Critical | 未解决 BC | 模块 FAIL |")
+        lines.append("|---|---|---|---|---|")
+        health_cn = {"Red": "阻塞", "Yellow": "预警", "Green": "正常"}.get(
+            str(ctx.get("health") or ""), str(ctx.get("health") or ""))
+        lines.append(
+            f"| {ctx.get('score')}/100（{health_cn}） | {ctx.get('blocker_count')} | "
+            f"{ctx.get('critical_count')} | {ctx.get('bc_count')} | "
+            f"{ctx.get('fail_modules')}/{ctx.get('total_modules')}（{ctx.get('pass_rate')}%） |")
+    lines.append("")
+    if ctx.get("_bringup_enabled"):
+        nodes = ctx.get("_bringup_nodes") or []
+        lines.append(f"- **Bring up：** 已完成 {ctx.get('_bringup_done')}/{len(nodes)}。")
+        lines.append("")
+
+    note_title = f"《【项目日报】{project_name} - {today}》"
+    lines.append(
+        '<p style="margin:24px 0 0;padding-top:14px;border-top:1px solid #e8e8ed;font-size:12.5px;'
+        'line-height:1.7;color:#86868b;">完整日报与所有明细表（特性清单、CR、稳定性专项）已同步到牛马笔记'
+        f'{esc(note_title)}；本邮件只保留需要你关注与决策的内容。</p>')
+    lines.append("")
+    return "\n".join(lines)
+
+
+def extract_daily_email_subject(report_md, project_label, report_date):
+    """从邮件版日报正文提炼主题：有高管决策时前置「需你决定 + 截止日」。"""
+    text = str(report_md or "")
+    m = re.search(r'今天需要你做一个决定：<strong>(.*?)</strong>.*?<strong>(\d{4}-\d{2}-\d{2})', text)
+    if not m:
+        return f"【项目日报】{project_label} - {report_date}"
+    question = re.sub(r"<[^>]+>", "", m.group(1))
+    question = _html.unescape(question).strip().rstrip("？?")
+    if len(question) > 30:
+        question = question[:29].rstrip("，、；： ") + "…"
+    deadline = m.group(2)[5:].replace("-", "/")
+    return f"【需你决定｜{deadline} 前】{project_label}｜{question}？"
 
 
 def save_daily_report_to_notes(project_key, reporter="", user_id=1, report=None, snap=None):
