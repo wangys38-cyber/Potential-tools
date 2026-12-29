@@ -280,6 +280,25 @@
         .kb-fb-btn.active-up { color: #4cc38a; border-color: rgba(76,195,138,.40); }
         .kb-fb-btn.active-down { color: #e5484d; border-color: rgba(229,72,77,.40); }
 
+        /* 操作反馈浮层（v13.12.8）：复制 / 反馈 / 导出 / 重新生成 后明确提示，不再“点了没反应” */
+        .kb-toast {
+            position: fixed; left: 50%; bottom: 112px; z-index: 100000;
+            padding: 9px 16px; border-radius: 999px;
+            background: rgba(28, 32, 44, .92); color: #f5f6fa;
+            border: 1px solid rgba(255,255,255,.14);
+            box-shadow: 0 10px 30px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.10);
+            backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%);
+            font-size: 12.5px; line-height: 1.35; max-width: min(78vw, 460px);
+            text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+            pointer-events: none; opacity: 0; transform: translate(-50%, 8px) scale(.98);
+            transition: opacity .18s ease, transform .22s cubic-bezier(.22,1,.36,1);
+        }
+        .kb-toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+        html.pt-floating:not(.pt-mobile) .kb-toast {
+            bottom: 96px; background: rgba(255,255,255,.88); color: #1d1d1f;
+            border-color: rgba(255,255,255,.95); box-shadow: 0 12px 32px rgba(31,41,82,.18);
+        }
+
         .kb-context {
             margin-top: 8px; padding: 8px 12px; background: #0b0d14;
             border-left: 2px solid rgba(238,240,245,.14); border-radius: 0 6px 6px 0;
@@ -1493,7 +1512,7 @@ async function loadHistory() {
             document.getElementById('chatArea').innerHTML = '';
             for (const h of data.history.reverse()) {
                 addMessage('user', h.question);
-                addMessage('ai', h.answer);
+                addMessage('ai', h.answer, [], { question: h.question });
             }
         } else { alert('暂无历史'); }
     } catch (e) { alert('失败'); }
@@ -2056,6 +2075,7 @@ function speakAnswer(btn) {
     const gen = ++_ttsGen;
     _ttsBtn = btn;
     btn.classList.add('speaking');
+    kbToast('正在朗读这条回答…');
     const finish = function() {
         if (gen !== _ttsGen) return;
         _ttsCleanup();
@@ -2094,13 +2114,15 @@ function speakAnswer(btn) {
             a.onerror = function() { if (gen !== _ttsGen) return; playNext(); };
             const p = a.play();
             if (p && p.catch) p.catch(function() {
-                // 自动播放被浏览器拦截：不报错，保留按钮高亮让用户再点一次
+                // 自动播放被拦截 / 悬浮窗音频不可用：改用浏览器自带语音继续朗读，不再静默失败
                 if (gen !== _ttsGen) return;
-                finish();
+                kbToast('已切换系统语音朗读');
+                _speakFallback(chunks.slice(idx).join(''), gen, finish);
             });
         }).catch(function() {
             // 服务端语音不可用（断网 / 接口异常）→ 回退浏览器自带 speechSynthesis
             if (gen !== _ttsGen) return;
+            kbToast('已切换系统语音朗读');
             _speakFallback(chunks.slice(idx).join(''), gen, finish);
         });
     }
@@ -2562,45 +2584,115 @@ async function askQuestion(q, refs, opts) {
     if (!stopped && !_ttsAuto) _scheduleAutoListen(550);
 }
 
+// v13.12.8：轻量操作反馈浮层（复制 / 导出 / 反馈 / 重新生成 / 朗读 都给明确反馈）
+let _kbToastTimer = null;
+function kbToast(text) {
+    if (!text) return;
+    let el = document.getElementById('kbToast');
+    if (!el) {
+        el = document.createElement('div');
+        el.id = 'kbToast'; el.className = 'kb-toast';
+        el.setAttribute('role', 'status');
+        document.body.appendChild(el);
+    }
+    el.textContent = text;
+    el.classList.remove('show');
+    void el.offsetWidth; // 连续提示也重播过渡动画
+    el.classList.add('show');
+    clearTimeout(_kbToastTimer);
+    _kbToastTimer = setTimeout(() => el.classList.remove('show'), 1900);
+}
+
+// 悬浮窗（pywebview）暴露的本地能力：剪贴板 / 导出文件
+function _floatApi(name) {
+    try {
+        const a = window.pywebview && window.pywebview.api;
+        return (a && typeof a[name] === 'function') ? a[name].bind(a) : null;
+    } catch (e) { return null; }
+}
+
+function _answerText(msg) {
+    const bubble = msg ? msg.querySelector('.kb-bubble') : null;
+    if (!bubble) return '';
+    const clone = bubble.cloneNode(true);
+    clone.querySelectorAll('.kb-feedback,.kb-sugg,.kb-context,.kb-steps').forEach(n => n.remove());
+    return (clone.innerText || clone.textContent || '').replace(/\s+$/, '').trim();
+}
+
 // 重新生成：沿用原问题与 @ 引用，跳过重复的用户消息
 function regenerate(btn) {
     const msg = btn.closest('.kb-msg');
-    if (!msg || !msg._q) return;
-    askQuestion(msg._q, msg._refs || [], { skipUserMsg: true });
+    if (!msg) return;
+    let q = msg._q || '';
+    if (!q) {
+        // 历史回填的消息可能没有 _q：向上找最近一条用户消息作为原问题
+        let prev = msg.previousElementSibling;
+        while (prev && !prev.classList.contains('user')) prev = prev.previousElementSibling;
+        const ub = prev ? prev.querySelector('.kb-bubble') : null;
+        q = ub ? (ub.innerText || '').trim() : '';
+    }
+    if (!q) { kbToast('没有找到原问题，无法重新生成'); return; }
+    msg._q = q;
+    kbToast('正在重新生成…');
+    askQuestion(q, msg._refs || [], { skipUserMsg: true });
 }
 
 function copyAnswer(btn) {
     const msg = btn.closest('.kb-msg');
     if (!msg) return;
-    const bubble = msg.querySelector('.kb-bubble');
-    const clone = bubble.cloneNode(true);
-    clone.querySelectorAll('.kb-feedback,.kb-sugg,.kb-context,.kb-steps').forEach(n => n.remove());
-    const text = clone.innerText.replace(/\s+$/,'').trim();
-    const done = () => {
+    const text = _answerText(msg);
+    if (!text) { kbToast('没有可复制的内容'); return; }
+    let marked = false;
+    const done = (ok) => {
+        if (ok === false) { kbToast('复制失败，请重试'); return; }
         btn.classList.add('on');
         setTimeout(() => btn.classList.remove('on'), 1400);
+        kbToast('已复制到剪贴板');
+        if (marked) return;
+        marked = true;
         // 记一笔复制：说明这条回答被拿去用了（后续可对比改写版本）
         try {
             fetch('/knowledge-base/api/feedback', {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ question: msg._q || '', answer: text, feedback: 'copy' })
-            });
+                body: JSON.stringify({ question: msg._q || '', answer: text.slice(0, 4000), feedback: 'copy' })
+            }).catch(() => {});
         } catch (e) {}
     };
-    if (navigator.clipboard && window.isSecureContext) {
-        navigator.clipboard.writeText(text).then(done).catch(() => fallbackCopy(text, done));
+    const doNative = () => {
+        if (navigator.clipboard && window.isSecureContext) {
+            navigator.clipboard.writeText(text).then(() => done(true)).catch(() => done(fallbackCopy(text)));
+        } else {
+            done(fallbackCopy(text));
+        }
+    };
+    const floatCopy = _floatApi('copy_text');
+    if (floatCopy) {
+        Promise.resolve().then(() => floatCopy(text)).then(ok => { if (ok === false) doNative(); else done(true); }).catch(doNative);
     } else {
-        fallbackCopy(text, done);
+        doNative();
     }
 }
 
-function fallbackCopy(text, done) {
+function fallbackCopy(text) {
     const ta = document.createElement('textarea');
-    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
-    document.body.appendChild(ta); ta.select();
-    try { document.execCommand('copy'); } catch (e) {}
+    ta.value = text; ta.style.position = 'fixed'; ta.style.left = '-9999px'; ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    try { ta.focus(); ta.select(); } catch (e) {}
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) {}
     document.body.removeChild(ta);
-    if (done) done();
+    return ok;
+}
+
+async function _blobToBase64(blob) {
+    const buf = await blob.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    const chunk = 0x8000;
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += chunk) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+    }
+    return btoa(binary);
 }
 
 function renderMD(text) {
@@ -2794,42 +2886,62 @@ function removeMessage(id) {
 
 async function exportAnswer(btn, format) {
     const msgDiv = btn.closest('.kb-msg');
+    if (!msgDiv) return;
     const bubble = msgDiv.querySelector('.kb-bubble');
+    if (!bubble) return;
     // 排除反馈按钮区域
     const feedback = bubble.querySelector('.kb-feedback');
     const text = feedback ? bubble.innerText.replace(feedback.innerText, '') : bubble.innerText;
+    const now = new Date().toISOString().slice(0, 10);
+    const filename = `知识库回答_${now}.${format}`;
+    const originalHtml = btn.innerHTML;
     btn.textContent = '导出中...';
+    btn.disabled = true;
     try {
         const res = await fetch('/knowledge-base/api/export-answer', {
             method: 'POST',
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({text: text, format: format})
         });
-        if (!res.ok) throw new Error('导出失败');
+        if (!res.ok) throw new Error('HTTP ' + res.status);
         const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = url;
-        const now = new Date().toISOString().slice(0,10);
-        a.download = `知识库回答_${now}.${format}`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+        // 悬浮窗 WebView2 默认不弹下载框：优先走本地 API 直接落盘到「下载」文件夹
+        const saveFloat = _floatApi('save_export');
+        let savedPath = '';
+        if (saveFloat) {
+            try { savedPath = await saveFloat(filename, await _blobToBase64(blob)); } catch (e) { savedPath = ''; }
+        }
+        if (savedPath) {
+            kbToast('已导出到下载文件夹：' + filename);
+        } else {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            // 延迟释放，避免 WebView2 / 部分 Chrome 版本下载尚未启动就失效
+            setTimeout(() => { try { URL.revokeObjectURL(url); } catch (e) {} }, 4000);
+            kbToast('已开始下载：' + filename);
+        }
     } catch (e) {
-        alert('导出失败: ' + e.message);
+        kbToast('导出失败：' + (e && e.message ? e.message : e));
+    } finally {
+        btn.innerHTML = originalHtml;
+        btn.disabled = false;
     }
-    btn.innerHTML = format === 'md' ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="12" y2="17"/></svg> MD' : (format === 'xlsx' ? '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="12" y2="17"/></svg> Excel' : '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="12" y2="17"/></svg> Word');
 }
 
 async function feedback(btn, type) {
     const msgDiv = btn.closest('.kb-msg');
-    const q = msgDiv._q || '';
-    const bubble = msgDiv.querySelector('.kb-bubble');
+    const q = (msgDiv && msgDiv._q) || '';
+    const bubble = msgDiv ? msgDiv.querySelector('.kb-bubble') : null;
     const answerText = (bubble ? bubble.innerText : '').slice(0, 4000);
     // 取消其他按钮
     btn.parentElement.querySelectorAll('.kb-fb-btn').forEach(b => b.classList.remove('active-up','active-down'));
     btn.classList.add(type === 'up' ? 'active-up' : 'active-down');
+    kbToast(type === 'up' ? '已标记为有用，感谢反馈' : '已记录反馈，会继续改进');
     // 记录反馈
     try {
         await fetch('/knowledge-base/api/feedback', {
@@ -3630,7 +3742,7 @@ async function loadChatHistory() {
             if (empty) empty.remove();
             for (const item of history) {
                 addMessage('user', item.question);
-                addMessage('ai', item.answer);
+                addMessage('ai', item.answer, [], { question: item.question });
             }
             area.scrollTop = area.scrollHeight;
         } else {

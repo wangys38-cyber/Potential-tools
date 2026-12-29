@@ -379,6 +379,69 @@ class FloatingApi:
         if st:
             save_window_state(st)
 
+    def copy_text(self, text=''):
+        """v13.12.8：悬浮窗内把回答写入系统剪贴板（WebView2 下 navigator.clipboard 可能被拒）。"""
+        try:
+            import ctypes
+            from ctypes import wintypes
+            text = str(text or '')
+            if not text:
+                return False
+            user32 = ctypes.windll.user32
+            kernel32 = ctypes.windll.kernel32
+            kernel32.GlobalAlloc.argtypes = [wintypes.UINT, ctypes.c_size_t]
+            kernel32.GlobalAlloc.restype = ctypes.c_void_p
+            kernel32.GlobalLock.argtypes = [ctypes.c_void_p]
+            kernel32.GlobalLock.restype = ctypes.c_void_p
+            kernel32.GlobalUnlock.argtypes = [ctypes.c_void_p]
+            user32.OpenClipboard.argtypes = [wintypes.HWND]
+            user32.OpenClipboard.restype = wintypes.BOOL
+            user32.SetClipboardData.argtypes = [wintypes.UINT, ctypes.c_void_p]
+            user32.SetClipboardData.restype = ctypes.c_void_p
+            opened = False
+            for _ in range(6):
+                if user32.OpenClipboard(None):
+                    opened = True
+                    break
+                time.sleep(0.04)
+            if not opened:
+                return False
+            try:
+                user32.EmptyClipboard()
+                data = text.encode('utf-16-le') + b'\x00\x00'
+                GMEM_MOVEABLE, CF_UNICODETEXT = 0x0002, 13
+                h = kernel32.GlobalAlloc(GMEM_MOVEABLE, len(data))
+                if not h:
+                    return False
+                p = kernel32.GlobalLock(h)
+                if not p:
+                    return False
+                ctypes.memmove(p, data, len(data))
+                kernel32.GlobalUnlock(h)
+                return bool(user32.SetClipboardData(CF_UNICODETEXT, h))
+            finally:
+                user32.CloseClipboard()
+        except Exception as e:
+            _log('写入剪贴板失败: %s' % e)
+            return False
+
+    def save_export(self, filename='export.bin', b64data=''):
+        """v13.12.8：悬浮窗内导出回答/文件，直接保存到用户「下载」文件夹并返回完整路径。"""
+        try:
+            import base64
+            import re
+            safe = re.sub(r'[\\/:*?"<>|\r\n]+', '_', os.path.basename(str(filename or 'export.bin'))).strip('.') or 'export.bin'
+            folder = os.path.join(os.path.expanduser('~'), 'Downloads')
+            os.makedirs(folder, exist_ok=True)
+            path = os.path.join(folder, safe)
+            raw = base64.b64decode(str(b64data or ''))
+            with open(path, 'wb') as fh:
+                fh.write(raw)
+            return path
+        except Exception as e:
+            _log('导出文件保存失败: %s' % e)
+            return ''
+
     def toggle_pin(self):
         new_state = not self._pinned
         try:
@@ -699,13 +762,41 @@ def _configure_webview(window):
 
             def _on_permission(sender, args):
                 try:
-                    if args.PermissionKind == CoreWebView2PermissionKind.Microphone:
+                    allow = args.PermissionKind == CoreWebView2PermissionKind.Microphone
+                    try:
+                        _cr = getattr(CoreWebView2PermissionKind, 'ClipboardRead', None)
+                        if _cr is not None and args.PermissionKind == _cr:
+                            allow = True
+                    except Exception:
+                        pass
+                    if allow:
                         args.State = CoreWebView2PermissionState.Allow
                 except Exception:
                     pass
 
             cw.PermissionRequested += _on_permission
             window._pt_perm_handler = _on_permission
+
+            # v13.12.8：接管下载事件，让导出/附件下载在悬浮窗内真正落盘（不再点了没反应）
+            try:
+                def _on_download(sender, args):
+                    try:
+                        try:
+                            name = os.path.basename(str(args.ResultFilePath or '')) or 'download.bin'
+                        except Exception:
+                            name = 'download.bin'
+                        folder = os.path.join(os.path.expanduser('~'), 'Downloads')
+                        os.makedirs(folder, exist_ok=True)
+                        args.ResultFilePath = os.path.join(folder, name)
+                        args.Handled = True
+                        args.Cancel = False
+                    except Exception as e:
+                        _log('下载事件处理失败: %s' % e)
+
+                cw.DownloadStarting += _on_download
+                window._pt_download_handler = _on_download
+            except Exception as e:
+                _log('注册下载事件跳过: %s' % e)
             try:
                 cw.Settings.AreDefaultContextMenusEnabled = False
                 cw.Settings.IsStatusBarEnabled = False
