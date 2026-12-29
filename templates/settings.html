@@ -19,6 +19,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="stylesheet" href="/static/css/apple-design.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/page/settings-apple.css?v={{ STATIC_VERSION }}">
 </head>
 <body>
 {% include '_navbar.html' %}
@@ -31,17 +32,50 @@
         </div>
 
         <nav class="st-nav" id="stNav">
-            <a href="#sec-ai">AI 配置</a>
-            <a href="#sec-mail">邮件发送</a>
-            <a href="#sec-contacts">邮件通讯录</a>
-            <a href="#sec-feishu">飞书推送</a>
-            <a href="#sec-push">推送记录</a>
-            <a href="#sec-sync">云端同步</a>
-            {% if current_user and current_user.is_admin %}<a href="#sec-backup">数据备份</a>{% endif %}
-            <a href="#sec-account">账号与数据</a>
-            <a href="#sec-theme">外观</a>
-            <a href="#sec-sys">系统信息</a>
-            <a href="#sec-about">关于</a>
+            <a href="#sec-ai">
+                <svg class="st-nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/><circle cx="12" cy="12" r="3.2"/></svg>
+                AI 配置
+            </a>
+            <a href="#sec-mail">
+                <svg class="st-nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m3.5 7.5 8.5 5.5 8.5-5.5"/></svg>
+                邮件发送
+            </a>
+            <a href="#sec-contacts">
+                <svg class="st-nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+                邮件通讯录
+            </a>
+            <a href="#sec-feishu">
+                <svg class="st-nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 3 11l7 3 3 7 8-18z"/><path d="m10 14 4.5-4.5"/></svg>
+                飞书推送
+            </a>
+            <a href="#sec-push">
+                <svg class="st-nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8v4l3 2"/><circle cx="12" cy="12" r="9"/></svg>
+                推送记录
+            </a>
+            <a href="#sec-sync">
+                <svg class="st-nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.3"/><path d="M21 3v6h-6"/></svg>
+                云端同步
+            </a>
+            {% if current_user and current_user.is_admin %}<a href="#sec-backup">
+                <svg class="st-nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg>
+                数据备份
+            </a>{% endif %}
+            <a href="#sec-account">
+                <svg class="st-nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v1"/></svg>
+                账号与数据
+            </a>
+            <a href="#sec-theme">
+                <svg class="st-nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>
+                外观
+            </a>
+            <a href="#sec-sys">
+                <svg class="st-nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>
+                系统信息
+            </a>
+            <a href="#sec-about">
+                <svg class="st-nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg>
+                关于
+            </a>
         </nav>
 
         <div class="st-rail-foot">本地工具集</div>
@@ -527,18 +561,40 @@ document.addEventListener('DOMContentLoaded', function () {
 
     var links = Array.prototype.slice.call(document.querySelectorAll('#stNav a'));
     var sections = links.map(function (a) { return document.querySelector(a.getAttribute('href')); }).filter(Boolean);
-    if (!sections.length || !('IntersectionObserver' in window)) return;
+    if (!links.length || !sections.length) return;
 
-    var current = null;
-    var observer = new IntersectionObserver(function (entries) {
-        entries.forEach(function (entry) {
-            if (!entry.isIntersecting) return;
-            if (current) current.classList.remove('active');
-            current = links[sections.indexOf(entry.target)];
-            if (current) current.classList.add('active');
+    function syncActiveNav() {
+        var line = window.scrollY + window.innerHeight * 0.28;
+        var idx = 0;
+        for (var i = 0; i < sections.length; i++) {
+            if (sections[i].getBoundingClientRect().top + window.scrollY <= line) idx = i;
+        }
+        links.forEach(function (a, i) { a.classList.toggle('active', i === idx); });
+    }
+
+    var navTicking = false;
+    var navLocked = false;
+    function unlockNav() { navLocked = false; }
+    window.addEventListener('scroll', function () {
+        if (navLocked) return;
+        if (navTicking) return;
+        navTicking = true;
+        requestAnimationFrame(function () { navTicking = false; syncActiveNav(); });
+    }, { passive: true });
+    window.addEventListener('resize', function () { if (!navLocked) syncActiveNav(); });
+    window.addEventListener('wheel', unlockNav, { passive: true });
+    window.addEventListener('touchmove', unlockNav, { passive: true });
+    window.addEventListener('keydown', function (ev) {
+        if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' '].indexOf(ev.key) !== -1) unlockNav();
+    });
+    links.forEach(function (a) {
+        a.addEventListener('click', function () {
+            navLocked = true;
+            links.forEach(function (l) { l.classList.remove('active'); });
+            a.classList.add('active');
         });
-    }, { rootMargin: '-15% 0px -70% 0px', threshold: 0 });
-    sections.forEach(function (s) { observer.observe(s); });
+    });
+    syncActiveNav();
 });
 
 /* 备份导出 / 恢复：模板按钮已存在，补齐前端实现（管理员） */
