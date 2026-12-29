@@ -1,5 +1,22 @@
 # Potential-tools 更新日志
 
+## v13.12.7 (2026-12-29)
+
+### 全站 UI/UX 全量改造：覆盖全部一级页、二级工作区、三级内容与所有弹窗浮层
+
+- **样式加载顺序治理**：清空 `templates/_navbar.html` 中 9KB 旧强制 `<style>`（`!important` 拉满全宽、硬编码配色）与 9 个本地 CSS 重复链接；统一 65 个模板头部顺序为「基础样式 → 页面专用样式 → 页面内联 `<style>` → `apple-design.css` → `apple-pages.css` → 首页/设置专用样式」，每个模板 body 增加 `pt-page pt-<slug>` 作用域类
+- **新增 `static/css/apple-pages.css`（全站页面层）**：
+  - 将 11 个效率页内联 token（`--bg-page/--accent` 等紫色强调）统一映射为 Apple 系统色与表面层级；统一 `.wrap` 效率页（今日总控台、行动项、风险雷达、等待回复、收件箱简报、一页纸、计划变更通知、里程碑就绪、中英双语邮件、CR 审批助手）的页头、面板、KPI、按钮、空态与 Toast
+  - 重做牛马笔记 `/notes` 与独立入口 `/noteNB/`：左侧毛玻璃会话栏、蓝色胶囊分类、系统蓝主按钮、圆角笔记列表、不透明编辑区与 Markdown 预览、历史/删除弹窗；移动端改为上下布局，侧栏常驻可操作
+  - 重做 AI 智能助手（左侧会话栏、欢迎态快捷问题、底部输入框胶囊与蓝色发送按钮、AI 配置卡片）；Agent 对话页（毛玻璃侧栏、消息气泡、角色下拉、输入区）；Agent 工作台 `/agent`（居中标题、输入卡片、原子能力卡片网格、蓝色主操作）
+  - 重做邮件助手（模板侧栏、表单卡片、语气分段、预览区、移动端横向模板条）；发布检查清单（进度卡、阶段分段、GO/NO-GO 徽标、检查项与主按钮）；定时任务、团队与团队详情空态、工作流编辑器、3D 网络/散点控制面板、分享失效页、隐私政策
+  - 重做管理后台性能监控（深色指标卡、图表卡与表格，消除白底卡片）；EBL 电池寿命同步按钮等主操作统一 Apple 蓝；全站 `.btn-primary` / `.btn-secondary` 统一主次层级
+- **弹窗 / 抽屉 / 浮层统一**：覆盖 `modal-overlay`、`confirm-modal`、`ds-modal`、`crr-modal`、`ebl-modal`、`mmp-modal`、`pa-chat-modal`、`pg-modal`、`pg-drawer`、`nb-modal`、`ai-modal`、`st-modal`、角色下拉、AI 配置面板等：背景模糊、深色面板、细描边与内高光、圆角 18px、统一标题/正文/底部按钮布局
+- **插件页统一**：`core/plugin/loader.py` 为插件独立 HTML 自动注入 `apple-design.css` + `apple-pages.css` 与 `pt-page pt-plugin` 类，三个插件页（Hello World、自定义仪表盘、数据导出）由白底旧样式升级为全站深色表面与系统蓝按钮
+- **修复**：恢复被误删的 `templates/test_report.html`（`/test-report` 重新 200）并纳入统一样式顺序；修复移动端笔记侧栏无法打开、AI 助手移动端标题换行、AI 配置控件溢出
+- **验证**：登录态 Playwright 全站 67 路由巡检 200/正常（预期 403/404 除外），桌面 1440px 与移动 390px 均无横向溢出；弹窗/抽屉/表单面板截图复核；`tests/test_desktop_floating.py` 10 条通过；`/health` 正常
+- **版本**：v13.12.7
+
 ## v13.12.6 (2026-12-29)
 
 ### 系统设置页 UI/UX 按 Apple HIG 重做（macOS 深色「系统设置」风格）

@@ -5,27 +5,37 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Bug 趋势看板</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231d1d1f' stroke-width='2'><rect x='3' y='3' width='18' height='18' rx='2'/><path d='M9 9h6v6H9z'/></svg>">
-    <link rel="stylesheet" href="/static/css/theme.css?v={{ STATIC_VERSION }}">
-    <link rel="stylesheet" href="/static/css/design-system.css?v={{ STATIC_VERSION }}">
-    <link rel="stylesheet" href="/static/css/components.css?v={{ STATIC_VERSION }}">
-    <link rel="stylesheet" href="/static/css/mobile.css?v={{ STATIC_VERSION }}">
-    
-<link rel="stylesheet" href="/static/css/page/bug_trend.css?v={{ STATIC_VERSION }}">
-    <meta name="theme-color" content="#0b0d14">
+<meta name="theme-color" content="#0b0d14">
     <meta name="msapplication-TileColor" content="#0b0d14">
     <meta name="msapplication-navbutton-color" content="#0b0d14">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <!-- first-screen-compose -->
+    <!-- 基础样式（统一顺序：基础 → 页面 → Apple 覆盖） -->
+    <link rel="stylesheet" href="/static/css/theme.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/ux-enhancements.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/de-ai.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/components.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/mobile.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/design-system.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/polish.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/ai_assistant.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/v12-features.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/ui-polish.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/page-transition.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/page/_navbar.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/page/bug_trend.css?v={{ STATIC_VERSION }}">
 <style>
 /* 内容不足一屏时垂直居中，避免底部死空带；内容超出一屏时该规则自动失效 */
 @media (min-height: 640px) {
   .container { min-height: calc(100vh - 116px); display: flex; flex-direction: column; justify-content: center; }
 }
 </style>
+
     <link rel="stylesheet" href="/static/css/apple-design.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/apple-pages.css?v={{ STATIC_VERSION }}">
 </head>
-<body>
+<body class="pt-page pt-bug-trend">
 {% include '_navbar.html' %}
 
 <script>window._USER_PREFIX='{% if current_user %}u{{ current_user.id }}_{% endif %}';</script>

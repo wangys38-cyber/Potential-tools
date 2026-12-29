@@ -5,12 +5,26 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>项目工作台 · AIW&amp;IOT SW Dashboard</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236f9bb5' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'><rect x='3' y='3' width='7' height='7' rx='1'/><rect x='14' y='3' width='7' height='7' rx='1'/><rect x='3' y='14' width='7' height='7' rx='1'/><rect x='14' y='14' width='7' height='7' rx='1'/></svg>">
+
+    <!-- 基础样式（统一顺序：基础 → 页面 → Apple 覆盖） -->
     <link rel="stylesheet" href="/static/css/theme.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/ux-enhancements.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/de-ai.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/components.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/mobile.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/design-system.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/polish.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/ai_assistant.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/v12-features.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/ui-polish.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/page-transition.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/page/_navbar.css?v={{ STATIC_VERSION }}">
     <link rel="stylesheet" href="/static/css/mm.css?v={{ STATIC_VERSION }}">
     <link rel="stylesheet" href="/static/css/project_workspace.css?v={{ STATIC_VERSION }}">
     <link rel="stylesheet" href="/static/css/apple-design.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/apple-pages.css?v={{ STATIC_VERSION }}">
 </head>
-<body class="mmp-body">
+<body class="mmp-body pt-page pt-project-workspace">
     {% include '_navbar.html' %}
 
     <main class="pw-page" id="pwPage">

@@ -4,7 +4,21 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>定时任务 - {{ APP_VERSION }}</title>
-    <style>
+        <!-- 基础样式（统一顺序：基础 → 页面 → Apple 覆盖） -->
+    <link rel="stylesheet" href="/static/css/theme.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/ux-enhancements.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/de-ai.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/components.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/mobile.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/design-system.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/polish.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/ai_assistant.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/v12-features.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/ui-polish.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/page-transition.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/page/_navbar.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/scheduler_alerts.css?v={{ STATIC_VERSION }}">
+<style>
         /* ============================================================
            定时任务页 — unslop 重构
            Ink ramp / 4px 栅格 / 单一米白 accent / 发丝线 / 无渐变无发光
@@ -608,11 +622,12 @@
             .drawer { width: 100vw; }
         }
     </style>
-    <link rel="stylesheet" href="/static/css/scheduler_alerts.css">
-    <script src="/static/vendor/chart.umd.min.js"></script>
+<script src="/static/vendor/chart.umd.min.js"></script>
+
     <link rel="stylesheet" href="/static/css/apple-design.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/apple-pages.css?v={{ STATIC_VERSION }}">
 </head>
-<body>
+<body class="pt-page pt-scheduler">
 {% include '_navbar.html' %}
 
 <main class="sched">

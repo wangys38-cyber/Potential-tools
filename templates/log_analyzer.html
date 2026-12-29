@@ -5,24 +5,33 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>日志分析器</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231d1d1f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><circle cx='11' cy='11' r='8'/><path d='M21 21l-4.35-4.35'/></svg>">
-    <link rel="stylesheet" href="/static/css/theme.css?v={{ STATIC_VERSION }}">
-    <link rel="dns-prefetch" href="//cdn.jsdelivr.net">
+<link rel="dns-prefetch" href="//cdn.jsdelivr.net">
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     
+<meta name="theme-color" content="#0b0d14">
+    <meta name="msapplication-TileColor" content="#0b0d14">
+    <meta name="msapplication-navbutton-color" content="#0b0d14">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+    <!-- 基础样式（统一顺序：基础 → 页面 → Apple 覆盖） -->
+    <link rel="stylesheet" href="/static/css/theme.css?v={{ STATIC_VERSION }}">
     <link rel="stylesheet" href="/static/css/ux-enhancements.css?v={{ STATIC_VERSION }}">
     <link rel="stylesheet" href="/static/css/de-ai.css?v={{ STATIC_VERSION }}">
     <link rel="stylesheet" href="/static/css/components.css?v={{ STATIC_VERSION }}">
     <link rel="stylesheet" href="/static/css/mobile.css?v={{ STATIC_VERSION }}">
     <link rel="stylesheet" href="/static/css/design-system.css?v={{ STATIC_VERSION }}">
-<link rel="stylesheet" href="/static/css/page/log_analyzer.css?v={{ STATIC_VERSION }}">
-    <meta name="theme-color" content="#0b0d14">
-    <meta name="msapplication-TileColor" content="#0b0d14">
-    <meta name="msapplication-navbutton-color" content="#0b0d14">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="stylesheet" href="/static/css/polish.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/ai_assistant.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/v12-features.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/ui-polish.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/page-transition.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/page/_navbar.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/page/log_analyzer.css?v={{ STATIC_VERSION }}">
     <link rel="stylesheet" href="/static/css/apple-design.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/apple-pages.css?v={{ STATIC_VERSION }}">
 </head>
-<body>
+<body class="pt-page pt-log-analyzer">
 {% include '_navbar.html' %}
 
     <div class="container">

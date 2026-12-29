@@ -4,21 +4,34 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Labels 筛选分析 - Potential-tools</title>
-    <link rel="stylesheet" href="/static/css/design-system.css">
-    <link rel="stylesheet" href="/static/css/polish.css">
-    <link rel="dns-prefetch" href="//cdn.jsdelivr.net">
+<link rel="dns-prefetch" href="//cdn.jsdelivr.net">
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <!-- v8.0: XLSX 为核心功能保留静态加载；Chart.js 改为生成图表时按需加载 -->
     <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<link rel="stylesheet" href="/static/css/page/label_filter.css?v={{ STATIC_VERSION }}">
-    <meta name="theme-color" content="#0b0d14">
+<meta name="theme-color" content="#0b0d14">
     <meta name="msapplication-TileColor" content="#0b0d14">
     <meta name="msapplication-navbutton-color" content="#0b0d14">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+    <!-- 基础样式（统一顺序：基础 → 页面 → Apple 覆盖） -->
+    <link rel="stylesheet" href="/static/css/theme.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/ux-enhancements.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/de-ai.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/components.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/mobile.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/design-system.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/polish.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/ai_assistant.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/v12-features.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/ui-polish.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/page-transition.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/page/_navbar.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/page/label_filter.css?v={{ STATIC_VERSION }}">
     <link rel="stylesheet" href="/static/css/apple-design.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/apple-pages.css?v={{ STATIC_VERSION }}">
 </head>
-<body>
+<body class="pt-page pt-label-filter">
     {% include '_navbar.html' %}
 
     <div class="page-container">

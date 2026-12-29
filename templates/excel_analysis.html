@@ -5,29 +5,36 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>CR问题分析工具</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231d1d1f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><line x1='18' y1='20' x2='18' y2='10'/><line x1='12' y1='20' x2='12' y2='4'/><line x1='6' y1='20' x2='6' y2='14'/></svg>">
-    <link rel="stylesheet" href="/static/css/theme.css?v={{ STATIC_VERSION }}">
-    <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
+<link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <!-- v8.0: Chart.js 不再首屏同步加载，首次出图/切换图表时由 PTLoader 按需加载 -->
-    <link rel="stylesheet" href="/static/css/excel_analysis.css?v={{ STATIC_VERSION }}">
-    <script>
+<script>
         window.__APP_CONFIG__ = {
             isCloudEnv: {{ 'true' if is_cloud_env else 'false' }},
             maxUploadMb: {{ max_upload_mb if max_upload_mb is defined and max_upload_mb else (config.MAX_CONTENT_LENGTH // 1024 // 1024) }}
         };
         window.__WATERMARK_BRAND__ = {{ WATERMARK_BRAND|tojson }};
     </script>
-    <link rel="stylesheet" href="/static/css/ux-enhancements.css?v={{ STATIC_VERSION }}">
-    <link rel="stylesheet" href="/static/css/de-ai.css?v={{ STATIC_VERSION }}">
-    <link rel="stylesheet" href="/static/css/components.css?v={{ STATIC_VERSION }}">
-    <link rel="stylesheet" href="/static/css/mobile.css?v={{ STATIC_VERSION }}">
-    <link rel="stylesheet" href="/static/css/design-system.css?v={{ STATIC_VERSION }}">
-    <meta name="theme-color" content="#0b0d14">
+<meta name="theme-color" content="#0b0d14">
     <meta name="msapplication-TileColor" content="#0b0d14">
     <meta name="msapplication-navbutton-color" content="#0b0d14">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <!-- first-screen-compose -->
+    <!-- 基础样式（统一顺序：基础 → 页面 → Apple 覆盖） -->
+    <link rel="stylesheet" href="/static/css/theme.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/ux-enhancements.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/de-ai.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/components.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/mobile.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/design-system.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/polish.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/ai_assistant.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/v12-features.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/ui-polish.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/page-transition.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/page/_navbar.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/excel_analysis.css?v={{ STATIC_VERSION }}">
 <style>
 /* 页首不留垂直断档：内容从顶部排起，不足一屏时在底部自然收尾 */
 @media (min-height: 640px) {
@@ -37,9 +44,11 @@ body .container.xa-page { max-width: 1120px !important; margin: 0 auto !importan
 .upload-area { max-width: 880px; margin: 0 auto; padding: 40px 32px !important; }
 .upload-area + * { max-width: 880px; margin-left: auto; margin-right: auto; }
 </style>
+
     <link rel="stylesheet" href="/static/css/apple-design.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/apple-pages.css?v={{ STATIC_VERSION }}">
 </head>
-<body>
+<body class="pt-page pt-excel-analysis">
 {% include '_navbar.html' %}
 
     <div id="cloudEnvBanner" style="display:none;background: var(--ds-bg-elevated);border-left:4px solid var(--ds-warning);padding:10px 18px;font-size:13px;color:var(--ds-text-secondary);">

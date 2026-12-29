@@ -5,18 +5,25 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>项目状态助手 · CR 根因分析</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230a84ff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M3 3v18h18'/><path d='M7 14l4-4 4 4 5-5'/></svg>">
-    <link rel="stylesheet" href="/static/css/theme.css?v={{ STATIC_VERSION }}">
-    <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
+<link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
-    <link rel="stylesheet" href="/static/css/design-system.css?v={{ STATIC_VERSION }}">
-    <link rel="stylesheet" href="/static/css/components.css?v={{ STATIC_VERSION }}">
+<!-- 暗黑科技风 UI 优化 v2 -->
+        <!-- 基础样式（统一顺序：基础 → 页面 → Apple 覆盖） -->
+    <link rel="stylesheet" href="/static/css/theme.css?v={{ STATIC_VERSION }}">
     <link rel="stylesheet" href="/static/css/ux-enhancements.css?v={{ STATIC_VERSION }}">
     <link rel="stylesheet" href="/static/css/de-ai.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/components.css?v={{ STATIC_VERSION }}">
     <link rel="stylesheet" href="/static/css/mobile.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/design-system.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/polish.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/ai_assistant.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/v12-features.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/ui-polish.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/page-transition.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/page/_navbar.css?v={{ STATIC_VERSION }}">
     <link rel="stylesheet" href="/static/css/project_assistant.css?v={{ STATIC_VERSION }}">
-<link rel="stylesheet" href="/static/css/project_assistant_dashboard.css?v={{ STATIC_VERSION }}">
-    <!-- 暗黑科技风 UI 优化 v2 -->
-    <style>
+    <link rel="stylesheet" href="/static/css/project_assistant_dashboard.css?v={{ STATIC_VERSION }}">
+<style>
     /* ========== 1. 强制暗黑模式 ========== */
     .pa-page {
       --pa-bg: #0b0d14 !important;
@@ -1114,9 +1121,11 @@
       .pa-card h3 { font-weight: 600 !important; }
       .pa-card { background: #11141c !important; box-shadow: none !important; border-color: rgba(238,240,245,0.08) !important; }
     </style>
+
     <link rel="stylesheet" href="/static/css/apple-design.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/apple-pages.css?v={{ STATIC_VERSION }}">
 </head>
-<body class="is-quiet-nav">
+<body class="is-quiet-nav pt-page pt-project-assistant">
 {% include '_navbar.html' %}
 
 <div class="pa-page" id="paPage">

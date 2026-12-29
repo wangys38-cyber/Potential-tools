@@ -5,17 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PDF快转</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%231d1d1f%22 stroke-width=%222%22><rect x=%223%22 y=%223%22 width=%2218%22 height=%2218%22 rx=%222%22/><path d=%22M9 9h6v6H9z%22/></svg>">
-    <link rel="stylesheet" href="/static/css/theme.css?v={{ STATIC_VERSION }}">
-    <link rel="stylesheet" href="/static/css/md2pdf.css?v={{ STATIC_VERSION }}">
-
-<link rel="stylesheet" href="/static/css/ux-enhancements.css?v={{ STATIC_VERSION }}">
-    <link rel="stylesheet" href="/static/css/de-ai.css?v={{ STATIC_VERSION }}"><link rel="stylesheet" href="/static/css/components.css?v={{ STATIC_VERSION }}">    <link rel="stylesheet" href="/static/css/mobile.css?v={{ STATIC_VERSION }}">
-
-    <link rel="stylesheet" href="/static/css/design-system.css?v={{ STATIC_VERSION }}">
-    {# v8.0 目标4：Mermaid 改为按需加载，预览首次出现图表时才通过 PTLoader 动态拉取 #}
+{# v8.0 目标4：Mermaid 改为按需加载，预览首次出现图表时才通过 PTLoader 动态拉取 #}
     
-<link rel="stylesheet" href="/static/css/page/md2pdf.css?v={{ STATIC_VERSION }}">
-    <script>window.__WATERMARK_BRAND__ = {{ WATERMARK_BRAND|tojson }};</script>
+<script>window.__WATERMARK_BRAND__ = {{ WATERMARK_BRAND|tojson }};</script>
     {# Mermaid（3.2MB）不再同步加载：预览首次出现图表时由 page/md2pdf.js 按需从本地引入 #}
     <meta name="theme-color" content="#0b0d14">
     <meta name="msapplication-TileColor" content="#0b0d14">
@@ -23,15 +15,32 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <!-- first-screen-compose -->
+    <!-- 基础样式（统一顺序：基础 → 页面 → Apple 覆盖） -->
+    <link rel="stylesheet" href="/static/css/theme.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/ux-enhancements.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/de-ai.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/components.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/mobile.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/design-system.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/polish.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/ai_assistant.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/v12-features.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/ui-polish.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/page-transition.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/page/_navbar.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/md2pdf.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/page/md2pdf.css?v={{ STATIC_VERSION }}">
 <style>
 /* 内容不足一屏时垂直居中，避免底部死空带；内容超出一屏时该规则自动失效 */
 @media (min-height: 640px) {
   .container { min-height: calc(100vh - 116px); display: flex; flex-direction: column; justify-content: center; }
 }
 </style>
+
     <link rel="stylesheet" href="/static/css/apple-design.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/apple-pages.css?v={{ STATIC_VERSION }}">
 </head>
-<body>
+<body class="pt-page pt-md2pdf">
 {% include '_navbar.html' %}
 
     <div class="container">

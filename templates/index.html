@@ -10,28 +10,33 @@
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="工具集">
-    <link rel="stylesheet" href="/static/css/theme.css?v={{ STATIC_VERSION }}">
-    <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
+<link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
     <link rel="preload" href="/static/js/components.js?v={{ STATIC_VERSION }}" as="script">
     
-    <link rel="stylesheet" href="/static/css/ux-enhancements.css?v={{ STATIC_VERSION }}">
-    <link rel="stylesheet" href="/static/css/de-ai.css?v={{ STATIC_VERSION }}"><link rel="stylesheet" href="/static/css/components.css?v={{ STATIC_VERSION }}">    <link rel="stylesheet" href="/static/css/mobile.css?v={{ STATIC_VERSION }}">
-    <link rel="stylesheet" href="/static/css/design-system.css?v={{ STATIC_VERSION }}">
-
-<link rel="stylesheet" href="/static/css/page/index.css?v={{ STATIC_VERSION }}">
-<link rel="stylesheet" href="/static/css/page/index-hero.css?v={{ STATIC_VERSION }}">
-
 <!-- 页面过渡动画 - 防止白屏，提升丝滑度 -->
-<link rel="stylesheet" href="/static/css/page-transition.css?v={{ STATIC_VERSION }}">
-
-    <!-- Tailwind（本地预编译产物，替代运行时 CDN JIT） -->
-    <link rel="stylesheet" href="/static/css/tailwind.build.css?v={{ STATIC_VERSION }}">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
+<!-- Tailwind（本地预编译产物，替代运行时 CDN JIT） -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Quicksand:wght@400;500;600;700&display=swap">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Quicksand:wght@400;500;600;700&display=swap" rel="stylesheet">
     <meta name="theme-color" content="#0b0d14">
-    <style>
+        <!-- 基础样式（统一顺序：基础 → 页面 → Apple 覆盖） -->
+    <link rel="stylesheet" href="/static/css/theme.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/ux-enhancements.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/de-ai.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/components.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/mobile.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/design-system.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/polish.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/ai_assistant.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/v12-features.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/ui-polish.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/page-transition.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/page/_navbar.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/page/index.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/page/index-hero.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/tailwind.build.css?v={{ STATIC_VERSION }}">
+<style>
 
   <style>
     /* 访问计数器基础层（细节样式在下文 Linear 段，勿重复定义） */
@@ -702,10 +707,12 @@
     }
 </style>
     <!-- ========== End Linear Design System 优化 ========== -->
+
     <link rel="stylesheet" href="/static/css/apple-design.css?v={{ STATIC_VERSION }}">
+    <link rel="stylesheet" href="/static/css/apple-pages.css?v={{ STATIC_VERSION }}">
     <link rel="stylesheet" href="/static/css/home-apple.css?v={{ STATIC_VERSION }}">
 </head>
-<body>
+<body class="pt-page pt-index">
 
     {% include '_navbar.html' %}
 

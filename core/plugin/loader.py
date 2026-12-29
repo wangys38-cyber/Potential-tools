@@ -26,6 +26,37 @@ REQUIRED_FIELDS = ['id', 'name', 'version', 'entry']
 VALID_PERMISSIONS = ['database', 'database_write', 'routes', 'pages', 'tools', 'network', 'filesystem']
 
 
+def _apply_apple_plugin_shell(html: str) -> str:
+    """给插件独立 HTML 页面注入全站 Apple 设计层与页面作用域类（v13.12.7）。"""
+    if not html:
+        return html
+    if 'apple-pages.css' in html:
+        return html
+    head_links = (
+        '<meta name="viewport" content="width=device-width, initial-scale=1.0">'
+        '<link rel="stylesheet" href="/static/css/apple-design.css">'
+        '<link rel="stylesheet" href="/static/css/apple-pages.css">'
+    )
+    if '</head>' in html:
+        html = html.replace('</head>', head_links + '</head>', 1)
+    else:
+        html = head_links + html
+    # 保留插件原有 body class，仅追加作用域类
+    import re as _re
+    m = _re.search(r'<body\b([^>]*)>', html, _re.I)
+    if m:
+        attrs = m.group(1)
+        cm = _re.search(r'class\s*=\s*["\']([^"\']*)["\']', attrs, _re.I)
+        if cm:
+            classes = cm.group(1)
+            extra = ' '.join(c for c in ('pt-page', 'pt-plugin') if c not in classes.split())
+            new_attrs = attrs[:cm.start(1)] + (classes + ' ' + extra).strip() + attrs[cm.end(1):]
+        else:
+            new_attrs = attrs + ' class="pt-page pt-plugin"'
+        html = html[:m.start()] + '<body' + new_attrs + '>' + html[m.end():]
+    return html
+
+
 class PluginLoader:
     """插件加载器（单例）"""
 
@@ -248,7 +279,7 @@ class PluginLoader:
                     def make_page_handler(html_content):
                         def page_handler():
                             from flask import Response
-                            return Response(html_content, mimetype='text/html')
+                            return Response(_apply_apple_plugin_shell(html_content), mimetype='text/html')
                         return page_handler
 
                     app.add_url_rule(
